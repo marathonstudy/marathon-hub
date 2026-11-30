@@ -194,6 +194,11 @@
     }).catch(function () { return ''; });
   }
   var STAFF = { pdf: staffPdf };
+  /* 코치룸(직원 권한) 그 학생 그 기간 제출물 목록만 — 온라인 우수 수행 사진(20261201a · online-best.js subFetch) */
+  function staffFetch(student, from, to) {
+    if (!student) return Promise.resolve([]);
+    return invoke({ action: 'staff', student: student, from: from, to: to || from }).then(function (d) { return (d && d.files) || []; });
+  }
   function openStaff(o) {
     o = o || {};
     return invoke({ action: 'staff', student: o.student, from: o.from, to: o.to || o.from }).then(function (d) {
@@ -214,6 +219,6 @@
   }
   function classBtnHtml(cls) { return '<button type="button" class="btn btn--sm sv-cls" data-sub-cls="' + esc(cls) + '">오늘 제출물 보기</button>'; }
 
-  global.SubView = { weekHtml: weekHtml, thumbHtml: thumbHtml /* 러닝노트 DAY 상세 작은 미리보기 (20261130b · hw-card.js) */, mountHub: mountHub, hubFetch: hubFetch /* 온라인 우수 수행 사진 (20261118b) */, openStaff: openStaff, openClass: openClass, classBtnHtml: classBtnHtml, lbOpen: lbOpen, lbClose: lbClose,
+  global.SubView = { weekHtml: weekHtml, thumbHtml: thumbHtml /* 러닝노트 DAY 상세 작은 미리보기 (20261130b · hw-card.js) */, mountHub: mountHub, hubFetch: hubFetch /* 온라인 우수 수행 사진 (20261118b) */, openStaff: openStaff, staffFetch: staffFetch, openClass: openClass, classBtnHtml: classBtnHtml, lbOpen: lbOpen, lbClose: lbClose,
                      _inkOf: inkOf, _state: function () { return LB; } };
 })(window);

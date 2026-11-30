@@ -187,6 +187,11 @@
 .ob-ph__b { appearance: none; border: 1px solid #E2E5F0; background: #F6F7FB; border-radius: 10px; width: 72px; height: 72px; padding: 0; overflow: hidden; cursor: pointer; }
 .ob-ph__b img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ob-ph__w { font-size: 11px; color: #8A90AC; }
+/* 20261201a — sub-view 작은 미리보기(DAY 상세와 같은 SubView.thumbHtml) · 미리보기 준비 중 / PDF 자리표시도 칸 안에 */
+.ob-ph__b.is-sv { cursor: zoom-in; }
+.ob-ph .ob-ph__b.is-sv .sv-ph { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 100%; height: 100%; min-height: 0; padding: 4px; font-size: 10.5px; line-height: 1.2; text-align: center; }
+.ob-ph .ob-ph__b.is-sv .sv-ph small { font-size: 9.5px; }
+.ob-ph .ob-ph__b.is-sv .sv-app { font-size: 9.5px; }
 .ob-fb { margin: 8px 0 0; padding: 8px 10px; background: #F6F4FF; border-radius: 10px; font-size: 13px; overflow-wrap: anywhere; }
 .ob-fb__n { display: block; font-size: 11.5px; font-weight: 800; color: #5B42D6; margin-bottom: 2px; }
 .ob-empty { margin: 0; font-size: 13px; color: #8A90AC; }

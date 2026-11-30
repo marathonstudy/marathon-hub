@@ -8,7 +8,8 @@
 //     앱에 주소가 아직 없으면(404 · 열쇠 없음) reason "wait" → 화면은 자리표시 · 직원 화면에만 「앱 사진 연결 준비 중」 (주소가 생기면 코드 수정 없이 바로 보임)
 //  2) 선정 이유 초안 { action: "draft", student, kind: "wrong" | "text", key, force?, photo? } — 직원만
 //     사람 피드백(선생님 한마디)이 없거나 한 줄 이하일 때만 · 카드 하나에 한 번만(저장된 초안 · 오류가 있으면 다시 부르지 않음 · [다시 쓰기] = force)
-//     Claude(ANTHROPIC_API_KEY · claude-haiku-5-5)에 사진(앱 주소가 있을 때) · 문항 수 · 정답 수 · 점수 · 지문 제목 · 사람 메모만 보낸다(학생 이름 · 전화번호 없음)
+//     사진 — 앱 서명 주소가 없으면 허브가 받아 둔 제출물(app_records.subs 파일 주소 → 앱 원본 · 안 되면 sub-thumbs 미리보기 · 20261201a)
+//     Claude(ANTHROPIC_API_KEY · claude-haiku-5-5)에 사진 · 문항 수 · 정답 수 · 점수 · 지문 제목 · 사람 메모만 보낸다(학생 이름 · 전화번호 없음)
 //     크레딧 부족은 다시 시도하지 않고 err "credit"(직원 화면 「AI 크레딧 부족」) · 학생 · 학부모에게는 직원이 [확인]한 글만(best_note_set)
 //  배포: Edge Functions → Deploy a new function → 이름 online-best → 이 파일 전체 → Verify JWT 끄기(러닝노트 링크는 로그인 없음)
 // ============================================================
@@ -77,6 +78,51 @@ export async function appFile(sub: number, i: number, fetcher: typeof fetch = fe
   } finally { clearTimeout(t); }
 }
 
+/* ---------- 허브가 받아 둔 제출물 (20261201a) ----------
+   앱 서명 주소(submission-file)가 없어도 — app-sync 가 저장한 제출 기록(app_records.subs · 파일 주소 /objects/… 그대로)의
+   앱 원본(sub-view 가 미리보기 만들 때 받는 같은 길) → 크거나 못 받으면 허브 미리보기(sub-thumbs · 긴 변 600px JPEG)
+   앱 사이트 주소만 받는다(다른 사이트 주소는 버림) · 직원 확인(staff_best_input) 뒤에만 부른다 */
+const THUMBS = "sub-thumbs";
+export function appSrc(u: unknown): string {
+  const s = String(u ?? "").trim();
+  if (!s || s.length > 400 || /[\s"'<>\\]/.test(s)) return "";
+  if (/^\/(objects|uploads)\//.test(s)) return APP_BASE + s;
+  return s.startsWith(APP_BASE + "/") ? s : "";
+}
+export async function hubFiles(sid: string, key: string, fetcher: typeof fetch = fetch): Promise<Record<number, string>> {
+  const base = env("SUPABASE_URL"), sk = env("SUPABASE_SERVICE_ROLE_KEY");
+  const out: Record<number, string> = {};
+  try {
+    const r = await fetcher(`${base}/rest/v1/app_records?select=subs&student_id=eq.${encodeURIComponent(sid)}`, { headers: { apikey: sk, Authorization: "Bearer " + sk } });
+    const rows: Any = await r.json().catch(() => null);
+    const subs: Any[] = Array.isArray(rows?.[0]?.subs) ? rows[0].subs : [];
+    const s = subs.find((x) => x && typeof x === "object" && String(x.submittedAt ?? "").slice(0, 19) + "#" + (x.order ?? "") === key);
+    (Array.isArray(s?.files) ? s.files : []).forEach((f: Any, o: number) => {
+      if (!f || typeof f !== "object" || typeof f.url !== "string" || !f.url) return;
+      const i = /^\d{1,3}$/.test(String(f.i ?? "")) ? Number(f.i) : o;
+      out[i] = f.url.slice(0, 400);
+    });
+  } catch { /* 없으면 빈 것 */ }
+  return out;
+}
+async function thumbOf(sid: string, src: string, fetcher: typeof fetch = fetch): Promise<{ type: string; data: string } | null> {
+  const base = env("SUPABASE_URL"), sk = env("SUPABASE_SERVICE_ROLE_KEY"), h = { apikey: sk, Authorization: "Bearer " + sk };
+  try {
+    const r = await fetcher(`${base}/rest/v1/sub_files?select=path&student_id=eq.${encodeURIComponent(sid)}&src=eq.${encodeURIComponent(src)}&limit=1`, { headers: h });
+    const rows: Any = await r.json().catch(() => null);
+    const path = String(rows?.[0]?.path ?? "");
+    if (!path || !/^[\w\-./]{1,300}$/.test(path) || path.includes("..")) return null;
+    const g = await fetcher(`${base}/storage/v1/object/${THUMBS}/${path}`, { headers: h });
+    if (!g.ok) return null;
+    const buf = new Uint8Array(await g.arrayBuffer());
+    return buf.byteLength && buf.byteLength <= MAX_IMG_BYTES ? { type: "image/jpeg", data: b64(buf) } : null;
+  } catch { return null; }
+}
+export async function hubMedia(sid: string, src: string, fetcher: typeof fetch = fetch): Promise<{ type: string; data: string } | null> {
+  const u = appSrc(src);
+  return (u ? await loadMedia(u, fetcher) : null) ?? await thumbOf(sid, src, fetcher);
+}
+
 /* ---------- 선정 이유 ---------- */
 const BAN = /꼭|반드시|무조건/g;
 export function promptOf(kind: "wrong" | "text", inp: Any, photoN: number): string {
@@ -112,11 +158,11 @@ function b64(buf: Uint8Array): string {
   for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
   return btoa(s);
 }
-async function loadMedia(url: string): Promise<{ type: string; data: string } | null> {
+async function loadMedia(url: string, fetcher: typeof fetch = fetch): Promise<{ type: string; data: string } | null> {
   try {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 15000);
-    const r = await fetch(url, { signal: ctl.signal });
+    const r = await fetcher(url, { signal: ctl.signal });
     clearTimeout(t);
     if (!r.ok) return null;
     const type = String(r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
@@ -190,22 +236,33 @@ async function handle(req: Request, cors: Record<string, string>) {
     if (!body.force && !inp.need) return json({ ok: true, skip: "fb" }, cors);
     const key = env("ANTHROPIC_API_KEY");
     if (!key) { await rpc("best_note_ai_save", { p_student: body.student, p_kind: body.kind, p_key: body.key, p_draft: "", p_photo: false, p_err: "nokey" }).catch(() => 0); return json({ ok: false, reason: "nokey" }, cors); }
-    /* 사진 — 앱 주소가 있을 때만(제출 id) · 이미지 3장 · PDF 1개까지 */
+    /* 사진 — 이미지 3장 · PDF 1개까지
+       ① 앱 서명 주소(제출 id 가 있고 앱에 submission-file 이 있을 때) ② 없으면 허브가 받아 둔 제출물(앱 원본 → 허브 미리보기 · 20261201a) */
     const media: { type: string; data: string }[] = [];
     let photoWait = false;
-    if (inp.app && body.photo !== false) {
-      let pdf = 0;
+    if (body.photo !== false && (inp.files || []).length) {
+      let pdf = 0, appWait = !inp.app, hub: Record<number, string> | null = null;
       for (const f of (inp.files || [])) {
         if (media.length >= MAX_PHOTOS) break;
         if (f.kind === "pdf" && pdf >= 1) continue;
-        let file: Any;
-        try { file = await rpc("staff_best_file", { p_student: body.student, p_key: body.key, p_i: Number(f.i) }, auth, apikey); } catch { file = null; }
-        if (!file?.ok) continue;
-        const g = await appFile(Number(file.sub), Number(f.i));
-        if (!g.ok) { if (g.reason === "wait") { photoWait = true; break; } continue; }
-        const m = await loadMedia(g.url!);
+        let m: { type: string; data: string } | null = null;
+        if (!appWait) {
+          let file: Any;
+          try { file = await rpc("staff_best_file", { p_student: body.student, p_key: body.key, p_i: Number(f.i) }, auth, apikey); } catch { file = null; }
+          if (file?.ok) {
+            const g = await appFile(Number(file.sub), Number(f.i));
+            if (g.ok) m = await loadMedia(g.url!);
+            else if (g.reason === "wait") appWait = true;              /* 앱에 주소가 없으면 나머지는 묻지 않음 */
+          }
+        }
+        if (!m) {
+          if (!hub) hub = await hubFiles(body.student, String(body.key));
+          const src = hub[Number(f.i)];
+          if (src) m = await hubMedia(body.student, src);
+        }
         if (m) { media.push(m); if (m.type === "application/pdf") pdf++; }
       }
+      photoWait = !media.length && appWait;
     }
     const res = await askClaude(key, body.kind, inp, media);
     await rpc("best_note_ai_save", { p_student: body.student, p_kind: body.kind, p_key: body.key, p_draft: res.ok ? res.text : "", p_photo: media.length > 0, p_err: res.ok ? "" : res.err })

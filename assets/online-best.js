@@ -6,7 +6,8 @@
      · 우수 질문 — 선생님과 주고받은 메시지에서 직원이 고른 것만(자동 공개 없음) · 앱이 아직 메시지를 안 보내면 「앱 연결 준비 중」
      · 이번 주 공부한 지문 — 월 ~ 일 날짜마다 지문 제목 · DAY · 제출 여부 (영상 · 필기노트 링크는 앱 연결 준비 중)
    서버: hub_best(링크 · 그 학생 것만 · 직원이 숨긴 항목 · 사진 빼고 · migration-120 · 126 지문 날짜 · 선정 이유)
-   사진은 함수 online-best(앱 /api/hub/submission-file 5분 서명 주소 · 서버에서만 · 20261120d) · 앱 주소가 아직 없으면 예전 sub-view 미리보기 · 자리표시
+   사진은 20261201a 부터 DAY 상세와 같은 길 먼저 — 허브가 받아 둔 제출물 주소(sub_files)의 sub-view 작은 미리보기 · 누르면 크게
+   거기서 못 찾은 사진만 예전 길(함수 online-best · 앱 /api/hub/submission-file 서명 주소 · 20261120d) · 그것도 없으면 자리표시
    다른 학생과 비교 · 순위 · 상담 · 금액 · 전화번호 · AI 피드백 없음
    ============================================================ */
 (function (global) {
@@ -116,28 +117,41 @@
     return fetch(C.url + '/functions/v1/online-best', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key }, body: JSON.stringify({ action: 'files', code: o.code, items: items }) })
       .then(function (r) { return r.json(); }).then(function (d) { return d && d.ok ? d : null; }, function () { return null; });
   }
-  function oldThumbs(host, code, btns) {
-    var SV = global.SubView, days = {};
-    if (!SV || !SV.hubFetch || !code) return;
-    btns.forEach(function (b) { if (b.getAttribute('data-ob-id')) days[b.getAttribute('data-ob-day')] = 1; });
-    Object.keys(days).forEach(function (d) {
-      SV.hubFetch(code, d, d).then(function (res) {
-        var files = (res && res.files) || [];
-        btns.forEach(function (b) {
-          if (b.getAttribute('data-ob-day') !== d || b.__ob) return;
-          var f = files.filter(function (x) { return String(x.id) === b.getAttribute('data-ob-id'); })[0];
-          if (!f || !f.thumb) return;
-          b.__ob = 1; b.innerHTML = '<img src="' + esc(f.thumb) + '" alt="" loading="lazy">';
-          b.onclick = function () { if (SV.lbOpen) SV.lbOpen([{ f: f }], 0); };
-        });
+  /* 20261201a — 먼저 DAY 상세와 같은 길: 허브가 이미 받아 둔 제출물 주소(sub_files)의 작은 미리보기(sub-view · 10분마다 만들어 둠)
+     hub_best 사진에 sub_files 번호(id)가 붙어 있으면 그 날(제출일) 목록을 한 번만 받아 같은 번호를 찾는다(숨긴 사진은 hub_best · hub_sub_list 둘 다 뺌)
+     미리보기가 아직 없으면 「미리보기 준비 중」 · PDF 는 「📄 PDF」 (SubView.thumbHtml 그대로) · 누르면 크게(SubView 크게 보기)
+     o.subFetch(day) — 코치룸(직원 권한 sub-view staff) · 없으면 러닝노트 링크(sub-view hub) */
+  function subThumbs(code, btns, o) {
+    var SV = global.SubView, days = {}, by = {};
+    var fetch1 = o.subFetch || (SV && SV.hubFetch && code ? function (d) { return SV.hubFetch(code, d, d).then(function (r) { return (r && r.files) || []; }); } : null);
+    if (!SV || !fetch1) return Promise.resolve(0);
+    btns.forEach(function (b) { var d = b.getAttribute('data-ob-day'); if (b.getAttribute('data-ob-id') && valid(d)) days[d] = 1; });
+    var ds = Object.keys(days).slice(0, 12);
+    return Promise.all(ds.map(function (d) {
+      return Promise.resolve().then(function () { return fetch1(d); }).then(function (files) { by[d] = Array.isArray(files) ? files : []; }, function () { by[d] = []; });
+    })).then(function () {
+      var n = 0;
+      btns.forEach(function (b) {
+        if (b.__ob) return;
+        var f = (by[b.getAttribute('data-ob-day')] || []).filter(function (x) { return x && String(x.id) === b.getAttribute('data-ob-id'); })[0];
+        if (!f) return;
+        b.__ob = 1; n++;
+        b.classList.add('is-sv');
+        b.innerHTML = SV.thumbHtml ? SV.thumbHtml(f, false) : (f.thumb ? '<img src="' + esc(f.thumb) + '" alt="" loading="lazy">' : '<span class="ob-ph__w">' + (f.kind === 'pdf' ? 'PDF' : '사진') + '</span>');
+        b.onclick = function (e) { if (e.target.closest && e.target.closest('a')) return; if (SV.lbOpen) SV.lbOpen([{ f: f }], 0); };
       });
+      return n;
     });
   }
   function mountPhotos(host, code, o) {
     o = o || {}; if (code && !o.code) o.code = code;
     if (!host) return Promise.resolve(null);
-    var btns = Array.prototype.slice.call(host.querySelectorAll('[data-ob-ph]'));
-    if (!btns.length) return Promise.resolve(null);
+    var all = Array.prototype.slice.call(host.querySelectorAll('[data-ob-ph]'));
+    if (!all.length) return Promise.resolve(null);
+    return subThumbs(o.code, all, o).then(function (n) {
+    /* sub-view 로 못 찾은 사진만 — 예전 길(함수 online-best · 앱 /api/hub/submission-file 서명 주소). 앱에 그 주소가 없으면 자리표시 그대로 */
+    var btns = all.filter(function (b) { return !b.__ob; });
+    if (!btns.length) return { wait: false, files: [], sub: n };
     var items = btns.slice(0, 12).map(function (b) { var p = b.getAttribute('data-ob-ph').split('|'); return { key: p[0], i: +p[1] }; });
     return callFiles(o, items).then(function (res) {
       var files = (res && res.files) || [], wait = !res || res.wait || files.some(function (f) { return !f.ok && f.reason === 'wait'; });
@@ -151,14 +165,12 @@
         b.innerHTML = '<img src="' + esc(f.url) + '" alt="" loading="lazy" decoding="async">';
         b.onclick = function () { var SV = global.SubView; if (SV && SV.lbOpen) SV.lbOpen([{ f: { big: f.url, kind: 'image', day: b.getAttribute('data-ob-d') || '' } }], 0); };
       });
-      if (wait) {
-        oldThumbs(host, o.code, btns);
-        if (o.staff && !host.querySelector('.ob-appwait')) {
-          var n = document.createElement('p'); n.className = 'ob-note ob-appwait'; n.textContent = APP_WAIT + ' · 앱에 사진 주소가 생기면 코드 수정 없이 바로 보여요';
-          var lead = host.querySelector('.ob-lead'); if (lead && lead.parentNode) lead.parentNode.insertBefore(n, lead.nextSibling); else host.insertBefore(n, host.firstChild);
-        }
+      if (wait && o.staff && !host.querySelector('.ob-appwait')) {
+        var nt = document.createElement('p'); nt.className = 'ob-note ob-appwait'; nt.textContent = APP_WAIT + ' · 허브에 받아 둔 제출물 주소와 맞지 않는 사진 ' + btns.filter(function (b) { return !b.__ob; }).length + '장은 자리표시로 둡니다';
+        var lead = host.querySelector('.ob-lead'); if (lead && lead.parentNode) lead.parentNode.insertBefore(nt, lead.nextSibling); else host.insertBefore(nt, host.firstChild);
       }
-      return { wait: wait, files: files };
+      return { wait: wait, files: files, sub: n };
+    });
     });
   }
   global.OnlineBest = { html: html, itemHtml: itemHtml, weekRows: weekRows, isQuestion: isQuestion, mountPhotos: mountPhotos, WAIT: WAIT, APP_WAIT: APP_WAIT };

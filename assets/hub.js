@@ -1608,7 +1608,7 @@
                      appData(h.code)]).then(function (x) {
           host.innerHTML = OnlineBest.html(x[0], x[1], { today: todayISO(), preview: !!PV });
           /* 사진 — 함수 online-best(앱 서명 주소 · 20261120d) · 미리보기는 코치룸이 직원 권한으로 · 직원(미리보기)에만 「앱 사진 연결 준비 중」 */
-          OnlineBest.mountPhotos(host, PV ? '' : h.code, PV ? { staff: true, staffFiles: PV.bestFiles } : {});
+          OnlineBest.mountPhotos(host, PV ? '' : h.code, PV ? { staff: true, staffFiles: PV.bestFiles, subFetch: PV.bestSubs } : {});   /* 20261201a — 먼저 sub-view 작은 미리보기(DAY 상세와 같은 길) */
           host.onclick = function (e) {
             var t = e.target.closest && e.target.closest('[data-ob-t]');
             if (t) { var on = !t.classList.contains('is-full'); t.classList.toggle('is-full', on); t.setAttribute('aria-expanded', on ? 'true' : 'false'); return; }
@@ -1625,7 +1625,7 @@
           var ms = OnlineRun.months(data, todayISO());
           if (!RUN.ym || ms.indexOf(RUN.ym) < 0) RUN.ym = ms[0];
           var rr = runOf(data, RUN.ym);
-          host.innerHTML = OnlineRun.calHtml(rr, { months: ms, open: RUN.open, staff: !!PV, data: data });   /* 직원(미리보기)만 [다시 받기] (20261120d) · 날짜 → 하루 활동(20261121a) */
+          host.innerHTML = OnlineRun.calHtml(rr, { months: ms, open: RUN.open, staff: !!PV, data: data, more: appMoreHtml(APP.info, true) });   /* 직원(미리보기)만 [다시 받기] (20261120d) · 날짜 → 하루 활동(20261121a) · DAY 상세 안 「앱에서 자세히 보기 ↗」(20261201a) */
           host.onclick = function (e) {
             var rw = e.target.closest && e.target.closest('[data-orn-row]');
             if (rw && OnlineRun.rowTap) { OnlineRun.rowTap(rw, rr, data); return; }
@@ -1643,7 +1643,8 @@
         Promise.all([appData(h.code), SCP]).then(function (x) {
           var data = x[0];
           if (!data) { noData(host, openRecord); return; }
-          host.innerHTML = OnlineRun.recordHtml(data, runOf(data), { scores: Array.isArray(x[1]) ? x[1] : [], parent: d.role !== 'student', staff: !!PV }) +
+          /* 맨 위 「앱에서 자세히 보기 ↗」 — 현강 과제 탭과 같은 부품(appMoreHtml) · 공유 링크 없는 학생은 아무것도 안 그림 (20261201a) */
+          host.innerHTML = appMoreHtml(APP.info) + OnlineRun.recordHtml(data, runOf(data), { scores: Array.isArray(x[1]) ? x[1] : [], parent: d.role !== 'student', staff: !!PV }) +
             '<div id="apDetail">' + apDetailHtml(data) + '</div>';
           host.onclick = function (e) {
             if (ornTap(e, openRecord)) return;

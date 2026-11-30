@@ -231,6 +231,10 @@
       if (!f || !f.invoke || !cur.sid) return Promise.resolve(null);
       return Promise.resolve(f.invoke('online-best', { body: { action: 'files', student: cur.sid, items: items } })).then(function (r) { return r && !r.error && r.data && r.data.ok ? r.data : null; }, function () { return null; });
     },
+    /* 20261201a — 우수 수행 사진 먼저: 허브가 받아 둔 제출물(sub-view staff · 그날 것) 작은 미리보기 */
+    bestSubs: function (day) {
+      return window.SubView && SubView.staffFetch && cur.sid ? SubView.staffFetch(cur.sid, day, day) : Promise.resolve([]);
+    },
 
     /* 과제 기록 — 앱 서버는 학부모 링크 코드로만 받는다 (서버 사이에서만 쓰이고 화면 주소에는 안 나온다) */
     app: function () {

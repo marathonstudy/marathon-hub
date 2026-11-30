@@ -535,18 +535,20 @@
         '<button type="button" class="orn-mnav__b" data-orn-m="' + esc(next) + '"' + (next ? '' : ' disabled') + ' aria-label="다음 달">▶</button></div>' +
       appSegsHtml(r.app) +
       '<div class="orn-cal" role="group" aria-label="날짜별 인증">' + DOW.map(function (d, j) { return '<span class="orn-cal__w' + (j === 0 || j === 6 ? ' is-we' : '') + '">' + d + '</span>'; }).join('') + cells.join('') + '</div>' +
-      (open ? dayHtml(open, o.data) : '<p class="orn-hint">날짜를 누르면 그날 지문 · 활동을 볼 수 있어요</p>') +
+      (open ? dayHtml(open, o.data, o.more) : '<p class="orn-hint">날짜를 누르면 그날 지문 · 활동을 볼 수 있어요</p>') +
       '<ul class="orn-legend">' + legend(false).map(function (k) { var K = KIND[k]; return '<li><i class="orn-k--' + K.c + '">' + (K.i || '') + '</i>' + esc(K.t) + '</li>'; }).join('') + '</ul>' + NOTE +
     '</section>' + listHtml(r, { staff: o.staff, tap: !!(o.data && global.HwCard) });
   }
   /* 날짜 칸 — 그날 지문 · 상태 + (앱 기록이 있으면) 하루 활동 타임라인 · 숙제 한 건 카드 (20261121a) */
-  function dayHtml(x, data) {
+  function dayHtml(x, data, more) {
     var base = dayBase(x);
     if (!data || !global.HwCard || !x.counted || x.pre || x.kind === 'future') return base;
     var its = (x.items && x.items.length ? x.items : HwCard.itemsOn(data, x.date)).filter(function (h) { return h && h.submittedAt; });
     /* DAY 상세 (20261130b) — 📝 그날 제출(사진 · 정답 · 점수 · 지각 · 영역별 · 제출 시각) → 🎬 그 강 영상 열어 봄 → ✍️ 그 주 내 점수
-       (🎬 줄은 HwCard 가 📝 아래에 그리므로 위 칸(dayBase)에서는 뺀다) */
-    return dayBase(x, true).replace(/<\/div>$/, '') + HwCard.dayHtml(data, x.date, { day: x.day, items: its }) + '</div>';
+       (🎬 줄은 HwCard 가 📝 아래에 그리므로 위 칸(dayBase)에서는 뺀다)
+       more — 「앱에서 자세히 보기 ↗」 작은 한 줄(hub.js appMoreHtml · 현강과 같은 부품 · 공유 링크 없는 학생은 빈 글 · 20261201a)
+              앱 공유 리포트는 과제 한 건으로 바로 가는 주소가 없어 리포트 첫 화면으로 열린다 */
+    return dayBase(x, true).replace(/<\/div>$/, '') + HwCard.dayHtml(data, x.date, { day: x.day, items: its }) + (more || '') + '</div>';
   }
   /* 지문 목록 줄 — 날짜를 누르면 그 줄 아래에 하루 활동 · 숙제 카드 (다시 누르면 접기 · 20261121a) */
   function rowTap(btn, r, data) {

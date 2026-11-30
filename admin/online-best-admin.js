@@ -101,11 +101,13 @@
     if (!el || !B.open || !B.data || !window.OnlineBest || el.__obMounted) return;
     el.__obMounted = 1;
     var sid = B.sid;
-    mounting = OnlineBest.mountPhotos(el, '', { staffFiles: staffFiles(sid) }).then(function (res) {
+    /* 20261201a — 먼저 허브가 받아 둔 제출물(sub-view staff) 작은 미리보기 · 못 찾은 것만 앱 서명 주소 */
+    var subFetch = window.SubView && SubView.staffFetch ? function (d) { return SubView.staffFetch(sid, d, d); } : null;
+    mounting = OnlineBest.mountPhotos(el, '', { staffFiles: staffFiles(sid), subFetch: subFetch }).then(function (res) {
       if (B.sid !== sid || !res || !res.wait || B.wait) return;
       B.wait = true;
       var h = el.querySelector('.sc-hint');
-      if (h && !el.querySelector('.oba-wait')) { var p = document.createElement('p'); p.className = 'sc-hint oba-wait'; p.textContent = '📷 앱 사진 연결 준비 중 — 앱에 사진 주소(/api/hub/submission-file)가 생기면 코드 수정 없이 바로 보여요'; h.parentNode.insertBefore(p, h.nextSibling); }
+      if (h && !el.querySelector('.oba-wait')) { var p = document.createElement('p'); p.className = 'sc-hint oba-wait'; p.textContent = '📷 허브에 받아 둔 제출물 주소와 맞지 않는 사진은 자리표시로 둡니다'; h.parentNode.insertBefore(p, h.nextSibling); }
     });
   }
   function itemOf(kind, key) { return ((B.data && B.data[kind]) || []).filter(function (x) { return x.key === key; })[0] || null; }
