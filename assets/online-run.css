@@ -56,6 +56,16 @@
 .orn-day { background: #F8F7FF; border-radius: 12px; padding: 8px 12px; font-size: 13px; overflow-wrap: anywhere; }
 .orn-day p { margin: 2px 0; }
 .orn-day__d { font-weight: 800; color: #5B42D6; }
+/* 20261130a — 📝 과제 / 🎬 영상 나누기 */
+.orn-day__k { font-size: 12px; font-weight: 800; color: var(--ink-mid, #4A4F6A); }
+.orn-day p.orn-day__vid { margin-top: 8px; padding-top: 6px; border-top: 1px dashed #DAD6F0; }
+.orn-day__vid small { display: block; font-size: 11px; color: var(--ink-light, #7A7F99); }
+.orn-vids__ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.orn-vids__ul li { display: grid; grid-template-columns: 58px 1fr auto; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid #F0EFF6; font-size: 13px; }
+.orn-vids__ul li:first-child { border-top: 0; }
+.orn-vids__d { font-weight: 800; color: #5B42D6; font-size: 12px; }
+.orn-vids__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-mid, #4A4F6A); }
+.orn-vids__ul li b { color: #8A8DA3; } .orn-vids__ul li.is-done b { color: #2F8F6E; }
 .orn-gp { margin: 0; font-size: 12.5px; font-weight: 700; color: #8A5A00; }
 
 /* 기록 탭 */

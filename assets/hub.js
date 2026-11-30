@@ -761,15 +761,15 @@
       ? '<p class="awb-wait">' + (w && w.allNew ? '신입생 — 수강 시작 전 기간입니다' : opt.range ? '이 기간에는 과제가 없었습니다' : '아직 과제 시작 전') + '</p>'
       : '<div class="rate-grid rate-grid--three">' +
           ring(pctOf(w.hwDone, w.hwDays), '과제 제출') + ring(pctOf(w.hwOnTime, w.hwDays), '정시 제출') +
-          (w.lecDays ? ring(pctOf(w.lecDone, w.lecDays), '강의 시청') : dashRing('강의 시청')) +
+          (w.lecDays ? ring(pctOf(w.lecDone, w.lecDays), '영상 열어 봄') : dashRing('영상 열어 봄')) +   /* 20261130a — 앱 강의 영상(열기만 해도 기록) · 계산 그대로 */
         '</div>' +
-        '<p class="app-counts num"><span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + w.hwDone + '/' + w.hwDays + '일 제출</span> · 정시 ' + w.hwOnTime + '일 · 강의 ' + w.lecDone + '/' + w.lecDays + '일</p>';
+        '<p class="app-counts num"><span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + w.hwDone + '/' + w.hwDays + '일 제출</span> · 정시 ' + w.hwOnTime + '일 · 🎬 영상 열어 봄 ' + w.lecDone + '/' + w.lecDays + '강</p>';
     /* 전체 누적은 날짜별 기록으로 직접 센다 (토 · 일 주중 복습은 빼고 · 20261030d) — 날짜별 기록이 없을 때만 앱 값 그대로 */
     var tt = opt.total || ((data && data.calendar && data.calendar.length && AppWeek.cumulative) ? AppWeek.cumulative(data, todayISO(), todayISO()) : null);
     var total = tt
-      ? '<p class="awb-total">전체 누적(시작일부터): 과제 ' + tt.hw + '% · 정시 ' + tt.onTime + '% · 강의 ' + (tt.lec == null ? '—' : tt.lec + '%') + '</p>'
+      ? '<p class="awb-total">전체 누적(시작일부터): 과제 ' + tt.hw + '% · 정시 ' + tt.onTime + '% · 영상 열어 봄 ' + (tt.lec == null ? '—' : tt.lec + '%') + '</p>'
       : '<p class="awb-total">전체 누적(시작일부터): 과제 ' + Math.round(Number(s.submissionRate) || 0) + '% · 정시 ' +
-        Math.round(Number(s.onTimeRate) || 0) + '% · 강의 ' + Math.round(Number(s.lectureRate) || 0) + '%</p>';
+        Math.round(Number(s.onTimeRate) || 0) + '% · 영상 열어 봄 ' + Math.round(Number(s.lectureRate) || 0) + '%</p>';
     var inner = '<h2 class="card-title">📱 ' + esc(opt.title || '과제 요약') + '</h2>' +
       (opt.sub ? '<p class="awb-sub">' + opt.sub + '</p>' : '') +
       body + (opt.noTotal ? '' : total) +
@@ -2583,7 +2583,7 @@
       t('과제 제출', (on + late) + '<small>/' + n + '일</small>', pctOf(on + late, n) + '%') +
       t('정시 · 늦게', on + '<small> · </small>' + late, none ? '미제출 ' + none + '일' : '미제출 없음') +
       t('평균 정답률', avg == null ? '—' : avg + '<small>%</small>', items.length ? '과제 ' + items.length + '개' : '') +
-      t('강의 시청', lecN ? lecDone + '<small>/' + lecN + '일</small>' : '—', lecN ? pctOf(lecDone, lecN) + '%' : '') +
+      t('🎬 영상 열어 봄', lecN ? lecDone + '<small>/' + lecN + '강</small>' : '—', lecN ? pctOf(lecDone, lecN) + '% · 강 기준' : '') +   /* 20261130a — 날짜가 아니라 강 기준 · 계산 그대로 */
     '</div>';
   }
 
@@ -2618,7 +2618,6 @@
             (x.items.length >= 2 ? '<span class="ap-muted">과제 ' + x.items.length + '개</span>' : '') +
             (global.HwCard ? x.items.map(HwCard.chipHtml).join('') : '') +            /* 오답정리 · 지문 장악 점수 (20261121a) */
           '</summary><div class="ap-day__body">' +
-            (L && L.videosTotal ? '<p class="ap-lec">▶ 강의 ' + (L.videosDone >= L.videosTotal ? '다 봄' : '안 봄') + '</p>' : '') +
             (x.items.length ? '<ul class="app-recent">' + x.items.map(function (h) {
               var late = AppWeek.lateOf ? AppWeek.lateOf(h, x.date) : !!h.late, sub = AppWeek.kstDay ? AppWeek.kstDay(h.submittedAt) : String(h.submittedAt || '').slice(0, 10);
               var tag = late ? '<span class="app-tag app-tag--late">늦게' + (isDay(sub) ? ' · ' + esc(Lesson.md(sub, false)) + ' 제출' : '') + '</span>' : '<span class="app-tag">정시</span>';
@@ -2634,6 +2633,8 @@
             }).join('') + '</ul>' : '<p class="ap-muted">' + (x.weekend ? '토 · 일은 주중 복습 날입니다 (제출 수에 넣지 않아요)' : x.status === 'exempt' ? '면제한 날입니다 (제출 수에 넣지 않아요)' : x.status === 'today' ? '오늘은 밤 12시 마감 전이에요 (아직 세지 않아요)' : x.status === 'none' ? '제출한 과제가 없습니다' : '과제 기록이 없습니다') + '</p>') +
             /* 그 아래 — 그날 하루 활동 타임라인 + 숙제 한 건 카드 (20261121a · 예전 한 줄 목록은 그대로) */
             (global.HwCard && APD.data && x.items.length ? HwCard.dayHtml(APD.data, x.date) : '') +
+            /* 🎬 앱 강의 영상 — 📝 과제와 섞지 않고 따로 · 강 기준(날짜 아님) · 20261130a */
+            (L && L.videosTotal ? '<p class="ap-lec">🎬 이 날 숙제의 강의 영상 열어 봄 <b class="num">' + L.videosDone + '/' + L.videosTotal + '</b> <small>강 기준 · ' + esc(AppWeek.VID_NOTE || '') + '</small></p>' : '') +
           '</div></details>';
       }).join('') + '</div>';
   }
@@ -2643,7 +2644,7 @@
     list = (list || []).filter(function (l) { return l && (l.title || l.order); }).slice().sort(function (a, b) { return (b.order || 0) - (a.order || 0); });
     if (!list.length) return '';
     return '<details class="card ap-lecs"><summary class="card-title">📚 차시별 진도<span class="card-note">' + list.length + '차시 · 눌러서 펼치기</span></summary>' +
-      '<table class="ap-table"><thead><tr><th>차시</th><th>강의 영상</th><th>과제</th></tr></thead><tbody>' +
+      '<table class="ap-table"><thead><tr><th>차시</th><th>🎬 영상 열어 봄</th><th>📝 과제</th></tr></thead><tbody>' +
       list.map(function (l) {
         return '<tr><td>' + esc(l.title || '') + '</td>' +
           '<td class="num">' + (l.videosTotal ? l.videosDone + '/' + l.videosTotal : '—') + '</td>' +

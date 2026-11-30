@@ -869,6 +869,13 @@ label.hub-btn { cursor: pointer; text-align: center; }
 .aw-sum { padding-left: 6px; font-size: 12px; font-weight: 800; color: var(--ink-deep); white-space: nowrap; text-align: right; line-height: 1.25; }
 .aw-sum small { display: block; font-size: 11px; font-weight: 700; color: var(--ink-light); }
 .aw-legend { margin: 6px 0 0; font-size: 11px; line-height: 1.5; color: var(--ink-light); }
+/* 20261130a — 📝 과제 한 줄 표 · 🎬 영상 열어 봄은 표 아래 강 기준 한 줄 */
+.aw-grid--one .aw-cell.aw-wk { grid-row: auto; min-height: 34px; }
+.aw-vid { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 8px 0 0; padding: 7px 10px; border-radius: 10px; background: #F6F5FB; font-size: 12.5px; }
+.aw-vid__k { font-weight: 800; color: var(--ink-deep); }
+.aw-vid__v { font-weight: 800; color: #4B3BB0; }
+.aw-vid__v--wait { font-weight: 700; color: var(--ink-light); }
+.aw-vid__n { flex-basis: 100%; font-size: 11px; font-weight: 600; color: var(--ink-light); }
 .aw-card { padding: 16px; }
 
 /* 「이번 주」 — 레포트 주 기준 (20261024a) */

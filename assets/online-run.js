@@ -297,7 +297,28 @@
   }
 
   /* ---------- 화면 조각 ---------- */
-  var NOTE = '<p class="orn-note">영상·퀴즈는 참고로만 보여요 · 구간은 앱의 숙제 정시 제출 기록으로 정해져요</p>';
+  var NOTE = '<p class="orn-note">날짜 칸은 📝 숙제 제출만 · 🎬 영상 열어 봄 · 퀴즈는 참고로만 보여요 · 구간은 앱의 숙제 정시 제출 기록으로 정해져요</p>';
+  var VID_NOTE = '언제 열었는지는 아직 앱에서 받지 못함';
+  /* 🎬 강(회차)별 영상 열어 봄 (20261130a · 기록 탭) — 그 달 숙제가 걸린 강만 · DAY 최신순 · 앱은 영상 화면을 열면 「열어 봄」 */
+  function lecVidsHtml(data, r) {
+    var ix = index(data || {}), seen = {}, rows = [];
+    r.days.forEach(function (x) {
+      if (!x.counted || !x.order || x.date > r.today || seen[x.order]) return;
+      var l = ix.lec[String(x.order)];
+      if (!l || !(+l.videosTotal > 0)) return;
+      seen[x.order] = 1;
+      rows.push({ day: x.day, date: x.date, title: x.title, done: +l.videosDone || 0, total: +l.videosTotal });
+    });
+    if (!rows.length) return '';
+    rows.reverse();
+    var done = rows.filter(function (y) { return y.done >= y.total; }).length;
+    return '<section class="card orn-rec orn-vids"><h2 class="card-title">🎬 강의 영상 열어 봄 <span class="card-note">' + esc(monthName(r.ym)) + ' · 강 ' + done + '/' + rows.length + '개 다 열어 봄</span></h2>' +
+      '<p class="orn-hint">강(회차) 기준이에요 · ' + esc(VID_NOTE) + ' · 앱은 영상 화면을 열면 「열어 봄」으로 적어요</p>' +
+      '<ul class="orn-vids__ul">' + rows.map(function (y) {
+        return '<li class="' + (y.done >= y.total ? 'is-done' : '') + '"><span class="orn-vids__d num">' + (y.day ? 'DAY ' + y.day : esc(md(y.date))) + '</span>' +
+          '<span class="orn-vids__t">' + esc(cleanTitle(y.title) || md(y.date) + ' 강의') + '</span><b class="num">' + y.done + '/' + y.total + '</b></li>';
+      }).join('') + '</ul></section>';
+  }
   /* 학생 · 학부모 — 앱 기준 (기준 % · 금액 없음) */
   function appLine(s) {
     if (s.state === 'done') return s.no + '구간 완주! 🏁';
@@ -555,10 +576,13 @@
       if (x.kind === 'golden') rows.push('골든패스로 인정(허브 기준)');
       if (x.kind === 'excused') rows.push('사정 인정(허브 기준)');
       if (x.kind === 'miss') rows.push('이 날은 인증이 없었어요');
-      if (x.vids) rows.push('영상 열어 봄 ' + x.vids.done + '/' + x.vids.total + ' <small>(참고)</small>');
       if (x.quiz != null) rows.push('퀴즈 답 ' + (x.quiz ? '제출' : '아직') + ' <small>(참고)</small>');
     }
-    return '<div class="orn-day" id="ornDay"><p class="orn-day__d num">' + esc(mdw(x.date)) + '</p>' + rows.map(function (t) { return '<p>' + t + '</p>'; }).join('') + '</div>';
+    /* 📝 과제(숙제 제출)와 🎬 앱 강의 영상을 나눠서 (20261130a) — 영상은 날짜가 아니라 이 날 숙제가 걸린 강(회차) 기준 · 언제 열었는지는 앱이 아직 안 보냄 */
+    var vid = x.counted && x.vids ? '<p class="orn-day__vid">🎬 ' + (x.day ? 'DAY ' + x.day + ' ' : '') + '강의 영상 열어 봄 <b class="num">' + x.vids.done + '/' + x.vids.total + '</b>' +
+      '<small>강(회차) 기준 · ' + esc(VID_NOTE) + '</small></p>' : '';
+    return '<div class="orn-day" id="ornDay"><p class="orn-day__d num">' + esc(mdw(x.date)) + '</p>' +
+      (x.counted ? '<p class="orn-day__k">📝 과제</p>' : '') + rows.map(function (t) { return '<p>' + t + '</p>'; }).join('') + vid + '</div>';
   }
 
   /* 기록 탭 (학생 · 학부모) */
@@ -587,6 +611,7 @@
       '<div class="orn-kpis"><div><b class="num">' + r.okN + '회</b><span>정시 인증 (' + r.n + '회차 중)</span></div>' +
       '<div><b class="num">' + (doneN == null ? '확인 전' : doneN + '/3') + '</b><span>완주 구간</span></div>' +
       '<div><b class="num">' + r.streak + '일</b><span>연속 인증</span></div></div></section>';
+    html += lecVidsHtml(data, r);
     html += '<section class="card orn-rec"><h2 class="card-title">🎯 파트별 정답률 <span class="card-note">지금까지 누적</span></h2>' +
       (list.length ? '<ul class="orn-parts">' + list.map(function (p) {
         return '<li><span class="orn-parts__n">' + esc(p.name) + '</span><span class="orn-bar"><i style="width:' + p.rate + '%"></i></span><b class="num">' + p.rate + '%</b><small class="num">' + p.k + '/' + p.n + '문항</small></li>';

@@ -102,15 +102,15 @@
     var ev = [], L = lectureOn(data, date);
     if (L) {
       var va = kst(L.va), na = kst(L.na);
-      if (va && va.hm) ev.push({ t: va.t, hm: va.hm, d: va.day, k: 'v', s: '영상 코칭 시청' });
-      else if (num(L.videosTotal) > 0 && num(L.videosDone) >= L.videosTotal) ev.push({ t: Infinity, hm: '', k: 'v', s: '영상 코칭 다 봄' });
-      if (na && na.hm) ev.push({ t: na.t, hm: na.hm, d: na.day, k: 'n', s: '필기노트 열어 봄' });
+      /* 20261130a — 날짜에는 실제로 연 시각이 그날일 때만(앱이 보내 줄 때) · 시각 없는 「다 봄」은 날짜에서 빼고 🎬 강 기준 줄로(lecVidHtml) */
+      if (va && va.hm && va.day === date) ev.push({ t: va.t, hm: va.hm, d: va.day, k: 'v', s: '🎬 강의 영상 열어 봄' });
+      if (na && na.hm && na.day === date) ev.push({ t: na.t, hm: na.hm, d: na.day, k: 'n', s: '필기노트 열어 봄' });
     }
     (items || itemsOn(data, date)).forEach(function (h) {
       var s = kst(h.submittedAt);
       if (!s) return;
       var bits = scoreBits(h, data);
-      ev.push({ t: s.t, hm: s.hm, d: s.day, k: 'h', s: (h.re ? '반려 후 다시 제출' : '숙제 제출') + ' (' + (h.late ? '늦게' : '정시') + ')',
+      ev.push({ t: s.t, hm: s.hm, d: s.day, k: 'h', s: '📝 ' + (h.re ? '반려 후 다시 제출' : '숙제 제출') + ' (' + (h.late ? '늦게' : '정시') + ')',
                 sub: [bits.join(' · '), txt(h.sp) ? '스스로 칭찬 ' + txt(h.sp) : '', txt(h.im) ? '발전 ' + txt(h.im) : '', txt(h.qa) ? '퀴즈 답 ' + txt(h.qa) : ''].filter(Boolean) });
       var f = kst(h.fbAt);
       if (txt(h.fb)) ev.push({ t: f ? f.t : s.t + 1, hm: f ? f.hm : '', d: f ? f.day : '', k: 'f', s: '선생님 피드백' });
@@ -165,7 +165,7 @@
     var k = function (v, label) { return '<div><b class="num">' + v + '</b><span>' + esc(label) + '</span></div>'; };
     var mon = (+ym.slice(5, 7)) + '월';
     var html = '<section class="card hwm"><h2 class="card-title">🗂️ ' + esc(mon) + ' 활동 한눈에</h2><div class="hwm-k">' +
-      k(its.length + '회', '숙제 제출') + k(on + '회', '정시 제출') + k(vids + '편', '영상 시청') + (anyNote ? k(notes + '회', '필기노트 열어 봄') : '') +
+      k(its.length + '회', '숙제 제출') + k(on + '회', '정시 제출') + k(vids + '편', '🎬 강의 영상 열어 봄') + (anyNote ? k(notes + '회', '필기노트 열어 봄') : '') +
       k(fb + '개', '선생님 피드백') + k(self + '개', '스스로 쓴 칭찬 · 발전') + '</div>';
     if (av.wa || av.tc) {
       var days = {};

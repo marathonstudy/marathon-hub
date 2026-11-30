@@ -12,7 +12,8 @@
    날마다
      과제 줄  ● 정시 · △ 늦게 · ✕ 미제출 (그날 과제가 없으면 빈칸, 아직 오지 않은 날은 흐리게 · 20261101n)
      강의 줄  그날 강 번호의 강의 영상을 다 봤으면 ✓, 아니면 –   (강 번호는 화면에 보여 주지 않는다)
-   오른쪽에 「n/5일 제출」 · 평균 정답률, 「n/5일 시청」. 5 = 그 기간에 과제가 있었던 평일 수
+       → 20261130a 화면에서는 날짜 칸에서 빼고 표 아래 「🎬 영상 열어 봄 · 강의 n/m개」 한 줄로(vidLineHtml · 계산 lecDone/lecDays 그대로)
+   오른쪽에 「n/5일 제출」 · 평균 정답률. 5 = 그 기간에 과제가 있었던 평일 수
    토 · 일 = 「주중 복습」 (20261030d) — 앱 기록이 없어도 늘 「주중 복습」 칸(옅은 색 · 과제 · 강의 두 줄을 한 칸으로),
      그날 앱에 제출한 기록이 있으면 「주중 복습 ✓」. 미제출로 치지 않고 제출률 · 정시율 · 강의 시청률의 분자 · 분모에서 모두 뺀다
      (compute · cumulative · 이것을 쓰는 「오늘」 앱 과제 알림 · AI 초안 수치 · 누적 추이가 모두 같이)
@@ -37,9 +38,9 @@
   'use strict';
 
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
-  var LEGEND = '● 정시 제출 △ 늦게 제출 ✕ 미제출 / ✓ 그날 강의 영상을 다 봄 – 아직 안 봄 / 오늘은 밤 12시 마감 전이라 아직 안 냈으면 「오늘」(세지 않음) / ' +
+  var LEGEND = '📝 날짜 칸은 과제(숙제 제출)만: ● 정시 제출 △ 늦게 제출 ✕ 미제출 / 오늘은 밤 12시 마감 전이라 아직 안 냈으면 「오늘」(세지 않음) / ' +
                '토 · 일은 주중 복습 날이라 제출 수에 넣지 않아요(앱에 제출하면 ✓). ' +
-               '강의는 오늘까지 본 것을 기준으로 표시돼요. 지난 강의를 나중에 봐도 ✓로 바뀝니다.';
+               '🎬 영상 열어 봄은 강(회차) 기준이에요 — 앱은 영상 화면을 열면 「열어 봄」으로 적고, 지난 강의를 나중에 열어도 늘어나요.';
 
   function valid(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')); }
   function addDays(iso, n) {
@@ -303,6 +304,16 @@
 
   function md(iso) { return (+iso.slice(5, 7)) + '/' + (+iso.slice(8, 10)); }
 
+  /* 🎬 앱 강의 영상 한 줄 (20261130a) — 날짜 칸이 아니라 강(회차) 기준 · 「시청」이 아니라 「열어 봄」(앱은 영상 화면을 열기만 해도 기록)
+     n = 영상을 다 열어 본 강 · m = 그 기간 숙제가 걸린 강(= 예전 「n/m일 시청」과 같은 수 · 계산 그대로) · 언제 열었는지는 앱이 아직 안 보냄
+     러닝노트 레포트 7칸 표 · 과제 탭 · 온라인 완주 달력 · 기록이 같이 쓴다 */
+  var VID_NOTE = '언제 열었는지는 아직 앱에서 받지 못함';
+  function vidLineHtml(done, total, pending) {
+    var v = pending && !total ? '<span class="aw-vid__v aw-vid__v--wait">아직 강의 전</span>'
+      : total ? '<span class="aw-vid__v num">강의 ' + done + '/' + total + '개</span>' : '<span class="aw-vid__v aw-vid__v--wait">이 기간 강의 영상 없음</span>';
+    return '<p class="aw-vid"><span class="aw-vid__k">🎬 영상 열어 봄</span>' + v + '<small class="aw-vid__n">강(회차) 기준 · ' + VID_NOTE + '</small></p>';
+  }
+
   /* opt.pending — 진행 중 기간: 과제 · 강의가 있는 날이 아직 없으면 「0/0일」 대신 「아직 과제 시작 전」 · 「아직 강의 전」 */
   function tableHtml(w, opt) {
     if (!w) return '';
@@ -329,28 +340,26 @@
                (mark || '<span class="aw-blank" aria-hidden="true"></span>') + '<span class="sr-only">' + esc(tip) + '</span></span>';
       }).join('');
     }
-    return '<div class="aw" role="group" aria-label="' + esc(md(w.from) + '~' + md(w.to) + ' 과제 · 강의') + '">' +
-      '<div class="aw-grid" style="' + cols + '">' +
+    return '<div class="aw" role="group" aria-label="' + esc(md(w.from) + '~' + md(w.to) + ' 과제 · 영상') + '">' +
+      '<div class="aw-grid aw-grid--one" style="' + cols + '">' +
         '<span class="aw-head"></span>' +
         w.days.map(function (d) { return '<span class="aw-head aw-day"><b class="num">' + md(d.date).split('/')[1] + '</b>' + d.dow + '</span>'; }).join('') +
         '<span class="aw-head"></span>' +
-        '<span class="aw-label">과제</span>' + cells('hw') +
+        '<span class="aw-label">📝<span class="sr-only"> 과제</span></span>' + cells('hw') +
         (w.allNew ? '<span class="aw-sum aw-sum--new">신입생</span>'
           : pending && !w.hwDays ? '<span class="aw-sum aw-sum--wait">아직 과제 시작 전</span>'
           : '<span class="aw-sum aw-sum--' + tone(w.hwDone, w.hwDays) + ' num">' + w.hwDone + '/' + w.hwDays + '일 제출' + (w.rate != null ? '<small>정답률 ' + w.rate + '%</small>' : '') +
             (w.wa != null || w.tc != null ? '<small class="aw-sum__sc">' + [w.wa != null ? '오답정리 평균 ' + w.wa + '점' : '', w.tc != null ? '지문 장악 평균 ' + w.tc + '점' : ''].filter(Boolean).join(' · ') + '</small>' : '') + '</span>') +
-        '<span class="aw-label">강의</span>' + cells('lec') +
-        (w.allNew ? '<span class="aw-sum aw-sum--new">신입생</span>'
-          : pending && !w.lecDays ? '<span class="aw-sum aw-sum--wait">아직 강의 전</span>'
-          : '<span class="aw-sum num">' + w.lecDone + '/' + w.lecDays + '일 시청</span>') +
       '</div>' +
+      /* 🎬 앱 강의 영상 — 날짜 칸에서 빼고 강(회차) 기준 한 줄로 (20261130a · 앱은 언제 열었는지 아직 안 보냄 · 계산 lecDone/lecDays 그대로) */
+      (w.allNew ? '' : vidLineHtml(w.lecDone, w.lecDays, pending)) +
       '<p class="aw-legend">' + esc(LEGEND + (w.days.some(function (d) { return d.hw === 'exempt'; }) ? ' 「면제」인 날은 제출 수에 넣지 않아요.' : '')) + '</p>' +
       (w.days.some(function (d) { return d.hw === 'onTime' || d.hw === 'late' || d.hw === 'none' || d.hw === 'today'; }) ? '<p class="aw-tap">과제 칸(● △ ✕)을 누르면 그날 활동을 볼 수 있어요</p>' : '') +
       '<div class="hwx" data-hwx hidden></div>' +
     '</div>';
   }
 
-  global.AppWeek = { compute: compute, tableHtml: tableHtml, hwRate: hwRate, tone: tone, LEGEND: LEGEND, HW_MARK: HW_MARK, HW_TIP: HW_TIP,
+  global.AppWeek = { compute: compute, tableHtml: tableHtml, vidLineHtml: vidLineHtml, VID_NOTE: VID_NOTE, hwRate: hwRate, tone: tone, LEGEND: LEGEND, HW_MARK: HW_MARK, HW_TIP: HW_TIP,
                      lastWeek: lastWeek, startOf: startOf, cumulative: cumulative, forLesson: forLesson,
                      isWeekend: isWeekend, subDaysOf: subDaysOf, withFix: withFix,
                      normalize: normalize, hwDateOf: hwDateOf, orderDays: orderDays, lateOf: lateOf, cleanTitle: cleanTitle, partOf: partOf, genreOf: genreOf, kstDay: kstDay, titleDate: titleDate };
