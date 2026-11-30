@@ -1375,6 +1375,9 @@
     else if (!/^[A-Za-z0-9]{20,64}$/.test(h.code)) { stopScreen(root, 'nocode'); return; }
 
     rpc('hub_get', { p_code: h.code }).then(function (d) {
+      /* DAY 상세(hw-card.js) — 제출 사진은 그 학생 링크로만(미리보기는 없음) · 주간 점수는 본인 것만 (20261130b) */
+      var SCP = d && d.ok ? rpc('hub_scores', { p_code: h.code }).catch(function () { return null; }) : Promise.resolve(null);
+      if (global.HwCard && HwCard.setCtx) HwCard.setCtx({ code: PV ? '' : h.code, scoresP: SCP });
       if (PV) previewBand();          /* 공개 여부를 안 뒤 띠 글을 다시 */
       if (!d || !d.ok) {
         /* 남겨 둔 로그인이 더 이상 열리지 않으면(재발급 · 퇴원) 지우고 입구 안내 */
@@ -1637,7 +1640,7 @@
         var host = $('#panelApp');
         host.innerHTML = appWaitHtml();
         host.onclick = null;
-        Promise.all([appData(h.code), Promise.resolve().then(function () { return rpc('hub_scores', { p_code: h.code }); }).catch(function () { return null; })]).then(function (x) {
+        Promise.all([appData(h.code), SCP]).then(function (x) {
           var data = x[0];
           if (!data) { noData(host, openRecord); return; }
           host.innerHTML = OnlineRun.recordHtml(data, runOf(data), { scores: Array.isArray(x[1]) ? x[1] : [], parent: d.role !== 'student', staff: !!PV }) +
@@ -1763,7 +1766,7 @@
           run: function () { return global.OnlineRun && MODE.online ? { compute: function (data) { return runOf(data); }, parent: d.role !== 'student' } : null; },   /* 학부모 링크는 요약 카드 (20261117c) */   /* 온라인 마라톤 완주 현황 카드 (20261117a) */
           mode: function () { return MODE; },                                       /* 온라인 반만인지 · 반 이름 줄 (20261114g) */
           /* 학습 분석 — 오답정리 · 지문 장악 점수 숫자만 (migration-101 · 없으면 그 칸 없음 · 20261110l) */
-          scoresP: rpc('hub_scores', { p_code: h.code }).catch(function () { return null; }),
+          scoresP: SCP,
           go: function (v) {
             if (v === 'report' || v === 'report-cats') { $('#tabReport').classList.remove('has-new'); select('report'); showLatest(); navPush('week'); }
             /* 능력치를 누르면 — 레포트 탭 「🎯 영역별 정답률」까지 내려 준다 (과제 기록은 이미 받아 둠 · 칸이 그려질 때까지 잠깐 기다림 · 20261110h) */
@@ -2632,7 +2635,7 @@
               '</li>';
             }).join('') + '</ul>' : '<p class="ap-muted">' + (x.weekend ? '토 · 일은 주중 복습 날입니다 (제출 수에 넣지 않아요)' : x.status === 'exempt' ? '면제한 날입니다 (제출 수에 넣지 않아요)' : x.status === 'today' ? '오늘은 밤 12시 마감 전이에요 (아직 세지 않아요)' : x.status === 'none' ? '제출한 과제가 없습니다' : '과제 기록이 없습니다') + '</p>') +
             /* 그 아래 — 그날 하루 활동 타임라인 + 숙제 한 건 카드 (20261121a · 예전 한 줄 목록은 그대로) */
-            (global.HwCard && APD.data && x.items.length ? HwCard.dayHtml(APD.data, x.date) : '') +
+            (global.HwCard && APD.data && x.items.length ? HwCard.dayHtml(APD.data, x.date, { noVid: true }) : '') +   /* 🎬 은 바로 아래 한 줄(20261130b) */
             /* 🎬 앱 강의 영상 — 📝 과제와 섞지 않고 따로 · 강 기준(날짜 아님) · 20261130a */
             (L && L.videosTotal ? '<p class="ap-lec">🎬 이 날 숙제의 강의 영상 열어 봄 <b class="num">' + L.videosDone + '/' + L.videosTotal + '</b> <small>강 기준 · ' + esc(AppWeek.VID_NOTE || '') + '</small></p>' : '') +
           '</div></details>';

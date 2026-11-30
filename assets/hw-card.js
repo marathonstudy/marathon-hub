@@ -78,27 +78,55 @@
   function bubble(label, t, cls) {
     return '<div class="hwc-bub ' + cls + '"><span class="hwc-bub__n">' + esc(label) + '</span>' + longText(t, '') + '</div>';
   }
-  /* 「숙제 한 건」 카드 — o.date(지문 날짜) · o.day(DAY) · o.open(details 펼침) · o.fold(접어 두기) */
+  /* DAY 상세 (20261130b) — 학생 글(스스로 칭찬 · 발전 · 메시지) · 선생님 답변 · 마라토니 코멘트 · 반려 사유는 칸만 잡아 두고 숨김
+     (앱이 보내 주고 원장님이 켜면 WORDS = true · .local/리플릿_학생글_피드백.md) · AI 채점 근거는 받지도 보이지도 않음 */
+  var WORDS = false;
+  var CTX = { code: '', scores: null };
+  function setCtx(o) {
+    o = o || {};
+    CTX.code = /^[A-Za-z0-9]{20,64}$/.test(String(o.code || '')) ? String(o.code) : '';
+    CTX.scores = null;
+    if (o.scoresP && o.scoresP.then) o.scoresP.then(function (v) { CTX.scores = Array.isArray(v) ? v : []; }, function () { CTX.scores = []; });
+  }
+  /* 영역별 결과 — 앱 categoryResults(parts: c 영역 · k 맞힘 · n 문항) */
+  function partsHtml(h) {
+    var ps = (h && Array.isArray(h.parts) ? h.parts : []).filter(function (p) { return p && +p.n > 0; });
+    if (!ps.length) return '';
+    return '<p class="hwc-parts num"><b>영역별</b>' + ps.map(function (p) { return '<span>' + esc(String(p.c || '기타')) + ' ' + (+p.k || 0) + '/' + (+p.n) + '</span>'; }).join('') + '</p>';
+  }
+  /* 학생 글 · 피드백 자리 (숨김) — 칸 이름만 · 값은 넣지 않는다 */
+  function wordSlots() {
+    return '<div class="hwc-words" data-hwc-words hidden>' + ['selfPraise', 'improvement', 'studentMessage', 'teacherFeedback', 'aiFeedback', 'rejectionReason'].map(function (k) {
+      return '<div class="hwc-slot" data-slot="' + k + '"></div>'; }).join('') + '</div>';
+  }
+
+  /* 「숙제 한 건」 카드 — o.date(지문 날짜) · o.day(DAY) · o.open(details 펼침) · o.fold(접어 두기)
+     o.detail(DAY 상세 — 제출 시각 늘 · 영역별 결과 · 제출 사진 · PDF 칸 · 학생 글 · 피드백은 숨긴 칸만) */
   function itemHtml(h, data, o) {
     o = o || {};
-    var date = o.date || dayOf(h, data), day = o.day || (+h.day > 0 ? +h.day : 0), sub = kst(h.submittedAt);
+    var date = o.date || dayOf(h, data), day = o.day || (+h.day > 0 ? +h.day : 0), sub = kst(h.submittedAt), det = !!o.detail, words = !det || WORDS;
     var head = '<div class="hwc-h"><span class="hwc-d num">' + (valid(date) ? esc(mdw(date)) : '') + (day ? ' · DAY ' + day : '') + '</span>' +
       (h.re ? '<span class="hwc-tag hwc-tag--re">다시 제출</span>' : h.rj ? '<span class="hwc-tag hwc-tag--rj">반려 · 다시 내기</span>' : '') +
       (!h.submittedAt ? '<span class="hwc-tag hwc-tag--miss">미제출</span>' : h.late ? '<span class="hwc-tag hwc-tag--late">늦게 제출</span>' : '<span class="hwc-tag">정시 제출</span>') + '</div>' +
       '<p class="hwc-t">' + esc(titleOf(h)) + '</p>';
     var bits = h.submittedAt ? scoreBits(h, data) : [];
     var body = (bits.length ? '<p class="hwc-s num">' + bits.map(function (b) { return '<span' + (/채점 전/.test(b) ? ' class="is-wait"' : '') + '>' + esc(b) + '</span>'; }).join('') + '</p>' : '') +
-      (sub && sub.day !== date && sub.hm ? '<p class="hwc-at num">' + esc(md(sub.day) + ' ' + sub.hm) + ' 제출</p>' : '') +
-      (txt(h.sp) ? bubble('스스로 칭찬해 주고 싶은 점', txt(h.sp), 'hwc-bub--me') : '') +
-      (txt(h.im) ? bubble('발전하고 싶은 점', txt(h.im), 'hwc-bub--me') : '') +
-      (txt(h.qa) ? bubble('영상 강의 퀴즈 답변', txt(h.qa), 'hwc-bub--q') : '') +
-      (txt(h.fb) ? bubble('선생님 피드백', txt(h.fb), 'hwc-bub--t') : '');
+      (det && sub && sub.hm ? '<p class="hwc-at num">' + esc(md(sub.day) + ' ' + sub.hm) + ' 제출' + (h.late ? ' · 늦게' : ' · 정시') + '</p>'
+        : sub && sub.day !== date && sub.hm ? '<p class="hwc-at num">' + esc(md(sub.day) + ' ' + sub.hm) + ' 제출</p>' : '') +
+      (det ? partsHtml(h) : '') +
+      (det && sub && CTX.code ? '<div class="hwd-files" data-hwd-files data-day="' + esc(sub.day) + '" data-title="' + esc(String(h.title || '').slice(0, 200)) + '"></div>' : '') +
+      (words && txt(h.sp) ? bubble('스스로 칭찬해 주고 싶은 점', txt(h.sp), 'hwc-bub--me') : '') +
+      (words && txt(h.im) ? bubble('발전하고 싶은 점', txt(h.im), 'hwc-bub--me') : '') +
+      (words && txt(h.qa) ? bubble('영상 강의 퀴즈 답변', txt(h.qa), 'hwc-bub--q') : '') +
+      (words && txt(h.fb) ? bubble('선생님 피드백', txt(h.fb), 'hwc-bub--t') : '') +
+      (det && !WORDS ? wordSlots() : '');
     if (o.fold) return '<details class="hwc hwc--fold"' + (o.open ? ' open' : '') + '><summary>' + head + (bits.length ? '<p class="hwc-s hwc-s--sum num">' + esc(bits.join(' · ')) + '</p>' : '') + '</summary>' + body + '</details>';
-    return '<article class="hwc">' + head + body + '</article>';
+    return '<article class="hwc' + (det ? ' hwc--day' : '') + '">' + head + body + '</article>';
   }
 
-  /* 하루 활동 타임라인 — 시간 순서 · 빠진 값은 그 줄만 숨김 */
-  function timeline(data, date, items) {
+  /* 하루 활동 타임라인 — 시간 순서 · 빠진 값은 그 줄만 숨김 · o.detail(DAY 상세)면 학생 글 · 선생님 피드백 줄은 숨김(WORDS) */
+  function timeline(data, date, items, o) {
+    var words = !(o && o.detail) || WORDS;
     var ev = [], L = lectureOn(data, date);
     if (L) {
       var va = kst(L.va), na = kst(L.na);
@@ -111,9 +139,9 @@
       if (!s) return;
       var bits = scoreBits(h, data);
       ev.push({ t: s.t, hm: s.hm, d: s.day, k: 'h', s: '📝 ' + (h.re ? '반려 후 다시 제출' : '숙제 제출') + ' (' + (h.late ? '늦게' : '정시') + ')',
-                sub: [bits.join(' · '), txt(h.sp) ? '스스로 칭찬 ' + txt(h.sp) : '', txt(h.im) ? '발전 ' + txt(h.im) : '', txt(h.qa) ? '퀴즈 답 ' + txt(h.qa) : ''].filter(Boolean) });
+                sub: [bits.join(' · '), words && txt(h.sp) ? '스스로 칭찬 ' + txt(h.sp) : '', words && txt(h.im) ? '발전 ' + txt(h.im) : '', words && txt(h.qa) ? '퀴즈 답 ' + txt(h.qa) : ''].filter(Boolean) });
       var f = kst(h.fbAt);
-      if (txt(h.fb)) ev.push({ t: f ? f.t : s.t + 1, hm: f ? f.hm : '', d: f ? f.day : '', k: 'f', s: '선생님 피드백' });
+      if (words && txt(h.fb)) ev.push({ t: f ? f.t : s.t + 1, hm: f ? f.hm : '', d: f ? f.day : '', k: 'f', s: '선생님 피드백' });
     });
     if (!ev.length) return '';
     ev.sort(function (a, b) { return a.t - b.t; });
@@ -122,13 +150,78 @@
         (e.sub ? e.sub.map(function (x) { return '<span class="hwt-sub">' + esc(x.length > 60 ? x.slice(0, 58) + '…' : x) + '</span>'; }).join('') : '') + '</div></li>';
     }).join('') + '</ol>';
   }
-  /* 날짜 하나 — 타임라인 + 그날 「숙제 한 건」 카드 · o.day(DAY) · o.items(그날 숙제 — 온라인 반 달력이 고른 것 · 없으면 지문 날짜로 찾음) */
+  /* 🎬 그 강(이 날 숙제가 걸린 회차) 영상 열어 봄 — 날짜가 아니라 강 기준 (20261130a · b) */
+  var VID_NOTE = '언제 열었는지는 아직 앱에서 받지 못함';
+  function vidHtml(data, date, day) {
+    var L = lectureOn(data, date);
+    if (!L || !(num(L.videosTotal) > 0)) return '';
+    return '<p class="hwd-vid">🎬 ' + (day ? 'DAY ' + day + ' ' : '이 날 숙제의 ') + '강의 영상 열어 봄 <b class="num">' + (num(L.videosDone) || 0) + '/' + L.videosTotal + '</b>' +
+      '<small>강(회차) 기준 · ' + esc(VID_NOTE) + '</small></p>';
+  }
+  /* 그 주(월 ~ 일) 내 점수 — 본인 것만 · 다른 학생 비교 · 순위 · AI 근거 없음
+     ① 앱 선생님 점수(history wa · tc) 평균 ② 주간 점수(king_scores · hub_scores — 숫자만) */
+  function weekOf(date) {
+    var t = Date.parse(date + 'T00:00:00Z'), w = new Date(t).getUTCDay(), mon = t - ((w + 6) % 7) * 864e5;
+    var f = function (x) { return new Date(x).toISOString().slice(0, 10); };
+    return { from: f(mon), to: f(mon + 6 * 864e5) };
+  }
+  function weekScoresHtml(data, date) {
+    if (!valid(date)) return '';
+    var wk = weekOf(date), av = avg(data, wk.from, wk.to), rows = [];
+    if (av.wa || av.tc) rows.push('<span>선생님 채점 — ' + esc(avgText(av)) + '</span>');
+    var ks = (CTX.scores || []).filter(function (x) { return x && valid(x.d) && x.d >= wk.from && x.d <= wk.to && isFinite(+x.s); });
+    var kv = function (k) { var v = ks.filter(function (x) { return x.k === k; }).map(function (x) { return Math.round(+x.s); }); return v.length ? v[v.length - 1] : null; };
+    var kw = kv('wrong'), kt = kv('text');
+    if (kw != null || kt != null) rows.push('<span>주간 점수 — ' + esc([kw != null ? '오답정리 ' + kw + '점' : '', kt != null ? '지문 장악 ' + kt + '점' : ''].filter(Boolean).join(' · ')) + '</span>');
+    if (!rows.length) return '';
+    return '<div class="hwd-wk"><p class="hwd-wk__t num">✍️ 그 주(' + esc(md(wk.from) + '~' + md(wk.to)) + ') 내 점수</p>' + rows.join('') + '</div>';
+  }
+  /* 날짜 하나 (DAY 상세 · 20261130b) — 📝 그날 제출한 과제(타임라인 · 숙제 한 건 카드: 제출 사진 · PDF · 정답 · 점수 · 지각 · 영역별 · 제출 시각)
+       → 🎬 그 강 영상 열어 봄 x/y → ✍️ 그 주 내 점수
+     o.day(DAY) · o.items(그날 숙제 — 온라인 반 달력이 고른 것 · 없으면 지문 날짜로 찾음) · o.noVid(🎬 줄은 부르는 쪽이 따로 그림) */
   function dayHtml(data, date, o) {
     o = o || {};
-    var its = (o.items || itemsOn(data, date)).filter(function (h) { return h && (h.submittedAt || h.title); }), tl = timeline(data, date, its);
-    if (!tl && !its.length) return '<div class="hwd"><p class="hwd-none">이 날은 앱 활동 기록이 없어요</p></div>';
-    return '<div class="hwd"><p class="hwd-t num">' + esc(mdw(date)) + ' 하루 활동</p>' + tl +
-      (its.length ? '<div class="hwd-cards">' + its.map(function (h) { return itemHtml(h, data, { date: date, day: o.day }); }).join('') + '</div>' : '') + '</div>';
+    var its = (o.items || itemsOn(data, date)).filter(function (h) { return h && (h.submittedAt || h.title); }), tl = timeline(data, date, its, { detail: true });
+    var vid = o.noVid ? '' : vidHtml(data, date, o.day), wks = weekScoresHtml(data, date);
+    if (!tl && !its.length && !vid && !wks) return '<div class="hwd"><p class="hwd-none">이 날은 앱 활동 기록이 없어요</p></div>';
+    return '<div class="hwd"><p class="hwd-t num">' + esc(mdw(date)) + (o.day ? ' · DAY ' + o.day : '') + ' 하루 활동</p>' +
+      '<p class="hwd-k">📝 그날 제출한 과제</p>' +
+      (tl || its.length ? tl + (its.length ? '<div class="hwd-cards">' + its.map(function (h) { return itemHtml(h, data, { date: date, day: o.day, detail: true }); }).join('') + '</div>' : '')
+        : '<p class="hwd-none">이 날 낸 과제가 없어요</p>') +
+      vid + wks + '</div>';
+  }
+
+  /* 제출 사진 · PDF 작은 미리보기 (DAY 상세) — 화면에 보일 때만 그 학생 링크로 그날 것만 받아(sub-view · hub_sub_list) 그 숙제 이름과 같은 것만 · 누르면 크게(SubView 크게 보기) */
+  var FILES = {};
+  function filesOf(day) {
+    if (!FILES[day]) FILES[day] = global.SubView && SubView.hubFetch ? SubView.hubFetch(CTX.code, day, day).then(function (d) { return (d && d.files) || []; }, function () { return []; }) : Promise.resolve([]);
+    return FILES[day];
+  }
+  function fillFiles(el) {
+    if (!el || el.getAttribute('data-done')) return;
+    el.setAttribute('data-done', '1');
+    var day = el.getAttribute('data-day'), title = el.getAttribute('data-title') || '';
+    if (!CTX.code || !valid(day)) return;
+    el.innerHTML = '<p class="hwd-files__w">제출 사진 불러오는 중…</p>';
+    filesOf(day).then(function (all) {
+      var same = all.filter(function (f) { return f && String(f.title || '') === title; });
+      var list = same.length ? same : all.filter(function (f) { return f; });      /* 이름이 맞는 것이 없으면(예전 기록) 그날 낸 것 모두 */
+      if (!el.isConnected) return;
+      if (!list.length) { el.innerHTML = ''; return; }
+      el.setAttribute('data-sv-host', '');
+      el._sv = { files: list };
+      el.innerHTML = '<p class="hwd-files__t">제출 사진 · PDF <small>' + list.length + '개 · 누르면 크게</small></p><div class="hwd-files__l">' + list.map(function (f, i) {
+        return '<button type="button" class="sv-sm hwd-files__b" data-sv-i="' + i + '" aria-label="' + esc((i + 1) + '번째 제출물 크게 보기') + '">' + (SubView.thumbHtml ? SubView.thumbHtml(f, false) : '🖼️') + '</button>';
+      }).join('') + '</div>';
+    });
+  }
+  if (global.document && global.MutationObserver && !global.__hwdFiles) {
+    global.__hwdFiles = true;
+    var io = global.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) { io.unobserve(x.target); fillFiles(x.target); } }); }, { rootMargin: '120px 0px' }) : null;
+    var scan = function () {
+      global.document.querySelectorAll('[data-hwd-files]:not([data-seen])').forEach(function (el) { el.setAttribute('data-seen', '1'); if (io) io.observe(el); else fillFiles(el); });
+    };
+    new MutationObserver(function () { scan(); }).observe(global.document.documentElement, { childList: true, subtree: true });
   }
 
   /* 평균 — from ~ to(지문 날짜) 오답정리 · 지문 장악 { wa:{a,n}, tc:{a,n} } */
@@ -220,6 +313,7 @@
     }, true);
   }
 
-  global.HwCard = { itemHtml: itemHtml, dayHtml: dayHtml, timeline: timeline, monthHtml: monthHtml, todayHtml: todayHtml, chipHtml: chipHtml,
+  global.HwCard = { setCtx: setCtx, WORDS: WORDS, vidHtml: vidHtml, weekScoresHtml: weekScoresHtml, weekOf: weekOf, fillFiles: fillFiles, partsHtml: partsHtml,
+                    itemHtml: itemHtml, dayHtml: dayHtml, timeline: timeline, monthHtml: monthHtml, todayHtml: todayHtml, chipHtml: chipHtml,
                     avg: avg, avgText: avgText, itemsOn: itemsOn, dayOf: dayOf, titleOf: titleOf, scoreBits: scoreBits, kst: kst };
 })(typeof window !== 'undefined' ? window : globalThis);

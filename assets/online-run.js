@@ -542,10 +542,11 @@
   /* 날짜 칸 — 그날 지문 · 상태 + (앱 기록이 있으면) 하루 활동 타임라인 · 숙제 한 건 카드 (20261121a) */
   function dayHtml(x, data) {
     var base = dayBase(x);
-    if (!data || !global.HwCard || !x.counted || x.pre) return base;
+    if (!data || !global.HwCard || !x.counted || x.pre || x.kind === 'future') return base;
     var its = (x.items && x.items.length ? x.items : HwCard.itemsOn(data, x.date)).filter(function (h) { return h && h.submittedAt; });
-    if (!its.length && !HwCard.timeline(data, x.date, [])) return base;
-    return base.replace(/<\/div>$/, '') + HwCard.dayHtml(data, x.date, { day: x.day, items: its }) + '</div>';
+    /* DAY 상세 (20261130b) — 📝 그날 제출(사진 · 정답 · 점수 · 지각 · 영역별 · 제출 시각) → 🎬 그 강 영상 열어 봄 → ✍️ 그 주 내 점수
+       (🎬 줄은 HwCard 가 📝 아래에 그리므로 위 칸(dayBase)에서는 뺀다) */
+    return dayBase(x, true).replace(/<\/div>$/, '') + HwCard.dayHtml(data, x.date, { day: x.day, items: its }) + '</div>';
   }
   /* 지문 목록 줄 — 날짜를 누르면 그 줄 아래에 하루 활동 · 숙제 카드 (다시 누르면 접기 · 20261121a) */
   function rowTap(btn, r, data) {
@@ -564,7 +565,7 @@
     last.parentNode.insertBefore(li, last.nextSibling);
     btn.setAttribute('aria-expanded', 'true');
   }
-  function dayBase(x) {
+  function dayBase(x, noVid) {
     var K = KIND[x.kind] || KIND.off, rows = [];
     if (!x.counted) rows.push(x.kind === 'weekend' ? '숙제가 없는 날이에요' + (isWeekend(x.date) ? ' · 주말 자율 과제(어휘테스트 · 모의고사)' : '') : '지문이 없는 날이에요');
     else {
@@ -579,7 +580,7 @@
       if (x.quiz != null) rows.push('퀴즈 답 ' + (x.quiz ? '제출' : '아직') + ' <small>(참고)</small>');
     }
     /* 📝 과제(숙제 제출)와 🎬 앱 강의 영상을 나눠서 (20261130a) — 영상은 날짜가 아니라 이 날 숙제가 걸린 강(회차) 기준 · 언제 열었는지는 앱이 아직 안 보냄 */
-    var vid = x.counted && x.vids ? '<p class="orn-day__vid">🎬 ' + (x.day ? 'DAY ' + x.day + ' ' : '') + '강의 영상 열어 봄 <b class="num">' + x.vids.done + '/' + x.vids.total + '</b>' +
+    var vid = !noVid && x.counted && x.vids ? '<p class="orn-day__vid">🎬 ' + (x.day ? 'DAY ' + x.day + ' ' : '') + '강의 영상 열어 봄 <b class="num">' + x.vids.done + '/' + x.vids.total + '</b>' +
       '<small>강(회차) 기준 · ' + esc(VID_NOTE) + '</small></p>' : '';
     return '<div class="orn-day" id="ornDay"><p class="orn-day__d num">' + esc(mdw(x.date)) + '</p>' +
       (x.counted ? '<p class="orn-day__k">📝 과제</p>' : '') + rows.map(function (t) { return '<p>' + t + '</p>'; }).join('') + vid + '</div>';
