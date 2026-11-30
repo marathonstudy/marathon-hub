@@ -78,9 +78,10 @@
   function bubble(label, t, cls) {
     return '<div class="hwc-bub ' + cls + '"><span class="hwc-bub__n">' + esc(label) + '</span>' + longText(t, '') + '</div>';
   }
-  /* DAY 상세 (20261130b) — 학생 글(스스로 칭찬 · 발전 · 메시지) · 선생님 답변 · 마라토니 코멘트 · 반려 사유는 칸만 잡아 두고 숨김
-     (앱이 보내 주고 원장님이 켜면 WORDS = true · .local/리플릿_학생글_피드백.md) · AI 채점 근거는 받지도 보이지도 않음 */
-  var WORDS = false;
+  /* DAY 상세 (20261130b · c) — 받아 둔 학생 글(스스로 칭찬 · 발전 · 퀴즈 답 · 메시지) · 선생님 피드백 · 마라토니 코멘트 · 반려 사유는 11월 숙제 카드와 같은 모양으로 보이고
+     없는 칸만 자리를 잡아 두고 숨김(앱이 보내 주면 채움 · .local/리플릿_학생글_피드백.md) · AI 채점 근거는 받지도 보이지도 않음 */
+  var WORDS = true;
+  var SLOTS = [['sp', 'selfPraise'], ['im', 'improvement'], ['qa', 'quizAnswer'], ['msg', 'studentMessage'], ['fb', 'teacherFeedback'], ['ai', 'marathonyComment'], ['rr', 'rejectionReason']];
   var CTX = { code: '', scores: null };
   function setCtx(o) {
     o = o || {};
@@ -94,14 +95,14 @@
     if (!ps.length) return '';
     return '<p class="hwc-parts num"><b>영역별</b>' + ps.map(function (p) { return '<span>' + esc(String(p.c || '기타')) + ' ' + (+p.k || 0) + '/' + (+p.n) + '</span>'; }).join('') + '</p>';
   }
-  /* 학생 글 · 피드백 자리 (숨김) — 칸 이름만 · 값은 넣지 않는다 */
-  function wordSlots() {
-    return '<div class="hwc-words" data-hwc-words hidden>' + ['selfPraise', 'improvement', 'studentMessage', 'teacherFeedback', 'aiFeedback', 'rejectionReason'].map(function (k) {
-      return '<div class="hwc-slot" data-slot="' + k + '"></div>'; }).join('') + '</div>';
+  /* 학생 글 · 피드백 중 아직 없는 칸 (숨김) — 칸 이름만 · 값은 넣지 않는다 */
+  function wordSlots(h) {
+    var miss = SLOTS.filter(function (x) { return !txt(h && h[x[0]]); });
+    return miss.length ? '<div class="hwc-words" data-hwc-words hidden>' + miss.map(function (x) { return '<div class="hwc-slot" data-slot="' + x[1] + '"></div>'; }).join('') + '</div>' : '';
   }
 
   /* 「숙제 한 건」 카드 — o.date(지문 날짜) · o.day(DAY) · o.open(details 펼침) · o.fold(접어 두기)
-     o.detail(DAY 상세 — 제출 시각 늘 · 영역별 결과 · 제출 사진 · PDF 칸 · 학생 글 · 피드백은 숨긴 칸만) */
+     o.detail(DAY 상세 — 제출 시각 늘 · 영역별 결과 · 제출 사진 · PDF 칸(접은 카드도) · 학생 글 · 피드백은 있으면 보이고 없는 칸만 숨김) */
   function itemHtml(h, data, o) {
     o = o || {};
     var date = o.date || dayOf(h, data), day = o.day || (+h.day > 0 ? +h.day : 0), sub = kst(h.submittedAt), det = !!o.detail, words = !det || WORDS;
@@ -114,12 +115,15 @@
       (det && sub && sub.hm ? '<p class="hwc-at num">' + esc(md(sub.day) + ' ' + sub.hm) + ' 제출' + (h.late ? ' · 늦게' : ' · 정시') + '</p>'
         : sub && sub.day !== date && sub.hm ? '<p class="hwc-at num">' + esc(md(sub.day) + ' ' + sub.hm) + ' 제출</p>' : '') +
       (det ? partsHtml(h) : '') +
-      (det && sub && CTX.code ? '<div class="hwd-files" data-hwd-files data-day="' + esc(sub.day) + '" data-title="' + esc(String(h.title || '').slice(0, 200)) + '"></div>' : '') +
+      ((det || o.fold) && sub && CTX.code ? '<div class="hwd-files" data-hwd-files data-day="' + esc(sub.day) + '" data-title="' + esc(String(h.title || '').slice(0, 200)) + '"></div>' : '') +
       (words && txt(h.sp) ? bubble('스스로 칭찬해 주고 싶은 점', txt(h.sp), 'hwc-bub--me') : '') +
       (words && txt(h.im) ? bubble('발전하고 싶은 점', txt(h.im), 'hwc-bub--me') : '') +
       (words && txt(h.qa) ? bubble('영상 강의 퀴즈 답변', txt(h.qa), 'hwc-bub--q') : '') +
+      (words && txt(h.msg) ? bubble('학생 메시지', txt(h.msg), 'hwc-bub--me') : '') +
       (words && txt(h.fb) ? bubble('선생님 피드백', txt(h.fb), 'hwc-bub--t') : '') +
-      (det && !WORDS ? wordSlots() : '');
+      (words && txt(h.ai) ? bubble('마라토니 코멘트', txt(h.ai), 'hwc-bub--t') : '') +
+      (words && txt(h.rr) ? bubble('반려 사유', txt(h.rr), 'hwc-bub--t') : '') +
+      (det ? wordSlots(h) : '');
     if (o.fold) return '<details class="hwc hwc--fold"' + (o.open ? ' open' : '') + '><summary>' + head + (bits.length ? '<p class="hwc-s hwc-s--sum num">' + esc(bits.join(' · ')) + '</p>' : '') + '</summary>' + body + '</details>';
     return '<article class="hwc' + (det ? ' hwc--day' : '') + '">' + head + body + '</article>';
   }
@@ -207,7 +211,7 @@
       var same = all.filter(function (f) { return f && String(f.title || '') === title; });
       var list = same.length ? same : all.filter(function (f) { return f; });      /* 이름이 맞는 것이 없으면(예전 기록) 그날 낸 것 모두 */
       if (!el.isConnected) return;
-      if (!list.length) { el.innerHTML = ''; return; }
+      if (!list.length) { el.innerHTML = ''; el.hidden = true; return; }
       el.setAttribute('data-sv-host', '');
       el._sv = { files: list };
       el.innerHTML = '<p class="hwd-files__t">제출 사진 · PDF <small>' + list.length + '개 · 누르면 크게</small></p><div class="hwd-files__l">' + list.map(function (f, i) {
