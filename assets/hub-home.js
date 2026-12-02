@@ -206,9 +206,16 @@
     /* 20261113g — 프로필 → 🏅 내 배지(접힌 모양) → 이번 주 퀘스트 → 📊 학습 분석 → ⚔️ 능력치 → 새 레포트 → 모의고사 → 수업 영상 */
     /* 🏁 완주증 (20261114b · finish-hub.js) — 새 이달의 완주증 카드는 내 배지 바로 아래 · 「완주증 모음」 한 줄은 능력치 아래 */
     /* 온라인 마라톤 (20261117a) — 맨 위 「이번 달 완주 현황」 → 배지 → 프로필 … (이번 주 퀘스트 대신 완주 현황 · 현강 학생은 그대로) */
-    if (isOnline() && runOn()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + runHtml() + badgeHtml() + profileHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
-    else if (isOnline()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + profileHtml() + badgeHtml() + questHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
-    else H.host.innerHTML = '<div class="gm-home">' + profileHtml() + badgeHtml() + '<div id="gmFinNew"></div>' + questHtml() + '<div id="gmAnaHost"></div><div id="gmAbilityHost"></div><div id="gmFinRow"></div>' + reportCardHtml() + mogoHtml() + videoHtml() + '</div>';
+    /* 20261202a — 「게임처럼, 들어오면 내 카드가 제일 먼저」: 온라인 · 현강 · 학생 · 학부모 모두 게임 카드(프로필)가 맨 위
+       온라인 — 예전 「완주 현황 → 배지 → 프로필」을 「프로필 → 완주 현황 → 배지」로 · 현강 · 온라인 둘 다 다니면 [🏫 현강][💻 온라인] 고르기는 게임 카드 바로 아래(#gmModeSlot · hub.js 가 옮김) */
+    var mb = document.getElementById('hubMode'), mbIn = !!(mb && H.host.contains(mb));
+    if (mbIn) mb.parentNode.removeChild(mb);           /* 다시 그릴 때 고르기 줄이 지워지지 않게 잠깐 떼어 둔다 */
+    var modeSlot = H.ctx.mode && H.ctx.mode() && H.ctx.mode().both ? '<div id="gmModeSlot" class="gm-mode-slot"></div>' : '';
+    if (isOnline() && runOn()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + profileHtml() + modeSlot + runHtml() + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
+    else if (isOnline()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + profileHtml() + modeSlot + badgeHtml() + questHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
+    else H.host.innerHTML = '<div class="gm-home">' + profileHtml() + modeSlot + badgeHtml() + '<div id="gmFinNew"></div>' + questHtml() + '<div id="gmAnaHost"></div><div id="gmAbilityHost"></div><div id="gmFinRow"></div>' + reportCardHtml() + mogoHtml() + videoHtml() + '</div>';
+    if (mbIn) { var slot = document.getElementById('gmModeSlot'); if (slot) slot.appendChild(mb); }
+    if (H.ctx.placeMode) H.ctx.placeMode();
     paintBadge();
     paintFinish();
     paintAbility();

@@ -551,29 +551,46 @@
   /* 이 기기에 기억할까요? (20261110k)
      이미 기억한 기기 · 학생 입구에서 「로그인 유지」로 들어온 기기 → 그대로 기억(묻지 않음)
      처음 연 기기 → 맨 위에 묻는 칸 · [기억하기]를 눌러야만 기억 · [이번만]이면 이 창(탭)에서는 다시 묻지 않음 */
+  /* 20261202a — 맨 위 큰 상자 대신 페이지 맨 아래(「다른 학생으로 보기」 바로 위) 작은 한 줄
+     「📱 이 폰에서 링크 없이 바로 열기 [기억하기] [이번만]」 · 한 번 고르면 이 기기에서 다시 안 뜸(이 링크 기준 · localStorage · 못 쓰면 이 창만)
+     「홈 화면에 추가」 띠(a2hs.js)도 맨 위에서 이 자리로 — 어느 탭이든 맨 위는 게임 카드 · 탭 내용부터 */
+  function bottomHost() {
+    var b = document.getElementById('hubBottom');
+    if (b) return b;
+    var root = $('#hubRoot');
+    if (!root) return null;
+    b = document.createElement('div');
+    b.className = 'hub-bottom';
+    b.id = 'hubBottom';
+    var exit = document.getElementById('hubExit');
+    if (exit && exit.parentNode === root.parentNode) root.parentNode.insertBefore(b, exit);
+    else root.parentNode.insertBefore(b, root.nextSibling);
+    return b;
+  }
   function rememberAsk(EL, code, kept) {
     var ls = function (k) { try { return global.localStorage.getItem(k) || ''; } catch (e) { return ''; } };
     if (kept || EL.last() === code || ls(EL.KEY) === code) { EL.last(code); return; }
     var SK = 'mhub.memask.' + code;
+    if (ls(SK)) return;
     try { if (global.sessionStorage.getItem(SK)) return; } catch (e) {}
-    var root = $('#hubRoot');
-    if (!root || document.getElementById('hubMem')) return;
+    var host = bottomHost();
+    if (!host || document.getElementById('hubMem')) return;
     var box = document.createElement('div');
     box.className = 'hub-mem';
     box.id = 'hubMem';
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', '이 기기에 기억');
-    box.innerHTML = '<p class="hub-mem__t">📱 이 기기에 기억할까요?</p>' +
-      '<p class="hub-mem__s">기억하면 다음부터 링크 없이 러닝노트가 바로 열려요. 내 휴대폰이 아니면 [이번만]을 눌러 주세요.</p>' +
-      '<div class="hub-mem__b"><button type="button" data-mem="yes">기억하기</button><button type="button" data-mem="no">이번만</button></div>';
+    box.innerHTML = '<span class="hub-mem__t">📱 이 폰에서 링크 없이 바로 열기</span>' +
+      '<span class="hub-mem__b"><button type="button" data-mem="yes">기억하기</button><button type="button" data-mem="no">이번만</button></span>';
     box.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('[data-mem]');
       if (!b) return;
       if (b.getAttribute('data-mem') === 'yes') EL.last(code);
+      try { global.localStorage.setItem(SK, '1'); } catch (er) {}
       try { global.sessionStorage.setItem(SK, '1'); } catch (er) {}
       box.remove();
     });
-    root.parentNode.insertBefore(box, root);
+    host.appendChild(box);
   }
 
   /* 코치룸 미리보기 띠 */
@@ -1428,6 +1445,15 @@
         bar.innerHTML = '<button type="button" class="hub-mode__b' + (MODE.online ? '' : ' is-on') + '" aria-pressed="' + !MODE.online + '" data-hub-mode="class">🏫 현강</button>' +
           '<button type="button" class="hub-mode__b' + (MODE.online ? ' is-on' : '') + '" aria-pressed="' + MODE.online + '" data-hub-mode="online">💻 온라인</button>';
         bar.onclick = function (e) { var b = e.target.closest('[data-hub-mode]'); if (b) setMode(b.getAttribute('data-hub-mode'), true); };
+        placeModeBar();
+      }
+      /* 20261202a — 홈 탭에서는 고르기 줄을 게임 카드 바로 아래(#gmModeSlot)로 · 다른 탭은 예전처럼 맨 위 */
+      function placeModeBar() {
+        var bar = $('#hubMode');
+        if (!bar) return;
+        var slot = document.body.classList.contains('hub-on-home') ? $('#gmModeSlot') : null;
+        if (slot) { if (bar.parentNode !== slot) slot.appendChild(bar); }
+        else if (bar.previousSibling !== head) head.parentNode.insertBefore(bar, head.nextSibling);
       }
       function loadOnst() { Promise.resolve().then(function () { return rpc('hub_online_stats', { p_code: h.code }); }).then(function (v) { ONST = v && typeof v === 'object' && v.ym ? v : null; }, function () { ONST = null; }); }
       function setMode(x, save) {
@@ -1466,7 +1492,7 @@
         '<section class="hub-panel" id="panelMogo" role="tabpanel" hidden></section>' +
         '<section class="hub-panel" id="panelInfo" role="tabpanel" hidden></section>';
       /* 홈 화면 앱 띠 — 휴대폰 · 앱으로 연 게 아닐 때 · [다음에] 7일 · 세 번이면 그만 (a2hs.js · 20261101k) */
-      if (!PV && global.A2HS) A2HS.band(root, 'hub');
+      if (!PV && global.A2HS) A2HS.band(bottomHost(), 'hub');           /* 20261202a — 맨 위가 아니라 맨 아래(기억하기 한 줄 위) */
 
       WEEKLY = d.weekly || null;
       APP.info = d.app || null;
@@ -1765,7 +1791,8 @@
           badges: rpc('hub_badges', { p_code: h.code }).catch(function () { return null; }),
           appFail: function () { return !!APP.fail; }, appRetry: function () { APP.p = null; APP.fail = false; },
           run: function () { return global.OnlineRun && MODE.online ? { compute: function (data) { return runOf(data); }, parent: d.role !== 'student' } : null; },   /* 학부모 링크는 요약 카드 (20261117c) */   /* 온라인 마라톤 완주 현황 카드 (20261117a) */
-          mode: function () { return MODE; },                                       /* 온라인 반만인지 · 반 이름 줄 (20261114g) */
+          mode: function () { return MODE; },
+          placeMode: function () { placeModeBar(); },                              /* 현강 · 온라인 고르기 줄 — 홈에서는 게임 카드 아래 (20261202a) */                                       /* 온라인 반만인지 · 반 이름 줄 (20261114g) */
           /* 학습 분석 — 오답정리 · 지문 장악 점수 숫자만 (migration-101 · 없으면 그 칸 없음 · 20261110l) */
           scoresP: SCP,
           go: function (v) {
@@ -1815,6 +1842,7 @@
         document.body.classList.toggle('hub-on-home', which === 'home');
         if (which === 'home' && !homeDrawn) drawHome();
         else if (which === 'home' && global.HubHome) HubHome.refresh();
+        placeModeBar();
         /* 루틴 우수자 화면 (#코드/award/2026-10 · 20261108i) — 레포트 탭 안의 한 화면 */
         var pa = $('#panelAward');
         if (pa) {

@@ -54,10 +54,13 @@
 .sh-msg { margin: 0; min-height: 1em; font-size: 13px; font-weight: 700; color: #5B42D6; text-align: center; }
 .sh-msg:empty { display: none; }
 
-/* 이 기기에 기억할까요? (hub.js · 20261110k) */
-.hub-mem { display: grid; gap: 8px; margin: 8px 0 10px; padding: 12px 14px; border-radius: 16px; background: #FFF8E1; border: 1px solid #F2D27A; color: #3E3420; }
-.hub-mem__t { margin: 0; font-size: 14.5px; font-weight: 800; }
-.hub-mem__s { margin: 0; font-size: 12.5px; color: #6B5B30; line-height: 1.45; }
-.hub-mem__b { display: flex; gap: 8px; }
-.hub-mem__b button { appearance: none; flex: 1; min-height: 44px; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; border: 1px solid #E3C86A; background: #fff; color: #3E3420; }
+/* 이 폰에서 링크 없이 바로 열기 — 페이지 맨 아래 작은 한 줄 (hub.js · 20261110k → 20261202a 맨 위 큰 상자에서 옮김) */
+.hub-bottom { margin: 18px 0 0; }
+.hub-bottom:empty { display: none; }
+.hub-bottom .a2hs-band { margin: 0 0 8px; font-size: 13px; }
+.hub-mem { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; margin: 0; font-size: 12.5px; color: var(--ink-mid, #4A4F68); }
+.hub-mem__t { font-weight: 700; }
+.hub-mem__b { display: inline-flex; gap: 6px; }
+.hub-mem__b button { appearance: none; min-height: 32px; padding: 4px 12px; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; border: 1px solid #D9D3F5; background: #fff; color: #3E3A5C; }
 .hub-mem__b button[data-mem="yes"] { background: #5B42D6; border-color: #5B42D6; color: #fff; }
+.hub-bottom + .hub-exit { margin-top: 6px; }

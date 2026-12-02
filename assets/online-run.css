@@ -165,6 +165,9 @@
 .hub-mode { display: flex; gap: 6px; justify-content: center; margin: 8px auto 0; padding: 0 16px; max-width: 720px; }
 .hub-mode__b { flex: 1; max-width: 200px; appearance: none; border: 1px solid #DDD5FF; background: #fff; color: #4A35B8; border-radius: 999px; padding: 8px 12px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; min-height: 40px; }
 .hub-mode__b.is-on { background: #5B42D6; border-color: #5B42D6; color: #fff; }
+/* 20261202a — 홈 탭에서는 게임 카드 바로 아래 (hub.js placeModeBar) */
+.gm-mode-slot:empty { display: none; }
+.gm-mode-slot .hub-mode { margin: 0 auto; padding: 0; width: 100%; }
 .ob { display: grid; gap: 12px; }
 .ob-lead { margin: 0; font-size: 13px; color: #6B7090; }
 .ob-sec { padding: 14px; }
