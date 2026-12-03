@@ -118,6 +118,29 @@ body.hub-bar-on #panelReport .card-title, body.hub-bar-on #panelApp .card-title,
 .gm-profile .gm-hint { color: rgba(255,255,255,.8); }
 /* 앱 기록 「○월 ○일 기준」 — 앱에서 계정을 찾지 못해 예전 값일 때만 (hub-home.js · 20261203a) */
 .gm-asof { margin: 6px 0 0; font-size: 11.5px; font-weight: 700; color: rgba(255,255,255,.85); text-align: right; }
+/* 끊기 싫게 (hub-home.js · migration-135 스위치 · 20261203b) — 마라톤 시작 N일째 · 레벨은 이렇게 올라요 · 지금까지 쌓은 것 */
+.gm-start { font-size: 12.5px; font-weight: 700; color: rgba(255,255,255,.9); }
+.gm-start b { color: #FFE7A3; font-weight: 900; }
+.gm-lvinfo { margin-top: 8px; background: rgba(255,255,255,.1); border-radius: 12px; padding: 0 10px; font-size: 12.5px; }
+.gm-lvinfo summary { cursor: pointer; padding: 8px 0; min-height: 36px; font-weight: 800; color: #FFE7A3; list-style: none; display: flex; align-items: center; gap: 6px; }
+.gm-lvinfo summary::-webkit-details-marker { display: none; }
+.gm-lvinfo summary::after { content: '▾'; margin-left: auto; opacity: .8; }
+.gm-lvinfo[open] summary::after { content: '▴'; }
+.gm-lvinfo__r { margin: 0 0 8px; padding-left: 18px; line-height: 1.55; }
+.gm-lvinfo__r b { color: #F5C842; }
+.gm-lvinfo__t { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 6px; }
+.gm-lvinfo__t th, .gm-lvinfo__t td { padding: 4px 6px; text-align: left; border-bottom: 1px solid rgba(255,255,255,.14); }
+.gm-lvinfo__t th { font-weight: 800; opacity: .8; }
+.gm-lvinfo__t td:last-child, .gm-lvinfo__t th:last-child { text-align: right; }
+.gm-lvinfo__t tr.is-me td { color: #FFE7A3; font-weight: 900; }
+.gm-lvinfo__n { margin: 0 0 10px; font-weight: 800; }
+.gm-keep { margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.1); }
+.gm-keep__h { margin: 0; font-size: 11px; font-weight: 800; opacity: .8; }
+.gm-keep__s { margin: 2px 0 0; font-size: 13px; font-weight: 900; word-break: keep-all; }
+.gm-keep__n { margin: 4px 0 0; font-size: 12px; font-weight: 800; color: #FFE7A3; word-break: keep-all; }
+/* 맨 아래 나가기 — 학생 링크 「이 기기에서 나가기」 한 줄 · 작은 글씨 (스위치 exit · 20261203b) */
+.hub-exit--one { font-size: 11px; margin-top: 10px; }
+.hub-exit--one .hub-exit__b { color: var(--ink-light); min-height: 28px; }
 
 /* 이번 주 퀘스트 */
 .gm-quest__h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }

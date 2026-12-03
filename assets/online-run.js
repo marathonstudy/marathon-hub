@@ -458,7 +458,7 @@
         return '<li class="orn-list__r' + (y.first ? '' : ' orn-list__r--more') + '" data-orn-li="' + esc(x.date) + '">' +
           dcell + '<span class="orn-list__day num">' + (y.first && x.day ? 'DAY ' + x.day : '') + '</span>' +
           (t ? '<button type="button" class="orn-list__t" data-orn-t aria-expanded="false" title="' + esc(y.full || t) + '">' + esc(t) + '</button>'
-             : '<span class="orn-list__t orn-list__t--wait">' + (y.kind === 'pre' ? '' : STALE) + '</span>') +
+             : '<span class="orn-list__t orn-list__t--wait">' + (y.kind === 'pre' || o.hideStale ? '' : STALE) + '</span>') +   /* 스위치 stale — 학생 · 학부모는 글자 없이 날짜와 「제출 · 미제출」만 (20261203b) */
           '<span class="orn-list__k orn-k--' + K.c + '">' + esc(K.t) + '</span>' +
           (y.total || chip ? '<span class="orn-list__s num">' + (y.total ? y.correct + '/' + y.total : '') + chip + '</span>' : '<span class="orn-list__s"></span>') + '</li>';
       }).join('') + '</ul></section>';
@@ -537,7 +537,7 @@
       '<div class="orn-cal" role="group" aria-label="날짜별 인증">' + DOW.map(function (d, j) { return '<span class="orn-cal__w' + (j === 0 || j === 6 ? ' is-we' : '') + '">' + d + '</span>'; }).join('') + cells.join('') + '</div>' +
       (open ? dayHtml(open, o.data, o.more) : '<p class="orn-hint">날짜를 누르면 그날 지문 · 활동을 볼 수 있어요</p>') +
       '<ul class="orn-legend">' + legend(false).map(function (k) { var K = KIND[k]; return '<li><i class="orn-k--' + K.c + '">' + (K.i || '') + '</i>' + esc(K.t) + '</li>'; }).join('') + '</ul>' + NOTE +
-    '</section>' + listHtml(r, { staff: o.staff, tap: !!(o.data && global.HwCard) });
+    '</section>' + listHtml(r, { staff: o.staff, hideStale: !o.staff && o.hideStale === true, tap: !!(o.data && global.HwCard) });
   }
   /* 날짜 칸 — 그날 지문 · 상태 + (앱 기록이 있으면) 하루 활동 타임라인 · 숙제 한 건 카드 (20261121a) */
   function dayHtml(x, data, more) {

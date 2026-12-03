@@ -51,6 +51,16 @@
     });
   }
 
+  /* 러닝노트 스위치 (20261203b · migration-135 hub_note_flags) — level · start · keep · stale · exit 참/거짓 다섯 개뿐
+     135 전이거나 못 읽으면 모두 꺼짐(예전 화면 그대로) · 화면 오류는 종류만 hub_note_err (미리보기는 안 남김) */
+  var FLAGS = {}, flagsP = null;
+  function noteFlags() {
+    if (!flagsP) flagsP = Promise.resolve().then(function () { return rpc('hub_note_flags', {}); })
+      .then(function (v) { FLAGS = v && typeof v === 'object' ? v : {}; return FLAGS; }, function () { FLAGS = {}; return FLAGS; });
+    return flagsP;
+  }
+  function noteErr(kind) { if (PV) return; try { Promise.resolve(rpc('hub_note_err', { p_kind: kind })).catch(function () {}); } catch (e) {} }
+
   /* 과제 기록 — 15초 안에 답이 없으면 실패로 (「과제 기록 못 불러옴 · 다시 시도」 · 20261031b) */
   var APP_TIMEOUT = 15000;
   function appReport(code) {
@@ -1426,8 +1436,19 @@
       if (!PV && global.HubShare) HubShare.init({ code: h.code, role: d.role || '', base: '../assets/', data: function () { return global.HubHome && HubHome.shareData ? HubHome.shareData() : null; } });
       /* 맨 아래 「다른 학생으로 보기 · 이 기기에서 나가기」 — 이 기기에 기억한 코드를 지운다 */
       var exitBox = $('#hubExit');
+      noteFlags();
       if (exitBox && !PV && EL && !INAPP) {
         exitBox.hidden = false;
+        /* 스위치 exit (20261203b) — 학부모 링크는 숨김 · 학생 링크는 「이 기기에서 나가기」 한 줄(작은 글씨) · 기능은 그대로 */
+        noteFlags().then(function (f) {
+          if (!f || f.exit !== true) return;
+          try {
+            if (d.role && d.role !== 'student') { exitBox.hidden = true; return; }
+            exitBox.classList.add('hub-exit--one');
+            $('#hubOther').hidden = true;
+            var dot = exitBox.querySelector('span'); if (dot) dot.hidden = true;
+          } catch (e) { noteErr('ui_exit'); }
+        });
         var forget = function () { try { EL.clear(); if (EL.last) EL.last(''); } catch (e) {} };
         $('#hubOther').onclick = function () { forget(); global.location.replace('../s/?out=1'); };
         $('#hubLeave').onclick = function () {
@@ -1606,7 +1627,7 @@
         return appData(h.code).then(function (data) {
           if (!data || !MODE.online || !global.OnlineRun) return '';
           var ms = OnlineRun.months(data, todayISO());
-          return OnlineRun.calHtml(runOf(data, ms[0]), { months: ms, staff: false, data: data });
+          return OnlineRun.calHtml(runOf(data, ms[0]), { months: ms, staff: false, hideStale: FLAGS.stale === true, data: data });
         }, function () { return ''; });
       };
       /* 불러오기 실패(시간 초과 · 서버 · 네트워크) — 「잠시 후 다시 시도해 주세요 [다시 시도]」 · 연결이 안 된 학생은 예전 안내 (앱에서 새로 받기는 직원 화면에만) */
@@ -1656,12 +1677,13 @@
         var host = $('#panelRun');
         if (!host || !global.OnlineRun) return;
         if (!host.innerHTML) host.innerHTML = appWaitHtml();
-        appData(h.code).then(function (data) {
+        Promise.all([appData(h.code), noteFlags()]).then(function (x) { return x[0]; }).then(function (data) {
           if (!data) { noData(host, openRun); return; }
           var ms = OnlineRun.months(data, todayISO());
           if (!RUN.ym || ms.indexOf(RUN.ym) < 0) RUN.ym = ms[0];
           var rr = runOf(data, RUN.ym);
-          host.innerHTML = asofHtml() + OnlineRun.calHtml(rr, { months: ms, open: RUN.open, staff: !!PV, data: data, more: appMoreHtml(APP.info, true) });   /* 직원(미리보기)만 [다시 받기] (20261120d) · 날짜 → 하루 활동(20261121a) · DAY 상세 안 「앱에서 자세히 보기 ↗」(20261201a) */
+          /* 스위치 stale (20261203b) — 학생 · 학부모 화면은 「기록 다시 받는 중」 글자 없이 날짜와 「제출 · 미제출」만 · 직원 미리보기는 그대로 [다시 받기] */
+          host.innerHTML = asofHtml() + OnlineRun.calHtml(rr, { months: ms, open: RUN.open, staff: !!PV, hideStale: !PV && FLAGS.stale === true, data: data, more: appMoreHtml(APP.info, true) });   /* 직원(미리보기)만 [다시 받기] (20261120d) · 날짜 → 하루 활동(20261121a) · DAY 상세 안 「앱에서 자세히 보기 ↗」(20261201a) */
           host.onclick = function (e) {
             var rw = e.target.closest && e.target.closest('[data-orn-row]');
             if (rw && OnlineRun.rowTap) { OnlineRun.rowTap(rw, rr, data); return; }
@@ -1803,7 +1825,8 @@
           run: function () { return global.OnlineRun && MODE.online ? { compute: function (data) { return runOf(data); }, parent: d.role !== 'student' } : null; },   /* 학부모 링크는 요약 카드 (20261117c) */   /* 온라인 마라톤 완주 현황 카드 (20261117a) */
           mode: function () { return MODE; },
           placeMode: function () { placeModeBar(); },
-          asof: function () { return asofText(); },                                 /* 앱 숫자 「n월 n일 기준」 — 끊긴 연결일 때만 (20261203a) */                              /* 현강 · 온라인 고르기 줄 — 홈에서는 게임 카드 아래 (20261202a) */                                       /* 온라인 반만인지 · 반 이름 줄 (20261114g) */
+          asof: function () { return asofText(); },                                 /* 앱 숫자 「n월 n일 기준」 — 끊긴 연결일 때만 (20261203a) */
+          flags: function () { return FLAGS; }, noteErr: noteErr,                   /* 끊기 싫게 스위치 · 오류 종류만 (20261203b · migration-135) */                              /* 현강 · 온라인 고르기 줄 — 홈에서는 게임 카드 아래 (20261202a) */                                       /* 온라인 반만인지 · 반 이름 줄 (20261114g) */
           /* 학습 분석 — 오답정리 · 지문 장악 점수 숫자만 (migration-101 · 없으면 그 칸 없음 · 20261110l) */
           scoresP: SCP,
           go: function (v) {
@@ -1823,6 +1846,8 @@
             window.scrollTo(0, 0);
           }
         });
+        /* 스위치를 늦게 받으면 홈만 한 번 다시 그림 (20261203b) */
+        if (!flagsP || !Object.keys(FLAGS).length) noteFlags().then(function (f) { if (f && Object.keys(f).some(function (k) { return f[k] === true; }) && global.HubHome) HubHome.refresh(); });
       }
 
       function select(which) {

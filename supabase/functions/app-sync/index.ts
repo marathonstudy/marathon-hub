@@ -27,6 +27,7 @@
 //    옛 기록 순서는 DB(app_old_due2)가 종강 반 → 현강 → 온라인 · 분당 28회 한도(hubGate)는 그대로
 //  20261203a — 온라인 반 명단 맞추기(runRosterAuto · migration-134 · 코치룸 스위치 기본 꺼짐) — 5분 자동 실행 안에서 하루 한 번
 //    적용 반의 앱 명단 → 허브에 없는 앱 학생번호만 그 반 학생으로 추가 · 기록은 숫자 · 종류만(roster_fix_log)
+//  20261203b — 빈 기록 다시 받기(runStaleAuto · migration-135 · 스위치 stale 기본 꺼짐) — 지문 목록 「기록 다시 받는 중」 학생을 하루 한 번씩 직원 [다시 받기]와 같은 길로
 //
 //  키 — 새로 넣을 키 없음. Supabase 가 함수에 기본으로 주는 SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY (이 함수 안에서만)
 //  배포: 대시보드 → Edge Functions → Deploy a new function → Via Editor → 이름 app-sync → 이 파일 전체 → Deploy
@@ -991,6 +992,26 @@ export async function runRosterAuto(started = Date.now()): Promise<Any> {
   return out;
 }
 
+/* 빈 기록 다시 받기 (20261203b · migration-135 · 스위치 stale 기본 꺼짐) — 지문 목록 「기록 다시 받는 중」 줄이 있는 온라인 학생을 하루 한 번씩
+   app_stale_due 가 고른 학생(오늘 아직 안 받은)만 · 직원 [다시 받기]와 같은 길(runList) · 기록은 숫자만(note_keep_log) · 135 전이면 함수가 없어 조용히 넘어간다 */
+export async function runStaleAuto(started = Date.now()): Promise<Any> {
+  let list: Any[] = [];
+  try { list = (await rpc("app_stale_due", { p_limit: 10 })) || []; } catch (e) { return { err: "due: " + short(e) }; }
+  if (!Array.isArray(list) || !list.length) return null;
+  await rpc("note_keep_note", { p_kind: "stale_run", p_n: 1 }).catch(() => 0);
+  try {
+    const r: Any = await runList(list, started);
+    const okN = Number(r?.saved) || 0, badN = Number(r?.failed) || 0;
+    if (okN) await rpc("note_keep_note", { p_kind: "stale_ok", p_n: okN }).catch(() => 0);
+    if (badN) await rpc("note_keep_note", { p_kind: "stale_fail", p_n: badN }).catch(() => 0);
+    return { due: list.length, ok: okN, fail: badN };
+  } catch (e) {
+    console.error("app-sync stale", short(e));
+    await rpc("note_keep_note", { p_kind: "stale_err", p_n: 1 }).catch(() => 0);
+    return { due: list.length, err: "run: " + short(e) };
+  }
+}
+
 /* 동기화 기록 (105) — 숫자 · 이유 코드만 (이름 · 번호 · 열쇠 값 없음) · 105 전이면 함수가 없어 그냥 넘어간다 */
 async function logRun(kind: string, sum: Any) {
   try { await rpc("app_sync_log", { p_kind: kind, p_sum: { ...sum, hub: !!hubKey() } }); }
@@ -1014,9 +1035,11 @@ async function handle(req: Request, cors: Record<string, string>) {
     const list: Any[] = due?.students || [];
     const started = Date.now();
     const r = await runList(list, started);
-    let link: Any = null, old: Any = null, roster: Any = null;
+    let link: Any = null, old: Any = null, roster: Any = null, stale: Any = null;
     /* 온라인 반 명단 맞추기 — 하루 한 번(스위치 켜짐 · 적용 반) · 평소 동기화 다음 (20261203a) */
     if (hubKey() && Date.now() - started < BUDGET_MS * 0.5) roster = await runRosterAuto(started).catch((e) => ({ err: "run: " + short(e) }));
+    /* 빈 기록 다시 받기 — 하루 한 번 · 학생마다(스위치 stale · 20261203b) */
+    if (Date.now() - started < BUDGET_MS * 0.55) stale = await runStaleAuto(started).catch((e) => ({ err: "run: " + short(e) }));
     /* 옛 기록 (104 · 105 · 106) — 1명 × 한 달씩 · 밤 1~6시에도 돈다(평소 동기화는 쉼 · 그 시간을 옛 기록이 다 씀)
        낮에는 평소 동기화가 먼저 · 옛 기록은 함수 시간의 70% 까지 · 건너뛰거나 실패하면 이유를 남긴다 (105) */
     if (!hubKey()) old = { skip: "nokey" };
@@ -1028,8 +1051,8 @@ async function handle(req: Request, cors: Record<string, string>) {
       if (ll.length) link = await runLink(ll, started);
     }
     await flushCalls();
-    await logRun("cron", { night: !!due?.night, due: list.length, ...r, link, old, ...(roster ? { roster } : {}), ms: Date.now() - started });
-    return json({ ok: true, night: !!due?.night, due: list.length, ...r, ...(link ? { link } : {}), ...(old && (old.tried || old.err || old.skip) ? { old } : {}), ...(roster ? { roster } : {}) }, cors);
+    await logRun("cron", { night: !!due?.night, due: list.length, ...r, link, old, ...(roster ? { roster } : {}), ...(stale ? { stale } : {}), ms: Date.now() - started });
+    return json({ ok: true, night: !!due?.night, due: list.length, ...r, ...(link ? { link } : {}), ...(old && (old.tried || old.err || old.skip) ? { old } : {}), ...(roster ? { roster } : {}), ...(stale ? { stale } : {}) }, cors);
   }
 
   /* 2) 코치룸 [새로고침] — 로그인한 운영진 */

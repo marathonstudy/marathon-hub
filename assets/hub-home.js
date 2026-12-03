@@ -60,6 +60,81 @@
   }
   function isParent() { return !!H && H.ctx.role === 'parent'; }
   var LV_ICON = ['🌱', '👟', '⚡', '🏃', '🥈', '🥇', '🏆'];
+
+  /* ---------- 끊기 싫게 (20261203b · migration-135 스위치 note_keep · 기본 꺼짐) ----------
+     level — 「레벨은 이렇게 올라요」 펼치기: game.js 의 RULES · LEVELS 를 그대로 꺼내 보여 준다(새 계산 없음)
+     start — 이름 아래 「마라톤 시작 N일째 · 첫 기록 2026.11.3」: 앱 기록상 첫 제출일(이전 기록 data.old 포함)
+     keep  — 「지금까지 쌓은 것」 한 줄 + 다음 한 걸음(오늘 내면 🔥N+1일 · 다음 레벨 · 주간 배지까지)
+     순위 · 비교 · 금액 · 환급 기준은 없다. 그리다 오류가 나면 그 칸만 빼고(예전 화면) 종류만 기록(hub_note_err) */
+  function flag(k) { try { var f = H && H.ctx && H.ctx.flags ? H.ctx.flags() : null; return !!(f && f[k] === true); } catch (e) { return false; } }
+  function safe(kind, fn) {
+    try { return fn() || ''; }
+    catch (e) { try { if (H && H.ctx && H.ctx.noteErr) H.ctx.noteErr('ui_' + kind); } catch (e2) {} return ''; }
+  }
+  function isoOk(v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); }
+  function kstDay(v) { var t = Date.parse(String(v || '')); return isFinite(t) ? new Date(t + 9 * 3600000).toISOString().slice(0, 10) : ''; }
+  function dayN(from, to) { return Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000) + 1; }
+  function dotDate(iso) { return iso.slice(0, 4) + '.' + (+iso.slice(5, 7)) + '.' + (+iso.slice(8, 10)); }
+  /* 앱 기록상 첫 제출일 — 지금 기록 + 이전 기록(data.old) 의 제출 시각 · 낸 날 칸(정시 · 늦게) 중 가장 이른 날 · 오늘 뒤는 빼고 */
+  function firstRec() {
+    var d = H && H.data, today = H && H.ctx.today, best = '';
+    if (!d || typeof d !== 'object') return '';
+    var o = d.old && typeof d.old === 'object' ? d.old : {};
+    var take = function (iso) { if (isoOk(iso) && (!today || iso <= today) && (!best || iso < best)) best = iso; };
+    [].concat(o.history || [], d.history || d.recent || []).forEach(function (h) { if (h && h.submittedAt) take(kstDay(h.submittedAt)); });
+    [].concat(o.calendar || [], d.calendar || []).forEach(function (c) { if (c && (c.status === 'onTime' || c.status === 'late')) take(String(c.date || '')); });
+    return best;
+  }
+  function startHtml() {
+    var f = firstRec(), t = H.ctx.today;
+    if (!f || !isoOk(t)) return '';
+    return '<span class="gm-start num" id="gmStart">🏁 마라톤 시작 <b>' + dayN(f, t) + '일째</b> · 첫 기록 ' + esc(dotDate(f)) + '</span>';
+  }
+  function moreHw(toNext) { var hw = +G().RULES.hw || 10; return Math.ceil(toNext / hw); }
+  function levelInfoHtml(lv) {
+    var R = G().RULES, L = G().LEVELS;
+    return '<details class="gm-lvinfo" id="gmLvInfo"' + (H.lvOpen ? ' open' : '') + '><summary>레벨은 이렇게 올라요</summary>' +
+      '<ul class="gm-lvinfo__r">' +
+        '<li>과제 1개 제출 <b class="num">+' + R.hw + ' XP</b>' + (R.late === R.hw ? ' · 늦게 내도 같아요' : ' · 늦게 내면 <b class="num">+' + R.late + ' XP</b>') + '</li>' +
+        '<li>주간 배지 — 한 주(수업일 ~ 다음 수업 전날) 과제가 있던 평일을 모두 내면 <b class="num">+' + R.perfect + ' XP</b></li>' +
+        '<li>연속 제출 ' + R.streakEvery + '일마다 <b class="num">+' + R.streakBonus + ' XP</b> (주말 · 과제 없던 날 · 면제는 건너뛰어요)</li>' +
+        '<li>XP는 줄지 않아요 · 이번 반 앱 과제 기록으로 세요</li>' +
+      '</ul>' +
+      '<table class="gm-lvinfo__t"><thead><tr><th>레벨</th><th>이름</th><th>필요 XP</th></tr></thead><tbody>' +
+        L.map(function (x) {
+          return '<tr' + (x.i === lv.i ? ' class="is-me"' : '') + '><td class="num">' + LV_ICON[x.i] + ' Lv.' + (x.i + 1) + '</td><td>' + esc(x.name) + '</td><td class="num">' + x.xp + '</td></tr>';
+        }).join('') +
+      '</tbody></table>' +
+      '<p class="gm-lvinfo__n num">' + (lv.next ? esc(lv.next) + '까지 ' + lv.toNext + ' XP · 과제 약 ' + moreHw(lv.toNext) + '개 더' : '최고 레벨이에요') + '</p>' +
+    '</details>';
+  }
+  /* 오늘 과제가 있고 아직 안 냄 */
+  function todayOpen() {
+    var t = H.ctx.today;
+    if (!isoOk(t)) return false;
+    if (H.q && H.q.cells) { var c = H.q.cells.filter(function (x) { return x.date === t; })[0]; if (c) return c.state === 'today'; }
+    var d = H.data;
+    if (!d) return false;
+    if (global.AppWeek && AppWeek.normalize) d = AppWeek.normalize(d);
+    var w = new Date(t + 'T00:00:00Z').getUTCDay();
+    if (w === 0 || w === 6) return false;
+    return (d.calendar || []).some(function (c) { return c && c.date === t && c.status === 'none'; });
+  }
+  function badgeN() { var b = H.badges; return b && typeof b === 'object' ? (+b.perfect || 0) + (Array.isArray(b.months) ? b.months.length : 0) : null; }
+  function keepHtml() {
+    var g = H.g;
+    if (!g || H.loading || !H.data) return '';
+    var have = [], f = firstRec(), b = badgeN(), lv = g.level, next = [];
+    if (f && isoOk(H.ctx.today)) have.push('시작 ' + dayN(f, H.ctx.today) + '일째');
+    have.push('총 제출 ' + g.total + '개');
+    have.push('최장 연속 ' + g.best + '일');
+    if (b != null) have.push('배지 ' + b + '개');
+    if (todayOpen()) next.push(isParent() ? '오늘 제출하면 🔥' + (g.streak + 1) + '일 연속' : '오늘 내면 🔥' + (g.streak + 1) + '일');
+    if (lv.next) next.push(lv.next + '까지 ' + lv.toNext + ' XP(과제 약 ' + moreHw(lv.toNext) + '개)');
+    if (H.q && !H.q.perfect && H.q.toPerfect > 0) next.push('주간 배지까지 ' + H.q.toPerfect + '개');
+    return '<div class="gm-keep" id="gmKeep"><p class="gm-keep__h">지금까지 쌓은 것</p><p class="gm-keep__s num">' + esc(have.join(' · ')) + '</p>' +
+      (next.length ? '<p class="gm-keep__n num">' + esc(next.join(' · ')) + '</p>' : '') + '</div>';
+  }
   function profileHtml() {
     var c = H.ctx, st = c.student || {}, g = H.g, lv = g ? g.level : G().levelOf(0), p = G().clean(H.prof, lv.i);
     /* D-day — 「D-day 문자」 목록(hub_dday)이 있으면 그것 · 그 학생에게 남은 D-day 가 없으면 숨김 · 094 전이면 예전 시험 */
@@ -77,6 +152,7 @@
         '<div class="gm-id">' +
           '<b class="gm-name">' + esc(st.name || '') + '</b>' +
           (st.class_name ? '<span class="gm-cls">' + esc(st.class_name) + '</span>' : '') +
+          (flag('start') ? safe('start', startHtml) : '') +                                  /* 마라톤 시작 N일째 (20261203b) */
           '<span class="gm-lv" id="gmLevel"><i class="gm-lv__i" aria-hidden="true">' + LV_ICON[lv.i] + '</i><b class="num">Lv.' + (lv.i + 1) + '</b> <span class="gm-lv__n">' + esc(lv.name) + '</span></span>' +
         '</div>' +
       '</div>' +
@@ -84,12 +160,14 @@
         '<div class="gm-xp__t num"><b id="gmXp">' + (nx ? lv.xp + ' / ' + nx.xp + ' XP' : lv.xp + ' XP') + '</b><span id="gmToNext">' + (lv.next ? lv.next + '까지 ' + lv.toNext + ' XP' : '최고 레벨이에요') + '</span></div>' +
         '<div class="gm-xp__bar"><i style="width:' + lv.pct + '%"></i></div>' +
       '</div>' +
+      (flag('level') ? safe('level', function () { return levelInfoHtml(lv); }) : '') +       /* 레벨은 이렇게 올라요 (20261203b) */
       '<div class="gm-stats">' +
         (g && g.streak > 0 ? statTile('🔥', g.streak + '일', '연속 제출') : g ? zeroTile('streak') : statTile('🔥', '–', '연속 제출')) +
         (g && g.perfect > 0 ? statTile('⭐', g.perfect + '개', '주간 배지') : g ? zeroTile('perfect') : statTile('⭐', '–', '주간 배지')) +
         statTile('', g ? g.total + '개' : '–', '총 제출') +
         (dd ? statTile('', esc(dd.badge), dd.name, ' gm-stat--dday') : '') +
       '</div>' +
+      (flag('keep') ? safe('keep', keepHtml) : '') +                                       /* 지금까지 쌓은 것 · 다음 한 걸음 (20261203b) */
       /* 앱에서 계정을 찾지 못해 예전 값일 때만 — 「📅 앱 기록 11월 28일 기준」 (hub.js asof · migration-134 · 20261203a) */
       (c.asof && c.asof() ? '<p class="gm-asof" id="gmAsof">📅 앱 기록 ' + esc(c.asof()) + '</p>' : '') +
       (H.empty ? '<p class="gm-hint">' + (isParent() ? esc((st.name || '') + ' 학생이 과제를 내면 XP가 쌓여요') : '과제를 내면 XP가 쌓여요') + '</p>' : '') +
@@ -386,6 +464,8 @@
         });
       }
     });
+    /* 「레벨은 이렇게 올라요」 펼침 — 다시 그려도 그대로 (20261203b) */
+    document.addEventListener('toggle', function (e) { if (H && e.target && e.target.id === 'gmLvInfo') H.lvOpen = !!e.target.open; }, true);
     document.addEventListener('change', function (e) {
       if (H && e.target.matches && e.target.matches('[data-gm-agree]')) { H.faceAgree = !!e.target.checked; repaintPicker(); return; }
       if (H && e.target.matches && e.target.matches('[data-gm-face]') && e.target.files && e.target.files[0]) uploadFace(e.target.files[0]);
@@ -443,5 +523,6 @@
   }
   function markSeen(code, week) { if (code && week) store('mhub.seenrep.' + code, week); }
 
-  global.HubHome = { render: render, refresh: refresh, markSeen: markSeen, openPicker: openPicker, shareData: shareData, _state: function () { return H; } };
+  global.HubHome = { render: render, refresh: refresh, markSeen: markSeen, openPicker: openPicker, shareData: shareData, _state: function () { return H; },
+                     _keep: { firstRec: function () { return firstRec(); }, todayOpen: function () { return todayOpen(); } } };
 })(window);
