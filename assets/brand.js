@@ -24,9 +24,9 @@
     signEmoji:    '✒️',
     footerThanks: '이번주도 함께해주셔서 감사합니다',
 
-    contactName:  '김종현 T',
-    contactPhone: '010-7200-9055',   /* 화면에 보이는 번호 */
-    contactTel:   '01072009055',     /* 눌러서 거는 번호 — 숫자만 */
+    contactName:  'JH국어연구소',     /* 20261203b — 학생 · 학부모에게 보이는 문의처 (예전 「김종현 T」) */
+    contactPhone: '010-2599-9055',   /* 화면에 보이는 번호 */
+    contactTel:   '01025999055',     /* 눌러서 거는 번호 — 숫자만 */
     kakaoUrl:     'http://pf.kakao.com/_hxaLJxj/chat',
     kakaoLabel:   '카카오채널 문의',
 
@@ -47,7 +47,7 @@
   BRAND.tagline      = '1일 1지문 1코칭';
   BRAND.motto        = '루틴이 점수를 만든다 · ' + BRAND.brandName;
   BRAND.commentTitle = BRAND.teacherName + ' 종합 코멘트';
-  BRAND.signName     = BRAND.teacherName + ' 드림';
+  BRAND.signName     = BRAND.brandName + ' 드림';                /* 「✒️ 마라톤국어 드림」 (20261203b · 예전 「김종현 T 드림」) */
 
   global.BRAND = BRAND;
 
