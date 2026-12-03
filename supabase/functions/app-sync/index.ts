@@ -932,7 +932,16 @@ export function rosterOf(j: Any): Any[] {
     grade: strOf(s?.grade ?? s?.schoolGrade ?? s?.school_grade ?? s?.gradeLevel, 10),
     phone: strOf(s?.phone ?? s?.studentPhone ?? s?.student_phone ?? s?.phoneNumber ?? s?.phone_number ?? s?.mobile, 20).replace(/\D/g, ""),
     parent: strOf(s?.parentPhone ?? s?.parent_phone ?? s?.guardianPhone ?? s?.parentPhoneNumber ?? s?.parent_phone_number, 20).replace(/\D/g, ""),
+    /* 20261204c · 리플릿 1번 — 공유 레포트 토큰(이미 있는 것만 · 없으면 null) · 모양이 맞을 때만 */
+    share: shareTok(s?.reportShareToken ?? s?.report_share_token ?? s?.shareToken ?? s?.share_token),
   })).filter((s: Any) => s.uid > 0 && s.name).slice(0, 500);
+}
+export function shareTok(v: unknown): string { const t = strOf(v, 130); return /^[A-Za-z0-9_-]{8,128}$/.test(t) ? t : ""; }
+/* 명단의 공유 토큰 → student_links.app_share_code (migration-140 · 비어 있거나 명단에서 채운 것만 · 손으로 넣은 것은 그대로) · 140 전이면 조용히 0 */
+export async function shareFill(rows: Any[]): Promise<number> {
+  const list = (Array.isArray(rows) ? rows : []).filter((s: Any) => s && s.uid > 0 && s.share).map((s: Any) => ({ uid: s.uid, share: s.share }));
+  if (!list.length) return 0;
+  try { return Number(await rpc("app_roster_share_fill", { p_rows: list })) || 0; } catch (e) { console.error("app-sync share fill", short(e)); return 0; }
 }
 function hubFail(kind: string, path: string, r: { status: number; body: Any; ms: number; retry?: number; ctype?: string }): Any {
   const reason = isNoApi(r.status, r.body) ? "noapi" : failWhy(r.status, r.body);
@@ -979,7 +988,7 @@ export async function runRosterAuto(started = Date.now()): Promise<Any> {
   let due: Any[] = [];
   try { due = (await rpc("app_roster_auto_due", {})) || []; } catch (e) { return { err: "due: " + short(e) }; }
   if (!Array.isArray(due) || !due.length) return null;
-  const out = { classes: 0, created: 0, cand: 0, have: 0, err: 0, left: 0 };
+  const out = { classes: 0, created: 0, cand: 0, have: 0, err: 0, left: 0, share: 0 };
   for (const c of due) {
     if (Date.now() - started > BUDGET_MS * 0.85) { out.left++; continue; }
     const r = await appRoster(Number(c.app_class));
@@ -988,6 +997,7 @@ export async function runRosterAuto(started = Date.now()): Promise<Any> {
       const s: Any = await rpc("app_roster_auto_save", { p_class: String(c.name), p_app_class: Number(c.app_class), p_rows: r.students });
       if (s && s.ok) { out.classes++; out.created += Number(s.created) || 0; out.cand += Number(s.cand) || 0; out.have += Number(s.have) || 0; out.err += Number(s.err) || 0; }
     } catch (e) { out.err++; console.error("app-sync roster save", short(e)); await rpc("roster_fix_note", { p_kind: "err_save", p_n: 1 }).catch(() => 0); }
+    out.share += await shareFill(r.students);                         /* 새로 넣은 학생 · 있던 학생 모두 — 새로 생긴 토큰도 (20261204c) */
   }
   return out;
 }
@@ -1119,6 +1129,8 @@ async function handle(req: Request, cors: Record<string, string>) {
   if (body.action === "app_classes" || body.action === "app_roster") {
     if (!hubKey()) return json({ ok: false, reason: "nokey", message: "앱 읽기 열쇠(HUB_READ_KEY)가 아직 없습니다.", ver: APP_VER }, cors);
     const r = body.action === "app_classes" ? await appClasses() : await appRoster(body.classId);
+    /* 명단을 볼 때마다 — 이미 연결된 학생의 빈 공유 토큰을 채움 (20261204c · 손으로 넣은 것은 그대로) */
+    if (body.action === "app_roster" && r && r.ok) r.shareFilled = await shareFill(r.students);
     await flushCalls();
     return json(r, cors);
   }

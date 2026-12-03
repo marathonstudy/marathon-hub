@@ -14,7 +14,7 @@
   function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function missingFn(e) { return /Could not find the function|does not exist|schema cache/i.test((e && e.message) || ''); }
 
-  var KIND = { run: '반 확인', created: '새로 추가', cand: '이름 같음 → 후보', have: '이미 있음', err_roster: '앱 명단 못 받음', err_save: '추가 실패', skip_off: '건너뜀(139 실행 전)' };
+  var KIND = { run: '반 확인', created: '새로 추가', cand: '이름 같음 → 후보', have: '이미 있음', err_roster: '앱 명단 못 받음', err_save: '추가 실패', skip_off: '건너뜀(139 실행 전)', share: '공유 레포트 토큰 채움' };
 
   function hm(v) { var t = v ? new Date(v) : null; return t && !isNaN(t) ? (t.getMonth() + 1) + '/' + t.getDate() + ' ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') : ''; }
   function paint(v) {

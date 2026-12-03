@@ -443,6 +443,7 @@
         S.busy = false;
         if (r.error) { S.err = missing(r.error.message) ? 'migration-114 SQL 을 먼저 실행해 주세요.' : r.error.message; paintImp(); return; }
         S.done = r.data; S.step = 'done'; S.sel = {};
+        shareFill([].concat.apply([], (M.src || []).map(function (x) { return x.rows || []; })));
         /* 20261203d · 스위치 newmonth — 지난 달 종강반에서 이어지는 학생은 새 반으로 옮김(online-ended.js · migration-137) */
         if (window.OnlineEnded) OnlineEnded.afterImport(((r.data && r.data.items) || []).filter(function (x) { return x.mode === 'online' && x.class; }).map(function (x) { return x.class; }));
         loadProg().then(paintImp);
@@ -452,6 +453,13 @@
         if (window.Store && Store.refreshAll) Store.refreshAll().catch(function () {}).then(function () { window.dispatchEvent(new CustomEvent('jt:roster-changed')); });
       });
     });
+  }
+  /* 가져온 직후 — 앱 명단의 공유 레포트 토큰을 새 학생 연결에 채움 (20261204c · migration-140 · 비어 있는 것만 · 손으로 넣은 것은 그대로 · 140 전이면 조용히 넘어감)
+     토큰이 없는(null) 학생은 아무것도 안 함 → 러닝노트 「앱에서 자세히 보기」만 안 보임 */
+  function shareFill(rows) {
+    var list = (rows || []).filter(function (s) { return s && s.uid > 0 && s.share; }).map(function (s) { return { uid: s.uid, share: s.share }; });
+    if (!list.length || !sb()) return;
+    Promise.resolve(sb().rpc('app_roster_share_fill_staff', { p_rows: list })).then(function () {}, function () {});
   }
   function go() {
     var name = (S.target || '').replace(/\s+/g, ' ').trim();
@@ -465,6 +473,7 @@
         S.busy = false;
         if (r.error) { S.err = missing(r.error.message) ? 'migration-107 SQL 을 먼저 실행해 주세요.' : r.error.message; paintImp(); return; }
         S.done = r.data; S.step = 'done'; paintImp();
+        shareFill(S.roster);
         toast('‘' + name + '’ — 새로 ' + (+r.data.created) + '명 · 반만 더함 ' + (+r.data.added) + '명', 'good');
         if (window.OnlineEnded) OnlineEnded.afterImport([name]);   /* 20261203d · 이어지는 학생은 새 반으로 (스위치 newmonth) */
         load();
