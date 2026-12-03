@@ -116,6 +116,8 @@ body.hub-bar-on #panelReport .card-title, body.hub-bar-on #panelApp .card-title,
 .gm-stat__l { display: block; font-size: 11px; opacity: .85; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gm-stat--dday .gm-stat__n { color: #F5C842; }
 .gm-profile .gm-hint { color: rgba(255,255,255,.8); }
+/* 앱 기록 「○월 ○일 기준」 — 앱에서 계정을 찾지 못해 예전 값일 때만 (hub-home.js · 20261203a) */
+.gm-asof { margin: 6px 0 0; font-size: 11.5px; font-weight: 700; color: rgba(255,255,255,.85); text-align: right; }
 
 /* 이번 주 퀘스트 */
 .gm-quest__h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }

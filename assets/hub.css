@@ -1213,6 +1213,8 @@ html.rn-lock, html.rn-lock body { overflow: hidden; }
   html.rn-printing .rn-print-box { white-space: nowrap; color: #555; }
 }
 
+/* 앱 기록 「○월 ○일 기준」 — 끊긴 연결일 때만 완주 달력 · 기록 탭 맨 위 작게 (hub.js asofHtml · 20261203a) */
+.app-asof { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: #6B7090; text-align: right; }
 /* 「앱에서 자세히 보기 ↗」 (hub.js appMoreHtml · 20261031n) — 과제 상세 탭 맨 위 · 레포트 과제 요약 아래. 차분하게 (움직임 없음) */
 .ap-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 14px; padding: 12px 14px;
   border: 1px solid #E2DDF7; border-radius: 14px; background: #FAF9FE; }

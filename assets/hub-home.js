@@ -90,6 +90,8 @@
         statTile('', g ? g.total + '개' : '–', '총 제출') +
         (dd ? statTile('', esc(dd.badge), dd.name, ' gm-stat--dday') : '') +
       '</div>' +
+      /* 앱에서 계정을 찾지 못해 예전 값일 때만 — 「📅 앱 기록 11월 28일 기준」 (hub.js asof · migration-134 · 20261203a) */
+      (c.asof && c.asof() ? '<p class="gm-asof" id="gmAsof">📅 앱 기록 ' + esc(c.asof()) + '</p>' : '') +
       (H.empty ? '<p class="gm-hint">' + (isParent() ? esc((st.name || '') + ' 학생이 과제를 내면 XP가 쌓여요') : '과제를 내면 XP가 쌓여요') + '</p>' : '') +
       /* 앱 옛 기록(수강 시작 전 · 104) — XP · 레벨 · 퀘스트에는 안 넣고 작게 수만 (분석 · 능력치 · 배지 칸에는 같이 보임 · 20261111a) */
       (oldN() ? '<p class="gm-old num" id="gmOld">이전 기록 ' + oldN() + '개 · 학습 분석 · 능력치에 같이 보여요</p>' : '') +

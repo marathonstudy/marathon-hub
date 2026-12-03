@@ -634,7 +634,15 @@
   /* ============================================================
      앱 기록 — 한 번만 불러와 레포트 · 과제 상세 탭 · 누적 추이가 같이 쓴다 (app-week.js)
      ============================================================ */
-  var APP = { code: '', p: null, info: null };
+  var APP = { code: '', p: null, info: null, asof: '' };
+  /* 「11월 28일 기준」 — 앱에서 계정을 찾지 못해 예전 값을 보여 줄 때만 (20261203a) */
+  function asofText() {
+    var t = APP.asof ? new Date(APP.asof) : null;
+    if (!t || isNaN(t)) return '';
+    var k = new Date(t.getTime() + 9 * 3600000);
+    return (k.getUTCMonth() + 1) + '월 ' + k.getUTCDate() + '일 기준';
+  }
+  function asofHtml() { var s = asofText(); return s ? '<p class="app-asof" data-app-asof>📅 앱 기록 ' + esc(s) + '</p>' : ''; }
   /* 과제 수정 (migration-038 · 20261031j) — 선생님이 고친 날은 고친 값으로 (바꾼 상태만 · 사유나 「수정」 표시는 없다)
      공개한 레포트 기간은 공개할 때 담은 값 · SQL 이 아직 없으면 앱 기록 그대로 */
   function hwFix(code) {
@@ -652,6 +660,8 @@
         APP.why = r && !r.ok ? String(r.reason || '') : '';      /* 'expired' — 링크 만료 (과제 상세 탭 안내 · 20261031n) */
         /* 연결이 안 된 것(nolink · expired · 저장본 없음)과 불러오기 실패(시간 초과 · 서버 · 네트워크)를 가른다 (20261118a · 온라인 화면 [다시 시도]) */
         APP.fail = !!(r && !r.ok && APP.why && APP.why !== 'nolink' && APP.why !== 'expired');
+        /* 끊긴 연결(앱에서 계정을 못 찾음 · migration-134 stale) — 값은 그대로 두고 「n월 n일 기준」만 붙인다 (20261203a) */
+        APP.asof = r && r.ok && r.stale && r.at ? String(r.at) : '';
         if (!(r && r.ok)) return null;
         /* 앱 옛 기록(수강 시작일 앞 · 104) — data.old 로 붙여 두면 능력치 · 학습 분석 · 배지 칸만 합친다(경험치 · 퀘스트 · 과제 칸은 안 씀) */
         var base = r.data || {};
@@ -1651,7 +1661,7 @@
           var ms = OnlineRun.months(data, todayISO());
           if (!RUN.ym || ms.indexOf(RUN.ym) < 0) RUN.ym = ms[0];
           var rr = runOf(data, RUN.ym);
-          host.innerHTML = OnlineRun.calHtml(rr, { months: ms, open: RUN.open, staff: !!PV, data: data, more: appMoreHtml(APP.info, true) });   /* 직원(미리보기)만 [다시 받기] (20261120d) · 날짜 → 하루 활동(20261121a) · DAY 상세 안 「앱에서 자세히 보기 ↗」(20261201a) */
+          host.innerHTML = asofHtml() + OnlineRun.calHtml(rr, { months: ms, open: RUN.open, staff: !!PV, data: data, more: appMoreHtml(APP.info, true) });   /* 직원(미리보기)만 [다시 받기] (20261120d) · 날짜 → 하루 활동(20261121a) · DAY 상세 안 「앱에서 자세히 보기 ↗」(20261201a) */
           host.onclick = function (e) {
             var rw = e.target.closest && e.target.closest('[data-orn-row]');
             if (rw && OnlineRun.rowTap) { OnlineRun.rowTap(rw, rr, data); return; }
@@ -1670,7 +1680,7 @@
           var data = x[0];
           if (!data) { noData(host, openRecord); return; }
           /* 맨 위 「앱에서 자세히 보기 ↗」 — 현강 과제 탭과 같은 부품(appMoreHtml) · 공유 링크 없는 학생은 아무것도 안 그림 (20261201a) */
-          host.innerHTML = appMoreHtml(APP.info) + OnlineRun.recordHtml(data, runOf(data), { scores: Array.isArray(x[1]) ? x[1] : [], parent: d.role !== 'student', staff: !!PV }) +
+          host.innerHTML = asofHtml() + appMoreHtml(APP.info) + OnlineRun.recordHtml(data, runOf(data), { scores: Array.isArray(x[1]) ? x[1] : [], parent: d.role !== 'student', staff: !!PV }) +
             '<div id="apDetail">' + apDetailHtml(data) + '</div>';
           host.onclick = function (e) {
             if (ornTap(e, openRecord)) return;
@@ -1792,7 +1802,8 @@
           appFail: function () { return !!APP.fail; }, appRetry: function () { APP.p = null; APP.fail = false; },
           run: function () { return global.OnlineRun && MODE.online ? { compute: function (data) { return runOf(data); }, parent: d.role !== 'student' } : null; },   /* 학부모 링크는 요약 카드 (20261117c) */   /* 온라인 마라톤 완주 현황 카드 (20261117a) */
           mode: function () { return MODE; },
-          placeMode: function () { placeModeBar(); },                              /* 현강 · 온라인 고르기 줄 — 홈에서는 게임 카드 아래 (20261202a) */                                       /* 온라인 반만인지 · 반 이름 줄 (20261114g) */
+          placeMode: function () { placeModeBar(); },
+          asof: function () { return asofText(); },                                 /* 앱 숫자 「n월 n일 기준」 — 끊긴 연결일 때만 (20261203a) */                              /* 현강 · 온라인 고르기 줄 — 홈에서는 게임 카드 아래 (20261202a) */                                       /* 온라인 반만인지 · 반 이름 줄 (20261114g) */
           /* 학습 분석 — 오답정리 · 지문 장악 점수 숫자만 (migration-101 · 없으면 그 칸 없음 · 20261110l) */
           scoresP: SCP,
           go: function (v) {
