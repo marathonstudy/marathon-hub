@@ -217,7 +217,7 @@
         '<div class="tdc-title"><span class="tdc-name">💻 ' + esc(c.name) + '</span><span class="muted-note num tdc-n">' + n + '명</span>' +
           '<span class="ot-at muted-note" data-ot-at="' + k + '">' + (d && d.fetched ? '앱 기록 받음: ' + esc(ago(d.fetched)) : '') + '</span></div>' +
         '<div class="ot-line" data-ot-line="' + k + '">' + sumLine(c.name) + '</div>' +
-        (window.SubView && n ? '<div class="sv-clsbox">' + SubView.classBtnHtml(c.name) + '<span class="ot-miss' + (miss ? ' is-on' : '') + '" data-ot-miss="' + k + '"' + (d ? '' : ' hidden') + '>오늘 미제출 <b class="num">' + miss + '</b>명</span></div>' : '') +
+        (window.SubView && n ? '<div class="sv-clsbox">' + SubView.classBtnHtml(c.name) + (window.ClassGlance ? ClassGlance.btnHtml(c.name) : '') + '<span class="ot-miss' + (miss ? ' is-on' : '') + '" data-ot-miss="' + k + '"' + (d ? '' : ' hidden') + '>오늘 미제출 <b class="num">' + miss + '</b>명</span></div>' : '') +
         '<div class="tdc-appcls ot-app"><span>앱 클래스: <b>' + esc(rep || c.name) + '</b> 연결됨</span><button type="button" class="btn btn--sm tdc-appcls__check" data-app-check="' + k + '" title="클래스 이름을 복사하고 앱 관리자를 새 창으로 엽니다">앱에서 확인 ↗</button></div>' +
         '<div class="ot-kings"><label class="chk-inline"><input type="checkbox" data-ot-kings="' + k + '"' + (kingsOn ? ' checked' : '') + '> 이번 주 왕 뽑기 켜기</label><small class="muted-note">월 ~ 일을 한 주로 · 일요일 밤 자동 선정 · 확정은 직원</small></div>' +
         /* 환급 기준(허브에만 저장 · 기본 70) — 앱 반 정보가 없을 때 기본 구간(그 달 1일 ~ 말일) 판정에 씀 (20261118c · migration-121) */
@@ -446,7 +446,8 @@
         (others.length ? '<select class="input input--sm ot-vother" data-ot-tcls aria-label="다른 반으로"><option value="" selected>다른 반 ▾</option>' + others.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('') + '</select>' : '') +
         '<button type="button" class="btn btn--sm" data-ot-set="' + k + '">⚙ 반 설정</button>' +
         (window.Roster ? Roster.btnHtml(T.cls) : '') +   /* 📋 명단 받기 — 이 반 골라 둠 (roster.js · 20261125a) */
-        (window.OnlineReport ? OnlineReport.btnHtml(T.cls) : '') + '</div></div>';   /* 📨 레포트 알림톡 보내기 (online-report.js · 20261126a) */
+        (window.OnlineReport ? OnlineReport.btnHtml(T.cls) : '') +
+        (window.ClassGlance ? ClassGlance.btnHtml(T.cls) : '') + '</div></div>';   /* 📊 반 한눈에 (class-glance.js · 138 · 20261203e) */   /* 📨 레포트 알림톡 보내기 (online-report.js · 20261126a) */
     var cardC = S.classes.filter(function (c) { return c.name === T.cls; })[0] || { rows: [] };
     var kingsOn = !!(window.OnlineClass && (OnlineClass.opts(T.cls) || {}).kings_on) || !!S.kings[T.cls];
     /* 옮김(지우지 않음): 오늘 제출물 보기 · 월말 정리 · 다시 읽기 · 왕 뽑기 후보(켰을 때) — 예전 반 카드에서 */

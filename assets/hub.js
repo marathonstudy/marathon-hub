@@ -1423,7 +1423,7 @@
     rpc('hub_get', { p_code: h.code }).then(function (d) {
       /* DAY 상세(hw-card.js) — 제출 사진은 그 학생 링크로만(미리보기는 없음) · 주간 점수는 본인 것만 (20261130b) */
       var SCP = d && d.ok ? rpc('hub_scores', { p_code: h.code }).catch(function () { return null; }) : Promise.resolve(null);
-      if (global.HwCard && HwCard.setCtx) HwCard.setCtx({ code: PV ? '' : h.code, scoresP: SCP });
+      if (global.HwCard && HwCard.setCtx) HwCard.setCtx({ code: PV ? '' : h.code, scoresP: SCP, rpc: PV ? null : rpc });   /* rpc — DAY 상세 「내가 남긴 한마디」(138 · 본인 링크만 · 20261203e) */
       if (PV) previewBand();          /* 공개 여부를 안 뒤 띠 글을 다시 */
       if (!d || !d.ok) {
         /* 남겨 둔 로그인이 더 이상 열리지 않으면(재발급 · 퇴원) 지우고 입구 안내 */

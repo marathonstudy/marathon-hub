@@ -1012,6 +1012,53 @@ export async function runStaleAuto(started = Date.now()): Promise<Any> {
   }
 }
 
+/* 💬 학생 한마디 (138 · 20261203e) — 스위치 notes 켜짐 · 한 번에 50명 · 학생마다 한 시간에 한 번 · 최근 3일 제출의 학생 글
+   앱 허브 전용 통로 GET /api/hub/submission-notes(리플릿 작업 뒤)가 없으면(404 · 405) 「notes_noapi」만 남기고 조용히 넘어간다
+   받는 것: 제출 번호 · 앱 학생 번호 · 글 · 점수 · 파일 목록 — 허브는 앱 학생 번호로 학생을 찾아 저장(이름 · 전화번호는 받지도 저장하지도 않음) · 로그에는 숫자만 */
+export function notesOf(j: Any): Any[] {
+  const arr = Array.isArray(j) ? j : (j?.notes ?? j?.submissions ?? j?.data ?? j?.results ?? []);
+  return (Array.isArray(arr) ? arr : []).filter((x: Any) => x && typeof x === "object" && num(x.submissionId ?? x.id) > 0 && num(x.userId ?? x.user_id) > 0)
+    .slice(0, 2000)
+    .map((x: Any) => ({
+      submissionId: num(x.submissionId ?? x.id), userId: num(x.userId ?? x.user_id), classId: x.classId == null ? "" : String(x.classId).slice(0, 20),
+      lectureItemId: x.lectureItemId ?? null, submittedAt: String(x.submittedAt ?? ""), category: String(x.category ?? "").slice(0, 60),
+      message: typeof x.message === "string" ? x.message.slice(0, 2000) : "", selfPraise: typeof x.selfPraise === "string" ? x.selfPraise.slice(0, 2000) : "",
+      improvement: typeof x.improvement === "string" ? x.improvement.slice(0, 2000) : "", quizAnswer: typeof x.quizAnswer === "string" ? x.quizAnswer.slice(0, 2000) : "",
+      categoryResults: x.categoryResults ?? null, correctCount: x.correctCount ?? null, correctTotal: x.correctTotal ?? null,
+      solvingTimeMinutes: x.solvingTimeMinutes ?? null, solvingTimeSeconds: x.solvingTimeSeconds ?? null,
+      wrongAnswerScore: x.wrongAnswerScore ?? null, textComprehensionScore: x.textComprehensionScore ?? null,
+      hasTeacherFeedback: x.hasTeacherFeedback === true || (typeof x.teacherFeedback === "string" && x.teacherFeedback.trim() !== ""),
+      files: Array.isArray(x.files) ? x.files.slice(0, 20) : typeof x.files === "string" ? x.files.slice(0, 20000) : [],
+    }));
+}
+export async function runNotesAuto(started = Date.now()): Promise<Any> {
+  if (!hubKey()) return null;
+  let list: Any[] = [];
+  try { list = (await rpc("app_notes_due", { p_limit: 50 })) || []; } catch (_e) { return null; }    /* 138 전이면 함수가 없음 → 그냥 넘어감 */
+  if (!Array.isArray(list) || !list.length) return null;
+  const ids = list.map((x: Any) => num(x?.uid)).filter((n: number) => n > 0);
+  if (!ids.length) return null;
+  const day = (ms: number) => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
+  const q = "/api/hub/submission-notes?userIds=" + ids.join(",") + "&from=" + day(Date.now() - 3 * 86400000) + "&to=" + day(Date.now());
+  await rpc("class_c_note", { p_kind: "notes_run", p_n: 1 }).catch(() => 0);
+  try {
+    const r = await hubGet(q, { kind: "notes", students: ids.length, days: 4 });
+    if (r.status === 404 || r.status === 405 || (r.ok && !/json/i.test(r.ctype || ""))) {
+      await rpc("class_c_note", { p_kind: "notes_noapi", p_n: 1 }).catch(() => 0);
+      return { due: ids.length, noapi: true };
+    }
+    if (!r.ok) { await rpc("class_c_note", { p_kind: "notes_fail", p_n: 1 }).catch(() => 0); return { due: ids.length, fail: r.status }; }
+    const rows = notesOf(r.body);
+    const saved = rows.length ? Number(await rpc("app_notes_save", { p_rows: rows, p_origin: APP_BASE.replace(/\/+$/, "") })) || 0 : 0;
+    if (saved) await rpc("class_c_note", { p_kind: "notes_saved", p_n: saved }).catch(() => 0);
+    return { due: ids.length, got: rows.length, saved, ms: Date.now() - started };
+  } catch (e) {
+    console.error("app-sync notes", short(e));
+    await rpc("class_c_note", { p_kind: "notes_err", p_n: 1 }).catch(() => 0);
+    return { due: ids.length, err: short(e) };
+  }
+}
+
 /* 동기화 기록 (105) — 숫자 · 이유 코드만 (이름 · 번호 · 열쇠 값 없음) · 105 전이면 함수가 없어 그냥 넘어간다 */
 async function logRun(kind: string, sum: Any) {
   try { await rpc("app_sync_log", { p_kind: kind, p_sum: { ...sum, hub: !!hubKey() } }); }
@@ -1040,6 +1087,9 @@ async function handle(req: Request, cors: Record<string, string>) {
     if (hubKey() && Date.now() - started < BUDGET_MS * 0.5) roster = await runRosterAuto(started).catch((e) => ({ err: "run: " + short(e) }));
     /* 빈 기록 다시 받기 — 하루 한 번 · 학생마다(스위치 stale · 20261203b) */
     if (Date.now() - started < BUDGET_MS * 0.55) stale = await runStaleAuto(started).catch((e) => ({ err: "run: " + short(e) }));
+    /* 💬 학생 한마디 — 스위치 notes · 앱 통로가 없으면 조용히 건너뜀 (138 · 20261203e) */
+    let notes: Any = null;
+    if (Date.now() - started < BUDGET_MS * 0.58) notes = await runNotesAuto(started).catch((e) => ({ err: "run: " + short(e) }));
     /* 옛 기록 (104 · 105 · 106) — 1명 × 한 달씩 · 밤 1~6시에도 돈다(평소 동기화는 쉼 · 그 시간을 옛 기록이 다 씀)
        낮에는 평소 동기화가 먼저 · 옛 기록은 함수 시간의 70% 까지 · 건너뛰거나 실패하면 이유를 남긴다 (105) */
     if (!hubKey()) old = { skip: "nokey" };
@@ -1051,7 +1101,7 @@ async function handle(req: Request, cors: Record<string, string>) {
       if (ll.length) link = await runLink(ll, started);
     }
     await flushCalls();
-    await logRun("cron", { night: !!due?.night, due: list.length, ...r, link, old, ...(roster ? { roster } : {}), ...(stale ? { stale } : {}), ms: Date.now() - started });
+    await logRun("cron", { night: !!due?.night, due: list.length, ...r, link, old, ...(roster ? { roster } : {}), ...(stale ? { stale } : {}), ...(notes ? { notes } : {}), ms: Date.now() - started });
     return json({ ok: true, night: !!due?.night, due: list.length, ...r, ...(link ? { link } : {}), ...(old && (old.tried || old.err || old.skip) ? { old } : {}), ...(roster ? { roster } : {}), ...(stale ? { stale } : {}) }, cors);
   }
 

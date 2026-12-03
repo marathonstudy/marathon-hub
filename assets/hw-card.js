@@ -86,6 +86,7 @@
   function setCtx(o) {
     o = o || {};
     CTX.code = /^[A-Za-z0-9]{20,64}$/.test(String(o.code || '')) ? String(o.code) : '';
+    CTX.rpc = typeof o.rpc === 'function' ? o.rpc : null;
     CTX.scores = null;
     if (o.scoresP && o.scoresP.then) o.scoresP.then(function (v) { CTX.scores = Array.isArray(v) ? v : []; }, function () { CTX.scores = []; });
   }
@@ -197,7 +198,35 @@
       '<p class="hwd-k">📝 그날 제출한 과제</p>' +
       (tl || its.length ? tl + (its.length ? '<div class="hwd-cards">' + its.map(function (h) { return itemHtml(h, data, { date: date, day: o.day, detail: true }); }).join('') + '</div>' : '')
         : '<p class="hwd-none">이 날 낸 과제가 없어요</p>') +
-      vid + wks + '</div>';
+      vid + wks + (CTX.code && CTX.rpc && valid(date) ? '<div class="hwd-notes" data-hwd-notes data-day="' + esc(date) + '" hidden></div>' : '') + '</div>';
+  }
+
+  /* 💬 내가 남긴 한마디 (20261203e · migration-138 hub_sub_notes) — 그 학생 본인 · 학부모 링크로만 · 그날 내가 쓴 글만(다른 학생 · 질문 표시 · 반 없음)
+     스위치(코치룸 「학생 한마디」)가 꺼져 있거나 글이 없으면 칸을 그리지 않는다 */
+  var NOTES = {};
+  function notesOf(day) {
+    var k = CTX.code + '|' + day, code = CTX.code, rpc = CTX.rpc;
+    if (!NOTES[k]) NOTES[k] = Promise.resolve().then(function () { return rpc('hub_sub_notes', { p_code: code, p_day: day }); }).then(function (v) { return Array.isArray(v) ? v : []; }, function () { return []; });
+    return NOTES[k];
+  }
+  function noteHtml(n) {
+    var t = function (v) { return String(v == null ? '' : v).trim(); }, out = '';
+    if (t(n.msg)) out += '<p class="hwd-note__k">✉️ 선생님께 남긴 말</p><p class="hwd-note__t">' + esc(t(n.msg)) + '</p>';
+    if (t(n.sp)) out += '<p class="hwd-note__k">👏 스스로 칭찬</p><p class="hwd-note__t">' + esc(t(n.sp)) + '</p>';
+    if (t(n.im)) out += '<p class="hwd-note__k">🌱 다음엔 이렇게</p><p class="hwd-note__t">' + esc(t(n.im)) + '</p>';
+    return out ? '<div class="hwd-note">' + (n.cat ? '<span class="hwd-note__c">' + esc(n.cat) + '</span>' : '') + out + '</div>' : '';
+  }
+  function fillNotes(el) {
+    if (!el || el.getAttribute('data-done')) return;
+    el.setAttribute('data-done', '1');
+    var day = el.getAttribute('data-day');
+    if (!CTX.code || !CTX.rpc || !valid(day)) return;
+    notesOf(day).then(function (list) {
+      var h = list.map(noteHtml).join('');
+      if (!h) return;
+      el.innerHTML = '<p class="hwd-k">💬 내가 남긴 한마디</p>' + h;
+      el.hidden = false;
+    });
   }
 
   /* 제출 사진 · PDF 작은 미리보기 (DAY 상세) — 화면에 보일 때만 그 학생 링크로 그날 것만 받아(sub-view · hub_sub_list) 그 숙제 이름과 같은 것만 · 누르면 크게(SubView 크게 보기) */
@@ -229,6 +258,7 @@
     var io = global.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) { io.unobserve(x.target); fillFiles(x.target); } }); }, { rootMargin: '120px 0px' }) : null;
     var scan = function () {
       global.document.querySelectorAll('[data-hwd-files]:not([data-seen])').forEach(function (el) { el.setAttribute('data-seen', '1'); if (io) io.observe(el); else fillFiles(el); });
+      global.document.querySelectorAll('[data-hwd-notes]:not([data-seen])').forEach(function (el) { el.setAttribute('data-seen', '1'); fillNotes(el); });
     };
     new MutationObserver(function () { scan(); }).observe(global.document.documentElement, { childList: true, subtree: true });
   }
@@ -322,7 +352,7 @@
     }, true);
   }
 
-  global.HwCard = { setCtx: setCtx, WORDS: WORDS, vidHtml: vidHtml, weekScoresHtml: weekScoresHtml, weekOf: weekOf, fillFiles: fillFiles, partsHtml: partsHtml,
+  global.HwCard = { setCtx: setCtx, WORDS: WORDS, vidHtml: vidHtml, weekScoresHtml: weekScoresHtml, weekOf: weekOf, fillFiles: fillFiles, fillNotes: fillNotes, noteHtml: noteHtml, partsHtml: partsHtml,
                     itemHtml: itemHtml, dayHtml: dayHtml, timeline: timeline, monthHtml: monthHtml, todayHtml: todayHtml, chipHtml: chipHtml,
                     avg: avg, avgText: avgText, itemsOn: itemsOn, dayOf: dayOf, titleOf: titleOf, scoreBits: scoreBits, kst: kst };
 })(typeof window !== 'undefined' ? window : globalThis);

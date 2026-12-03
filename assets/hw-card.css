@@ -105,3 +105,10 @@
 .ab-sk div { background: #F6F4FF; border-radius: 12px; padding: 8px 10px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .ab-sk span { font-size: 12.5px; font-weight: 800; color: var(--ink-mid, #565B78); }
 .ab-sk b { font-size: 18px; color: var(--ink-deep, #23264A); }
+
+/* 💬 내가 남긴 한마디 — DAY 상세 (20261203e · 본인 링크만) */
+.hwd-notes { margin-top: 12px; }
+.hwd-note { background: #F6F4FF; border-radius: 12px; padding: 10px 12px; margin-top: 6px; }
+.hwd-note__c { display: inline-block; font-size: 11.5px; font-weight: 700; color: var(--ink-mid, #565B78); background: #ECEAF4; border-radius: 999px; padding: 2px 8px; }
+.hwd-note__k { margin: 8px 0 2px; font-size: 12.5px; font-weight: 800; color: var(--ink-mid, #565B78); }
+.hwd-note__t { margin: 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; color: var(--ink-deep, #23264A); }

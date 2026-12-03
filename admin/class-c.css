@@ -1,0 +1,121 @@
+/* ============================================================
+   class-c.css — C: 📊 반 한눈에 · 📈 제출률 일지 · 💬 학생 한마디 · 📸 홍보 캡처 (20261203e · 강사 · 조교 화면만)
+   ============================================================ */
+
+/* ---------- 반 한눈에 창 ---------- */
+dialog.cg-dlg { width: min(1180px, calc(100vw - 16px)); max-width: min(1180px, calc(100vw - 16px)); max-height: calc(100vh - 16px); padding: 0; }
+.cg { padding: 18px 20px 24px; }
+.cg-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; border-bottom: 1px solid #ECEAF4; padding-bottom: 10px; }
+.cg-title { margin: 0; font-size: 21px; }
+.cg-sub { margin: 0; font-weight: 700; color: #565B78; }
+.cg-at { margin: 0; width: 100%; }
+.cg-late { color: #C2410C; }
+.cg-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+.cg-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0 6px; }
+.cg-card { display: flex; flex-direction: column; gap: 2px; background: #F6F4FF; border: 0; border-radius: 14px; padding: 12px 14px; text-align: left; font: inherit; color: inherit; }
+.cg-card b { font-size: 13px; color: #565B78; }
+.cg-card .num { font-size: 26px; font-weight: 800; color: #23264A; }
+.cg-card small { font-size: 12px; color: #7A7F99; }
+.cg-card--btn { cursor: pointer; }
+.cg-card--btn:hover { background: #ECE8FF; }
+.cg-up { color: #15803D; font-size: 14px; }
+.cg-down { color: #B91C1C; font-size: 14px; }
+.cg-m2 { background: #FFF7ED; border-radius: 12px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cg-sec { margin-top: 18px; }
+.cg-h { margin: 0 0 8px; font-size: 16px; }
+.cg-h small { font-weight: 400; }
+.cg-gridwrap { overflow-x: auto; border: 1px solid #ECEAF4; border-radius: 12px; }
+.cg-grid { border-collapse: collapse; font-size: 12px; min-width: 100%; }
+.cg-grid th, .cg-grid td { border-bottom: 1px solid #F1EFF7; padding: 3px 4px; text-align: center; white-space: nowrap; }
+.cg-grid thead th { position: sticky; top: 0; background: #FAF9FE; font-weight: 700; }
+.cg-grid thead th small { display: block; font-weight: 400; color: #7A7F99; }
+.cg-grid thead th.is-today { background: #EDE9FE; }
+.cg-nmcol { position: sticky; left: 0; background: #fff; text-align: left !important; z-index: 1; }
+.cg-c i { display: block; font-style: normal; line-height: 1.25; }
+.cg-hw { font-size: 13px; }
+.cg-h--onTime .cg-hw { color: #4F46E5; }
+.cg-h--late .cg-hw { color: #D97706; }
+.cg-h--none .cg-hw { color: #DC2626; }
+.cg-lec { font-size: 11px; color: #7A7F99; }
+.cg-l--done { color: #15803D; }
+.cg-l--todo { color: #DC2626; }
+.cg-wk { background: #FAFAFC; color: #9CA3AF; }
+.cg-off { background: #FAFAFC; }
+.cg-subs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cg-subs li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cg-thumbs { display: inline-flex; gap: 4px; }
+.cg-th { display: inline-block; width: 40px; height: 40px; overflow: hidden; border-radius: 8px; cursor: zoom-in; }
+.cg-th img { width: 100%; height: 100%; object-fit: cover; }
+.cg-ana { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.cg-ana > div { background: #FAF9FE; border-radius: 12px; padding: 10px 12px; }
+.cg-ana ul { margin: 6px 0 0; padding-left: 16px; }
+.cg-bars { display: flex; align-items: flex-end; gap: 3px; height: 110px; padding: 6px 0 18px; }
+.cg-bar { position: relative; flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; }
+.cg-bar i { display: block; width: 100%; background: #8B7CF6; border-radius: 4px 4px 0 0; min-height: 2px; }
+.cg-bar small { position: absolute; bottom: -16px; left: 0; right: 0; text-align: center; font-size: 10px; color: #7A7F99; }
+.cg-logt { font-size: 12.5px; margin-top: 8px; }
+.cg-demo .cg { font-size: 118%; }
+.cg-demo .cg-grid { font-size: 14px; }
+@media (max-width: 720px) {
+  .cg { padding: 14px 12px 20px; }
+  .cg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- 💬 학생 한마디 ---------- */
+.sn { display: grid; gap: 10px; outline: none; }
+.sn-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sn-day { font-size: 16px; min-width: 9em; text-align: center; }
+.sn-cls { min-width: 9em; }
+.sn-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.sn-f { border: 1px solid #DDD8F3; background: #fff; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.sn-f.is-on { background: #6F5CF0; border-color: #6F5CF0; color: #fff; }
+.sn-part { margin: 0; font-size: 13.5px; color: #565B78; }
+.sn-bars { display: flex; align-items: flex-end; gap: 4px; height: 56px; padding-bottom: 16px; }
+.sn-bar { position: relative; flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; border: 0; background: transparent; padding: 0; cursor: pointer; }
+.sn-bar i { display: block; width: 100%; background: #C4B5FD; border-radius: 3px 3px 0 0; min-height: 2px; }
+.sn-bar.is-on i { background: #6F5CF0; }
+.sn-bar small { position: absolute; bottom: -15px; left: 0; right: 0; text-align: center; font-size: 10px; color: #7A7F99; }
+.sn-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+@media (max-width: 1000px) { .sn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .sn-grid { grid-template-columns: 1fr; } }
+.sn-card { background: #fff; border: 1px solid #E7E4F2; border-radius: 16px; padding: 12px 14px; display: grid; gap: 6px; box-shadow: 0 1px 2px rgba(35, 38, 74, .04); }
+.sn-card--res { border-color: #DDD6FE; }
+.sn-who { margin: 0; font-size: 12.5px; color: #7A7F99; }
+.sn-who b { color: #23264A; }
+.sn-q { display: inline-block; font-size: 11px; font-weight: 800; color: #B45309; background: #FEF3C7; border-radius: 999px; padding: 1px 8px; }
+.sn-q--done { color: #15803D; background: #DCFCE7; }
+.sn-row { display: flex; justify-content: space-between; align-items: center; }
+.sn-chip { display: inline-block; font-size: 12px; font-weight: 700; color: #565B78; background: #EFEFF4; border-radius: 999px; padding: 2px 10px; }
+.sn-chip--p { color: #5B21B6; background: #EDE9FE; }
+.sn-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.sn-big { border: 0; background: transparent; color: #6F5CF0; font: inherit; font-size: 12.5px; cursor: pointer; }
+.sn-msg { margin: 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; color: #23264A; }
+.sn-msg--sm { font-size: 13px; color: #565B78; }
+.sn-k { margin: 4px 0 0; font-size: 12px; font-weight: 800; color: #565B78; }
+.sn-res { margin: 0; font-size: 13.5px; }
+.sn-scs { margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 10px; font-size: 13px; }
+.sn-sc small { color: #7A7F99; }
+.sn-sc em { font-style: normal; color: #9CA3AF; }
+.sn-files { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sn-files--hid { display: block; margin: 0; font-size: 12.5px; color: #7A7F99; }
+.sn-file { display: flex; flex-direction: column; align-items: center; gap: 2px; text-decoration: none; color: #565B78; background: #FAF9FE; border-radius: 10px; padding: 4px; }
+.sn-file img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; }
+.sn-file__ic { font-size: 32px; line-height: 64px; }
+.sn-file small { font-size: 11px; }
+.sn-tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.sn-mini { border: 0; background: transparent; color: #6F5CF0; font: inherit; font-size: 12px; cursor: pointer; text-decoration: none; padding: 0; }
+.sn-wait { margin: 0; background: #FAF9FE; border-radius: 12px; padding: 14px; color: #565B78; }
+.sn--demo .sn-msg { font-size: 16px; }
+.sn--demo .sn-who { font-size: 14px; }
+dialog.sn-bigdlg { width: min(720px, calc(100vw - 16px)); }
+.sn-card--big .sn-msg { font-size: 18px; }
+dialog.sn-alldlg { width: min(1180px, calc(100vw - 16px)); max-width: min(1180px, calc(100vw - 16px)); }
+.sn-allin { padding: 16px 18px 20px; }
+.sn-allhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.sn-yday { background: #F6F4FF; border-radius: 12px; padding: 10px 14px; margin: 0 0 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+
+/* ---------- 📸 홍보 캡처 ---------- */
+dialog.pc-dlg { width: min(560px, calc(100vw - 16px)); }
+.pc-in { padding: 16px 18px; display: grid; gap: 8px; }
+.pc-pick { display: flex; gap: 14px; flex-wrap: wrap; }
+.pc-cv { width: 100%; height: auto; border-radius: 12px; }

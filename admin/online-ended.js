@@ -105,6 +105,7 @@
       var head = '<div class="ot-vhead" data-ot-vhead><h2 class="ot-vtitle">🏁 ' + esc(cls) + '</h2>' +
         '<div class="ot-vnav"><button type="button" class="btn btn--sm" data-ot-back>◀ 반 목록</button>' +
           (window.Roster ? Roster.btnHtml(cls) : '') +
+          (window.ClassGlance ? ClassGlance.btnHtml(cls) : '') +   /* 📊 반 한눈에 — 종강반은 최종 숫자 (20261203e) */
           (P.owner ? '<button type="button" class="btn btn--sm btn--ghost" data-oe-remake="' + esc(cls) + '">최종본 다시 만들기</button>' : '') + '</div>' +
         '<p class="oe-top"><b>종강</b> · ' + esc(md(x.open) + '~' + md(x.close)) + ' · ' + esc(finalText(x)) + '</p></div>';
       var body;
