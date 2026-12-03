@@ -617,14 +617,19 @@
      ============================================================ */
   function inner(opts) {
     var classes = S.classes;
-    if (!classes.length) return '<p class="panel__hint">온라인 반이 없어요 · [📥 온라인 반 가져오기]로 앱 반 명단을 가져올 수 있어요</p>';
+    var E = window.OnlineEnded;
+    if (!classes.length) return (E ? E.noticeHtml() : '') + '<p class="panel__hint">온라인 반이 없어요 · [📥 온라인 반 가져오기]로 앱 반 명단을 가져올 수 있어요</p>';
+    /* 20261203d · 스위치 ended(migration-137 · online-ended.js) — 종강반은 맨 아래 「종강반 보기 (n)」 · 종강반 화면은 그 반 기간 숫자 · 꺼져 있으면 예전 그대로 */
+    if (S.view && E && E.isEnded(S.view) && classes.some(function (c) { return c.name === S.view; })) return E.viewHtml(S.view);
+    var sp = E ? E.split(classes) : { run: classes, ended: [] };
     /* 한 가지 길 (20261120b) — 반 목록(첫 화면) → 카드를 누르면 반 화면 · 예전 위쪽 「반 현황표 + 반 고르기」 상자는 없앰 */
     if (S.view && classes.some(function (c) { return c.name === S.view; })) { S.tbl.cls = S.view; return tableHtml(); }
     S.view = '';
-    return '<div class="tdc-list-wrap ot-list">' + classes.map(function (c) { return cardHtml(c); }).join('') + '</div>';
+    return (E ? E.noticeHtml() : '') + '<div class="tdc-list-wrap ot-list">' + sp.run.map(function (c) { return cardHtml(c); }).join('') + '</div>' + (E ? E.listHtml(sp.ended) : '');
   }
   /* 반 화면 열기 · 닫기 */
   function openView(n) {
+    if (window.OnlineEnded && OnlineEnded.isEnded(n)) { S.view = n; repaintWrap(); setTimeout(function () { var el = document.querySelector('.ot-view'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }, 30); return; }
     S.view = n; S.tbl.cls = n; S.tbl.autoTried = false; saveTbl();
     repaintWrap();
     loadTbl(true); wantSum(n, true);
@@ -649,7 +654,10 @@
     lastOpts = opts;
     S.classes = classes || [];
     S.repaint = opts.repaint || S.repaint;
-    S.classes.forEach(function (c) { wantSum(c.name); });
+    /* 종강반은 이번 달 요약을 부르지 않음(20261203d) — 반 기간을 처음 받을 때까지 기다렸다가 진행 중인 반만 */
+    var sums = function () { S.classes.forEach(function (c) { if (!(window.OnlineEnded && OnlineEnded.isEnded(c.name))) wantSum(c.name); }); };
+    if (window.OnlineEnded) { OnlineEnded.setHook(repaintWrap); var lp = OnlineEnded.load(); if (OnlineEnded.ready()) sums(); else Promise.resolve(lp).then(sums, sums); }
+    else sums();
     if (S.view) setTimeout(function () { loadTbl(); fixSticky(); }, 0);
     setTimeout(observe, 0);
     return inner(opts);
@@ -696,6 +704,7 @@
 
   function click(e) {
     var t = e.target, b;
+    if (window.OnlineEnded && OnlineEnded.click(e, openView)) return true;   /* 종강반 · 새 달 반 (20261203d) */
     b = t.closest('[data-ot-sumretry]');
     if (b) { var n0 = b.getAttribute('data-ot-sumretry'); var x0 = S.sum[n0] = S.sum[n0] || {}; x0.err = null; x0.retry = true; wantSum(n0, true); return true; }
     b = t.closest('[data-ot-pickcls]');

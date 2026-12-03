@@ -5482,3 +5482,19 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .an-cls__i { margin: 0; }
 .an-log { width: 100%; max-width: 520px; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
 .an-log th, .an-log td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #ECECF3; }
+
+/* 종강반 · 새 달 반 (online-ended.js · 20261203d) */
+.oe-ended { margin: 14px 0 4px; }
+.oe-toggle { width: 100%; }
+.oe-list { margin-top: 8px; opacity: .95; }
+.oe-card .ot-lname { color: #5B5F78; }
+.oe-new { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: #F1EEFF; border: 1px solid #DCD4FF; }
+.oe-top { margin: 6px 0 0; font-size: 13.5px; color: #4B4F66; }
+.oe-sum { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; margin: 10px 0; font-size: 14px; }
+.oe-sum small { flex-basis: 100%; }
+.oe-tblwrap { overflow-x: auto; }
+.oe-table td, .oe-table th { white-space: nowrap; }
+.oe-marks { display: inline-flex; gap: 1px; }
+.oe-m { display: inline-block; width: 12px; text-align: center; font-style: normal; font-size: 10px; line-height: 14px; color: #B4B8CC; }
+.oe-m--o { color: #2F8F6E; } .oe-m--l { color: #C98A1B; } .oe-m--x { color: #C2544F; } .oe-m--off, .oe-m--fut { color: #DADCE6; }
+.oe-pass { color: #2F8F6E; font-weight: 700; } .oe-miss { color: #C2544F; }

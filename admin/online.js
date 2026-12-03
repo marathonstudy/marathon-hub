@@ -443,6 +443,8 @@
         S.busy = false;
         if (r.error) { S.err = missing(r.error.message) ? 'migration-114 SQL 을 먼저 실행해 주세요.' : r.error.message; paintImp(); return; }
         S.done = r.data; S.step = 'done'; S.sel = {};
+        /* 20261203d · 스위치 newmonth — 지난 달 종강반에서 이어지는 학생은 새 반으로 옮김(online-ended.js · migration-137) */
+        if (window.OnlineEnded) OnlineEnded.afterImport(((r.data && r.data.items) || []).filter(function (x) { return x.mode === 'online' && x.class; }).map(function (x) { return x.class; }));
         loadProg().then(paintImp);
         paintImp();
         toast('반 ' + ((r.data && r.data.items) || []).length + '개를 가져왔어요', 'good');
@@ -464,6 +466,7 @@
         if (r.error) { S.err = missing(r.error.message) ? 'migration-107 SQL 을 먼저 실행해 주세요.' : r.error.message; paintImp(); return; }
         S.done = r.data; S.step = 'done'; paintImp();
         toast('‘' + name + '’ — 새로 ' + (+r.data.created) + '명 · 반만 더함 ' + (+r.data.added) + '명', 'good');
+        if (window.OnlineEnded) OnlineEnded.afterImport([name]);   /* 20261203d · 이어지는 학생은 새 반으로 (스위치 newmonth) */
         load();
         if (window.Store && Store.refreshAll) Store.refreshAll().catch(function () {}).then(function () { window.dispatchEvent(new CustomEvent('jt:roster-changed')); });
       });
