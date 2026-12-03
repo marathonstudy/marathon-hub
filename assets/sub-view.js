@@ -25,7 +25,8 @@
   /* 20261203c · 스위치 thumbs(migration-136 · window.MH_FLAGS) — 꺼져 있으면 예전 그대로
      ① 사진 미리보기가 아직 없으면 원본 주소를 그대로 <img>(늦게 불러오기) ② 카카오톡 안 브라우저는 PDF 를 못 보여 줘서
      PDF 「원본 열기 · 앱에서 열기」는 카톡 밖 기본 브라우저로(kakaotalk://web/openExternal — 안드로이드 · 아이폰 카톡 공통 주소) */
-  function thumbsOn() { return !!(global.MH_FLAGS && global.MH_FLAGS.thumbs === true); }
+  function thumbsOn() { return true; }   /* 늘 켜짐 (20261204a · 허브는 스위치 없음) */
+  function inApp() { return !!(global.AppMode && global.AppMode.on); }   /* 앱 안 모드(20261204b) — 원본 열기 대신 안내 한 줄 */
   function inKakao() { return /KAKAOTALK/i.test((global.navigator && global.navigator.userAgent) || ''); }
   function openAttr(o, kind) {
     if (thumbsOn() && kind === 'pdf' && inKakao()) return 'href="kakaotalk://web/openExternal?url=' + esc(encodeURIComponent(o)) + '" data-sv-ext="1"';
@@ -77,7 +78,7 @@
       '<div class="sv-lb__body" data-sv-zoom>' + (t ? '<img class="sv-lb__img" src="' + esc(t) + '" alt="' + esc(mdw(f.day)) + ' 제출물" data-sv-fail="' + esc(o) + '">'
         : '<p class="sv-lb__none">' + (f.kind === 'pdf' && LB.staff && LB.staff.pdf ? 'PDF 대표 쪽을 그리는 중…' : f.wait ? '미리보기 준비 중이에요' : FAIL) + '</p>') + '</div>' +
       '<div class="sv-lb__bar"><button type="button" class="btn btn--sm" data-sv-step="-1"' + (LB.i ? '' : ' disabled') + '>‹ 앞</button>' +
-        (o ? '<a class="btn btn--sm sv-lb__open" ' + openAttr(o, f.kind) + '>원본 열기 ↗</a>' : '') +
+        (o ? (inApp() ? '<span class="sv-lb__app">' + (f.kind === 'pdf' ? '원본 PDF는 앱 과제 화면에서 보기' : '') + '</span>' : '<a class="btn btn--sm sv-lb__open" ' + openAttr(o, f.kind) + '>원본 열기 ↗</a>') : '') +
         '<button type="button" class="btn btn--sm" data-sv-step="1"' + (LB.i < LB.list.length - 1 ? '' : ' disabled') + '>뒤 ›</button></div>';
     if (!t && f.kind === 'pdf' && LB.staff && LB.staff.pdf) LB.staff.pdf(f).then(function (url) { if (url && lbItem() && lbItem().f === f) { f.thumb = url; lbPaint(); } else if (lbItem() && lbItem().f === f) { f.wait = false; lbPaint(); } });
   }

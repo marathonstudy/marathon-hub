@@ -300,7 +300,7 @@
   var NOTE = '<p class="orn-note">날짜 칸은 📝 숙제 제출만 · 🎬 영상 열어 봄 · 퀴즈는 참고로만 보여요 · 구간은 앱의 숙제 정시 제출 기록으로 정해져요</p>';
   var VID_NOTE = '언제 열었는지는 아직 앱에서 받지 못함';
   /* 20261203c · 스위치 vid2(migration-136) — 날짜마다 🎬 ✓ 시청 · ✕ 미시청 · 강의 없는 날 빈칸 · 오늘은 「오늘」 (판정 · 구간 · 환급은 그대로 · 보여 주기만) */
-  function v2() { return !!(global.MH_FLAGS && global.MH_FLAGS.vid2 === true); }
+  function v2() { return true; }   /* 늘 켜짐 (20261204a) */
   function todayOf() { return global.DDay && global.DDay.today ? global.DDay.today() : new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
   var NOTE2 = '<p class="orn-note">날짜 칸 위 큰 표시는 📝 숙제 제출 · 아래 작은 🎬 는 영상(✓ 시청 ✕ 미시청 · 빈칸은 강의 없는 날) · 시청 = 앱에서 영상을 연 기록 기준 · 구간은 앱의 숙제 정시 제출 기록으로 정해져요</p>';
   function vidState(x, today) {

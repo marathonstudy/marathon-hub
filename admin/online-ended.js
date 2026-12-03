@@ -38,12 +38,12 @@
       var d = r.data || {};
       P.conf = d.conf || {}; P.list = d.classes || []; P.by = {};
       P.list.forEach(function (x) { P.by[x.class] = x; });
-      if (P.conf.newmonth) loadApps();
-      if (P.conf.ended && P.owner == null) { P.owner = false; loadOwner(); }
+      loadApps();                                                     /* 새 달 반 알림 · 종강반 — 늘 켜짐 (20261204a) */
+      if (P.owner == null) { P.owner = false; loadOwner(); }
       repaint();
     }, function () { P.busy = false; P.at = Date.now(); }));
   }
-  function on() { return P.conf.ended === true; }
+  function on() { return true; }   /* 종강반 정리 — 늘 켜짐 (20261204a · 허브는 스위치 없음 · 되돌리기 git revert) */
   function isEnded(cls) { return on() && !!P.by[cls] && P.by[cls].state === 'ended'; }
   function split(classes) {
     if (!on()) return { run: classes, ended: [] };
@@ -152,7 +152,7 @@
     }, function () { P.apps = null; });
   }
   function noticeHtml() {
-    if (P.conf.newmonth !== true || !P.apps || !P.apps.length) return '';
+    if (!P.apps || !P.apps.length) return '';
     try {
       return '<div class="oe-new" role="status"><b>새 달 반이 있어요</b> <span class="muted-note">앱에 진행 중인데 코치룸에 없는 반 ' + P.apps.length + '개 — ' +
         P.apps.map(function (x) { return esc(x.title) + ' (' + esc(md(x.open) + '~' + md(x.close)) + ')'; }).join(' · ') + '</span> ' +
@@ -162,7 +162,7 @@
   /* 가져오기 뒤 — 이어지는 학생을 새 반으로 (online.js 가 부름) */
   function afterImport(classNames) {
     var c = sb();
-    if (!c || P.conf.newmonth !== true) return Promise.resolve(0);
+    if (!c) return Promise.resolve(0);
     var n = 0;
     return (classNames || []).reduce(function (p, name) {
       return p.then(function () {
@@ -208,35 +208,15 @@
     Promise.resolve(c.rpc('online_b_get')).then(function (r) { P.owner = !!(r && !r.error && r.data && r.data.owner); if (P.owner) repaint(); }, function () {});
   }
 
-  /* ---------- 설정 창 「온라인 정리 · 종강반 · 새 달 반」 (스위치 세 개 · 기록은 「제출물 · 영상」과 같은 표) ---------- */
-  var B_KEYS = [['ended', '#oeEnded', '종강반 정리'], ['freeze', '#oeFreeze', '최종본 · 멈춤'], ['newmonth', '#oeNew', '새 달 반']];
+  /* ---------- 설정 창 — 최종본 몇 개 반인지만 (20261204a 스위치 없앰 · 기록은 「제출물 · 영상」과 같은 표) ---------- */
   function setLoad() {
     var c = sb(), st = document.querySelector('#oeState');
     if (!c || !st) return;
     Promise.resolve(c.rpc('online_b_get')).then(function (r) {
-      var sv = document.querySelector('#oeSave');
-      if (!r || r.error) { st.textContent = r && r.error && /Could not find the function|does not exist|schema cache/i.test(r.error.message) ? 'migration-137 SQL 을 먼저 실행해 주세요' : (r && r.error ? r.error.message : ''); if (sv) sv.disabled = true; return; }
-      if (sv) sv.disabled = false;
-      setPaint(r.data || {});
+      if (!r || r.error) { st.textContent = r && r.error && /Could not find the function|does not exist|schema cache/i.test(r.error.message) ? 'migration-137 SQL 을 먼저 실행해 주세요' : (r && r.error ? r.error.message : ''); return; }
+      st.textContent = r.data && r.data.finals != null ? '종강반 최종본 ' + r.data.finals + '개 반' : '';
     }, function () {});
   }
-  function setPaint(v) {
-    B_KEYS.forEach(function (k) { var el = document.querySelector(k[1]); if (el) el.checked = v[k[0]] === true; });
-    var on2 = B_KEYS.filter(function (k) { return v[k[0]] === true; }).map(function (k) { return k[2]; });
-    document.querySelector('#oeState').textContent = (on2.length ? '켜짐: ' + on2.join(' · ') : '모두 꺼짐 (예전 화면)') + (v.finals != null ? ' · 최종본 ' + v.finals + '개 반' : '');
-  }
-  function setSave() {
-    var v = {}, sv = document.querySelector('#oeSave');
-    B_KEYS.forEach(function (k) { var el = document.querySelector(k[1]); v[k[0]] = !!(el && el.checked); });
-    if (sv) sv.disabled = true;
-    Promise.resolve(sb().rpc('online_b_set', { p: v })).then(function (r) {
-      if (sv) sv.disabled = false;
-      if (r.error) { toast(r.error.message, 'bad'); return; }
-      setPaint(r.data || v); load(true);
-      toast('종강반 · 새 달 반 스위치를 저장했습니다', 'good');
-    }, function () { if (sv) sv.disabled = false; });
-  }
-  document.addEventListener('click', function (e) { if (e.target && e.target.closest && e.target.closest('#oeSave')) setSave(); });
   var sbtn = document.querySelector('#tdSettingsBtn');
   if (sbtn) sbtn.addEventListener('click', setLoad);
 

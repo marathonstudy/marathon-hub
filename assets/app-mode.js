@@ -126,6 +126,51 @@
     });
   }
 
+  /* ---------- 앱 안 모드 규칙 — 한 곳 (20261204b) ----------
+     러닝노트의 새 버튼 · 링크는 여기 규칙을 같이 따른다 (시스템지도 개발 원칙)
+     1) 숨김(app-mode.css 「앱 안 숨김」 한 줄) — 앱에서 자세히 보기 ↗ · 공유 · 홈 화면에 추가 · 이 기기에서 나가기 · 기억하기 · 카톡 바깥 열기
+     2) 새 창 · 카톡 바깥 · 내려받기 링크 → 앱 밖으로 나가지 않게
+        사진 → 러닝노트 안 「크게 보기」 창 · 그 밖(원본 PDF 등) → 그 자리에 「앱 과제 화면에서 보기」 한 줄
+     3) 앱 안은 학생 링크 코드로만 열린다(hub-embed) → 늘 학생용 화면 */
+  var IMG_RE = /\.(jpe?g|png|gif|webp|heic|heif|avif)(\?|#|$)/i;
+  var NOTE = '앱 안에서는 열 수 없어요 · 앱 과제 화면에서 보기';
+  function isImg(url) { return IMG_RE.test(url) || /\/storage\/v1\/object\/sign\/sub-thumbs\//.test(url); }
+  function note(near) {
+    var old = document.getElementById('appNote');
+    if (old) old.parentNode.removeChild(old);
+    var p = document.createElement('p');
+    p.className = 'app-note'; p.id = 'appNote'; p.setAttribute('role', 'status');
+    p.textContent = NOTE;
+    if (near && near.parentNode) near.parentNode.insertBefore(p, near.nextSibling);
+    else document.body.appendChild(p);
+    setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, 6000);
+  }
+  /* 화면 안에서 보기 — 사진은 크게 보기 창(sub-view.js) · 아니면 안내 한 줄 */
+  function view(url, near) {
+    var u = String(url || '');
+    if (/^https:\/\//.test(u) && isImg(u) && global.SubView && global.SubView.lbOpen) {
+      global.SubView.lbOpen([{ f: { day: '', kind: 'image', big: u, open: '' } }], 0);
+      return 'img';
+    }
+    note(near);
+    return 'note';
+  }
+  function guard(e) {
+    if (!AM.on || !e.target || !e.target.closest) return;
+    var a = e.target.closest('a[href]');
+    if (!a) return;
+    var href = a.getAttribute('href') || '';
+    if (a.target !== '_blank' && !/^(kakaotalk|intent|market|itms-apps?):/i.test(href) && !a.hasAttribute('download')) return;
+    e.preventDefault(); e.stopPropagation();
+    var real = /^kakaotalk:\/\/web\/openExternal\?url=/.test(href) ? decodeURIComponent(href.replace(/^kakaotalk:\/\/web\/openExternal\?url=/, '')) : a.href;
+    view(real, a);
+  }
+  document.addEventListener('click', guard, true);
+  /* 일반 링크면 앱 밖 주소로 가던 곳(레포트 자료 내려받기 등) — 앱 안이면 view 로 */
+  AM.go = function (url, near) { if (AM.on) return view(url, near); global.location.href = url; return 'go'; };
+  AM.view = view;
+  AM.NOTE = NOTE;
+
   /* ---------- 막혔을 때 ---------- */
   var MSG = {
     paused:  '앱 러닝노트가 잠시 쉬는 중이에요.<br>조금 뒤에 다시 열어 주세요.',
@@ -173,6 +218,9 @@
       stop((r && r.reason) || 'fail');
     });
   }
+
+  /* 서명 링크로 열렸는지는 처음부터 안다 — 다른 파일이 그리기 전에 AppMode.on 을 볼 수 있게 */
+  if (token()) AM.on = true;
 
   AM.start = start;
   AM.close = close;

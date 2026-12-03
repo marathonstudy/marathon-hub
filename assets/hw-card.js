@@ -156,17 +156,12 @@
     }).join('') + '</ol>';
   }
   /* 🎬 그 강(이 날 숙제가 걸린 회차) 영상 열어 봄 — 날짜가 아니라 강 기준 (20261130a · b) */
-  var VID_NOTE = '언제 열었는지는 아직 앱에서 받지 못함';
   function vidHtml(data, date, day) {
     var L = lectureOn(data, date);
     if (!L || !(num(L.videosTotal) > 0)) return '';
-    /* 20261203c · 스위치 vid2 — 그날 🎬 ✓ 시청 / ✕ 미시청 / 오늘 (같은 기록 · 글자만) */
-    if (global.MH_FLAGS && global.MH_FLAGS.vid2 === true) {
-      var seen = (num(L.videosDone) || 0) >= num(L.videosTotal), td = global.DDay && global.DDay.today ? global.DDay.today() : new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-      return '<p class="hwd-vid">🎬 영상 <b>' + (seen ? '✓ 시청' : date === td ? '오늘' : '✕ 미시청') + '</b><small>앱에서 영상을 연 기록 기준</small></p>';
-    }
-    return '<p class="hwd-vid">🎬 ' + (day ? 'DAY ' + day + ' ' : '이 날 숙제의 ') + '강의 영상 열어 봄 <b class="num">' + (num(L.videosDone) || 0) + '/' + L.videosTotal + '</b>' +
-      '<small>강(회차) 기준 · ' + esc(VID_NOTE) + '</small></p>';
+    /* 20261203c — 그날 🎬 ✓ 시청 / ✕ 미시청 / 오늘 (같은 기록 · 글자만 · 20261204a 늘 켜짐) */
+    var seen = (num(L.videosDone) || 0) >= num(L.videosTotal), td = global.DDay && global.DDay.today ? global.DDay.today() : new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    return '<p class="hwd-vid">🎬 영상 <b>' + (seen ? '✓ 시청' : date === td ? '오늘' : '✕ 미시청') + '</b><small>앱에서 영상을 연 기록 기준</small></p>';
   }
   /* 그 주(월 ~ 일) 내 점수 — 본인 것만 · 다른 학생 비교 · 순위 · AI 근거 없음
      ① 앱 선생님 점수(history wa · tc) 평균 ② 주간 점수(king_scores · hub_scores — 숫자만) */

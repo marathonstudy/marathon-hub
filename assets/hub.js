@@ -51,16 +51,15 @@
     });
   }
 
-  /* 러닝노트 스위치 (20261203b · migration-135 hub_note_flags) — level · start · keep · stale · exit 참/거짓 다섯 개뿐
-     135 전이거나 못 읽으면 모두 꺼짐(예전 화면 그대로) · 화면 오류는 종류만 hub_note_err (미리보기는 안 남김) */
-  var FLAGS = {}, flagsP = null;
+  /* 러닝노트 기능 — 늘 켜짐 (20261204a · 원장 원칙: 허브는 스위치 없이 바로 적용 · 되돌리기는 git revert)
+     level · start · keep · stale · exit (135) · vid2 · thumbs (136) — DB 스위치(hub_note_flags)는 더 읽지 않는다
+     화면 오류는 그대로 종류만 hub_note_err (미리보기는 안 남김) · 그리다 오류 나면 그 칸만 빠짐 */
+  var FLAGS = { level: true, start: true, keep: true, stale: true, exit: true, vid2: true, thumbs: true }, flagsP = null;
   function noteFlags() {
-    if (!flagsP) flagsP = Promise.resolve().then(function () { return rpc('hub_note_flags', {}); })
-      .then(function (v) { FLAGS = v && typeof v === 'object' ? v : {}; shareFlags(); return FLAGS; }, function () { FLAGS = {}; shareFlags(); return FLAGS; });
+    if (!flagsP) { shareFlags(); flagsP = Promise.resolve(FLAGS); }
     return flagsP;
   }
-  /* 20261203c · migration-136 — vid2(날짜별 영상 두 줄) · thumbs(미리보기 없을 때 원본 사진 · 카톡 밖에서 PDF 열기)도 같은 줄로 받는다
-     app-week.js · sub-view.js · online-run.js · hw-card.js 는 window.MH_FLAGS 만 본다 (없으면 꺼짐) */
+  /* app-week.js · sub-view.js · online-run.js · hw-card.js 는 window.MH_FLAGS 의 err(화면 오류 남기기)를 쓴다 */
   function shareFlags() {
     var o = {};
     Object.keys(FLAGS).forEach(function (k) { o[k] = FLAGS[k]; });
@@ -443,13 +442,18 @@
     return parts.join(' · ');
   }
 
+  /* 자료 내려받기 — 앱 안 모드면 앱 밖 주소로 가지 않고 AppMode 규칙(사진은 크게 보기 · 그 밖은 안내 한 줄 · 20261204b) */
+  function goUrl(url, near) {
+    if (global.AppMode && global.AppMode.on && global.AppMode.go) { global.AppMode.go(url, near); return; }
+    location.href = url;
+  }
   function bindFiles(root, code) {
     root.addEventListener('click', function (e) {
       var b = e.target.closest('[data-file]');
       if (!b || b.disabled) return;
       b.disabled = true;
       fileUrl(code, b.dataset.file).then(function (res) {
-        if (res && res.ok && res.url) { location.href = res.url; return; }
+        if (res && res.ok && res.url) { goUrl(res.url, b); return; }
         flash((res && res.message) || '내려받지 못했습니다. 잠시 뒤 다시 눌러 주세요');
       }).catch(function () { flash('내려받지 못했습니다. 인터넷 연결을 확인해 주세요'); })
         .then(function () { setTimeout(function () { b.disabled = false; }, 1200); });
@@ -476,7 +480,7 @@
       b.disabled = true;
       b.classList.add('is-busy');
       fileUrl(code, b.dataset.file).then(function (res) {
-        if (res && res.ok && res.url) { location.href = res.url; return; }
+        if (res && res.ok && res.url) { goUrl(res.url, b); return; }
         flash((res && res.message) || '내려받지 못했습니다. 잠시 뒤 다시 눌러 주세요');
       }).catch(function () {
         flash('내려받지 못했습니다. 인터넷 연결을 확인해 주세요');
@@ -1442,7 +1446,7 @@
          개인 링크를 이 기기에서 처음 열면 「이 기기에 기억할까요?」 — 기본은 기억하지 않음 (가족 · 친구 휴대폰에 저절로 남지 않게 · 20261110k) */
       if (!PV && EL && EL.last && !INAPP) rememberAsk(EL, h.code, !!kept);
       /* 공유하기 (share.js · 20261110k) — 홈 프로필 카드 · 레포트 「주간 레포트」 줄 끝 · 미리보기에는 없음 */
-      if (!PV && global.HubShare) HubShare.init({ code: h.code, role: d.role || '', base: '../assets/', data: function () { return global.HubHome && HubHome.shareData ? HubHome.shareData() : null; } });
+      if (!PV && !INAPP && global.HubShare) HubShare.init({ code: h.code, role: d.role || '', base: '../assets/', data: function () { return global.HubHome && HubHome.shareData ? HubHome.shareData() : null; } });
       /* 맨 아래 「다른 학생으로 보기 · 이 기기에서 나가기」 — 이 기기에 기억한 코드를 지운다 */
       var exitBox = $('#hubExit');
       noteFlags();
@@ -1532,7 +1536,7 @@
         '<section class="hub-panel" id="panelMogo" role="tabpanel" hidden></section>' +
         '<section class="hub-panel" id="panelInfo" role="tabpanel" hidden></section>';
       /* 홈 화면 앱 띠 — 휴대폰 · 앱으로 연 게 아닐 때 · [다음에] 7일 · 세 번이면 그만 (a2hs.js · 20261101k) */
-      if (!PV && global.A2HS) A2HS.band(bottomHost(), 'hub');           /* 20261202a — 맨 위가 아니라 맨 아래(기억하기 한 줄 위) */
+      if (!PV && !INAPP && global.A2HS) A2HS.band(bottomHost(), 'hub');          /* 20261202a — 맨 위가 아니라 맨 아래(기억하기 한 줄 위) */
 
       WEEKLY = d.weekly || null;
       APP.info = d.app || null;
@@ -1743,7 +1747,7 @@
         infoOpened = true;
         MeInfo.render($('#panelInfo'), h.code, rpc);
         /* 「홈 화면에 추가하는 법」 — 언제든 (20261101k) */
-        if (global.A2HS && !$('#panelInfo').querySelector('[data-a2hs-how]')) {
+        if (global.A2HS && !INAPP && !$('#panelInfo').querySelector('[data-a2hs-how]')) {
           var hw = document.createElement('div');
           hw.className = 'card a2hs-how';
           hw.innerHTML = '<button type="button" class="a2hs-how__btn" data-a2hs-how>📱 홈 화면에 추가하는 법</button><p class="hub-muted">홈 화면에 추가해 두면 링크를 찾지 않고 앱처럼 바로 열려요.</p>';
@@ -1855,8 +1859,6 @@
             window.scrollTo(0, 0);
           }
         });
-        /* 스위치를 늦게 받으면 홈만 한 번 다시 그림 (20261203b) */
-        if (!flagsP || !Object.keys(FLAGS).length) noteFlags().then(function (f) { if (f && Object.keys(f).some(function (k) { return f[k] === true; }) && global.HubHome) HubHome.refresh(); });
       }
 
       function select(which) {
@@ -2760,6 +2762,7 @@
   var APP_MORE = '마라톤 앱에서는 학생이 실제로 푼 흔적까지 더 자세히 볼 수 있습니다';
   function appMoreHtml(app, small, warn) {
     if (!(app && app.linked && app.share_url)) return '';
+    if (!PV && global.AppMode && global.AppMode.on) return '';         /* 앱 안 모드 — 이미 앱 안이라 그리지 않음 (20261204b) */
     var url = esc(safeUrl(app.share_url));
     /* 링크가 만료됐을 때 — 코치룸 미리보기에서만 주황 점 · 「링크가 만료됐을 수 있습니다 · 링크 바꾸기」(코치룸 과제 칩 아래에서) */
     if (warn && PV) {

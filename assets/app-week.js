@@ -307,7 +307,7 @@
   var LEC2_TIP = { done: '시청 (앱에서 영상을 연 기록)', todo: '미시청', future: '아직', off: '강의 없는 날', today: '오늘 — 아직 세지 않음' };
   var LEGEND2 = '📝 과제: ● 정시 제출 △ 늦게 제출 ✕ 미제출 / 🎬 영상: ✓ 시청 ✕ 미시청 · 빈칸은 강의 없는 날 / 오늘은 밤 12시 마감 전이라 「오늘」(세지 않음) / ' +
                 '토 · 일은 주중 복습 날이라 셈에 넣지 않아요(앱에 제출하면 ✓). 시청 = 앱에서 영상을 연 기록 기준';
-  function vid2() { return !!(global.MH_FLAGS && global.MH_FLAGS.vid2 === true); }
+  function vid2() { return true; }   /* 날짜별 영상 두 줄 — 늘 켜짐 (20261204a · 허브는 스위치 없음 · 되돌리기 git revert) */
   /* 「과제 n/n일 · 영상 n/n일 시청」 — 홈 · 구간 카드 · 알림톡 미리보기 숫자 · 코치룸 미리보기가 같이 */
   function sumText(w) { return w ? '과제 ' + w.hwDone + '/' + w.hwDays + '일 · 영상 ' + w.lecDone + '/' + w.lecDays + '일 시청' : ''; }
 

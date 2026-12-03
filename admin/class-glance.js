@@ -1,10 +1,10 @@
 /* ============================================================
-   class-glance.js — 📊 반 한눈에 (20261203e · migration-138 · 강사 · 조교만 · 스위치 glance · 처음엔 꺼짐)
+   class-glance.js — 📊 반 한눈에 (20261203e · migration-138 · 강사 · 조교만 · 20261204a 스위치 없앰 — 늘 켜짐 · 되돌리기 git revert)
    반 화면 [📊 반 한눈에] → 큰 창 하나에 그 반의 오늘 · 날짜별 기록 · 분석 · 챙길 학생 · 제출률 일지 · 학생 한마디
      숫자는 기존 계산 그대로 — 날짜 칸 · 제출 · 영상은 AppWeek.compute(러닝노트 · 레포트와 같은 부품) · 이틀 이상 미제출 · 연속 · 구간 위험은 반 현황 요약(online_student_stats)
      새 계산식 없음 · 앱 값과 어긋나지 않게 앱 기록(app_records)만 읽음
    열어 두면 5분마다 새로 고침 · 「○시 ○분 기준」 · 앱 기록이 1시간 넘게 늦으면 「앱 기록 n분 전」
-   시연 모드(스위치 promo) — 이름만 「학생 A · B…」 · 글씨 크게 / 📸 홍보 캡처는 promo-card.js
+   시연 모드 — 이름만 「학생 A · B…」 · 글씨 크게 / 📸 홍보 캡처는 promo-card.js
    그리다 오류 나면 그 칸만 빠짐 · 오류는 종류만 class_c_err
    ============================================================ */
 (function (global) {
@@ -24,13 +24,13 @@
   function note(kind) { var c = sb(); if (c) Promise.resolve(c.rpc('class_c_err', { p_kind: kind })).catch(function () {}); }
   function safe(kind, fn) { try { return fn() || ''; } catch (e) { note(kind); try { console.warn('[반 한눈에] ' + kind, e && e.message); } catch (e2) { /* 그대로 */ } return ''; } }
 
-  /* ---------- 스위치 ---------- */
+  /* ---------- 받아 둔 글 · 일지 날 수 (설정 창 상태 줄) ---------- */
   function loadConf() {
     var c = sb();
     if (!c) return Promise.resolve(G.conf);
     return Promise.resolve(c.rpc('class_c_get')).then(function (r) { G.conf = r && !r.error && r.data ? r.data : {}; return G.conf; }, function () { G.conf = {}; return G.conf; });
   }
-  function on(k) { return G.conf[k || 'glance'] === true; }
+  function on() { return true; }   /* 반 한눈에 · 일지 · 학생 한마디 · 홍보/시연 — 늘 켜짐 (20261204a · 허브는 스위치 없음 · 되돌리기 git revert) */
   function btnHtml(cls) { return on('glance') ? '<button type="button" class="btn btn--sm" data-cg-open="' + esc(cls) + '">📊 반 한눈에</button>' : ''; }
 
   /* ---------- 이름 — 시연 모드면 「학생 A · B…」 ---------- */
@@ -213,7 +213,7 @@
     return '<section class="cg-sec"><h3 class="cg-h">챙길 학생</h3><p><b>구간 환급 위험</b> ' + nm(risk) + '</p><p><b>연속 끊길 위기</b> <small class="muted-note">(3일 넘게 이어 왔는데 오늘 아직)</small> ' + nm(brk) + '</p></section>';
   }
 
-  /* ---------- 📈 제출률 일지 (스위치 daylog) ---------- */
+  /* ---------- 📈 제출률 일지 ---------- */
   function loadLog() {
     var c = sb(), P = period();
     if (!c || !on('daylog')) return;
@@ -235,9 +235,9 @@
       '<p class="muted-note">' + esc(md(last.day)) + '(' + DOW[dowOf(last.day)] + ') ' + (last.rate == null ? '—' : last.rate + '%') + ' · 지난주 같은 요일 대비 ' + cmp(last, w1) + ' · 4주 전 같은 요일 대비 ' + cmp(last, m1) + '</p>' +
       '<details><summary>표로 보기 (반 기간 전체 ' + (G.log || []).length + '일)</summary><table class="ot-table cg-logt"><thead><tr><th>날짜</th><th>제출</th><th>정시</th><th>늦게</th><th>미제출</th><th>영상 시청</th><th>제출률</th><th>학생 글</th></tr></thead><tbody>' +
       (G.log || []).slice().reverse().map(function (x) {
-        return '<tr><td>' + esc(md(x.day)) + '(' + DOW[dowOf(x.day)] + ')' + (x.late_made ? ' <small title="스위치를 켤 때 한 번 채운 날">*</small>' : '') + '</td><td class="num">' + x.done + '/' + x.n + '</td><td class="num">' + x.ontime + '</td><td class="num">' + x.late + '</td><td class="num">' + x.miss + '</td>' +
+        return '<tr><td>' + esc(md(x.day)) + '(' + DOW[dowOf(x.day)] + ')' + (x.late_made ? ' <small title="처음 시작할 때 한 번 채운 날">*</small>' : '') + '</td><td class="num">' + x.done + '/' + x.n + '</td><td class="num">' + x.ontime + '</td><td class="num">' + x.late + '</td><td class="num">' + x.miss + '</td>' +
           '<td class="num">' + x.vid_done + '/' + x.vid_n + '</td><td class="num">' + (x.rate == null ? '—' : x.rate + '%') + '</td><td class="num">' + x.note_w + '/' + x.note_sub + '</td></tr>';
-      }).join('') + '</tbody></table><p class="muted-note">* 표시는 스위치를 처음 켤 때 지난 30일을 한 번 채운 날 · 그 밖의 날은 그날 밤 확정본(다시 계산하지 않음)</p></details>';
+      }).join('') + '</tbody></table><p class="muted-note">* 표시는 처음 시작할 때 지난 30일을 한 번 채운 날 · 그 밖의 날은 그날 밤 확정본(다시 계산하지 않음)</p></details>';
   }
 
   /* ---------- 창 ---------- */
@@ -269,7 +269,7 @@
     Promise.resolve(c.rpc('class_glance_data', { p_class: G.cls })).then(function (r) {
       G.busy = false; G.at = Date.now();
       if (!r || r.error) { G.err = r && r.error && /Could not find the function|does not exist|schema cache/i.test(r.error.message) ? 'migration-138 SQL 을 먼저 실행해 주세요' : '불러오지 못했어요'; paint(); return; }
-      if (r.data && r.data.off) { G.err = '「반 한눈에」 스위치가 꺼져 있어요 (코치룸 설정)'; paint(); return; }
+      if (r.data && r.data.off) { G.err = 'migration-139 SQL 을 먼저 실행해 주세요'; paint(); return; }
       G.d = r.data; paint(); loadLog();
     }, function () { G.busy = false; G.err = '불러오지 못했어요'; paint(); });
   }
@@ -310,19 +310,16 @@
   });
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest && e.target.closest('[data-cg-open]');
-    if (b) { e.preventDefault(); if (G.conf.glance === true) open(b.getAttribute('data-cg-open')); else loadConf().then(function () { if (on('glance')) open(b.getAttribute('data-cg-open')); }); }
+    if (b) { e.preventDefault(); open(b.getAttribute('data-cg-open')); }
   });
 
-  /* ---------- 설정 창 (C 스위치 네 개 · 최근 7일 기록) ---------- */
-  var C_KEYS = [['glance', '#ccGlance', '반 한눈에'], ['daylog', '#ccDaylog', '제출률 일지'], ['notes', '#ccNotes', '학생 한마디'], ['promo', '#ccPromo', '홍보 · 시연']];
+  /* ---------- 설정 창 (받아 둔 학생 글 · 일지 날 수 · 최근 7일 기록 — 20261204a 스위치 없앰) ---------- */
   var LOG_K = { notes_run: '학생 한마디 받기', notes_saved: '받은 글', notes_noapi: '리플릿 연결 전', notes_fail: '받기 실패', notes_err: '받기 오류', daylog_made: '일지 저장(반)', daylog_fill: '지난 30일 채움(반)', daylog_err: '일지 오류',
     ui_glance: '화면 오류 · 반 한눈에', ui_daylog: '화면 오류 · 일지', ui_notes: '화면 오류 · 한마디', ui_promo: '화면 오류 · 홍보', ui_demo: '화면 오류 · 시연', ui_png: '화면 오류 · PNG' };
   function setPaint() {
     var st = document.querySelector('#ccState');
     if (!st) return;
-    C_KEYS.forEach(function (k) { var el = document.querySelector(k[1]); if (el) el.checked = G.conf[k[0]] === true; });
-    var on2 = C_KEYS.filter(function (k) { return G.conf[k[0]] === true; }).map(function (k) { return k[2]; });
-    st.textContent = (on2.length ? '켜짐: ' + on2.join(' · ') : '모두 꺼짐 (예전 화면)') + (G.conf.notes_n != null ? ' · 받아 둔 학생 글 ' + G.conf.notes_n + '건 · 일지 ' + (G.conf.log_days || 0) + '일' : '');
+    st.textContent = G.conf.notes_n != null ? '받아 둔 학생 글 ' + G.conf.notes_n + '건 · 제출률 일지 ' + (G.conf.log_days || 0) + '일' : '';
   }
   function setLoad() {
     var c = sb(), lg = document.querySelector('#ccLog');
@@ -333,24 +330,9 @@
       lg.innerHTML = rows.length ? '<table class="an-log"><tbody>' + rows.map(function (x) { return '<tr><td>' + esc(md(x.day)) + '</td><td>' + esc(LOG_K[x.kind]) + '</td><td class="num">' + esc(x.n) + '</td></tr>'; }).join('') + '</tbody></table>' : '기록 없음';
     }, function () { lg.textContent = '불러오지 못했어요'; });
   }
-  function setSave() {
-    var c = sb(), v = {}, sv = document.querySelector('#ccSave');
-    if (!c) return;
-    C_KEYS.forEach(function (k) { var el = document.querySelector(k[1]); v[k[0]] = !!(el && el.checked); });
-    if (sv) sv.disabled = true;
-    Promise.resolve(c.rpc('class_c_set', { p: v })).then(function (r) {
-      if (sv) sv.disabled = false;
-      var st = document.querySelector('#ccState');
-      if (!r || r.error) { if (st) st.textContent = r && r.error && /Could not find the function|does not exist|schema cache/i.test(r.error.message) ? 'migration-138 SQL 을 먼저 실행해 주세요' : '저장하지 못했어요'; return; }
-      G.conf = r.data || v;
-      setLoad(); paintYday();
-      if (st && r.data && r.data.filled) st.textContent += ' · 지난 30일 일지 ' + r.data.filled + '줄 채움';
-    }, function () { if (sv) sv.disabled = false; });
-  }
   document.addEventListener('click', function (e) {
     if (!e.target || !e.target.closest) return;
-    if (e.target.closest('#ccSave')) setSave();
-    else if (e.target.closest('#tdSettingsBtn')) setTimeout(setLoad, 0);
+    if (e.target.closest('#tdSettingsBtn')) setTimeout(setLoad, 0);
     else if (e.target.closest('[data-cg-ydnew]')) paintYday();
   });
 
@@ -365,16 +347,7 @@
   }
   function boot() {
     if (!global.SB || !SB.getSession) return;
-    SB.getSession().then(function (s) { if (s) loadConf().then(function () { paintYday(); inject(); }); }, function () {});
-  }
-  /* 스위치를 읽기 전에 그려진 반 카드에도 버튼 — [오늘 제출물 보기] 옆 (다음 그리기부터는 카드가 직접 그림) */
-  function inject() {
-    if (!on('glance')) return;
-    Array.prototype.forEach.call(document.querySelectorAll('.sv-clsbox [data-sub-cls]'), function (b) {
-      var box = b.parentNode;
-      if (box.querySelector('[data-cg-open]')) return;
-      b.insertAdjacentHTML('afterend', btnHtml(b.getAttribute('data-sub-cls')));
-    });
+    SB.getSession().then(function (s) { if (s) paintYday(); }, function () {});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 2500); });
   else setTimeout(boot, 2500);

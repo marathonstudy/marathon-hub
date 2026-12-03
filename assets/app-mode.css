@@ -60,6 +60,10 @@ html.in-app .app-topbar__sp { width: 34px; }
 
 /* ---------- 앱 안에서는 필요 없는 것 (앱이 로그인 · 문의 · 나가기를 맡음) ---------- */
 html.in-app .hub-head, html.in-app .hub-mem, html.in-app .hub-exit, html.in-app .hub-logout, html.in-app .footer { display: none !important; }
+/* 앱 안 숨김 (20261204b · 규칙은 app-mode.js 「앱 안 모드 규칙」 한 곳) — 앱에서 자세히 보기 ↗ · 공유 · 홈 화면에 추가 · 카톡 바깥 열기 */
+html.in-app .ap-more, html.in-app .sh-open, html.in-app .a2hs, html.in-app .a2hs-how, html.in-app .a2hs-kakao, html.in-app .a2hs-band, html.in-app [data-sv-ext], html.in-app .yt-app { display: none !important; }
+html.in-app .app-note { margin: 6px 0; padding: 8px 12px; border-radius: 12px; background: #F3F0FF; color: #4B3BB0; font-size: 13px; line-height: 1.45; word-break: keep-all; }
+html.in-app .sv-lb__app { flex: 1; text-align: center; font-size: 12px; color: #fff; opacity: .85; word-break: keep-all; }
 html.in-app .lay__l.has-prof #hubBar { display: none !important; }      /* 프로필 카드가 늘 보이니 얇은 상단 바는 숨김 */
 
 /* ---------- 러닝노트 탭 — 아래 고정 막대 대신 막대 밑 「알약 탭」 ---------- */
