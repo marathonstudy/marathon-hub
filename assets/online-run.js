@@ -148,7 +148,9 @@
       var gv = out.fromApp ? given.filter(function (x) { return +x.section === s.no; })[0] : null;
       if (gv) { on = +gv.on || 0; n = +gv.n || 0; rate = +gv.rate || 0; }           /* 앱이 직접 계산한 값(getSectionOnTimeStats) — 그대로 */
       else {
-        g.lectures.forEach(function (l) { if (l.raw >= s.s && l.raw <= s.e) { n += +l.hwTotal || 0; on += +l.hwOnTime || 0; } });
+        /* 20261204d · 141 — 마감(그날 밤 12시) 전 오늘 회차를 아직 안 냈으면 뺌 */
+        var tc = cal && cal[today], tOrd = tc && !(tc.status === 'onTime' || tc.status === 'late') ? +tc.order || 0 : 0;
+        g.lectures.forEach(function (l) { if (l.raw >= s.s && l.raw <= s.e && !(tOrd > 0 && +l.order === tOrd)) { n += +l.hwTotal || 0; on += +l.hwOnTime || 0; } });
         rate = n > 0 ? Math.round(on / n * 100) : 0;
       }
       var from = plus(info.openDate, s.s - 1), to = plus(info.openDate, s.e - 1);
@@ -169,6 +171,8 @@
      앱 calculateSections 와 같이 3등분(나머지는 3구간) · 회차 = 숙제가 열린 날짜(그 달 며칠째) · 환급 기준 = 반 설정(허브 · 없으면 70)
      구간마다 열린 숙제(날짜 기록 · 오늘까지) 중 정시 제출 비율 · 앱 반 정보가 오면 자동으로 앱 값(def 없음) */
   var DEF_TH = 70;
+  /* 오늘 과제 · 마감(그날 밤 12시 · 한국 시간) 전 · 아직 안 냄 → 제출률 · 구간 분모에서 뺌 (20261204d · 서버 migration-141 과 같은 규칙) */
+  function pendToday(x, today) { return !!x && x.date === today && x.st !== 'onTime' && x.st !== 'late'; }
   function defaultApp(ym, today, days, th) {      /* days = compute 의 반 달력(20261118d) — 오늘까지 열린 날 · 정시 */
     var by = {}; (days || []).forEach(function (x) { by[x.date] = x; });
     var total = lastDay(ym), first = ym + '-01';
@@ -178,7 +182,7 @@
       var on = 0, n = 0;
       for (var i = s.s; i <= s.e; i++) {
         var d = ym + '-' + (i < 10 ? '0' : '') + i, x = by[d];
-        if (!x || !x.counted || d > today) continue;
+        if (!x || !x.counted || d > today || pendToday(x, today)) continue;      /* 141 — 마감 전 오늘 아직은 뺌 */
         n++; if (x.kind === 'ok') on++;
       }
       var rate = n > 0 ? Math.round(on / n * 100) : 0, from = plus(first, s.s - 1), to = plus(first, s.e - 1);
@@ -393,7 +397,7 @@
   }
   function monthBar(r) {
     if (r.app && r.app.status === 'ok') return '';
-    var past = r.days.filter(function (x) { return x.counted && x.date <= r.today; }).length, pct = past ? Math.round(r.okN / past * 100) : 0;
+    var past = r.days.filter(function (x) { return x.counted && x.date <= r.today && !pendToday(x, r.today); }).length, pct = past ? Math.round(r.okN / past * 100) : 0;
     return '<div class="orn-mbar"><span class="num">지금까지 ' + past + '회차 중 정시 인증 ' + r.okN + '회</span><span class="orn-bar"><i style="width:' + pct + '%"></i></span></div>';
   }
   /* 마라토니(장난스럽고 감각적) · 마라부기(차분하고 꾸준) 한마디 — 상황별 · 꼭 · 반드시 · 무조건 · 꾸짖는 말 없음 */
@@ -715,7 +719,7 @@
     return out.map(function (r) { return r.map(q).join(','); }).join('\r\n');
   }
 
-  global.OnlineRun = { compute: compute, months: months, groups: groups, appSections: appSections, sectionsOf: sectionsOf, appOf: appOf, defaultApp: defaultApp, streakOf: streakOf, DEF_TH: DEF_TH,
+  global.OnlineRun = { compute: compute, months: months, groups: groups, appSections: appSections, sectionsOf: sectionsOf, appOf: appOf, defaultApp: defaultApp, streakOf: streakOf, DEF_TH: DEF_TH, pendToday: pendToday,
     cardHtml: cardHtml, calHtml: calHtml, dayHtml: dayHtml, rowTap: rowTap, recordHtml: recordHtml, listHtml: listHtml, listRows: listRows, cleanTitle: cleanTitle, growthHtml: growthHtml, fbHtml: fbHtml, talkOf: talkOf, KAKAO: KAKAO, staffHtml: staffHtml, appSegsHtml: appSegsHtml,
     classRow: classRow, csv: csv, appCell: appCell, hubCell: hubCell, KIND: KIND, monthName: monthName, shiftYm: shiftYm, ymOf: ymOf };
 })(window);

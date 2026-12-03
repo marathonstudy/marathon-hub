@@ -4,7 +4,7 @@
      숫자는 기존 계산 그대로 — 날짜 칸 · 제출 · 영상은 AppWeek.compute(러닝노트 · 레포트와 같은 부품) · 이틀 이상 미제출 · 연속 · 구간 위험은 반 현황 요약(online_student_stats)
      새 계산식 없음 · 앱 값과 어긋나지 않게 앱 기록(app_records)만 읽음
    열어 두면 5분마다 새로 고침 · 「○시 ○분 기준」 · 앱 기록이 1시간 넘게 늦으면 「앱 기록 n분 전」
-   시연 모드 — 이름만 「학생 A · B…」 · 글씨 크게 / 📸 홍보 캡처는 promo-card.js
+   시연 모드 — 이름은 번호 없는 「학생」 · 인원(n/N · n명 · n건) 대신 비율 · 「있음 · 일부」 · 표는 대표 8줄 + 「…」 · 글씨 크게 (20261204d) / 📸 홍보 캡처는 promo-card.js
    그리다 오류 나면 그 칸만 빠짐 · 오류는 종류만 class_c_err
    ============================================================ */
 (function (global) {
@@ -33,12 +33,13 @@
   function on() { return true; }   /* 반 한눈에 · 일지 · 학생 한마디 · 홍보/시연 — 늘 켜짐 (20261204a · 허브는 스위치 없음 · 되돌리기 git revert) */
   function btnHtml(cls) { return on('glance') ? '<button type="button" class="btn btn--sm" data-cg-open="' + esc(cls) + '">📊 반 한눈에</button>' : ''; }
 
-  /* ---------- 이름 — 시연 모드면 「학생 A · B…」 ---------- */
-  function nameOf(s) {
-    if (!G.demo) return s.name || '';
-    if (!G.alias[s.id]) { var n = Object.keys(G.alias).length, L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'; G.alias[s.id] = '학생 ' + (n < 26 ? L[n] : L[Math.floor(n / 26) - 1] + L[n % 26]); }
-    return G.alias[s.id];
-  }
+  /* ---------- 시연 모드 (20261204d) — 이름 · 인원이 드러나지 않게
+     이름은 번호 없는 「학생」 · 분자/분모 · 「n명」 · 「n건」 대신 비율(%)이나 「있음 · 일부」 · 줄 수로 셀 수 없게 대표 몇 줄만 + 「…」
+     평소 화면(원장 · 조교)은 그대로 실제 인원 ---------- */
+  var DEMO_ROWS = 8;
+  function nameOf(s) { return G.demo ? '학생' : (s.name || ''); }
+  function some(list) { return list.length ? '<span class="cg-some">있음 · 일부</span>' : '<span class="muted-note">없어요</span>'; }
+  function more(n, cols) { return n > 0 ? '<tr class="cg-more" aria-hidden="true"><td colspan="' + cols + '">…</td></tr>' : ''; }
 
   /* ---------- 기간 ---------- */
   function period() {
@@ -104,14 +105,14 @@
         .filter(Boolean).map(esc).join(' · ') + '</p>' +
       '<p class="cg-at muted-note">' + esc((at ? at.hm.replace(':', '시 ') + '분 기준' : '')) + (late ? ' · <b class="cg-late">앱 기록 ' + late + '분 전</b>' : '') + ' · 5분마다 새로 고침</p>' +
       '<div class="cg-tools"><button type="button" class="btn btn--sm" data-cg-reload>지금 새로 고침</button>' +
-        (on('promo') ? '<label class="chk-inline"><input type="checkbox" data-cg-demo' + (G.demo ? ' checked' : '') + '> 시연 모드(이름 가림 · 글씨 크게)</label><button type="button" class="btn btn--sm" data-cg-promo>📸 홍보 캡처</button>' : '') +
+        (on('promo') ? '<label class="chk-inline"><input type="checkbox" data-cg-demo' + (G.demo ? ' checked' : '') + '> 시연 모드(이름 · 인원 가림 · 글씨 크게)</label><button type="button" class="btn btn--sm" data-cg-promo>📸 홍보 캡처</button>' : '') +
         '<button type="button" class="btn btn--sm btn--ghost" data-cg-close>닫기</button></div></div>';
   }
   function cardsHtml(P) {
     if (P.ended) {
       var x = global.OnlineEnded && OnlineEnded._state ? (OnlineEnded._state().by[G.cls] || {}) : {}, s = x.summary || {};
       return '<div class="cg-cards"><div class="cg-card"><b>최종 평균 제출률</b><span class="num">' + (s.avg == null ? '—' : s.avg + '%') + '</span></div>' +
-        '<div class="cg-card"><b>완주</b><span class="num">' + (s.finish_known ? s.finish + '/' + s.finish_known + '명' : '—') + '</span></div>' +
+        '<div class="cg-card"><b>완주</b><span class="num">' + (!s.finish_known ? '—' : G.demo ? pct(s.finish, s.finish_known) + '%' : s.finish + '/' + s.finish_known + '명') + '</span></div>' +
         '<div class="cg-card"><b>정시</b><span class="num">' + (s.on_rate == null ? '—' : s.on_rate + '%') + '</span></div>' +
         '<div class="cg-card"><b>' + (x.final_at ? '최종본' : '최종본 전') + '</b><span>' + esc(x.final_at ? md(kst(x.final_at).day) : x.freeze_on ? md(x.freeze_on) + ' 예정' : '') + '</span></div></div>';
     }
@@ -119,6 +120,14 @@
     var thisW = weekRate(wk.mon, y), lastW = weekRate(wk.prevMon, addD(y, -7)), m2 = miss2();
     G.m2 = m2;
     var arrow = thisW != null && lastW != null ? (thisW > lastW ? ' <small class="cg-up">▲' + (thisW - lastW) + '</small>' : thisW < lastW ? ' <small class="cg-down">▼' + (lastW - thisW) + '</small>' : ' <small>=</small>') : '';
+    if (G.demo) {
+      /* 시연 — 숫자는 비율만 · 오늘 과제는 마감(밤 12시) 전이라 「진행 중」 · 미제출은 있음/없음만 */
+      return '<div class="cg-cards">' +
+        '<div class="cg-card"><b>오늘 과제</b><span class="cg-big">' + (r.n ? '진행 중' : '숙제 없는 날') + '</span><small>' + (r.n ? '마감 전 · 밤 12시까지' : '') + '</small></div>' +
+        '<div class="cg-card"><b>오늘 영상 시청</b><span class="num">' + (r.vn ? pct(r.vd, r.vn) + '%' : '—') + '</span><small>앱에서 영상을 연 기록</small></div>' +
+        '<div class="cg-card"><b>이번 주 제출률</b><span class="num">' + (thisW == null ? '—' : thisW + '%') + arrow + '</span><small>월 ~ 어제</small></div>' +
+        '<div class="cg-card"><b>챙길 학생</b><span class="cg-big">' + (m2.length ? '있음' : '없음') + '</span><small>이틀 이상 미제출</small></div></div>';
+    }
     return '<div class="cg-cards">' +
       '<div class="cg-card"><b>오늘 과제 제출</b><span class="num">' + r.done + '/' + r.n + '</span><small>정시 ' + r.on + ' · 늦게 ' + r.late + '</small></div>' +
       '<div class="cg-card"><b>오늘 영상 시청</b><span class="num">' + r.vd + '/' + r.vn + '</span><small>앱에서 영상을 연 기록</small></div>' +
@@ -127,13 +136,14 @@
       (G.open.m2 ? '<div class="cg-m2">' + (m2.length ? m2.map(function (s) { return '<button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + esc(nameOf(s)) + '</button>'; }).join(' ') : '없어요') +
         (m2.length && global.OnlineToday && OnlineToday.pickCls ? ' <button type="button" class="btn btn--sm" data-cg-cheer>응원 문자 화면 열기</button>' : '') + '</div>' : '');
   }
-  var HW = { onTime: '●', late: '△', none: '✕', today: '오늘', exempt: '면' }, LEC = { done: '✓', todo: '✕', today: '' };
+  var HW = { onTime: '●', late: '△', none: '✕', today: '대기', exempt: '면' }   /* 대기 = 오늘 마감(밤 12시) 전 · 아직 · 제출 수에 안 셈 (20261204d) */, LEC = { done: '✓', todo: '✕', today: '' };
   function gridHtml(P) {
-    var t = today(), days = [], rows = (G.d.students || []).slice();
+    var t = today(), days = [], rows = (G.d.students || []).slice(), cut = 0;
+    if (G.demo && rows.length > DEMO_ROWS) { cut = rows.length - DEMO_ROWS; rows = rows.slice(0, DEMO_ROWS); }   /* 시연 — 대표 몇 줄만 · 나머지는 「…」 */
     for (var d = P.from; d <= P.to && days.length < 62; d = addD(d, 1)) days.push(d);
     var W = {};
     rows.forEach(function (s) { W[s.id] = stuW(s, P.from, P.to); });
-    return '<section class="cg-sec"><h3 class="cg-h">학생 × 날짜 <small class="muted-note">📝 과제 ● 정시 △ 늦게 ✕ 미제출 · 🎬 영상 ✓ 시청 ✕ 미시청 · 주말은 주중 복습 · ' + esc(md(P.from) + '~' + md(P.to)) + '</small></h3>' +
+    return '<section class="cg-sec"><h3 class="cg-h">학생 × 날짜 <small class="muted-note">📝 과제 ● 정시 △ 늦게 ✕ 미제출 · 대기 오늘 마감 전 · 🎬 영상 ✓ 시청 ✕ 미시청 · 주말은 주중 복습 · ' + esc(md(P.from) + '~' + md(P.to)) + '</small></h3>' +
       '<div class="cg-gridwrap"><table class="cg-grid"><thead><tr><th class="cg-nmcol">이름</th>' + days.map(function (d) { return '<th class="' + (d === t ? 'is-today' : '') + '"><span class="num">' + (+d.slice(8)) + '</span><small>' + DOW[dowOf(d)] + '</small></th>'; }).join('') + '<th>제출</th></tr></thead><tbody>' +
       rows.map(function (s) {
         var w = W[s.id];
@@ -144,7 +154,7 @@
             if (x.hw === 'new') return '<td class="cg-off"></td>';
             return '<td class="cg-c cg-h--' + x.hw + '"><i class="cg-hw">' + (HW[x.hw] || '') + '</i><i class="cg-lec cg-l--' + x.lec + '">' + (LEC[x.lec] || '') + '</i></td>';
           }).join('') + '<td class="num">' + w.hwDone + '/' + w.hwDays + '</td></tr>';
-      }).join('') + '</tbody></table></div></section>';
+      }).join('') + more(cut, days.length + 2) + '</tbody></table></div></section>';
   }
   function todaySubsHtml() {
     var t = today(), list = [];
@@ -152,12 +162,14 @@
       ((s.data && s.data.history) || []).forEach(function (h) { var k = kst(h.submittedAt); if (k && k.day === t) list.push({ s: s, h: h, hm: k.hm }); });
     });
     list.sort(function (a, b) { return a.hm < b.hm ? -1 : 1; });
-    return '<section class="cg-sec"><h3 class="cg-h">오늘 들어온 제출 <small class="muted-note">' + list.length + '건 · 시간순</small></h3>' +
+    var cut = G.demo && list.length > 5 ? list.length - 5 : 0;       /* 시연 — 몇 건인지 셀 수 없게 앞 5건만 + 「…」 */
+    if (cut) list = list.slice(0, 5);
+    return '<section class="cg-sec"><h3 class="cg-h">오늘 들어온 제출 <small class="muted-note">' + (G.demo ? '' : list.length + '건 · ') + '시간순</small></h3>' +
       (list.length ? '<ul class="cg-subs">' + list.map(function (x) {
         var c = x.h.total ? ' · 정답 ' + (x.h.correct || 0) + '/' + x.h.total : '';
         return '<li><span class="num">' + esc(x.hm) + '</span> <button type="button" class="ot-nm" data-cs-open="' + esc(x.s.id) + '">' + esc(nameOf(x.s)) + '</button> 제출' + esc(c) +
           ' <span class="cg-thumbs" data-cg-thumbs="' + esc(x.s.id) + '"></span></li>';
-      }).join('') + '</ul>' : '<p class="muted-note">아직 없어요</p>') + '</section>';
+      }).join('') + (cut ? '<li class="cg-more" aria-hidden="true">…</li>' : '') + '</ul>' : '<p class="muted-note">아직 없어요</p>') + '</section>';
   }
   function fillThumbs() {
     var c = sb(), host = G.el;
@@ -195,11 +207,13 @@
     var pk = Object.keys(parts).map(function (k) { return { k: k, v: avg(parts[k]), n: parts[k].length }; }).sort(function (a, b) { return a.v - b.v; });
     var worst = Object.keys(titles).map(function (k) { return { k: k, v: avg(titles[k]), n: titles[k].length }; }).filter(function (x) { return x.n >= 2; }).sort(function (a, b) { return a.v - b.v; }).slice(0, 3);
     st.sort(function (a, b) { return b.n - a.n; });
+    var D = G.demo, cnt = function (n, u) { return D ? '' : ' <small>(' + n + u + ')</small>'; };   /* 시연 — 건수 · 인원은 빼고 비율만 */
+    var lvN = Object.keys(lv).reduce(function (a, k) { return a + lv[k]; }, 0);
     return '<section class="cg-sec"><h3 class="cg-h">반 분석 <small class="muted-note">이번 주(월 ~ 오늘) 낸 과제</small></h3><div class="cg-ana">' +
-      '<div><b>파트별 평균 정답률</b>' + (pk.length ? '<ul>' + pk.map(function (x) { return '<li>' + esc(x.k) + ' <span class="num">' + x.v + '%</span> <small>(' + x.n + '건)</small></li>'; }).join('') + '</ul>' : '<p class="muted-note">아직 없어요</p>') + '</div>' +
-      '<div><b>많이 틀린 지문</b>' + (worst.length ? '<ul>' + worst.map(function (x) { return '<li>' + esc(x.k) + ' <span class="num">' + x.v + '%</span> <small>(' + x.n + '명)</small></li>'; }).join('') + '</ul>' : '<p class="muted-note">2명 넘게 낸 지문이 아직 없어요</p>') + '</div>' +
+      '<div><b>파트별 평균 정답률</b>' + (pk.length ? '<ul>' + pk.map(function (x) { return '<li>' + esc(x.k) + ' <span class="num">' + x.v + '%</span>' + cnt(x.n, '건') + '</li>'; }).join('') + '</ul>' : '<p class="muted-note">아직 없어요</p>') + '</div>' +
+      '<div><b>많이 틀린 지문</b>' + (worst.length ? '<ul>' + worst.map(function (x) { return '<li>' + esc(x.k) + ' <span class="num">' + x.v + '%</span>' + cnt(x.n, '명') + '</li>'; }).join('') + '</ul>' : '<p class="muted-note">' + (D ? '아직 없어요' : '2명 넘게 낸 지문이 아직 없어요') + '</p>') + '</div>' +
       '<div><b>오답정리 · 지문 장악 평균</b><p class="num">' + (avg(wa) == null ? '—' : avg(wa) + '점') + ' · ' + (avg(tc) == null ? '—' : avg(tc) + '점') + '</p></div>' +
-      '<div><b>레벨 분포</b>' + (Object.keys(lv).length ? '<ul>' + Object.keys(lv).map(function (k) { return '<li>' + esc(k) + ' <span class="num">' + lv[k] + '명</span></li>'; }).join('') + '</ul>' : '<p class="muted-note">—</p>') + '</div>' +
+      '<div><b>레벨 분포</b>' + (Object.keys(lv).length ? '<ul>' + Object.keys(lv).map(function (k) { return '<li>' + esc(k) + ' <span class="num">' + (D ? pct(lv[k], lvN) + '%' : lv[k] + '명') + '</span></li>'; }).join('') + '</ul>' : '<p class="muted-note">—</p>') + '</div>' +
       '<div><b>연속 기록 상위</b>' + (st.length ? '<ul>' + st.slice(0, 5).map(function (x) { return '<li><button type="button" class="ot-nm" data-cs-open="' + esc(x.s.id) + '">' + esc(nameOf(x.s)) + '</button> <span class="num">' + x.n + '일</span></li>'; }).join('') + '</ul>' : '<p class="muted-note">—</p>') + '</div>' +
       '</div></section>';
   }
@@ -209,7 +223,7 @@
       if (s.stat && s.stat.risk) risk.push(s);
       if (s.stat && (s.stat.streak || 0) >= 3 && s.stat.today === 'today' && s.stat.calc_day === t) brk.push(s);
     });
-    var nm = function (a) { return a.length ? a.map(function (s) { return '<button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + esc(nameOf(s)) + '</button>'; }).join(' ') : '<span class="muted-note">없어요</span>'; };
+    var nm = function (a) { if (G.demo) return some(a); return a.length ? a.map(function (s) { return '<button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + esc(nameOf(s)) + '</button>'; }).join(' ') : '<span class="muted-note">없어요</span>'; };
     return '<section class="cg-sec"><h3 class="cg-h">챙길 학생</h3><p><b>구간 환급 위험</b> ' + nm(risk) + '</p><p><b>연속 끊길 위기</b> <small class="muted-note">(3일 넘게 이어 왔는데 오늘 아직)</small> ' + nm(brk) + '</p></section>';
   }
 
@@ -229,15 +243,16 @@
     var by = {}; (G.log || []).forEach(function (x) { by[x.day] = x; });
     var last = L[L.length - 1], w1 = by[addD(last.day, -7)], m1 = by[addD(last.day, -28)];
     var cmp = function (a, b) { return b && a.rate != null && b.rate != null ? (a.rate > b.rate ? '▲' + (a.rate - b.rate) : a.rate < b.rate ? '▼' + (b.rate - a.rate) : '=') : '—'; };
-    return '<div class="cg-bars" role="img" aria-label="날짜별 제출률">' + L.map(function (x) {
-        return '<span class="cg-bar" title="' + esc(md(x.day) + ' ' + (x.rate == null ? '' : x.rate + '%')) + '"><i style="height:' + (x.rate || 0) + '%"></i><small>' + (+x.day.slice(8)) + '</small></span>';
-      }).join('') + '</div>' +
-      '<p class="muted-note">' + esc(md(last.day)) + '(' + DOW[dowOf(last.day)] + ') ' + (last.rate == null ? '—' : last.rate + '%') + ' · 지난주 같은 요일 대비 ' + cmp(last, w1) + ' · 4주 전 같은 요일 대비 ' + cmp(last, m1) + '</p>' +
-      '<details><summary>표로 보기 (반 기간 전체 ' + (G.log || []).length + '일)</summary><table class="ot-table cg-logt"><thead><tr><th>날짜</th><th>제출</th><th>정시</th><th>늦게</th><th>미제출</th><th>영상 시청</th><th>제출률</th><th>학생 글</th></tr></thead><tbody>' +
+    /* 시연 — 날짜별 표(제출 n/n · 미제출 수 · 글 n/n)는 빼고 비율 막대 · % 만 */
+    var tbl = G.demo ? '' : '<details><summary>표로 보기 (반 기간 전체 ' + (G.log || []).length + '일)</summary><table class="ot-table cg-logt"><thead><tr><th>날짜</th><th>제출</th><th>정시</th><th>늦게</th><th>미제출</th><th>영상 시청</th><th>제출률</th><th>학생 글</th></tr></thead><tbody>' +
       (G.log || []).slice().reverse().map(function (x) {
         return '<tr><td>' + esc(md(x.day)) + '(' + DOW[dowOf(x.day)] + ')' + (x.late_made ? ' <small title="처음 시작할 때 한 번 채운 날">*</small>' : '') + '</td><td class="num">' + x.done + '/' + x.n + '</td><td class="num">' + x.ontime + '</td><td class="num">' + x.late + '</td><td class="num">' + x.miss + '</td>' +
           '<td class="num">' + x.vid_done + '/' + x.vid_n + '</td><td class="num">' + (x.rate == null ? '—' : x.rate + '%') + '</td><td class="num">' + x.note_w + '/' + x.note_sub + '</td></tr>';
       }).join('') + '</tbody></table><p class="muted-note">* 표시는 처음 시작할 때 지난 30일을 한 번 채운 날 · 그 밖의 날은 그날 밤 확정본(다시 계산하지 않음)</p></details>';
+    return '<div class="cg-bars" role="img" aria-label="날짜별 제출률">' + L.map(function (x) {
+        return '<span class="cg-bar" title="' + esc(md(x.day) + ' ' + (x.rate == null ? '' : x.rate + '%')) + '"><i style="height:' + (x.rate || 0) + '%"></i><small>' + (+x.day.slice(8)) + '</small></span>';
+      }).join('') + '</div>' +
+      '<p class="muted-note">' + esc(md(last.day)) + '(' + DOW[dowOf(last.day)] + ') ' + (last.rate == null ? '—' : last.rate + '%') + ' · 지난주 같은 요일 대비 ' + cmp(last, w1) + ' · 4주 전 같은 요일 대비 ' + cmp(last, m1) + '</p>' + tbl;
   }
 
   /* ---------- 창 ---------- */

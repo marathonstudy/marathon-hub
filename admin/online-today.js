@@ -217,7 +217,7 @@
         '<div class="tdc-title"><span class="tdc-name">💻 ' + esc(c.name) + '</span><span class="muted-note num tdc-n">' + n + '명</span>' +
           '<span class="ot-at muted-note" data-ot-at="' + k + '">' + (d && d.fetched ? '앱 기록 받음: ' + esc(ago(d.fetched)) : '') + '</span></div>' +
         '<div class="ot-line" data-ot-line="' + k + '">' + sumLine(c.name) + '</div>' +
-        (window.SubView && n ? '<div class="sv-clsbox">' + SubView.classBtnHtml(c.name) + (window.ClassGlance ? ClassGlance.btnHtml(c.name) : '') + '<span class="ot-miss' + (miss ? ' is-on' : '') + '" data-ot-miss="' + k + '"' + (d ? '' : ' hidden') + '>오늘 미제출 <b class="num">' + miss + '</b>명</span></div>' : '') +
+        (window.SubView && n ? '<div class="sv-clsbox">' + SubView.classBtnHtml(c.name) + (window.ClassGlance ? ClassGlance.btnHtml(c.name) : '') + '<span class="ot-miss' + (miss ? ' is-on' : '') + '" data-ot-miss="' + k + '"' + (d ? '' : ' hidden') + '>오늘 아직(마감 전) <b class="num">' + miss + '</b>명</span></div>' : '') +
         '<div class="tdc-appcls ot-app"><span>앱 클래스: <b>' + esc(rep || c.name) + '</b> 연결됨</span><button type="button" class="btn btn--sm tdc-appcls__check" data-app-check="' + k + '" title="클래스 이름을 복사하고 앱 관리자를 새 창으로 엽니다">앱에서 확인 ↗</button></div>' +
         '<div class="ot-kings"><label class="chk-inline"><input type="checkbox" data-ot-kings="' + k + '"' + (kingsOn ? ' checked' : '') + '> 이번 주 왕 뽑기 켜기</label><small class="muted-note">월 ~ 일을 한 주로 · 일요일 밤 자동 선정 · 확정은 직원</small></div>' +
         /* 환급 기준(허브에만 저장 · 기본 70) — 앱 반 정보가 없을 때 기본 구간(그 달 1일 ~ 말일) 판정에 씀 (20261118c · migration-121) */
@@ -235,7 +235,7 @@
     var at = document.querySelector('[data-ot-at="' + q + '"]');
     if (at) at.textContent = d && d.fetched ? '앱 기록 받음: ' + ago(d.fetched) : '';
     var ms = document.querySelector('[data-ot-miss="' + q + '"]');
-    if (ms && d) { var m = Math.max(0, (d.today_open || 0) - (d.today_done || 0)); ms.hidden = false; ms.classList.toggle('is-on', !!m); ms.innerHTML = '오늘 미제출 <b class="num">' + m + '</b>명'; }
+    if (ms && d) { var m = Math.max(0, (d.today_open || 0) - (d.today_done || 0)); ms.hidden = false; ms.classList.toggle('is-on', !!m); ms.innerHTML = '오늘 아직(마감 전) <b class="num">' + m + '</b>명'; }
     if (S.tbl.cls === cls) {
       var vt = document.querySelector('[data-ot-vtitle]'); if (vt) vt.innerHTML = titleOf(cls);
       var db = document.querySelector('[data-ot-dbwrap]'); if (db) db.innerHTML = barsHtml(cls);
@@ -273,7 +273,7 @@
   function rateOf(s) { return s && s.open ? Math.round((s.done || 0) / s.open * 100) : null; }
   /* 오늘 기록을 아직 못 받음 — 오늘 날짜 기록이 없거나(120 today_cal) 마지막 받은 때가 오늘 전 */
   function todayWait(x) { var s = x.stat || {}, k = kstOf(s.fetched); return s.today === 'today' && (s.today_cal === false || !k || k.day < today()); }
-  var TD = { ok: ['✓', 'ok', '제출'], late: ['✓', 'ok', '늦게 제출'], golden: ['✓', 'ok', '늦게 제출(골든패스)'], today: ['✗', 'miss', '미제출'], excused: ['—', 'off', '사정 인정'], none: ['—', 'off', '숙제 없는 날'] };
+  var TD = { ok: ['✓', 'ok', '제출'], late: ['✓', 'ok', '늦게 제출'], golden: ['✓', 'ok', '늦게 제출(골든패스)'], today: ['대기', 'wait', '마감 전 · 오늘 밤 12시까지 (제출률에 아직 안 셈)'], miss: ['✗', 'miss', '마감이 지났는데 안 냄'], excused: ['—', 'off', '사정 인정'], none: ['—', 'off', '숙제 없는 날'] };
   var SEC = { done: ['●', 'done', '완주'], soon: ['◕', 'soon', '완주 예정'], run: ['◐', 'run', '진행 중'], risk: ['⚠', 'risk', '위험 — 남은 날 다 내야 완주'], missed: ['✕', 'missed', '놓침'], wait: ['·', 'wait', '아직'] };
   function appSec(st, no) { return (st.app || []).filter(function (s) { return +s.no === no; })[0] || null; }
   function hubSec(st, no) { return (st.hub || []).filter(function (s) { return +s.no === no; })[0] || null; }
@@ -467,7 +467,7 @@
         return '<th scope="col"' + (cls ? ' class="' + cls + '"' : '') + ' aria-sort="' + (on ? (T.dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button type="button" class="ot-sh' + (on ? ' is-on' : '') + '" data-ot-sh="' + key + '">' + label + ar + '</button></th>';
       };
       var cnt = { all: all.length, today: all.filter(function (x) { return !stale(x) && x.stat.today === 'today' && !todayWait(x); }).length, miss2: sm.miss2, risk: sm.risk };
-      var chips = [['all', '전체'], ['today', '오늘 미제출'], ['miss2', '이틀 이상 미제출'], ['risk', '구간 위험']].map(function (c) {
+      var chips = [['all', '전체'], ['today', '오늘 아직(마감 전)'], ['miss2', '이틀 이상 미제출'], ['risk', '구간 위험']].map(function (c) {
         return '<button type="button" class="ot-chip' + (T.filter === c[0] ? ' is-on' : '') + '" aria-pressed="' + (T.filter === c[0]) + '" data-ot-filter="' + c[0] + '">' + c[1] + ' <b class="num">' + cnt[c[0]] + '</b></button>';
       }).join('');
       var late = all.filter(function (x) { return x.linked; }).length;
@@ -485,7 +485,7 @@
           (noApp ? '<th scope="col" class="ot-x ot-secs" colspan="3">1 · 2 · 3구간</th>' : '<th scope="col" class="ot-x">1구간</th><th scope="col" class="ot-x">2구간</th><th scope="col" class="ot-x">3구간</th>') +
           sh('last', '마지막 제출', 'ot-x') + '</tr></thead><tbody>' +
           (rows.length ? rows.map(rowHtml).join('') : '<tr><td colspan="10" class="muted-note">해당하는 학생이 없어요</td></tr>') + '</tbody></table></div>' +
-        '<p class="muted-note ot-tlegend">오늘 ✓ 제출 · ✗ 미제출 · — 숙제 없는 날 &nbsp; 구간 ● 완주(구간이 끝난 뒤) · ◕ 완주 예정(남은 숙제 없이 기준 넘음) · ◐ 진행 중 · ⚠ 위험(남은 날 다 내야 완주) · ✕ 놓침 · · 아직 (앱 기준 · 「허」 = 골든패스 · 사정 인정으로 결과가 달라짐)</p>';
+        '<p class="muted-note ot-tlegend">오늘 ✓ 제출 · 대기 마감 전(밤 12시까지 · 제출률에 아직 안 셈) · — 숙제 없는 날 &nbsp; 구간 ● 완주(구간이 끝난 뒤) · ◕ 완주 예정(남은 숙제 없이 기준 넘음) · ◐ 진행 중 · ⚠ 위험(남은 날 다 내야 완주) · ✕ 놓침 · · 아직 (앱 기준 · 「허」 = 골든패스 · 사정 인정으로 결과가 달라짐)</p>';
     }
     return '<section class="ot-sec ot-tbl ot-view" aria-label="' + k + ' 반 화면" data-ot-view="' + k + '">' + head +
       '<div data-ot-thead>' + tblHeadHtml() + '</div><div data-ot-dbwrap>' + barsHtml(T.cls) + '</div>' + body + tail + '</section>';

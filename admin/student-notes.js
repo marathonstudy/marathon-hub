@@ -111,19 +111,19 @@
   }
 
   /* ---------- 화면 (C3-5) ---------- */
-  var S = { conf: null };
+  var S = { conf: null }, DEMO_CARDS = 6;
   function opt(st) {
-    var al = {}, k = 0, L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     return {
       all: !st.cls, demo: !!st.demo, app: st.d && st.d.app ? String(st.d.app) : '',
-      nameOf: function (n) { if (!st.demo) return n.name || ''; if (!al[n.sid]) { al[n.sid] = '학생 ' + (k < 26 ? L[k] : L[Math.floor(k / 26) - 1] + L[k % 26]); k++; } return al[n.sid]; },
+      /* 시연 — 번호 없는 「학생」(몇 명인지 셀 수 없게 · 20261204d) */
+      nameOf: function (n) { return st.demo ? '학생' : (n.name || ''); },
       clean: function (s) { return st.demo && global.PromoCard ? PromoCard.scrub(s, st.names || []) : s; }
     };
   }
   function partHtml(st) {
-    var d = st.d || {}, bars = st.days || [];
-    return '<p class="sn-part">' + esc(mdw(st.day)) + ' · 글 쓴 학생 <b class="num">' + (d.wrote || 0) + '</b> / 낸 학생 ' + (d.submitted || 0) + ' / 반 ' + (d.n || 0) + '명' +
-      (d.submitted ? ' · 참여율 <b class="num">' + Math.round((d.wrote || 0) / d.submitted * 100) + '%</b>' : '') + '</p>' +
+    var d = st.d || {}, bars = st.days || [], rate = d.submitted ? ' · 참여율 <b class="num">' + Math.round((d.wrote || 0) / d.submitted * 100) + '%</b>' : '';
+    return '<p class="sn-part">' + esc(mdw(st.day)) + (st.demo ? ' · 낸 학생 중 글을 남긴 비율' + (rate || ' —')        /* 시연 — 인원은 빼고 비율만 */
+      : ' · 글 쓴 학생 <b class="num">' + (d.wrote || 0) + '</b> / 낸 학생 ' + (d.submitted || 0) + ' / 반 ' + (d.n || 0) + '명' + rate) + '</p>' +
       (bars.length ? '<div class="sn-bars" aria-label="최근 14일 글 참여율">' + bars.map(function (b) {
         var p = b.sub ? Math.round(b.wrote / b.sub * 100) : 0;
         return '<button type="button" class="sn-bar' + (b.d === st.day ? ' is-on' : '') + '" data-sn-day="' + esc(b.d) + '" title="' + esc(mdw(b.d) + ' ' + p + '%') + '"><i style="height:' + p + '%"></i><small>' + (+b.d.slice(8)) + '</small></button>';
@@ -143,9 +143,10 @@
         '<div class="sn-filters" role="group">' + F.map(function (x) { return '<button type="button" class="sn-f' + (st.f === x[0] ? ' is-on' : '') + '" data-sn-f="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
       if (!d) { host.innerHTML = '<div class="sn">' + top + '<p class="muted-note">' + esc(st.msg || '불러오는 중…') + '</p></div>'; return; }
       if (!d.ever) { host.innerHTML = '<div class="sn">' + top + '<p class="sn-wait">리플릿 연결 전 — 앱에 「학생 글 읽기 통로」가 생기면 여기에 학생 한마디가 쌓여요</p></div>'; return; }
-      var o = opt(st), cards = cardsHtml(d.cards || [], st.f, o);
+      var o = opt(st), cards = cardsHtml(d.cards || [], st.f, o), cut = st.demo && cards.length > DEMO_CARDS;
+      if (cut) cards = cards.slice(0, DEMO_CARDS);                    /* 시연 — 몇 장인지 셀 수 없게 앞 몇 장만 + 「일부만」 */
       host.innerHTML = '<div class="sn' + (st.demo ? ' sn--demo' : '') + '">' + top + partHtml(st) +
-        (cards.length ? '<div class="sn-grid" data-sn-grid>' + cards.join('') + '</div>' : '<p class="muted-note">이 날 이 조건의 글이 없어요</p>') + '</div>';
+        (cards.length ? '<div class="sn-grid" data-sn-grid>' + cards.join('') + '</div>' + (cut ? '<p class="muted-note sn-cut">… 일부만 보여요</p>' : '') : '<p class="muted-note">이 날 이 조건의 글이 없어요</p>') + '</div>';
     } catch (e) { note('ui_notes'); host.innerHTML = ''; }
   }
   function load(st) {
@@ -244,6 +245,7 @@
       var d = st.d;
       if (!d || !d.cards) return;
       var o = opt(st), list = (d.cards || []).filter(function (n) { return pass(n, st.f) && !onlyPhoto(n); });
+      if (st.demo) list = list.slice(0, DEMO_CARDS);                  /* 시연 — 이미지도 앞 몇 장만 */
       var W = 1080, col = 2, cw = (W - 60 - 20) / col, cv = document.createElement('canvas'), ctx = cv.getContext && cv.getContext('2d');
       if (!ctx) { note('ui_png'); return; }
       ctx.font = '22px sans-serif';

@@ -36,6 +36,7 @@ dialog.cg-dlg { width: min(1180px, calc(100vw - 16px)); max-width: min(1180px, c
 .cg-h--onTime .cg-hw { color: #4F46E5; }
 .cg-h--late .cg-hw { color: #D97706; }
 .cg-h--none .cg-hw { color: #DC2626; }
+.cg-h--today .cg-hw { color: #A2A6BB; font-size: 11px; font-style: normal; }
 .cg-lec { font-size: 11px; color: #7A7F99; }
 .cg-l--done { color: #15803D; }
 .cg-l--todo { color: #DC2626; }
@@ -56,6 +57,11 @@ dialog.cg-dlg { width: min(1180px, calc(100vw - 16px)); max-width: min(1180px, c
 .cg-logt { font-size: 12.5px; margin-top: 8px; }
 .cg-demo .cg { font-size: 118%; }
 .cg-demo .cg-grid { font-size: 14px; }
+/* 시연 모드 — 인원 대신 글자 · 대표 줄 아래 흐린 「…」 (20261204d) */
+.cg-card .cg-big { font-size: 22px; font-weight: 800; color: #23264A; }
+.cg-more td, li.cg-more { color: #A2A6BB; opacity: .6; text-align: center; letter-spacing: 4px; background: linear-gradient(#fff0, #F6F4FF); }
+li.cg-more { list-style: none; }
+.cg-some { font-weight: 700; color: #565B78; }
 @media (max-width: 720px) {
   .cg { padding: 14px 12px 20px; }
   .cg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
