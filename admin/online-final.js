@@ -17,7 +17,7 @@
   var KIND = { thumb_pick: '미리보기 만들 제출물', thumb_ok: '미리보기 만듦', thumb_fail: '미리보기 실패', thumb_err: '미리보기 오류',
                ui_vid2: '화면 오류 · 날짜별 영상', ui_thumbs: '화면 오류 · 제출물',
                /* B 종강반 · 새 달 반 (137) — 같은 기록 표 */
-               final_made: '종강반 최종본 만듦', final_err: '최종본 오류', move: '새 달 반으로 옮김', ui_ended: '화면 오류 · 종강반', ui_newmonth: '화면 오류 · 새 달 반', ui_view: '화면 오류 · 종강반 화면' };
+               final_made: '종강반 최종본 만듦', final_err: '최종본 오류', move: '새 달 반으로 옮김', carry: '이어 듣는 학생 옮김', carry_tok: '바뀐 공유 토큰(지금 반으로)', ui_ended: '화면 오류 · 종강반', ui_newmonth: '화면 오류 · 새 달 반', ui_view: '화면 오류 · 종강반 화면' };
 
   /* 코치룸 화면(러닝노트 미리보기 · 제출물 보기)이 쓰는 window.MH_FLAGS — 늘 켜짐 · 코치룸 화면 오류는 남기지 않음(러닝노트 쪽만) */
   function setFlags() {
@@ -47,12 +47,12 @@
   function paintLog(rows) {
     var box = $('#ofLog');
     if (!Array.isArray(rows)) { box.textContent = '기록을 불러오지 못했습니다'; return; }
-    rows = rows.filter(function (r) { return KIND[r.kind]; });
+    rows = rows.filter(function (r) { return KIND[r.kind] || /^carry:/.test(r.kind); });   /* carry:반 이름 — 반별 옮긴 학생 수 (20261204e) */
     if (!rows.length) { box.textContent = '최근 7일 기록 없음'; return; }
     box.innerHTML = '<table class="an-log"><thead><tr><th>날짜</th><th>종류</th><th>횟수</th></tr></thead><tbody>' +
       rows.map(function (r) {
         var bad = /_err$|_fail$|^ui_/.test(r.kind);
-        return '<tr' + (bad ? ' class="rf-bad"' : '') + '><td>' + esc(String(r.day || '').slice(5)) + '</td><td>' + esc(KIND[r.kind] || r.kind) + '</td><td>' + (+r.n || 0) + '</td></tr>';
+        return '<tr' + (bad ? ' class="rf-bad"' : '') + '><td>' + esc(String(r.day || '').slice(5)) + '</td><td>' + esc(KIND[r.kind] || (/^carry:/.test(r.kind) ? '이어 듣는 학생 옮김 · ' + r.kind.slice(6) : r.kind)) + '</td><td>' + (+r.n || 0) + '</td></tr>';
       }).join('') + '</tbody></table>';
   }
   function load() {

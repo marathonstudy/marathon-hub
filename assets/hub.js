@@ -963,6 +963,31 @@
      ============================================================ */
   var MODE = { online: false, classes: [] };   /* 반 종류 (20261114g) */
   var ONST = null;                             /* 온라인 요약표 (20261118a · migration-119 hub_online_stats) */
+  var PAST = { asked: false, list: [], m: null };   /* 지난 달 과제 [{ label, m, url }] · m = 지금 반 달 (20261204e · migration-142 hub_share_past) */
+  /* 짧은 이름 — 달이 안 겹치면 「11월」 · 겹치면(같은 달 국어 + 수학 · 파이널 VOL.1 · 2) 「11월 국어」 · 「파이널 VOL.1」 */
+  function pastName(x, all) {
+    var raw = String(x.label || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    var dup = x.m && all.filter(function (y) { return y.m === x.m; }).length > 1;
+    if (x.m && !dup) return x.m + '월';
+    var vol = /(파이널|final)?\s*vol\.?\s*(\d+)/i.exec(raw);
+    if (vol) return (vol[1] ? '파이널 ' : '') + 'VOL.' + vol[2];
+    var subj = /(국어|수학|영어|과학|사회|독서|문학|언매|화작)/.exec(raw);
+    if (x.m && subj) return x.m + '월 ' + subj[1];
+    return (raw || '지난 반').slice(0, 12);
+  }
+  function pastInner() {
+    var L = PAST.list;
+    if (!L.length) return '';
+    var a = function (x) { return '<a class="ap-past__a" href="' + esc(safeUrl(x.url)) + '" target="_blank" rel="noopener">' + esc(pastName(x, L)) + ' ↗</a>'; };
+    return '<span class="ap-past__t">지난 달 과제</span>' + L.slice(0, 3).map(a).join('') +
+      (L.length > 3 ? '<details class="ap-past__more"><summary>더 보기 ▾</summary>' + L.slice(3).map(a).join('') + '</details>' : '');
+  }
+  function pastHtml() { return '<p class="ap-past" data-ap-past>' + pastInner() + '</p>'; }
+  function paintPast() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ap-past]'), function (el) { el.innerHTML = pastInner(); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ap-title]'), function (el) { el.textContent = nowM() + '과제 원본'; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ap-now]'), function (el) { el.textContent = nowM() + '제출 과제 전부 보기 ↗'; });
+  }
   var HUBD = null;        /* hub_get 이 준 것 (낸 복습 점수 · 공지 — 030 부터 확인 단계 없이 낸 점수 그대로) */
   var RVW = {};           /* 주(월요일) → hub_review_week (낸 것 · 맞은 수 / 전체 · 미응시 사유 이름) */
 
@@ -1499,6 +1524,8 @@
         if (slot) { if (bar.parentNode !== slot) slot.appendChild(bar); }
         else if (bar.previousSibling !== head) head.parentNode.insertBefore(bar, head.nextSibling);
       }
+      /* 지난 반 레포트 (20261204e · migration-142 hub_share_past) — 반마다 다른 앱 공유 레포트 · 그 학생 것만 · 142 전이면 조용히 없음 */
+      if (!PAST.asked) { PAST.asked = true; Promise.resolve().then(function () { return rpc('hub_share_past', { p_code: h.code }); }).then(function (v) { PAST.list = v && Array.isArray(v.past) ? v.past : []; PAST.m = v && +v.m > 0 ? +v.m : null; paintPast(); }, function () { PAST.list = []; }); }
       function loadOnst() { Promise.resolve().then(function () { return rpc('hub_online_stats', { p_code: h.code }); }).then(function (v) { ONST = v && typeof v === 'object' && v.ym ? v : null; }, function () { ONST = null; }); }
       function setMode(x, save) {
         var on = x === 'online';
@@ -2759,10 +2786,17 @@
 
   /* 「앱에서 자세히 보기 ↗」 (20261031n) — 과제 상세 탭 맨 위(차분한 안내 한 줄 + 버튼) · 레포트 과제 요약 아래(작은 글씨 한 줄)
      공유 링크가 없는 학생은 아무것도 그리지 않는다. 반짝임 같은 효과는 넣지 않는다 */
-  var APP_MORE = '마라톤 앱에서는 학생이 실제로 푼 흔적까지 더 자세히 볼 수 있습니다';
+  /* 앱 링크 카드 (20261204e) — 「레포트」라는 말은 안 씀(러닝노트가 레포트) · 학생 · 학부모 같은 화면
+     제목 「{지금 반의 달}월 과제 원본」 · 큰 버튼 「{달}월 제출 과제 전부 보기 ↗」(지금 반 토큰) · 달은 반 시작일 기준(모르면 달 없이)
+     아래 한 줄 「지난 달 과제」 + 「11월 ↗」 작은 버튼 — 최근 3개 · 나머지 「더 보기 ▾」 · 토큰 없는 반은 안 보임 */
+  var APP_MORE = '마라톤 앱에서 학생이 낸 과제와 채점 내역을 그대로 볼 수 있어요';
+  function nowM() { return PAST.m ? PAST.m + '월 ' : ''; }
   function appMoreHtml(app, small, warn) {
-    if (!(app && app.linked && app.share_url)) return '';
     if (!PV && global.AppMode && global.AppMode.on) return '';         /* 앱 안 모드 — 이미 앱 안이라 그리지 않음 (20261204b) */
+    if (!(app && app.linked && app.share_url)) return small || !PAST.list.length ? '' : '<div class="ap-more ap-more--past"><div class="ap-more__t"><b class="ap-more__h">지난 달 과제 원본</b><p>' + APP_MORE + '</p></div>' + pastHtml() + '</div>';
+    return appMoreOne(app, small, warn);
+  }
+  function appMoreOne(app, small, warn) {
     var url = esc(safeUrl(app.share_url));
     /* 링크가 만료됐을 때 — 코치룸 미리보기에서만 주황 점 · 「링크가 만료됐을 수 있습니다 · 링크 바꾸기」(코치룸 과제 칩 아래에서) */
     if (warn && PV) {
@@ -2770,8 +2804,9 @@
         '<a class="hub-btn hub-btn--ghost ap-more__btn" href="' + url + '" target="_blank" rel="noopener">그래도 앱에서 열기 ↗</a></div>';
     }
     return small
-      ? '<p class="ap-more ap-more--sm"><span>' + APP_MORE + '</span> <a class="ap-more__btn" href="' + url + '" target="_blank" rel="noopener">앱에서 자세히 보기 ↗</a></p>'
-      : '<div class="ap-more"><p class="ap-more__t">' + APP_MORE + '</p><a class="hub-btn ap-more__btn" href="' + url + '" target="_blank" rel="noopener">앱에서 자세히 보기 ↗</a></div>';
+      ? '<p class="ap-more ap-more--sm"><span>' + APP_MORE + '</span> <a class="ap-more__btn" href="' + url + '" target="_blank" rel="noopener">' + nowM() + '제출 과제 전부 보기 ↗</a></p>'
+      : '<div class="ap-more"><div class="ap-more__t"><b class="ap-more__h" data-ap-title>' + nowM() + '과제 원본</b><p>' + APP_MORE + '</p></div>' +
+        '<a class="hub-btn ap-more__btn" href="' + url + '" target="_blank" rel="noopener" data-ap-now>' + nowM() + '제출 과제 전부 보기 ↗</a>' + pastHtml() + '</div>';
   }
 
   function renderApp(code, app, reports, base) {

@@ -151,6 +151,7 @@
       repaint();
     }, function () { P.apps = null; });
   }
+  /* 이어 듣는 학생 옮기기 — 버튼 · 미리보기 없음(20261204e · migration-142): 매일 명단 맞추기 · 앱 반 명단을 열 때 · 가져오기 직후 자동, 결과는 「오늘」 설정 창 일지에만 */
   function noticeHtml() {
     if (!P.apps || !P.apps.length) return '';
     try {

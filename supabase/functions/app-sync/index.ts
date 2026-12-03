@@ -938,9 +938,14 @@ export function rosterOf(j: Any): Any[] {
 }
 export function shareTok(v: unknown): string { const t = strOf(v, 130); return /^[A-Za-z0-9_-]{8,128}$/.test(t) ? t : ""; }
 /* 명단의 공유 토큰 → student_links.app_share_code (migration-140 · 비어 있거나 명단에서 채운 것만 · 손으로 넣은 것은 그대로) · 140 전이면 조용히 0 */
-export async function shareFill(rows: Any[]): Promise<number> {
+/* 20261204e · migration-142 — 앱 반 번호를 같이 넘김: 반마다 토큰을 받아 두고 온라인 반 학생은 「지금 반」 토큰으로(예전 것은 지난 반 레포트) · 142 전이면 140 방식으로 */
+export async function shareFill(rows: Any[], appClass?: unknown): Promise<number> {
   const list = (Array.isArray(rows) ? rows : []).filter((s: Any) => s && s.uid > 0 && s.share).map((s: Any) => ({ uid: s.uid, share: s.share }));
   if (!list.length) return 0;
+  const ac = Number(appClass);
+  if (Number.isFinite(ac) && ac > 0) {
+    try { return Number(await rpc("app_roster_share_fill", { p_rows: list, p_app_class: ac })) || 0; } catch (e) { console.error("app-sync share fill2", short(e)); }
+  }
   try { return Number(await rpc("app_roster_share_fill", { p_rows: list })) || 0; } catch (e) { console.error("app-sync share fill", short(e)); return 0; }
 }
 function hubFail(kind: string, path: string, r: { status: number; body: Any; ms: number; retry?: number; ctype?: string }): Any {
@@ -988,7 +993,7 @@ export async function runRosterAuto(started = Date.now()): Promise<Any> {
   let due: Any[] = [];
   try { due = (await rpc("app_roster_auto_due", {})) || []; } catch (e) { return { err: "due: " + short(e) }; }
   if (!Array.isArray(due) || !due.length) return null;
-  const out = { classes: 0, created: 0, cand: 0, have: 0, err: 0, left: 0, share: 0 };
+  const out = { classes: 0, created: 0, cand: 0, have: 0, err: 0, left: 0, share: 0, carry: 0 };
   for (const c of due) {
     if (Date.now() - started > BUDGET_MS * 0.85) { out.left++; continue; }
     const r = await appRoster(Number(c.app_class));
@@ -997,7 +1002,9 @@ export async function runRosterAuto(started = Date.now()): Promise<Any> {
       const s: Any = await rpc("app_roster_auto_save", { p_class: String(c.name), p_app_class: Number(c.app_class), p_rows: r.students });
       if (s && s.ok) { out.classes++; out.created += Number(s.created) || 0; out.cand += Number(s.cand) || 0; out.have += Number(s.have) || 0; out.err += Number(s.err) || 0; }
     } catch (e) { out.err++; console.error("app-sync roster save", short(e)); await rpc("roster_fix_note", { p_kind: "err_save", p_n: 1 }).catch(() => 0); }
-    out.share += await shareFill(r.students);                         /* 새로 넣은 학생 · 있던 학생 모두 — 새로 생긴 토큰도 (20261204c) */
+    out.share += await shareFill(r.students, c.app_class);                       /* 새로 넣은 학생 · 있던 학생 모두 — 새로 생긴 토큰도 (20261204c) */
+    /* 지난 달(종강) 반에 남아 있는 학생 중 이 반을 이어 듣는 학생 → 이 반으로 (migration-142 · 지난 반은 남김 · 142 전이면 조용히 0 · 20261204e) */
+    try { const cv: Any = await rpc("online_carry_auto", { p_class: String(c.name) }); out.carry += Number(cv?.moved) || 0; } catch (e) { console.error("app-sync carry", short(e)); }
   }
   return out;
 }
@@ -1130,7 +1137,11 @@ async function handle(req: Request, cors: Record<string, string>) {
     if (!hubKey()) return json({ ok: false, reason: "nokey", message: "앱 읽기 열쇠(HUB_READ_KEY)가 아직 없습니다.", ver: APP_VER }, cors);
     const r = body.action === "app_classes" ? await appClasses() : await appRoster(body.classId);
     /* 명단을 볼 때마다 — 이미 연결된 학생의 빈 공유 토큰을 채움 (20261204c · 손으로 넣은 것은 그대로) */
-    if (body.action === "app_roster" && r && r.ok) r.shareFilled = await shareFill(r.students);
+    if (body.action === "app_roster" && r && r.ok) r.shareFilled = await shareFill(r.students, body.classId);
+    /* 이어 듣는 학생 옮기기 — 명단을 열 때도 자동(버튼 없음 · 일지에만 · 20261204e · migration-142) · 142 전이면 조용히 넘어감 */
+    if (body.action === "app_roster" && r && r.ok) {
+      try { const cv: Any = await rpc("online_carry_auto", { p_class: null }); r.carried = Number(cv?.moved) || 0; } catch (e) { console.error("app-sync carry", short(e)); }
+    }
     await flushCalls();
     return json(r, cors);
   }

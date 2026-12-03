@@ -1222,6 +1222,16 @@ html.rn-lock, html.rn-lock body { overflow: hidden; }
 /* 「앱에서 자세히 보기 ↗」 (hub.js appMoreHtml · 20261031n) — 과제 상세 탭 맨 위 · 레포트 과제 요약 아래. 차분하게 (움직임 없음) */
 .ap-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 14px; padding: 12px 14px;
   border: 1px solid #E2DDF7; border-radius: 14px; background: #FAF9FE; }
+/* 앱 링크 카드 — 제목 · 지난 달 과제 한 줄 (20261204e) */
+.ap-more__h { display: block; font-size: 15px; color: var(--ink); margin-bottom: 2px; }
+.ap-more__t p { margin: 0; }
+.ap-past { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; font-size: 13px; }
+.ap-past:empty { display: none; }
+.ap-past__t { color: var(--ink-light); font-weight: 700; margin-right: 2px; }
+.ap-past__a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; border: 1px solid var(--line, #E2DEF0); border-radius: 999px; color: var(--ink-mid); text-decoration: none; background: #fff; }
+.ap-past__more { display: inline-flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.ap-past__more summary { cursor: pointer; color: var(--ink-light); list-style: none; padding: 4px 6px; }
+html.in-app .ap-past { display: none !important; }
 .ap-more__t { margin: 0; flex: 1 1 220px; font-size: 14px; line-height: 1.55; color: var(--ink-mid); }
 .ap-more .hub-btn.ap-more__btn { flex: 0 0 auto; min-height: 44px; padding: 11px 18px; font-size: 14.5px; box-shadow: none; display: inline-flex; align-items: center; justify-content: center; }
 .ap-more--sm { display: block; margin: -4px 2px 14px; padding: 0; border: 0; background: none; font-size: 12.5px; color: var(--ink-light); line-height: 1.7; }
