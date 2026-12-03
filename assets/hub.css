@@ -1054,6 +1054,10 @@ label.hub-btn { cursor: pointer; text-align: center; }
 .ap-day__r { font-weight: 900; color: var(--ink-deep); }
 .ap-day__body { padding: 0 0 12px; }
 .ap-lec { margin: 0 0 8px; font-size: 13.5px; font-weight: 700; color: var(--ink-mid); }
+/* 20261203c · 스위치 vid2 — 🎬 ✕ 미시청은 붉게 · 두 줄 표의 영상 줄 */
+.ap-lec--no { color: #C2544F; }
+.aw--vid2 .aw-lec--todo { color: #C2544F; font-weight: 900; }
+.aw--vid2 .aw-lec--today { color: #8A8FA8; font-size: 11px; font-weight: 700; }
 .app-tag--none { background: #F0F0F5; color: #6B7086; }
 .ap-lecs > summary { cursor: pointer; list-style: none; }
 .ap-lecs > summary::-webkit-details-marker { display: none; }

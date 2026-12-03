@@ -22,6 +22,16 @@
   /* 앱 비공개 저장소 서명 주소(5분 · 함수 online-best 가 서버에서 받아 줌 · 20261120d) — https 이미지 주소만 크게 보기에 */
   function okBig(u) { return /^https:\/\/[^\s"'<>]{8,1900}$/.test(String(u || '')) ? String(u) : ''; }
   var FAIL = '사진이 안 열려요 · 앱에서 열어 주세요';
+  /* 20261203c · 스위치 thumbs(migration-136 · window.MH_FLAGS) — 꺼져 있으면 예전 그대로
+     ① 사진 미리보기가 아직 없으면 원본 주소를 그대로 <img>(늦게 불러오기) ② 카카오톡 안 브라우저는 PDF 를 못 보여 줘서
+     PDF 「원본 열기 · 앱에서 열기」는 카톡 밖 기본 브라우저로(kakaotalk://web/openExternal — 안드로이드 · 아이폰 카톡 공통 주소) */
+  function thumbsOn() { return !!(global.MH_FLAGS && global.MH_FLAGS.thumbs === true); }
+  function inKakao() { return /KAKAOTALK/i.test((global.navigator && global.navigator.userAgent) || ''); }
+  function openAttr(o, kind) {
+    if (thumbsOn() && kind === 'pdf' && inKakao()) return 'href="kakaotalk://web/openExternal?url=' + esc(encodeURIComponent(o)) + '" data-sv-ext="1"';
+    return 'href="' + esc(o) + '" target="_blank" rel="noopener"';
+  }
+  function origImg(f) { return thumbsOn() && f && f.kind !== 'pdf' ? okOpen(f.open) : ''; }
 
   /* ---------- 러닝노트 — 함수 부르기 ---------- */
   function hubFetch(code, from, to) {
@@ -33,8 +43,9 @@
   function thumbHtml(f, big) {
     var t = okThumb(f.thumb), o = okOpen(f.open);
     var label = esc(mdw(f.day) + (f.kind === 'pdf' ? ' · PDF' + (f.page ? ' ' + f.page + '쪽' : '') : ''));
+    if (!t && origImg(f)) return '<img class="sv-img sv-img--orig" src="' + esc(o) + '" alt="' + label + ' 제출물" loading="lazy" decoding="async" data-sv-fail="' + esc(o) + '">';
     if (!t) return '<span class="sv-ph' + (big ? ' sv-ph--big' : '') + '">' + (f.kind === 'pdf' ? '📄 PDF' : '🖼️') + '<small>' + (f.wait ? '미리보기 준비 중' : '미리보기 없음') + '</small>' +
-      (o ? '<a class="sv-app" href="' + esc(o) + '" target="_blank" rel="noopener">앱에서 열기 ↗</a>' : '') + '</span>';
+      (o ? '<a class="sv-app" ' + openAttr(o, f.kind) + '>앱에서 열기 ↗</a>' : '') + '</span>';
     return '<img class="sv-img" src="' + esc(t) + '" alt="' + label + ' 제출물" loading="lazy" decoding="async" data-sv-fail="' + esc(o) + '"' + (f.w && f.h ? ' width="' + f.w + '" height="' + f.h + '"' : '') + '>';
   }
   /* 「✍️ 이번 주 풀이 흔적」 */
@@ -60,13 +71,13 @@
   function lbPaint() {
     var it = lbItem();
     if (!LB.el || !it) return;
-    var f = it.f, t = okThumb(f.thumb) || okBig(f.big), o = okOpen(f.open);
+    var f = it.f, o = okOpen(f.open), t = okThumb(f.thumb) || okBig(f.big) || origImg(f);
     LB.el.innerHTML = '<div class="sv-lb__top"><span class="sv-lb__t">' + esc((it.who ? it.who + ' · ' : '') + mdw(f.day) + (f.kind === 'pdf' ? ' · PDF' + (f.page ? ' ' + f.page + '쪽' : '') : '')) + '</span>' +
         '<span class="sv-lb__n num">' + (LB.i + 1) + ' / ' + LB.list.length + '</span><button type="button" class="sv-lb__x" data-sv-close aria-label="닫기">✕</button></div>' +
       '<div class="sv-lb__body" data-sv-zoom>' + (t ? '<img class="sv-lb__img" src="' + esc(t) + '" alt="' + esc(mdw(f.day)) + ' 제출물" data-sv-fail="' + esc(o) + '">'
         : '<p class="sv-lb__none">' + (f.kind === 'pdf' && LB.staff && LB.staff.pdf ? 'PDF 대표 쪽을 그리는 중…' : f.wait ? '미리보기 준비 중이에요' : FAIL) + '</p>') + '</div>' +
       '<div class="sv-lb__bar"><button type="button" class="btn btn--sm" data-sv-step="-1"' + (LB.i ? '' : ' disabled') + '>‹ 앞</button>' +
-        (o ? '<a class="btn btn--sm sv-lb__open" href="' + esc(o) + '" target="_blank" rel="noopener">원본 열기 ↗</a>' : '') +
+        (o ? '<a class="btn btn--sm sv-lb__open" ' + openAttr(o, f.kind) + '>원본 열기 ↗</a>' : '') +
         '<button type="button" class="btn btn--sm" data-sv-step="1"' + (LB.i < LB.list.length - 1 ? '' : ' disabled') + '>뒤 ›</button></div>';
     if (!t && f.kind === 'pdf' && LB.staff && LB.staff.pdf) LB.staff.pdf(f).then(function (url) { if (url && lbItem() && lbItem().f === f) { f.thumb = url; lbPaint(); } else if (lbItem() && lbItem().f === f) { f.wait = false; lbPaint(); } });
   }
@@ -115,7 +126,7 @@
     var o = okOpen(im.getAttribute('data-sv-fail'));
     var s = document.createElement('span');
     s.className = 'sv-ph sv-ph--fail';
-    s.innerHTML = esc(FAIL) + (o ? ' <a class="sv-app" href="' + esc(o) + '" target="_blank" rel="noopener">앱에서 열기 ↗</a>' : '');
+    s.innerHTML = esc(FAIL) + (o ? ' <a class="sv-app" ' + openAttr(o, 'image') + '>앱에서 열기 ↗</a>' : '');
     im.replaceWith(s);
   }, true);
 
@@ -194,6 +205,56 @@
     }).catch(function () { return ''; });
   }
   var STAFF = { pdf: staffPdf };
+
+  /* ---------- 미리보기 없는 제출물 — 하루 한 번 코치룸이 열려 있을 때 차례로 만든다 (20261203c · 스위치 thumbs · migration-136)
+     서버(Edge)는 사진을 순수 JS 로 풀어서 큰 사진 · HEIC · WebP 에서 자주 실패 · PDF 는 못 그림 → 브라우저가 그리는 쪽이 더 안정적
+     sub_thumb_batch 가 10개씩 넘겨줌(하루 120개까지 · 한 파일 하루 한 번 · 3번 실패하면 그만) · 한 장마다 1.5초 쉼(앱 서버 부담 작게)
+     사진 — 함수 sub-view {action:"img"}가 원본을 대신 받아 줌 → 긴 변 600px JPEG → {action:"put"} · PDF — 직원 화면과 같은 방법(staffPdf · 대표 1쪽) */
+  function staffImg(f) {
+    var c = sb();
+    if (!c || !c.functions || typeof global.createImageBitmap !== 'function') return Promise.resolve('');
+    return c.functions.invoke('sub-view', { body: { action: 'img', id: f.id } }).then(function (r) {
+      var blob = r && r.data;
+      if (!blob || typeof blob.size !== 'number' || !blob.size) return '';         /* 원본을 못 받으면 {ok:false} JSON(객체)이 온다 */
+      return global.createImageBitmap(blob).then(function (bm) {
+        var k = Math.min(1, 600 / Math.max(bm.width, bm.height)), cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(bm.width * k)); cv.height = Math.max(1, Math.round(bm.height * k));
+        var ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(bm, 0, 0, cv.width, cv.height);
+        var url = cv.toDataURL('image/jpeg', 0.72);
+        if (url.length > 400000) url = cv.toDataURL('image/jpeg', 0.5);
+        return invoke({ action: 'put', id: f.id, jpeg: url, w: cv.width, h: cv.height }).then(function (x) { return x && x.ok ? url : ''; });
+      });
+    }).catch(function () { return ''; });
+  }
+  var BATCH = { busy: false };
+  function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+  function rpcSafe(name, args) { var c = sb(); return c ? Promise.resolve(c.rpc(name, args)).then(function (r) { return r && !r.error ? r.data : null; }, function () { return null; }) : Promise.resolve(null); }
+  /* 돌려줌: { ok, fail, err } — 같은 날 두 번째부터는 서버가 빈 목록을 준다 */
+  function batchThumbs(opt) {
+    opt = opt || {};
+    if (BATCH.busy) return Promise.resolve(null);
+    BATCH.busy = true;
+    var out = { ok: 0, fail: 0, err: 0 }, rounds = 0, gap = opt.gap == null ? 1500 : opt.gap;
+    function round() {
+      if (rounds++ >= 12) return Promise.resolve();
+      return rpcSafe('sub_thumb_batch', { p_limit: 10 }).then(function (list) {
+        if (!Array.isArray(list) || !list.length) return;
+        var i = 0;
+        function one() {
+          if (i >= list.length) return Promise.resolve();
+          var f = list[i++];
+          return (f.kind === 'pdf' ? staffPdf(f) : staffImg(f)).then(function (u) { if (u) out.ok++; else out.fail++; }, function () { out.err++; })
+            .then(function () { return wait(gap); }).then(one);
+        }
+        return one().then(round);
+      });
+    }
+    return round().then(function () {
+      BATCH.busy = false;
+      ['ok', 'fail', 'err'].forEach(function (k) { if (out[k]) rpcSafe('sub_thumb_web_note', { p_kind: 'thumb_' + k, p_n: out[k] }); });
+      return out;
+    }, function () { BATCH.busy = false; rpcSafe('sub_thumb_web_note', { p_kind: 'thumb_err', p_n: 1 }); return out; });
+  }
   /* 코치룸(직원 권한) 그 학생 그 기간 제출물 목록만 — 온라인 우수 수행 사진(20261201a · online-best.js subFetch) */
   function staffFetch(student, from, to) {
     if (!student) return Promise.resolve([]);
@@ -220,5 +281,6 @@
   function classBtnHtml(cls) { return '<button type="button" class="btn btn--sm sv-cls" data-sub-cls="' + esc(cls) + '">오늘 제출물 보기</button>'; }
 
   global.SubView = { weekHtml: weekHtml, thumbHtml: thumbHtml /* 러닝노트 DAY 상세 작은 미리보기 (20261130b · hw-card.js) */, mountHub: mountHub, hubFetch: hubFetch /* 온라인 우수 수행 사진 (20261118b) */, openStaff: openStaff, staffFetch: staffFetch, openClass: openClass, classBtnHtml: classBtnHtml, lbOpen: lbOpen, lbClose: lbClose,
+                     batchThumbs: batchThumbs /* 20261203c · 미리보기 없는 제출물 하루 한 번 (admin/online-final.js) */, _openAttr: openAttr,
                      _inkOf: inkOf, _state: function () { return LB; } };
 })(window);

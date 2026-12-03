@@ -37,6 +37,9 @@
 .orn-cal__c b { font-size: 13px; }
 .orn-cal__c--pad { background: none; cursor: default; }
 .orn-cal__i { font-size: 13px; line-height: 1; min-height: 13px; }
+/* 20261203c · 스위치 vid2 — 날짜 칸 아래 작은 🎬 ✓ / ✕ */
+.orn-cal__v { font-size: 9.5px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
+.orn-cal__v--done { color: #2F8F6E; } .orn-cal__v--todo { color: #C2544F; } .orn-cal__v--today { color: #8A8FA8; }
 .orn-cal__c.is-today { box-shadow: inset 0 0 0 2px #5B42D6; }
 .orn-cal__c.is-open { outline: 2px solid #23264A; outline-offset: 1px; }
 .orn-cal__c.is-segstart::before { content: ''; position: absolute; left: -3px; top: 4px; bottom: 4px; width: 2px; border-radius: 2px; background: #5B42D6; }

@@ -299,8 +299,35 @@
   /* ---------- 화면 조각 ---------- */
   var NOTE = '<p class="orn-note">날짜 칸은 📝 숙제 제출만 · 🎬 영상 열어 봄 · 퀴즈는 참고로만 보여요 · 구간은 앱의 숙제 정시 제출 기록으로 정해져요</p>';
   var VID_NOTE = '언제 열었는지는 아직 앱에서 받지 못함';
+  /* 20261203c · 스위치 vid2(migration-136) — 날짜마다 🎬 ✓ 시청 · ✕ 미시청 · 강의 없는 날 빈칸 · 오늘은 「오늘」 (판정 · 구간 · 환급은 그대로 · 보여 주기만) */
+  function v2() { return !!(global.MH_FLAGS && global.MH_FLAGS.vid2 === true); }
+  function todayOf() { return global.DDay && global.DDay.today ? global.DDay.today() : new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
+  var NOTE2 = '<p class="orn-note">날짜 칸 위 큰 표시는 📝 숙제 제출 · 아래 작은 🎬 는 영상(✓ 시청 ✕ 미시청 · 빈칸은 강의 없는 날) · 시청 = 앱에서 영상을 연 기록 기준 · 구간은 앱의 숙제 정시 제출 기록으로 정해져요</p>';
+  function vidState(x, today) {
+    if (!x || !x.counted || !x.vids || x.date > today) return '';
+    if (x.vids.done >= x.vids.total) return 'done';
+    return x.date === today ? 'today' : 'todo';
+  }
+  function vidMark(x, today) {
+    var s = vidState(x, today);
+    return s ? '<span class="orn-cal__v orn-cal__v--' + s + '" aria-hidden="true">' + (s === 'done' ? '🎬✓' : s === 'todo' ? '🎬✕' : '🎬') + '</span>' : '';
+  }
+  function lecDaysHtml(r) {
+    var rows = r.days.filter(function (x) { return vidState(x, r.today); }).slice().reverse();
+    if (!rows.length) return '';
+    var n = 0, d = 0;
+    rows.forEach(function (x) { var s = vidState(x, r.today); if (s !== 'today') { n++; if (s === 'done') d++; } });
+    return '<section class="card orn-rec orn-vids"><h2 class="card-title">🎬 날짜별 영상 시청 <span class="card-note">' + esc(monthName(r.ym)) + ' · 영상 ' + d + '/' + n + '일 시청</span></h2>' +
+      '<p class="orn-hint">✓ 시청 · ✕ 미시청 · 오늘은 아직 세지 않아요 · 시청 = 앱에서 영상을 연 기록 기준</p>' +
+      '<ul class="orn-vids__ul">' + rows.map(function (x) {
+        var s = vidState(x, r.today);
+        return '<li class="' + (s === 'done' ? 'is-done' : '') + '"><span class="orn-vids__d num">' + esc(mdw(x.date)) + '</span>' +
+          '<span class="orn-vids__t">' + esc(cleanTitle(x.title) || (x.day ? 'DAY ' + x.day : md(x.date) + ' 강의')) + '</span><b>' + (s === 'done' ? '✓ 시청' : s === 'today' ? '오늘' : '✕ 미시청') + '</b></li>';
+      }).join('') + '</ul></section>';
+  }
   /* 🎬 강(회차)별 영상 열어 봄 (20261130a · 기록 탭) — 그 달 숙제가 걸린 강만 · DAY 최신순 · 앱은 영상 화면을 열면 「열어 봄」 */
   function lecVidsHtml(data, r) {
+    if (v2()) { try { return lecDaysHtml(r); } catch (e) { if (global.MH_FLAGS && typeof global.MH_FLAGS.err === 'function') global.MH_FLAGS.err('ui_vid2'); } }
     var ix = index(data || {}), seen = {}, rows = [];
     r.days.forEach(function (x) {
       if (!x.counted || !x.order || x.date > r.today || seen[x.order]) return;
@@ -519,14 +546,14 @@
     o = o || {};
     var mlist = o.months || [r.ym], i = mlist.indexOf(r.ym);
     var prev = i >= 0 && i < mlist.length - 1 ? mlist[i + 1] : '', next = i > 0 ? mlist[i - 1] : '';
-    var first = r.days[0] ? r.days[0].dow : 0, cells = [];
+    var first = r.days[0] ? r.days[0].dow : 0, cells = [], V2 = v2();
     for (var k = 0; k < first; k++) cells.push('<span class="orn-cal__c orn-cal__c--pad" aria-hidden="true"></span>');
     r.days.forEach(function (x) {
       var K = KIND[x.kind] || KIND.off, on = o.open === x.date;
       cells.push('<button type="button" class="orn-cal__c orn-k--' + K.c + (x.segStart ? ' is-segstart' : '') + (x.date === r.today ? ' is-today' : '') + (on ? ' is-open' : '') + '" data-orn-day="' + x.date + '"' +
         ' aria-label="' + esc(mdw(x.date) + (K.t ? ' ' + K.t : '') + (x.seg ? ' · ' + x.seg + '구간' : '')) + '"' + (on ? ' aria-pressed="true"' : '') + '>' +
         (x.segStart ? '<span class="orn-cal__sg">' + x.segStart + '구간</span>' : '') +
-        '<b class="num">' + (+x.date.slice(8)) + '</b><span class="orn-cal__i" aria-hidden="true">' + (K.i || '') + '</span></button>');
+        '<b class="num">' + (+x.date.slice(8)) + '</b><span class="orn-cal__i" aria-hidden="true">' + (K.i || '') + '</span>' + (V2 ? vidMark(x, r.today) : '') + '</button>');
     });
     var open = o.open ? r.days.filter(function (x) { return x.date === o.open; })[0] : null;
     return '<section class="card orn-calbox" id="ornCal">' +
@@ -536,7 +563,7 @@
       appSegsHtml(r.app) +
       '<div class="orn-cal" role="group" aria-label="날짜별 인증">' + DOW.map(function (d, j) { return '<span class="orn-cal__w' + (j === 0 || j === 6 ? ' is-we' : '') + '">' + d + '</span>'; }).join('') + cells.join('') + '</div>' +
       (open ? dayHtml(open, o.data, o.more) : '<p class="orn-hint">날짜를 누르면 그날 지문 · 활동을 볼 수 있어요</p>') +
-      '<ul class="orn-legend">' + legend(false).map(function (k) { var K = KIND[k]; return '<li><i class="orn-k--' + K.c + '">' + (K.i || '') + '</i>' + esc(K.t) + '</li>'; }).join('') + '</ul>' + NOTE +
+      '<ul class="orn-legend">' + legend(false).map(function (k) { var K = KIND[k]; return '<li><i class="orn-k--' + K.c + '">' + (K.i || '') + '</i>' + esc(K.t) + '</li>'; }).join('') + '</ul>' + (V2 ? NOTE2 : NOTE) +
     '</section>' + listHtml(r, { staff: o.staff, hideStale: !o.staff && o.hideStale === true, tap: !!(o.data && global.HwCard) });
   }
   /* 날짜 칸 — 그날 지문 · 상태 + (앱 기록이 있으면) 하루 활동 타임라인 · 숙제 한 건 카드 (20261121a) */
@@ -582,8 +609,11 @@
       if (x.quiz != null) rows.push('퀴즈 답 ' + (x.quiz ? '제출' : '아직') + ' <small>(참고)</small>');
     }
     /* 📝 과제(숙제 제출)와 🎬 앱 강의 영상을 나눠서 (20261130a) — 영상은 날짜가 아니라 이 날 숙제가 걸린 강(회차) 기준 · 언제 열었는지는 앱이 아직 안 보냄 */
-    var vid = !noVid && x.counted && x.vids ? '<p class="orn-day__vid">🎬 ' + (x.day ? 'DAY ' + x.day + ' ' : '') + '강의 영상 열어 봄 <b class="num">' + x.vids.done + '/' + x.vids.total + '</b>' +
-      '<small>강(회차) 기준 · ' + esc(VID_NOTE) + '</small></p>' : '';
+    var vs = v2() ? vidState(x, todayOf()) : '';
+    var vid = !noVid && x.counted && x.vids ? (vs
+      ? '<p class="orn-day__vid">🎬 영상 <b>' + (vs === 'done' ? '✓ 시청' : vs === 'today' ? '오늘' : '✕ 미시청') + '</b><small>앱에서 영상을 연 기록 기준</small></p>'
+      : '<p class="orn-day__vid">🎬 ' + (x.day ? 'DAY ' + x.day + ' ' : '') + '강의 영상 열어 봄 <b class="num">' + x.vids.done + '/' + x.vids.total + '</b>' +
+      '<small>강(회차) 기준 · ' + esc(VID_NOTE) + '</small></p>') : '';
     return '<div class="orn-day" id="ornDay"><p class="orn-day__d num">' + esc(mdw(x.date)) + '</p>' +
       (x.counted ? '<p class="orn-day__k">📝 과제</p>' : '') + rows.map(function (t) { return '<p>' + t + '</p>'; }).join('') + vid + '</div>';
   }

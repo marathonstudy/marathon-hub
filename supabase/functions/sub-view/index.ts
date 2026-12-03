@@ -12,7 +12,8 @@
 //    3) 코치룸(로그인한 운영진 · 사용자 권한으로 부름)
 //         { action: "staff", student, from, to } · { action: "class", class, day } — 서명 주소
 //         { action: "pdf", id } — PDF 원본을 대신 받아 준다(앱 주소는 다른 사이트라 화면이 직접 못 읽음 · 15MB 까지)
-//         { action: "put", id, jpeg(base64), w, h, page, by } — PDF 대표 쪽 미리보기 올리기
+//         { action: "img", id } — 사진 원본을 대신 받아 준다(20261203c · 코치룸이 미리보기 없는 사진을 하루 한 번 브라우저에서 그림 · migration-136)
+//         { action: "put", id, jpeg(base64), w, h, page, by } — PDF 대표 쪽 · 사진 미리보기 올리기
 //  배포: Edge Functions → Deploy a new function → 이름 sub-view → 이 파일 전체 → Verify JWT 끄기
 // ============================================================
 
@@ -181,9 +182,15 @@ async function handle(req: Request, cors: Record<string, string>) {
     for (const s of r) out.push({ sid: s.sid, name: s.name, files: await signStaff(s.files || []) });
     return json({ ok: true, students: out }, cors);
   }
-  if (body.action === "pdf" || body.action === "put") {
+  if (body.action === "pdf" || body.action === "put" || body.action === "img") {
     const f: Any = await rpc("sub_file_get", { p_id: Number(body.id) || 0 }, auth, apikey);
     if (!f || !f.id) return json({ ok: false, reason: "auth" }, cors, 403);
+    /* 20261203c — 사진 원본을 대신 받아 준다(코치룸이 브라우저에서 미리보기를 그림 · 직원만 · 15MB · 20초) */
+    if (body.action === "img") {
+      const u = absUrl(f.src), got = u && f.kind === "image" ? await fetchBytes(u, MAX_SRC, 20000) : null;
+      if (!got || !/^image\//.test(got.type)) return json({ ok: false, reason: "open", message: "앱에서 열어 주세요" }, cors);
+      return new Response(got.buf, { status: 200, headers: { ...cors, "Content-Type": "application/octet-stream", "Cache-Control": "no-store" } });
+    }
     if (body.action === "pdf") {
       const u = absUrl(f.src), got = u && f.kind === "pdf" ? await fetchBytes(u, MAX_SRC, 20000) : null;
       if (!got || !/application\/pdf/.test(got.type)) return json({ ok: false, reason: "open", message: "앱에서 열어 주세요" }, cors);

@@ -301,6 +301,15 @@
   var HW_TIP = { onTime: '정시 제출', late: '늦게 제출', none: '미제출', exempt: '면제(셈에서 뺌)', future: '아직', off: '과제 없음', wk: '주중 복습', wkDone: '주중 복습 · 제출함', today: '오늘 — 밤 12시 마감 전 (아직 세지 않음)' };
   var LEC_MARK = { done: '✓', todo: '–', future: '·', off: '', today: '오늘' };
   var LEC_TIP = { done: '강의 영상을 다 봄', todo: '아직 안 봄', future: '아직', off: '강의 없음', today: '오늘 — 아직 세지 않음' };
+  /* 20261203c · 스위치 vid2(migration-136) — 날짜마다 두 줄: 📝 과제 + 🎬 영상(✓ 시청 · ✕ 미시청 · 강의 없는 날 빈칸 · 오늘은 「오늘」)
+     계산은 그대로(lecDone/lecDays) · 꺼져 있으면 20261130a 화면(한 줄 「🎬 영상 열어 봄」) 그대로 */
+  var LEC2_MARK = { done: '✓', todo: '✕', future: '', off: '', today: '오늘' };
+  var LEC2_TIP = { done: '시청 (앱에서 영상을 연 기록)', todo: '미시청', future: '아직', off: '강의 없는 날', today: '오늘 — 아직 세지 않음' };
+  var LEGEND2 = '📝 과제: ● 정시 제출 △ 늦게 제출 ✕ 미제출 / 🎬 영상: ✓ 시청 ✕ 미시청 · 빈칸은 강의 없는 날 / 오늘은 밤 12시 마감 전이라 「오늘」(세지 않음) / ' +
+                '토 · 일은 주중 복습 날이라 셈에 넣지 않아요(앱에 제출하면 ✓). 시청 = 앱에서 영상을 연 기록 기준';
+  function vid2() { return !!(global.MH_FLAGS && global.MH_FLAGS.vid2 === true); }
+  /* 「과제 n/n일 · 영상 n/n일 시청」 — 홈 · 구간 카드 · 알림톡 미리보기 숫자 · 코치룸 미리보기가 같이 */
+  function sumText(w) { return w ? '과제 ' + w.hwDone + '/' + w.hwDays + '일 · 영상 ' + w.lecDone + '/' + w.lecDays + '일 시청' : ''; }
 
   function md(iso) { return (+iso.slice(5, 7)) + '/' + (+iso.slice(8, 10)); }
 
@@ -332,13 +341,16 @@
           return '<span class="aw-cell aw-wk' + (d.hw === 'wkDone' ? ' aw-wk--done' : '') + '" title="' + esc(md(d.date) + ' ' + HW_TIP[d.hw]) + '">' +
                  '주중<br>복습' + (d.hw === 'wkDone' ? '<b> ✓</b>' : '') + '</span>';
         }
-        var v = d[kind], mark = kind === 'hw' ? HW_MARK[v] : LEC_MARK[v], tip = kind === 'hw' ? HW_TIP[v] : LEC_TIP[v];
+        var two = vid2(), v = d[kind], mark = kind === 'hw' ? HW_MARK[v] : (two ? LEC2_MARK : LEC_MARK)[v], tip = kind === 'hw' ? HW_TIP[v] : (two ? LEC2_TIP : LEC_TIP)[v];
         /* 과제 칸(●·△·✕·오늘)을 누르면 그날 하루 활동 · 숙제 카드가 아래로 (20261121a · hub.js · hw-card.js) */
         var tap = kind === 'hw' && (v === 'onTime' || v === 'late' || v === 'none' || v === 'today');
         return '<span class="aw-cell aw-' + kind + ' aw-' + kind + '--' + v + '" title="' + esc(md(d.date) + ' ' + tip) + '"' +
                (tap ? ' data-awd="' + d.date + '" role="button" tabindex="0" aria-expanded="false"' : '') + '>' +
                (mark || '<span class="aw-blank" aria-hidden="true"></span>') + '<span class="sr-only">' + esc(tip) + '</span></span>';
       }).join('');
+    }
+    if (vid2()) {
+      try { return twoRowHtml(w, pending, cols, cells); } catch (e) { if (global.MH_FLAGS && typeof global.MH_FLAGS.err === 'function') global.MH_FLAGS.err('ui_vid2'); }
     }
     return '<div class="aw" role="group" aria-label="' + esc(md(w.from) + '~' + md(w.to) + ' 과제 · 영상') + '">' +
       '<div class="aw-grid aw-grid--one" style="' + cols + '">' +
@@ -359,7 +371,32 @@
     '</div>';
   }
 
-  global.AppWeek = { compute: compute, tableHtml: tableHtml, vidLineHtml: vidLineHtml, VID_NOTE: VID_NOTE, hwRate: hwRate, tone: tone, LEGEND: LEGEND, HW_MARK: HW_MARK, HW_TIP: HW_TIP,
+  /* 날짜마다 두 줄 (스위치 vid2) — 예전(20261130a 전) 두 줄 표와 같은 모양 · 🎬 표시만 ✓ / ✕ / 빈칸 / 오늘 */
+  function hwSum(w, pending) {
+    return w.allNew ? '<span class="aw-sum aw-sum--new">신입생</span>'
+      : pending && !w.hwDays ? '<span class="aw-sum aw-sum--wait">아직 과제 시작 전</span>'
+      : '<span class="aw-sum aw-sum--' + tone(w.hwDone, w.hwDays) + ' num">' + w.hwDone + '/' + w.hwDays + '일 제출' + (w.rate != null ? '<small>정답률 ' + w.rate + '%</small>' : '') +
+        (w.wa != null || w.tc != null ? '<small class="aw-sum__sc">' + [w.wa != null ? '오답정리 평균 ' + w.wa + '점' : '', w.tc != null ? '지문 장악 평균 ' + w.tc + '점' : ''].filter(Boolean).join(' · ') + '</small>' : '') + '</span>';
+  }
+  function twoRowHtml(w, pending, cols, cells) {
+    return '<div class="aw aw--vid2" role="group" aria-label="' + esc(md(w.from) + '~' + md(w.to) + ' 과제 · 영상') + '">' +
+      '<div class="aw-grid" style="' + cols + '">' +
+        '<span class="aw-head"></span>' +
+        w.days.map(function (d) { return '<span class="aw-head aw-day"><b class="num">' + md(d.date).split('/')[1] + '</b>' + d.dow + '</span>'; }).join('') +
+        '<span class="aw-head"></span>' +
+        '<span class="aw-label">📝<span class="sr-only"> 과제</span></span>' + cells('hw') + hwSum(w, pending) +
+        '<span class="aw-label">🎬<span class="sr-only"> 영상</span></span>' + cells('lec') +
+        (w.allNew ? '<span class="aw-sum aw-sum--new">신입생</span>'
+          : pending && !w.lecDays ? '<span class="aw-sum aw-sum--wait">아직 강의 전</span>'
+          : '<span class="aw-sum num">' + w.lecDone + '/' + w.lecDays + '일 시청</span>') +
+      '</div>' +
+      '<p class="aw-legend">' + esc(LEGEND2 + (w.days.some(function (d) { return d.hw === 'exempt'; }) ? ' 「면제」인 날은 제출 수에 넣지 않아요.' : '')) + '</p>' +
+      (w.days.some(function (d) { return d.hw === 'onTime' || d.hw === 'late' || d.hw === 'none' || d.hw === 'today'; }) ? '<p class="aw-tap">과제 칸(● △ ✕)을 누르면 그날 활동을 볼 수 있어요</p>' : '') +
+      '<div class="hwx" data-hwx hidden></div>' +
+    '</div>';
+  }
+
+  global.AppWeek = { compute: compute, tableHtml: tableHtml, vidLineHtml: vidLineHtml, VID_NOTE: VID_NOTE, vid2: vid2, sumText: sumText, LEGEND2: LEGEND2, hwRate: hwRate, tone: tone, LEGEND: LEGEND, HW_MARK: HW_MARK, HW_TIP: HW_TIP,
                      lastWeek: lastWeek, startOf: startOf, cumulative: cumulative, forLesson: forLesson,
                      isWeekend: isWeekend, subDaysOf: subDaysOf, withFix: withFix,
                      normalize: normalize, hwDateOf: hwDateOf, orderDays: orderDays, lateOf: lateOf, cleanTitle: cleanTitle, partOf: partOf, genreOf: genreOf, kstDay: kstDay, titleDate: titleDate };

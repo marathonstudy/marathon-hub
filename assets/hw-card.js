@@ -159,6 +159,11 @@
   function vidHtml(data, date, day) {
     var L = lectureOn(data, date);
     if (!L || !(num(L.videosTotal) > 0)) return '';
+    /* 20261203c · 스위치 vid2 — 그날 🎬 ✓ 시청 / ✕ 미시청 / 오늘 (같은 기록 · 글자만) */
+    if (global.MH_FLAGS && global.MH_FLAGS.vid2 === true) {
+      var seen = (num(L.videosDone) || 0) >= num(L.videosTotal), td = global.DDay && global.DDay.today ? global.DDay.today() : new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+      return '<p class="hwd-vid">🎬 영상 <b>' + (seen ? '✓ 시청' : date === td ? '오늘' : '✕ 미시청') + '</b><small>앱에서 영상을 연 기록 기준</small></p>';
+    }
     return '<p class="hwd-vid">🎬 ' + (day ? 'DAY ' + day + ' ' : '이 날 숙제의 ') + '강의 영상 열어 봄 <b class="num">' + (num(L.videosDone) || 0) + '/' + L.videosTotal + '</b>' +
       '<small>강(회차) 기준 · ' + esc(VID_NOTE) + '</small></p>';
   }
