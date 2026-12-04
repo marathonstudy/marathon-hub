@@ -281,11 +281,20 @@
     return CODE_RE.test(c) ? c : '';
   }
   /* #{앱 안내} — 앱 공유 링크가 있는 학생만 한 줄 · 없으면 그 줄을 뺀다 (서버 sms_prepare · migration-041 과 같다 · 20261031n) */
-  var APP_NOTE = "과제를 더 자세히 보시려면 레포트의 '앱에서 자세히 보기'를 눌러 주세요";
+  /* 20261204g · migration-144 — 러닝노트 버튼 이름에 맞춤 「'12월 제출 과제 전부 보기'를 눌러 주세요」 · 달은 그 반 기준(서버 sms_app_notes · sms_prepare 와 같은 문구) · 144 전이면 달 없이 */
+  var APP_NOTE = "과제를 더 자세히 보시려면 레포트의 '제출 과제 전부 보기'를 눌러 주세요";
+  var APP_NOTES = null;
+  function appNotesLoad() {
+    if (APP_NOTES) return;
+    var c = sb(); if (!c || !c.rpc) return;
+    APP_NOTES = {};
+    Promise.resolve(c.rpc('sms_app_notes')).then(function (r) { if (r && !r.error && r.data && typeof r.data === 'object') APP_NOTES = r.data; else APP_NOTES = null; }, function () { APP_NOTES = null; });
+  }
+  function appNoteOf(cls) { appNotesLoad(); return (APP_NOTES && APP_NOTES[String(cls || '').trim()]) || APP_NOTE; }
   function appNote(body, s) {
     if (body.indexOf('#{앱 안내}') === -1) return body;
     var has = !!(Store.linkOf(s.id) || {}).appCode;
-    return has ? body.split('#{앱 안내}').join(APP_NOTE) : body.split('\n#{앱 안내}').join('').split('#{앱 안내}').join('');
+    return has ? body.split('#{앱 안내}').join(appNoteOf(s.className)) : body.split('\n#{앱 안내}').join('').split('#{앱 안내}').join('');
   }
   /* {첫수업일} — 수강 시작일 (없으면 반 첫 수업일) · welcome.js 와 같다 */
   function firstOf(s) {
@@ -969,6 +978,7 @@
 
   /* 그 주 레포트를 이미 보낸 학생 — 「이미 보냄 18:09」 · 처음부터 체크를 꺼 둔다 */
   function loadPrev() {
+    appNotesLoad();                                  /* 반마다 앱 안내 문구 미리 (144) */
     if (!st.week || !window.DB || !DB.weekSendData) return Promise.resolve();
     return DB.weekSendData(st.week).then(function (x) {
       st.prev = {};

@@ -579,7 +579,7 @@ delete from public.staff where email = '조교이메일@example.com';
 
 ### 5-45. 20261031n — 「앱에서 보기 ↗」 · 「앱에서 자세히 보기 ↗」 (migration-041-app-more.sql · 함수 배포 없음)
 1. Supabase SQL Editor 에서 `supabase/migration-041-app-more.sql` 실행 (040 다음 · 여러 번 실행해도 안전).
-   - 문자 칸 `#{앱 안내}` — 앱 공유 링크(student_links.app_share_code)가 있는 학생만 「과제를 더 자세히 보시려면 레포트의 '앱에서 자세히 보기'를 눌러 주세요」 · 없으면 그 줄을 뺀다 (`sms_prepare` 는 040 과 같고 이 칸만 더함 · `_sms_app_note`)
+   - 문자 칸 `#{앱 안내}` — 앱 공유 링크(student_links.app_share_code)가 있는 학생만 「과제를 더 자세히 보시려면 레포트의 '12월 제출 과제 전부 보기'를 눌러 주세요」(20261204g · migration-144 — 러닝노트 버튼 이름 · 달은 그 반 기준 · 현강 · 달 모름은 달 없이) · 없으면 그 줄을 뺀다 (`sms_prepare` 는 040 과 같고 이 칸만 더함 · `_sms_app_note`)
    - 「자주 쓰는 문구」의 「레포트 안내」 끝에 `#{앱 안내}` 한 줄 (이미 있으면 그대로)
 - 코치룸: `AppLink.openHtml(학생 id)` (applink.js) — 공유 링크를 새 탭으로 · 없으면 [+ 과제 링크 연결] · 「링크 확인 필요」(today.js linkWarn)면 주황 점 + 먼저 「링크가 만료됐을 수 있습니다 · 링크 바꾸기」
   7칸 표 아래 · 작성 화면 학생 카드 과제 줄 · 레포트 발송 학생 ⋯ · 「오늘」 학생 ⋯ · 상담 카드 머리

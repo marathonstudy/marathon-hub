@@ -2578,14 +2578,17 @@
 
   /* ---------- 과제 상세 (예전 「앱 과제」 탭 · 20261029i) — 지금 진행 중인 주는 여기에서만 ---------- */
 
+  /* 원형 그라데이션은 원형마다 그 svg 안에 직접(20261204g) — 화면 어딘가의 #brandGrad 가 숨은 svg 안에 있으면 크롬이 못 그려 회색 테두리만 보이던 것 */
+  var RING_N = 0;
   function ring(value, label) {
     var v = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
-    var R = 45, C = 2 * Math.PI * R;
+    var R = 45, C = 2 * Math.PI * R, gid = 'rcg' + (++RING_N);
     return '<div class="rate-circle-wrapper' + (v === 0 ? ' is-zero' : '') + '">' +
              '<div class="rate-circle">' +
                '<svg viewBox="0 0 110 110" aria-hidden="true" focusable="false">' +
+                 '<defs><linearGradient id="' + gid + '" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#9A82F0"/><stop offset="100%" stop-color="#5B42D6"/></linearGradient></defs>' +
                  '<circle class="rate-circle-bg" cx="55" cy="55" r="' + R + '" fill="none" stroke-width="10"/>' +
-                 '<circle class="rate-circle-fill" cx="55" cy="55" r="' + R + '" fill="none" stroke-width="10"' +
+                 '<circle class="rate-circle-fill" cx="55" cy="55" r="' + R + '" fill="none" stroke-width="10"' + (v === 0 ? '' : ' style="stroke:url(#' + gid + ')"') +
                    ' stroke-dasharray="' + C.toFixed(2) + '" stroke-dashoffset="' + C.toFixed(2) + '"' +
                    ' data-offset="' + (C - v / 100 * C).toFixed(2) + '"/>' +
                '</svg>' +
