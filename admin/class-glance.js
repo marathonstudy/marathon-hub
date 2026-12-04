@@ -45,6 +45,11 @@
   function period() {
     var d = G.d || {}, m = d.meta || {}, t = today(), ended = !!(global.OnlineEnded && OnlineEnded.isEnded(G.cls));
     var open = m.open || d.first_lesson || '', close = m.close || d.end_on || '';
+    /* 20261204f — 월별 마라톤 기간 규칙(이름에 「N월」 → 그 달 1일 ~ 말일 · 서버 143 과 같은 OnlineRun.span) · 시즌 반은 앱 날짜 그대로 */
+    if (d.kind === 'online' && m.open && global.OnlineRun && OnlineRun.span) {
+      var sp = OnlineRun.span(OnlineRun.monthOfName(m.title) || OnlineRun.monthOfName(G.cls), m.open, m.close);
+      if (sp.open) { open = sp.open; close = sp.close || close; }
+    }
     if (!open) { var st = (d.students || []).map(function (s) { return s.start_on; }).filter(Boolean).sort(); open = st[0] || addD(t, -29); }
     var to = close && close < t ? close : t, from = open > addD(to, -61) ? open : addD(to, -61);
     return { open: open, close: close, from: from, to: to, ended: ended };
@@ -54,6 +59,10 @@
   /* ---------- 계산 — AppWeek 그대로 ---------- */
   /* AppWeek.compute 는 한 번에 31일까지 — 길면 31일씩 나눠 이어 붙임(날짜 칸 · 제출 수만 · 값은 그대로) */
   function stuW(s, from, to) {
+    /* 온라인 반 — 반 기간 밖(12월 반의 11/30 처럼 미리 열린 날 · 끝난 뒤)은 세지 않음 · 기록은 그대로 (20261204f) */
+    var P0 = G.d && G.d.kind === 'online' && G.d.meta && G.d.meta.open ? period() : null;
+    if (P0 && from < P0.open) from = P0.open;
+    if (P0 && P0.close && to > P0.close) to = P0.close;
     if (!global.AppWeek || to < from) return null;
     var out = null;
     for (var a = from; a <= to; a = addD(a, 31)) {

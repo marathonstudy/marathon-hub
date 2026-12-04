@@ -147,7 +147,9 @@
       var r = (a[0] && a[0].data) || {}, have = {};
       ((a[1] && a[1].data) || []).forEach(function (x) { if (!x.archived && x.app_class_id != null) have[String(x.app_class_id)] = 1; });
       var t = today();
-      P.apps = r.ok ? (r.classes || []).filter(function (x) { return !have[String(x.id)] && !x.ended && x.open && x.close && x.open <= t && x.close >= t; }) : null;
+      /* 20261204f — 월별 마라톤 기간 규칙(OnlineRun.span · 이름에 「N월」 → 그 달 1일 ~ 말일) */
+      var sp = function (x) { if (!window.OnlineRun || !OnlineRun.span || !x.open) return x; var s = OnlineRun.span(OnlineRun.monthOfName(x.title), x.open, x.close); return Object.assign({}, x, { open: s.open || x.open, close: s.close || x.close }); };
+      P.apps = r.ok ? (r.classes || []).map(sp).filter(function (x) { return !have[String(x.id)] && !x.ended && x.open && x.close && x.open <= t && x.close >= t; }) : null;
       repaint();
     }, function () { P.apps = null; });
   }

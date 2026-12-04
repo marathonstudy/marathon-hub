@@ -599,6 +599,27 @@ function classOff(ci: Any): number {
   for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
   return (h % 89 + 1) * 1000;
 }
+/* 20261204f · migration-143 — 월별 마라톤 기간 규칙(서버 _mh_month · _mh_span · 화면 OnlineRun.span 과 같음)
+   반 이름에 「N월」 → 그 달 1일 ~ 말일(앱에서 11/30 에 미리 열어도 12월 반은 12/1 부터) · 시즌 반은 앱 날짜 그대로 · 저장하는 앱 기록(openDate)은 그대로 */
+export function monthOfName(name: unknown): number | null {
+  const m = /(?:^|[^0-9])([0-9]{1,2})\s*월/.exec(String(name ?? "")); const n = m ? Number(m[1]) : 0;
+  return n >= 1 && n <= 12 ? n : null;
+}
+const dayNo = (d: string) => Math.round(Date.parse(d + "T00:00:00Z") / 864e5);
+const isoOf = (n: number) => new Date(n * 864e5).toISOString().slice(0, 10);
+export function monthSpan(m: number | null, open: unknown, close: unknown): { open: string; close: string } {
+  const o = dayStr(open), c = dayStr(close);
+  const ref = o && c ? isoOf(dayNo(o) + Math.floor((dayNo(c) - dayNo(o)) / 2)) : (o || c);
+  if (!m || m < 1 || m > 12 || !ref) return { open: o, close: c };
+  let best = "";
+  const y0 = Number(ref.slice(0, 4));
+  for (let k = -1; k <= 1; k++) {
+    const s = `${y0 + k}-${String(m).padStart(2, "0")}-01`;
+    if (!best || Math.abs(dayNo(s) - dayNo(ref)) < Math.abs(dayNo(best) - dayNo(ref))) best = s;
+  }
+  const y = Number(best.slice(0, 4)), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { open: best, close: `${best.slice(0, 8)}${String(last).padStart(2, "0")}` };
+}
 export function mergeClasses(recs: Any[], stable = false): Any {
   const sorted = recs.slice().sort((a: Any, b: Any) => String(a?.classInfo?.openDate ?? a?.enrolledAt ?? "").localeCompare(String(b?.classInfo?.openDate ?? b?.enrolledAt ?? "")));
   if (sorted.length === 1 && !stable) return { ...sorted[0], __classes: [classMeta(sorted[0]?.classInfo, 0, sorted[0])].filter(Boolean) };
@@ -612,7 +633,8 @@ export function mergeClasses(recs: Any[], stable = false): Any {
     const ci = c?.classInfo ?? {};
     const off = stable ? classOff(ci) : i * 1000;
     const mt = classMeta(c?.classInfo, off, c); if (mt) metas.push(mt);
-    if (!cur || (String(ci.openDate ?? "") <= today && (!ci.closeDate || String(ci.closeDate) >= today))) cur = c;
+    const sp = monthSpan(monthOfName(ci.title ?? ci.classTitle), ci.openDate ?? ci.open_date, ci.closeDate ?? ci.close_date);   /* 143 — 12월 반은 12/1 부터 「지금 반」 */
+    if (!cur || (sp.open <= today && (!sp.close || sp.close >= today))) cur = c;
     (Array.isArray(c?.calendarData) ? c.calendarData : []).forEach((d: Any) => {
       const k = String(d?.date ?? ""), x = { ...d, lectureOrder: num(d?.lectureOrder) ? num(d.lectureOrder) + off : 0 };
       const old = cal.get(k);
@@ -986,6 +1008,26 @@ async function appRoster(idIn: unknown): Promise<Any> {
   } catch (e) { return hubThrow("roster", "/api/hub/classes/{id}/students", e); }
 }
 
+/* 러닝노트 「지난 달 과제」 채우기 (20261204f · migration-143) — 학생 앱 기록(classes)에 있는 반 id 마다 앱 반 명단을 한 번 불러
+   그 학생 토큰을 student_share_hist 에(반 id · 반 이름) · 이미 부른 반은 다시 부르지 않음(share_class_seen) · 5분마다 3반 · 하루 30번까지(SQL 이 셈)
+   143 전이면 share_past_due 가 없어 조용히 넘어감 · 학생 이름 · 번호는 넘기지 않음(앱 학생번호 · 토큰만) */
+export async function runSharePast(started = Date.now()): Promise<Any> {
+  let due: Any[] = [];
+  try { due = (await rpc("share_past_due", { p_limit: 3 })) || []; } catch (_e) { return null; }
+  if (!Array.isArray(due) || !due.length) return null;
+  const out = { classes: 0, n: 0, err: 0 };
+  for (const c of due) {
+    if (Date.now() - started > BUDGET_MS * 0.6) break;
+    const r = await appRoster(Number(c.id));
+    const rows = r && r.ok ? (r.students || []).filter((s: Any) => s && s.uid > 0 && s.share).map((s: Any) => ({ uid: s.uid, share: s.share })) : null;
+    try {
+      const v: Any = await rpc("share_past_save", { p_app_class: Number(c.id), p_title: String(c.title ?? "").slice(0, 80), p_rows: rows });
+      if (rows) { out.classes++; out.n += Number(v?.n) || 0; } else out.err++;
+    } catch (e) { out.err++; console.error("app-sync share past", short(e)); }
+  }
+  return out;
+}
+
 /* 온라인 반 명단 맞추기 (20261203a · migration-134 · 스위치 roster 기본 꺼짐) — 하루 한 번 · 적용 반만
    앱 반 명단을 받아 허브에 없는 앱 학생번호만 그 반 학생으로 추가(app_roster_auto_save) · 있는 학생은 건드리지 않음
    기록은 숫자 · 종류만(roster_fix_log) · 134 전이면 함수가 없어 조용히 넘어간다 */
@@ -1102,6 +1144,10 @@ async function handle(req: Request, cors: Record<string, string>) {
     let link: Any = null, old: Any = null, roster: Any = null, stale: Any = null;
     /* 온라인 반 명단 맞추기 — 하루 한 번(스위치 켜짐 · 적용 반) · 평소 동기화 다음 (20261203a) */
     if (hubKey() && Date.now() - started < BUDGET_MS * 0.5) roster = await runRosterAuto(started).catch((e) => ({ err: "run: " + short(e) }));
+    /* 러닝노트 「지난 달 과제」 토큰 채우기 — 안 부른 반만 · 하루 30번까지 (143 · 20261204f) */
+    let past: Any = null;
+    if (hubKey() && Date.now() - started < BUDGET_MS * 0.52) past = await runSharePast(started).catch((e) => ({ err: "run: " + short(e) }));
+    if (past) roster = { ...(roster || {}), past };
     /* 빈 기록 다시 받기 — 하루 한 번 · 학생마다(스위치 stale · 20261203b) */
     if (Date.now() - started < BUDGET_MS * 0.55) stale = await runStaleAuto(started).catch((e) => ({ err: "run: " + short(e) }));
     /* 💬 학생 한마디 — 스위치 notes · 앱 통로가 없으면 조용히 건너뜀 (138 · 20261203e) */

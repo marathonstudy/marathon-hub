@@ -17,7 +17,9 @@
   var KIND = { thumb_pick: '미리보기 만들 제출물', thumb_ok: '미리보기 만듦', thumb_fail: '미리보기 실패', thumb_err: '미리보기 오류',
                ui_vid2: '화면 오류 · 날짜별 영상', ui_thumbs: '화면 오류 · 제출물',
                /* B 종강반 · 새 달 반 (137) — 같은 기록 표 */
-               final_made: '종강반 최종본 만듦', final_err: '최종본 오류', move: '새 달 반으로 옮김', carry: '이어 듣는 학생 옮김', carry_tok: '바뀐 공유 토큰(지금 반으로)', ui_ended: '화면 오류 · 종강반', ui_newmonth: '화면 오류 · 새 달 반', ui_view: '화면 오류 · 종강반 화면' };
+               final_made: '종강반 최종본 만듦', final_err: '최종본 오류', move: '새 달 반으로 옮김', carry: '이어 듣는 학생 옮김', carry_tok: '바뀐 공유 토큰(지금 반으로)',
+               /* 143 — 지난 달 과제 토큰 채우기(하루 30번까지) · 월별 기간 규칙으로 최종본 날짜 고침 */
+               share_call: '앱 반 명단 부름(지난 달 과제)', share_past: '지난 달 과제 토큰 채움', final_span: '최종본 기간 고침(월별 규칙)', ui_ended: '화면 오류 · 종강반', ui_newmonth: '화면 오류 · 새 달 반', ui_view: '화면 오류 · 종강반 화면' };
 
   /* 코치룸 화면(러닝노트 미리보기 · 제출물 보기)이 쓰는 window.MH_FLAGS — 늘 켜짐 · 코치룸 화면 오류는 남기지 않음(러닝노트 쪽만) */
   function setFlags() {

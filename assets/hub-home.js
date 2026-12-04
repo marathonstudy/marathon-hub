@@ -291,11 +291,17 @@
     var mb = document.getElementById('hubMode'), mbIn = !!(mb && H.host.contains(mb));
     if (mbIn) mb.parentNode.removeChild(mb);           /* 다시 그릴 때 고르기 줄이 지워지지 않게 잠깐 떼어 둔다 */
     var modeSlot = H.ctx.mode && H.ctx.mode() && H.ctx.mode().both ? '<div id="gmModeSlot" class="gm-mode-slot"></div>' : '';
-    if (isOnline() && runOn()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + profileHtml() + modeSlot + runHtml() + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
+    /* 20261204f — 온라인(학생 · 학부모 같게): 현강 화면 틀 ① 원형 3개 ② 이번 주 ③ 날짜별 달력 → 겹치는 「완주 현황 · n월 한눈에」 카드는 달력 아래 접어 둠 → ④ 앱 링크 카드
+       → ⑤ 레벨 · 연속(프로필) · 배지 · 완주증 · 학습 분석(지문 장악 · 오답정리) · 능력치 — 지우지 않고 아래로 · 현강 학생 화면은 그대로 */
+    if (isOnline() && runOn() && H.ctx.front && H.data && !H.loading) H.host.innerHTML = '<div class="gm-home gm-home--online gm-home--front">' + modeSlot +
+      safe('front', function () { return H.ctx.front(H.data, '<details class="gm-card gm-fold" id="gmFold"><summary class="gm-fold__s">🏁 구간 · 완주 현황 자세히 <span class="num">▾</span></summary><div class="gm-fold__b">' + runHtml() + '</div></details>'); }) +
+      profileHtml() + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
+    else if (isOnline() && runOn()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + profileHtml() + modeSlot + runHtml() + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
     else if (isOnline()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + profileHtml() + modeSlot + badgeHtml() + questHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
     else H.host.innerHTML = '<div class="gm-home">' + profileHtml() + modeSlot + badgeHtml() + '<div id="gmFinNew"></div>' + questHtml() + '<div id="gmAnaHost"></div><div id="gmAbilityHost"></div><div id="gmFinRow"></div>' + reportCardHtml() + mogoHtml() + videoHtml() + '</div>';
     if (mbIn) { var slot = document.getElementById('gmModeSlot'); if (slot) slot.appendChild(mb); }
     if (H.ctx.placeMode) H.ctx.placeMode();
+    if (H.ctx.afterPaint && H.host.querySelector('.gm-home--front')) H.ctx.afterPaint(H.host);
     paintBadge();
     paintFinish();
     paintAbility();

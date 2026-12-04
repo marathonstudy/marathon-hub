@@ -103,6 +103,56 @@
     return { cal: cal, hist: hist, lec: lec, all: all, rank: rank };
   }
 
+  /* ---------- 월별 마라톤 기간 규칙 (20261204f · 서버 migration-143 _mh_month · _mh_span · _mh_meta 와 같은 규칙) ----------
+     반 이름(앱 반 이름 · 없으면 코치룸 반 이름)에 「N월」이 있으면 언제나 그 달 1일 ~ 말일(앱에서 11/30 에 미리 열어도 12월 반은 12/1 ~ 12/31)
+     「N월」이 없는 시즌 반(파이널 VOL.1 · 썸머 · 윈터 …)만 앱 openDate ~ closeDate 그대로 · 해는 앱 날짜(가운데)에 가장 가까운 그 달 */
+  function monthOfName(name) { var m = /(?:^|[^0-9])([0-9]{1,2})\s*월/.exec(String(name == null ? '' : name)); var n = m ? +m[1] : 0; return n >= 1 && n <= 12 ? n : null; }
+  function dayNum(d) { return Math.round(Date.parse(d + 'T00:00:00Z') / 864e5); }
+  function span(m, open, close) {
+    var o = valid(open) ? open : '', c = valid(close) ? close : '';
+    var ref = o && c ? plus(o, Math.floor((dayNum(c) - dayNum(o)) / 2)) : (o || c);
+    if (!(m >= 1 && m <= 12) || !ref) return { open: o, close: c };
+    var best = '', y0 = +ref.slice(0, 4);
+    for (var k = -1; k <= 1; k++) {
+      var s = (y0 + k) + '-' + (m < 10 ? '0' : '') + m + '-01';
+      if (!best || Math.abs(dayNum(s) - dayNum(ref)) < Math.abs(dayNum(best) - dayNum(ref))) best = s;
+    }
+    return { open: best, close: best.slice(0, 8) + String(lastDay(best.slice(0, 7))).padStart(2, '0') };
+  }
+  function metaSpan(info, name) {
+    if (!info || typeof info !== 'object') return info;
+    var m = monthOfName(info.title) || monthOfName(name);
+    if (!m || !(valid(info.openDate) || valid(info.closeDate))) return info;
+    var s = span(m, info.openDate, info.closeDate);
+    if (s.open === info.openDate && s.close === info.closeDate) return info;
+    var out = Object.assign({}, info, { openDate: s.open, closeDate: s.close });
+    if (!('appOpenDate' in info)) { out.appOpenDate = info.openDate; out.appCloseDate = info.closeDate; }
+    return out;
+  }
+  /* 짧은 반 이름 — 「파이널 VOL.1」 · 「11월 국어」 · 그 밖은 앞 12자 (러닝노트 앱 카드 · 지난 달 과제 버튼) */
+  function shortName(name, m) {
+    var raw = String(name || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    var vol = /(파이널|final)?\s*vol\.?\s*(\d+)/i.exec(raw);
+    if (vol) return (vol[1] ? '파이널 ' : '') + 'VOL.' + vol[2];
+    var subj = /(국어|수학|영어|과학|사회|독서|문학|언매|화작)/.exec(raw);
+    if (m && subj) return m + '월 ' + subj[1];
+    if (m) return m + '월';
+    return raw.slice(0, 12);
+  }
+  /* 지금 반 기간 — 앱 반 정보(규칙대로) 중 오늘이 든 반(앱 classTitle 과 같은 반 먼저) · 없으면 가장 최근에 시작한 반 · 그것도 없으면 이번 달 1일 ~ 말일 */
+  function curSpan(data, today) {
+    data = data || {}; today = valid(today) ? today : todayKst();
+    var ms = (Array.isArray(data.classes) ? data.classes : []).filter(function (c) { return c && typeof c === 'object'; }).map(function (c) { return metaSpan(c); })
+      .filter(function (c) { return valid(c.openDate) && valid(c.closeDate) && c.openDate <= c.closeDate; });
+    var now = ms.filter(function (c) { return c.openDate <= today && today <= c.closeDate; });
+    var ct = String(data.classTitle || '');
+    now.sort(function (a, b) { return ((b.title === ct) - (a.title === ct)) || (a.openDate < b.openDate ? 1 : a.openDate > b.openDate ? -1 : 0); });
+    var pick = now[0] || ms.filter(function (c) { return c.openDate <= today; }).sort(function (a, b) { return a.openDate < b.openDate ? 1 : -1; })[0] || null;
+    if (!pick) { var ym = ymOf(today); return { open: ym + '-01', close: ym + '-' + String(lastDay(ym)).padStart(2, '0'), title: '', m: +ym.slice(5, 7), def: true }; }
+    var m = monthOfName(pick.title);
+    return { open: pick.openDate, close: pick.closeDate, title: String(pick.title || ''), m: m, off: +pick.off || 0, def: false };
+  }
+
   /* ---------- ① 앱 기준 구간 ---------- */
   /* 앱 calculateSections 그대로 */
   function sectionsOf(totalDays) {
@@ -114,7 +164,7 @@
   function groups(data) {
     data = data || {};
     var lec = (data.lectures || []).filter(function (l) { return l && +l.order > 0 && +l.order < 100000; });
-    var metas = Array.isArray(data.classes) ? data.classes.filter(function (c) { return c && typeof c === 'object'; }) : [];
+    var metas = Array.isArray(data.classes) ? data.classes.filter(function (c) { return c && typeof c === 'object'; }).map(function (c) { return metaSpan(c); }) : [];   /* 20261204f — 월별 마라톤 기간 규칙 */
     var offs = {};
     lec.forEach(function (l) { offs[Math.floor(+l.order / 1000) * 1000] = 1; });
     metas.forEach(function (m) { offs[+m.off || 0] = 1; });
@@ -150,7 +200,9 @@
       else {
         /* 20261204d · 141 — 마감(그날 밤 12시) 전 오늘 회차를 아직 안 냈으면 뺌 */
         var tc = cal && cal[today], tOrd = tc && !(tc.status === 'onTime' || tc.status === 'late') ? +tc.order || 0 : 0;
-        g.lectures.forEach(function (l) { if (l.raw >= s.s && l.raw <= s.e && !(tOrd > 0 && +l.order === tOrd)) { n += +l.hwTotal || 0; on += +l.hwOnTime || 0; } });
+        /* 20261204f · 서버 143 — 미리 열린 날(반 시작일 전 · 12월 반의 11/30)에 걸린 강은 뺌(기록은 그대로) */
+        var pre = {}; Object.keys(cal || {}).forEach(function (d) { if (d < info.openDate && +cal[d].order > 0) pre[+cal[d].order] = 1; });
+        g.lectures.forEach(function (l) { if (l.raw >= s.s && l.raw <= s.e && !(tOrd > 0 && +l.order === tOrd) && !pre[+l.order]) { n += +l.hwTotal || 0; on += +l.hwOnTime || 0; } });
         rate = n > 0 ? Math.round(on / n * 100) : 0;
       }
       var from = plus(info.openDate, s.s - 1), to = plus(info.openDate, s.e - 1);
@@ -719,7 +771,8 @@
     return out.map(function (r) { return r.map(q).join(','); }).join('\r\n');
   }
 
-  global.OnlineRun = { compute: compute, months: months, groups: groups, appSections: appSections, sectionsOf: sectionsOf, appOf: appOf, defaultApp: defaultApp, streakOf: streakOf, DEF_TH: DEF_TH, pendToday: pendToday,
+  global.OnlineRun = { monthOfName: monthOfName, span: span, metaSpan: metaSpan, shortName: shortName, curSpan: curSpan,
+    compute: compute, months: months, groups: groups, appSections: appSections, sectionsOf: sectionsOf, appOf: appOf, defaultApp: defaultApp, streakOf: streakOf, DEF_TH: DEF_TH, pendToday: pendToday,
     cardHtml: cardHtml, calHtml: calHtml, dayHtml: dayHtml, rowTap: rowTap, recordHtml: recordHtml, listHtml: listHtml, listRows: listRows, cleanTitle: cleanTitle, growthHtml: growthHtml, fbHtml: fbHtml, talkOf: talkOf, KAKAO: KAKAO, staffHtml: staffHtml, appSegsHtml: appSegsHtml,
     classRow: classRow, csv: csv, appCell: appCell, hubCell: hubCell, KIND: KIND, monthName: monthName, shiftYm: shiftYm, ymOf: ymOf };
 })(window);

@@ -823,11 +823,45 @@
     var inner = '<h2 class="card-title">📱 ' + esc(opt.title || '과제 요약') + '</h2>' +
       (opt.sub ? '<p class="awb-sub">' + opt.sub + '</p>' : '') +
       body + (opt.noTotal ? '' : total) +
-      (w ? AppWeek.tableHtml(w, { pending: !!opt.pending }) : '') +
+      /* opt.tableW — 원형은 기간 전체(w) · 표는 다른 기간(온라인 첫 화면 「이번 주」 · 20261204f) */
+      (opt.tableW !== undefined ? (opt.tableW ? '<p class="awb-wk">🗓️ ' + esc(opt.tableT || '이번 주') + '</p>' + AppWeek.tableHtml(opt.tableW, { pending: true }) : '')
+        : w ? AppWeek.tableHtml(w, { pending: !!opt.pending }) : '') +
       (months.length && !opt.noCal ? '<div class="awb-cal"><div class="awb-cal__t">🗓️ 날짜별 제출' + calStart(data, months) + '</div><div class="awb-cal__m" data-awb-cal="' + id + '">' + calMonthHtml(id) + '</div></div>' : '');
     return opt.card === false ? '<div class="awb" id="' + id + '">' + inner + '</div>' : '<div class="card awb aw-card" id="' + id + '">' + inner + '</div>';
   }
   function periodTitle(label, from, to) { return '과제 요약 · ' + label + ' (' + Lesson.md(from, false) + '~' + Lesson.md(to, false) + ')'; }
+  /* ---------- 온라인 러닝노트 첫 화면 (20261204f · 학생 · 학부모 같게) — 현강 화면 틀 그대로(appBlockHtml · AppWeek 표 · 날짜별 달력 · 새로 그리지 않음)
+       ① 원형 3개(과제 제출 · 정시 제출 · 영상 시청) + 「과제 n/n일 · 영상 n/n일 시청 · 정시 n일」 — 지금 반 기간(월별 마라톤 규칙 · OnlineRun.curSpan)
+       ② 이번 주 한 줄(반 기간 안만 · 칸 누르면 그날 활동) ③ 날짜별 달력(달 넘기기 · 초록 · 주황 · 빨강 · 주말 주중 복습)
+       12월 반을 11/30 에 미리 열었어도 11/30 제출은 원형 · 이번 주 숫자에서 빠짐(달력에는 그날 기록 그대로) ---------- */
+  function spanW(d, from, to, t) {
+    var out = null;
+    for (var a = from; a <= to; a = plusDays(a, 31)) {
+      var b = plusDays(a, 30) < to ? plusDays(a, 30) : to, w = AppWeek.compute(d, a, b, t);
+      if (!w) break;
+      out = !out ? w : { from: out.from, to: w.to, days: out.days.concat(w.days), hwDone: out.hwDone + w.hwDone, hwOnTime: out.hwOnTime + w.hwOnTime, hwDays: out.hwDays + w.hwDays,
+                         lecDone: out.lecDone + w.lecDone, lecDays: out.lecDays + w.lecDays, rate: null, wa: null, tc: null, allNew: out.allNew && w.allNew, any: out.any || w.any };
+    }
+    return out;
+  }
+  /* 원형 색(그라데이션 brandGrad) — 현강 레포트(report-view.js)와 같은 값 · 온라인만 보는 학생은 레포트를 안 그려 없을 수 있어 한 번 넣음 */
+  function ringGrad() {
+    if (document.getElementById('brandGrad')) return;
+    var h = document.createElement('div');
+    h.innerHTML = '<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><defs><linearGradient id="brandGrad" x1="0%" y1="0%" x2="100%" y2="0%">' +
+      '<stop offset="0%" stop-color="#9A82F0"/><stop offset="100%" stop-color="#5B42D6"/></linearGradient></defs></svg>';
+    document.body.appendChild(h.firstChild);
+  }
+  function onlineFrontHtml(d) {
+    if (!d || !global.AppWeek || !global.OnlineRun || !OnlineRun.curSpan) return '';
+    var t = todayISO(), sp = OnlineRun.curSpan(d, t);
+    var w = spanW(d, sp.open, sp.close, t);
+    var mon = mondayOf(t), sun = plusDays(mon, 6), wf = mon < sp.open ? sp.open : mon, wt = sun > sp.close ? sp.close : sun;
+    var ww = wf <= wt && t >= sp.open && t <= sp.close ? AppWeek.compute(d, wf, wt, t) : null;
+    var label = sp.m ? sp.m + '월' : sp.title ? OnlineRun.shortName(sp.title, null) : '';
+    return appBlockHtml(d, w, { title: periodTitle(label || '지금 반', sp.open, sp.close), month: t.slice(0, 7), noTotal: true,
+                                tableW: ww, tableT: ww ? '이번 주 (' + Lesson.md(ww.from, false) + '~' + Lesson.md(ww.to, false) + ')' : '' });
+  }
   /* 레포트(수업일 D)의 앱 과제 요약 — 「앱 과제 요약 · 지난 일주일 (10/15~10/21)」 · 「10/22 수업 전까지 한 것」 (20261029h)
      원형 3개 · n/n일 제출 · 날짜 칸(7칸) · 전체 누적(시작일 ~ D-1)이 모두 같은 기간. 앱 기록이 그 뒤에 시작했으면 「첫 주라 지난 기록이 없습니다」 */
   function reportAppHtml(data, lessonDate, card) {
@@ -963,17 +997,15 @@
      ============================================================ */
   var MODE = { online: false, classes: [] };   /* 반 종류 (20261114g) */
   var ONST = null;                             /* 온라인 요약표 (20261118a · migration-119 hub_online_stats) */
-  var PAST = { asked: false, list: [], m: null };   /* 지난 달 과제 [{ label, m, url }] · m = 지금 반 달 (20261204e · migration-142 hub_share_past) */
-  /* 짧은 이름 — 달이 안 겹치면 「11월」 · 겹치면(같은 달 국어 + 수학 · 파이널 VOL.1 · 2) 「11월 국어」 · 「파이널 VOL.1」 */
+  var PAST = { asked: false, list: [], m: null, name: '' };   /* 지난 달 과제 [{ label, title, m, url }] · m = 지금 반 달(월별 반) · name = 지금 반 이름(시즌 반) (20261204e · 143 hub_share_past) */
+  /* 짧은 이름 — 달이 안 겹치면 「11월」 · 겹치면(같은 달 국어 + 수학) 「11월 국어」 · 시즌 반 「파이널 VOL.1」 (OnlineRun.shortName · 월별 마라톤 기간 규칙 20261204f) */
   function pastName(x, all) {
-    var raw = String(x.label || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    var raw = String(x.title || x.label || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
     var dup = x.m && all.filter(function (y) { return y.m === x.m; }).length > 1;
     if (x.m && !dup) return x.m + '월';
-    var vol = /(파이널|final)?\s*vol\.?\s*(\d+)/i.exec(raw);
-    if (vol) return (vol[1] ? '파이널 ' : '') + 'VOL.' + vol[2];
-    var subj = /(국어|수학|영어|과학|사회|독서|문학|언매|화작)/.exec(raw);
-    if (x.m && subj) return x.m + '월 ' + subj[1];
-    return (raw || '지난 반').slice(0, 12);
+    var sn = global.OnlineRun && OnlineRun.shortName ? OnlineRun.shortName(raw, x.m) : raw.slice(0, 12);
+    if (x.m && dup && sn === x.m + '월') sn = raw.slice(0, 12);                  /* 같은 달 반이 둘인데 과목 이름이 없으면 반 이름 앞부분 */
+    return sn || '지난 반';
   }
   function pastInner() {
     var L = PAST.list;
@@ -1525,7 +1557,7 @@
         else if (bar.previousSibling !== head) head.parentNode.insertBefore(bar, head.nextSibling);
       }
       /* 지난 반 레포트 (20261204e · migration-142 hub_share_past) — 반마다 다른 앱 공유 레포트 · 그 학생 것만 · 142 전이면 조용히 없음 */
-      if (!PAST.asked) { PAST.asked = true; Promise.resolve().then(function () { return rpc('hub_share_past', { p_code: h.code }); }).then(function (v) { PAST.list = v && Array.isArray(v.past) ? v.past : []; PAST.m = v && +v.m > 0 ? +v.m : null; paintPast(); }, function () { PAST.list = []; }); }
+      if (!PAST.asked) { PAST.asked = true; Promise.resolve().then(function () { return rpc('hub_share_past', { p_code: h.code }); }).then(function (v) { PAST.list = v && Array.isArray(v.past) ? v.past : []; PAST.m = v && +v.m > 0 ? +v.m : null; PAST.name = v && typeof v.name === 'string' ? v.name : ''; paintPast(); }, function () { PAST.list = []; }); }
       function loadOnst() { Promise.resolve().then(function () { return rpc('hub_online_stats', { p_code: h.code }); }).then(function (v) { ONST = v && typeof v === 'object' && v.ym ? v : null; }, function () { ONST = null; }); }
       function setMode(x, save) {
         var on = x === 'online';
@@ -1862,7 +1894,10 @@
           latestVideo: function () { var x = videoWeeks()[0]; return x ? { label: weekName(x.w.week_start) } : null; },
           badges: rpc('hub_badges', { p_code: h.code }).catch(function () { return null; }),
           appFail: function () { return !!APP.fail; }, appRetry: function () { APP.p = null; APP.fail = false; },
-          run: function () { return global.OnlineRun && MODE.online ? { compute: function (data) { return runOf(data); }, parent: d.role !== 'student' } : null; },   /* 학부모 링크는 요약 카드 (20261117c) */   /* 온라인 마라톤 완주 현황 카드 (20261117a) */
+          run: function () { return global.OnlineRun && MODE.online ? { compute: function (data) { return runOf(data); }, parent: d.role !== 'student' } : null; },
+          /* 온라인 첫 화면 (20261204f) — ① 원형 3개 ② 이번 주 ③ 날짜별 달력(현강 틀) → 겹치는 문장형 카드(접음) → ④ 앱 링크 카드 · 현강은 쓰지 않음 */
+          front: function (data, fold) { return onlineFrontHtml(data) + (fold || '') + appMoreHtml(APP.info); },
+          afterPaint: function (root) { ringGrad(); animateRings(root); },   /* 학부모 링크는 요약 카드 (20261117c) */   /* 온라인 마라톤 완주 현황 카드 (20261117a) */
           mode: function () { return MODE; },
           placeMode: function () { placeModeBar(); },
           asof: function () { return asofText(); },                                 /* 앱 숫자 「n월 n일 기준」 — 끊긴 연결일 때만 (20261203a) */
@@ -2790,7 +2825,12 @@
      제목 「{지금 반의 달}월 과제 원본」 · 큰 버튼 「{달}월 제출 과제 전부 보기 ↗」(지금 반 토큰) · 달은 반 시작일 기준(모르면 달 없이)
      아래 한 줄 「지난 달 과제」 + 「11월 ↗」 작은 버튼 — 최근 3개 · 나머지 「더 보기 ▾」 · 토큰 없는 반은 안 보임 */
   var APP_MORE = '마라톤 앱에서 학생이 낸 과제와 채점 내역을 그대로 볼 수 있어요';
-  function nowM() { return PAST.m ? PAST.m + '월 ' : ''; }
+  /* 카드 달 이름 — 월별 반 「12월 」 · 시즌 반 「파이널 VOL.1 」(짧은 반 이름) · 모르면 '' (월별 마라톤 기간 규칙 · 20261204f) */
+  function nowM() {
+    if (PAST.m) return PAST.m + '월 ';
+    var sn = PAST.name && global.OnlineRun && OnlineRun.shortName ? OnlineRun.shortName(PAST.name, null) : '';
+    return sn ? sn + ' ' : '';
+  }
   function appMoreHtml(app, small, warn) {
     if (!PV && global.AppMode && global.AppMode.on) return '';         /* 앱 안 모드 — 이미 앱 안이라 그리지 않음 (20261204b) */
     if (!(app && app.linked && app.share_url)) return small || !PAST.list.length ? '' : '<div class="ap-more ap-more--past"><div class="ap-more__t"><b class="ap-more__h">지난 달 과제 원본</b><p>' + APP_MORE + '</p></div>' + pastHtml() + '</div>';

@@ -183,6 +183,9 @@ body.hub-bar-on #panelReport .card-title, body.hub-bar-on #panelApp .card-title,
 .gm-fold__s span.num { color: var(--ink-mid); font-weight: 700; font-size: 13px; }
 .gm-fold__b { margin-top: 8px; }
 .gm-fold__b .card { box-shadow: none; padding: 0; margin: 0; }
+/* 온라인 첫 화면 (20261204f) — 달력 아래 접어 둔 「구간 · 완주 현황」 · 안쪽 카드는 테두리 없이 */
+.gm-fold__b .gm-card { box-shadow: none; border: 0; padding: 0; margin: 0; background: transparent; }
+.gm-home--front > .awb, .gm-home--front > .ap-more { margin-bottom: 12px; }
 
 /* ---------- 레벨 업 · 주간 배지 연출 (가볍게 · 소리 없음) ---------- */
 .gm-pop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(28, 20, 70, .45); padding: 16px; }
