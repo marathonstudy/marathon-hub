@@ -365,8 +365,8 @@
   }
   /* ---------- 스탯 창 (20261113g) ----------
      맨 위 — 레이더(펼쳤을 때 · 축 3개 이상) 옆에(휴대폰은 위) 「종합 A · 86」 · 꼬리표 「주력 스킬: ○○ S」 · 「성장 포인트: ○○ B」
-     아래 — 묶음(독서 · 문학 · 선택과목 · 기타)마다 제목 옆 묶음 평균 · 등급 + 작은 스킬 카드 격자(PC 4칸 · 휴대폰 3칸)
-     카드 — 영역 이름 · 큰 숫자 · 등급 배지 · ▲n / ▼n(변화 없으면 없음) · 테두리는 등급 색 · S 는 금색 + 은은한 반짝임
+     아래 — 묶음(독서 · 문학 · 선택과목 · 기타)마다 제목 옆 묶음 평균 · 등급 + 영역 막대 목록(20261204h · 예전 카드 격자)
+     한 줄 — 영역 이름 · 가로 막대(등급 색) · 숫자 · 등급 배지 · ▲n / ▼n(변화 없으면 없음) · 주력(금색) / 성장(초록) 꼬리표
      접힌 모양 — 종합 + 묶음 평균만 · 「전체 스탯 보기 ▾」 · 정답 수가 적은 영역(묶음 · 종합도)은 등급 없이 % 만 */
   function gradeTag(x) { return x.enough ? '<span class="ab-gr ab-gr--' + x.grade + '">' + x.grade + '</span>' : '<small class="ab-pctu">%</small>'; }
   function overallHtml(c) {
@@ -387,19 +387,34 @@
       return '<li><button type="button" class="ab-gsum__i" data-ab-go aria-label="' + esc(g.name + ' ' + g.rate + (g.enough ? '점 ' + g.grade + '등급' : '%') + ' — 누르면 영역별 정답률') + '"><span class="ab-gsum__n">' + esc(g.name) + '</span><b class="num">' + g.rate + '</b>' + gradeTag(g) + '</button></li>';
     }).join('') + '</ul>';
   }
-  function skillHtml(a, c) {
-    var tag = a.name === c.top ? ' is-top' : a.name === c.low ? ' is-low' : '';
-    return '<li><button type="button" class="ab-sk' + (a.enough ? ' ab-sk--' + a.grade : ' is-few') + tag + '" data-ab-go aria-label="' + esc(a.name + ' ' + (a.enough ? a.rate + '점 ' + a.grade + '등급' : '정답률 ' + a.rate + '%') + ' — 누르면 영역별 정답률') + '">' +
+  /* 20261204h — 카드 격자 → 막대 목록: 한 줄에 [이름(안 자름)] [막대(점수만큼 · 등급 색)] [점수] [등급 배지] [▲▼] [주력/성장]
+     칸 너비는 묶음 안에서 줄끼리 맞춤(subgrid) · 숫자는 줄바꿈 없음 · 이름이 길면 막대가 줄어듦 */
+  function skillHtml(a, c, i) {
+    var top = a.name === c.top, low = !top && a.name === c.low, w = Math.max(0, Math.min(100, +a.rate || 0));
+    return '<li style="--i:' + (i || 0) + '"><button type="button" class="ab-sk' + (a.enough ? ' ab-sk--' + a.grade : ' is-few') + (top ? ' is-top' : low ? ' is-low' : '') + '" data-ab-go aria-label="' + esc(a.name + ' ' + (a.enough ? a.rate + '점 ' + a.grade + '등급' : '정답률 ' + a.rate + '%') + (top ? ' 주력' : low ? ' 성장' : '') + ' — 누르면 영역별 정답률') + '">' +
       '<span class="ab-sk__n">' + esc(a.name) + '</span>' +
-      '<span class="ab-sk__v"><b class="num">' + a.rate + '</b>' + gradeTag(a) + '</span>' +
-      (a.enough && a.delta ? '<span class="ab-sk__d">' + deltaHtml(a.delta) + '</span>' : '') +
+      '<span class="ab-sk__bar" aria-hidden="true"><i style="width:' + w + '%"></i></span>' +
+      '<span class="ab-sk__v"><b class="num">' + a.rate + '</b>' + (a.enough ? '' : '<small class="ab-pctu">%</small>') + '</span>' +
+      '<span class="ab-sk__g">' + (a.enough ? '<span class="ab-gr ab-gr--' + a.grade + '">' + a.grade + '</span>' : '') + '</span>' +
+      '<span class="ab-sk__d">' + (a.enough && a.delta ? deltaHtml(a.delta) : '') + '</span>' +
+      '<span class="ab-sk__t">' + (top ? '<span class="ab-tag ab-tag--top">주력</span>' : low ? '<span class="ab-tag ab-tag--low">성장</span>' : '') + '</span>' +
     '</button></li>';
   }
   function groupsHtml(c) {
     return c.groups.map(function (g) {
       return '<section class="ab-grp"><h3 class="ab-grp__t">' + esc(g.name) + ' <span class="ab-grp__a"><b class="num">' + g.rate + '</b>' + gradeTag(g) + '</span></h3>' +
-        '<ul class="ab-cards">' + g.areas.map(function (a) { return skillHtml(a, c); }).join('') + '</ul></section>';
+        '<ul class="ab-cards">' + g.areas.map(function (a, i) { return skillHtml(a, c, i); }).join('') + '</ul></section>';
     }).join('');
+  }
+  /* 막대 — 화면에 들어올 때 왼쪽에서 차오름(한 번) · 움직임 줄이기 · 관찰 못 하는 브라우저는 바로 다 찬 모양 */
+  function grow(host) {
+    var uls = host.querySelectorAll ? host.querySelectorAll('.ab-cards') : [];
+    if (!uls.length || !global.IntersectionObserver) return;
+    try { if (global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) { return; }
+    var io = new global.IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.remove('is-wait'); io.unobserve(e.target); } });
+    }, { threshold: 0.2 });
+    Array.prototype.forEach.call(uls, function (ul) { ul.classList.add('is-wait'); io.observe(ul); });
   }
   function statHtml(c, names, open) {
     var radar = open && c.areas.length >= 3 ? radarHtml(c.areas, names) : '';
@@ -462,7 +477,7 @@
       : statHtml(c, names, isOpen(st, opt));
     /* 영역별 점수 아래 — 「오답정리 평균」 「지문 장악 평균」 두 칸(그 기간 · 앱 선생님 점수 · 등급 기준은 스탯과 같게) · 기록 없으면 숨김 (20261121a) */
     var sk = global.HwCard && c.range ? HwCard.avg(withOld(data), c.range.from || '', c.range.to || '') : null;
-    if (sk && (sk.wa || sk.tc)) body += '<div class="ab-sk">' +
+    if (sk && (sk.wa || sk.tc)) body += '<div class="ab-avg">' +   /* 20261204h — 예전 이름 ab-sk 가 스탯 줄과 겹쳐 배지 글자색 · 격자가 섞였음 */
       (sk.wa ? '<div><span>오답정리 평균</span><b class="num">' + sk.wa.a + '</b><span class="ab-gr ab-gr--' + grade(sk.wa.a) + '">' + grade(sk.wa.a) + '</span><small class="num">' + sk.wa.n + '회</small></div>' : '') +
       (sk.tc ? '<div><span>지문 장악 평균</span><b class="num">' + sk.tc.a + '</b><span class="ab-gr ab-gr--' + grade(sk.tc.a) + '">' + grade(sk.tc.a) + '</span><small class="num">' + sk.tc.n + '회</small></div>' : '') + '</div>';
     return '<section class="ab' + (opt.small ? ' ab--small' : '') + (opt.card === false ? '' : ' gm-card') + '" id="' + (opt.id || 'gmAbility') + '" data-ab-root>' + head +
@@ -477,7 +492,7 @@
     var st = (opt && opt.state) || host._ab || (host._ab = { kind: 'w4', graph: false });
     host._ab = st;
     if (st.open == null && opt && opt.remember) { try { st.open = global.localStorage.getItem(OPEN_KEY) === '1'; } catch (e) { st.open = false; } }
-    function paint() { host.innerHTML = html(data, st, opt); }
+    function paint() { host.innerHTML = html(data, st, opt); grow(host); }
     paint();
     host.onclick = function (e) {
       var k = e.target.closest('[data-ab-k]');
