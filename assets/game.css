@@ -257,3 +257,58 @@ body.hub-bar-on #panelReport .card-title, body.hub-bar-on #panelApp .card-title,
   .gm-xp__bar i, .gm-bar i { transition: none !important; }
 }
 .gm-pop.is-still .gm-pop__in { animation: none; }
+
+/* ============================================================
+   20261204i — 온라인 러닝노트 첫 화면 간결하게 (원장 확정 시안 · 학생 · 학부모 같게 · 현강 그대로)
+   ① 학생 카드(보라 그라데이션) ② 📊 과제 요약 ③ 👉 바로가기 4개(2×2) · 아래 탭 다섯(홈 · 달력 · 기록 · 분석 · 배지)
+   ============================================================ */
+.gm-home--lite { display: grid; gap: 12px; }
+.gm-home--lite > * { margin: 0; }
+.gm-hero { position: relative; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; align-items: center; padding: 16px 14px; border-radius: 20px; color: #fff;
+  background: linear-gradient(135deg, #7858E8 0%, #4A34B8 100%); box-shadow: 0 8px 22px rgba(74, 52, 184, .28); overflow: hidden; }
+.gm-hero::after { content: ''; position: absolute; right: -40px; top: -40px; width: 140px; height: 140px; border-radius: 50%; background: rgba(255, 255, 255, .08); pointer-events: none; }
+.gm-hero__ava { width: 84px; height: 84px; border-radius: 50%; background: rgba(255, 255, 255, .95); object-fit: contain; padding: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+.gm-hero__t { min-width: 0; display: grid; gap: 3px; }
+.gm-hero__k { margin: 0; font-size: 12px; font-weight: 800; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 34px; }
+.gm-hero__n { font-size: 24px; font-weight: 900; line-height: 1.15; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.gm-hero__l { margin: 0; font-size: 13px; font-weight: 800; }
+.gm-hero__c { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.gm-hero__c span { font-size: 12.5px; font-weight: 900; padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, .2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); white-space: nowrap; }
+.gm-hero__sh { position: absolute; top: 10px; right: 10px; z-index: 1; }
+.gm-hero__sh button, .gm-hero__sh a { color: #fff; }
+.gm-sum > .awb { margin: 0; }
+.gm-gos { display: grid; gap: 8px; }
+.gm-gos__h { margin: 4px 2px 0; font-size: 15.5px; }
+.gm-gos__g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.gm-go { position: relative; appearance: none; font: inherit; text-align: left; cursor: pointer; text-decoration: none; color: var(--ink-deep, #23264A);
+  display: grid; grid-template-rows: auto auto auto 1fr; gap: 3px; min-width: 0; padding: 12px 12px 10px; border-radius: 16px; background: #fff;
+  border: 1.5px solid var(--gc-line); border-bottom-width: 4px; box-shadow: 0 3px 10px rgba(54, 64, 127, .08);
+  transition: transform .08s ease, border-bottom-width .08s ease, box-shadow .08s ease; -webkit-tap-highlight-color: transparent; }
+.gm-go:active { transform: translateY(2px); border-bottom-width: 2px; box-shadow: 0 1px 4px rgba(54, 64, 127, .1); }
+.gm-go:focus-visible { outline: 3px solid #7858E8; outline-offset: 2px; }
+.gm-go__arr { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 18px; font-weight: 900; line-height: 1; color: #fff; background: var(--gc); }
+.gm-go__i { font-size: 24px; line-height: 1.1; }
+.gm-go__t { font-size: 14.5px; font-weight: 900; padding-right: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm-go__d { font-size: 12px; font-weight: 700; color: var(--ink-mid, #565B78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm-go__b { align-self: end; margin-top: 6px; display: block; text-align: center; font-size: 13px; font-weight: 900; padding: 8px 4px; border-radius: 10px; color: #fff; background: var(--gc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm-go__new { position: absolute; top: -7px; right: 40px; font-size: 10.5px; font-weight: 900; color: #fff; background: #E5484D; padding: 2px 7px; border-radius: 999px; box-shadow: 0 2px 6px rgba(229, 72, 77, .35); }
+.gm-go--cal { --gc: #2F6FD6; --gc-line: #CFE0FA; }
+.gm-go--ana { --gc: #5A3FD0; --gc-line: #DCD4F7; }
+.gm-go--bdg { --gc: #B07F00; --gc-line: #F2DFA6; }
+.gm-go--bdg .gm-go__b { background: linear-gradient(135deg, #E0A920, #B07F00); }
+.gm-go--trace { --gc: #1C8A62; --gc-line: #C6EAD9; }
+.gm-info { margin: 0; text-align: center; }
+.gm-side { display: grid; gap: 12px; }
+@media (prefers-reduced-motion: reduce) { .gm-go { transition: none; } .gm-go:active { transform: none; } }
+
+/* 아래 탭 다섯 — 잘 보이게 (온라인 · body.hub-lite) : 아이콘 26px · 글자 12px 굵게 · 높이 64px 이상 · 선택은 보라 알약 */
+body.hub-lite .hub-tabs .hub-tab { color: #4E4A7A; font-weight: 800; }
+body.hub-lite .hub-tabs .hub-tab[aria-selected="true"] { color: #fff; background: linear-gradient(135deg, #7858E8 0%, #4A34B8 100%); box-shadow: 0 4px 10px rgba(74, 52, 184, .3); }
+@media (max-width: 720px) {
+  body.hub-lite .hub-tabs { background: #fff; padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)); gap: 4px; box-shadow: 0 -4px 16px rgba(54, 64, 127, .14); border-radius: 18px 18px 0 0; }
+  body.hub-lite .hub-tabs .hub-tab { min-height: 64px; padding: 7px 2px 6px; font-size: 12px; font-weight: 800; letter-spacing: -.02em; border-radius: 16px; overflow: visible; }
+  body.hub-lite .hub-tabs .hub-tab[data-i]::before { font-size: 26px; line-height: 1.1; margin-bottom: 3px; }
+  body.hub-lite .hub-tab.has-new::after { top: 5px; right: calc(50% - 20px); width: 9px; height: 9px; background: #E5484D; box-shadow: 0 0 0 2px #fff; }
+  body.hub-lite { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}
+body.hub-lite .hub-tabs .hub-tab[aria-selected="true"][data-i]::before { filter: brightness(0) invert(1); }   /* 선택 탭 — 흰 아이콘 */

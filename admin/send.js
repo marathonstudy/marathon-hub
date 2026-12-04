@@ -81,7 +81,7 @@
 
   /* 마라톤 앱 공유 링크가 있는 학생에게는 끝에 한 줄 (20261031n)
      20261204g · migration-144 — 러닝노트 앱 링크 카드 큰 버튼 이름에 맞춤: 「'12월 제출 과제 전부 보기'를 눌러 주세요」 · 달은 그 반 기준(서버 sms_app_notes) · 144 전이거나 못 받았으면 달 없이 */
-  var APP_NOTE = "과제를 더 자세히 보시려면 레포트의 '제출 과제 전부 보기'를 눌러 주세요";
+  var APP_NOTE = "과제를 더 자세히 보시려면 레포트의 '풀이 흔적 보기'를 눌러 주세요";   /* 20261204i · migration-145 — 이름 「풀이 흔적」으로 통일 */
   var APP_NOTES = null;
   function appNotesLoad() {
     if (APP_NOTES) return;
@@ -96,7 +96,7 @@
       .split('{이름}').join(student.name || '')
       .split('{링크}').join(url || '');
     var has = !!(Store.linkOf(student.id) || {}).appCode;
-    return has && t.indexOf('앱에서 자세히 보기') === -1 && t.indexOf('제출 과제 전부 보기') === -1 ? t + '\n' + appNoteOf(student.className) : t;
+    return has && t.indexOf('앱에서 자세히 보기') === -1 && t.indexOf('제출 과제 전부 보기') === -1 && t.indexOf('풀이 흔적 보기') === -1 ? t + '\n' + appNoteOf(student.className) : t;
   }
 
   /* ============================================================

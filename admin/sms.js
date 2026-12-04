@@ -282,7 +282,7 @@
   }
   /* #{앱 안내} — 앱 공유 링크가 있는 학생만 한 줄 · 없으면 그 줄을 뺀다 (서버 sms_prepare · migration-041 과 같다 · 20261031n) */
   /* 20261204g · migration-144 — 러닝노트 버튼 이름에 맞춤 「'12월 제출 과제 전부 보기'를 눌러 주세요」 · 달은 그 반 기준(서버 sms_app_notes · sms_prepare 와 같은 문구) · 144 전이면 달 없이 */
-  var APP_NOTE = "과제를 더 자세히 보시려면 레포트의 '제출 과제 전부 보기'를 눌러 주세요";
+  var APP_NOTE = "과제를 더 자세히 보시려면 레포트의 '풀이 흔적 보기'를 눌러 주세요";   /* 20261204i · migration-145 — 이름 「풀이 흔적」으로 통일 */
   var APP_NOTES = null;
   function appNotesLoad() {
     if (APP_NOTES) return;

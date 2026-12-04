@@ -63,7 +63,11 @@
       '<div class="gm-row__t"><b>' + esc(n.label) + '이 도착했어요 <span class="gm-new">NEW</span></b><span>' + (n.key.indexOf('y:') === 0 ? '1년을 끝까지 완주했어요' : '한 달을 완주했어요') + ' · 눌러서 보기</span></div><span class="gm-row__go" aria-hidden="true">›</span></button>' : '';
     if (rowHost) rowHost.innerHTML = F.list.length ? '<button type="button" class="gm-card gm-row gm-row--btn" data-fh-open><span class="gm-row__i" aria-hidden="true">🏁</span>' +
       '<div class="gm-row__t"><b>완주증 모음</b><span>' + F.list.length + '장 · ' + esc(F.list[0].label) + '</span></div><span class="gm-row__go" aria-hidden="true">›</span></button>' : '';
+    /* 온라인 홈 바로가기 「배지 · 완주증」 카드 · 배지 탭 빨간 점 (hub-home.js · 20261204i) — 목록이 바뀌었을 때만 알림 */
+    var sig = F.list.length + '|' + (n ? n.key : '');
+    if (sig !== F.sig) { F.sig = sig; try { global.dispatchEvent(new Event('mh:fin')); } catch (e) { /* 옛 브라우저 — 다음에 그릴 때 */ } }
   }
+  function fresh(H) { return H && F.H && F.list.length ? newOne(H) : null; }
 
   /* ---------- 보기 ---------- */
   function viewerHtml() {
@@ -168,5 +172,5 @@
     if (t.closest('[data-fh-link]')) link();
   });
   global.addEventListener('resize', fit);
-  global.FinishHub = { mount: mount, open: open, close: close, toBlob: toBlob, _state: function () { return F; }, _reset: function () { F.saved = null; F.list = []; F.key = ''; } };
+  global.FinishHub = { mount: mount, fresh: fresh, open: open, close: close, toBlob: toBlob, _state: function () { return F; }, _reset: function () { F.saved = null; F.list = []; F.key = ''; } };
 })(window);

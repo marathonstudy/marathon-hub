@@ -820,7 +820,7 @@
       ? '<p class="awb-total">전체 누적(시작일부터): 과제 ' + tt.hw + '% · 정시 ' + tt.onTime + '% · 영상 열어 봄 ' + (tt.lec == null ? '—' : tt.lec + '%') + '</p>'
       : '<p class="awb-total">전체 누적(시작일부터): 과제 ' + Math.round(Number(s.submissionRate) || 0) + '% · 정시 ' +
         Math.round(Number(s.onTimeRate) || 0) + '% · 영상 열어 봄 ' + Math.round(Number(s.lectureRate) || 0) + '%</p>';
-    var inner = '<h2 class="card-title">📱 ' + esc(opt.title || '과제 요약') + '</h2>' +
+    var inner = '<h2 class="card-title">' + (opt.icon || '📱') + ' ' + esc(opt.title || '과제 요약') + '</h2>' +
       (opt.sub ? '<p class="awb-sub">' + opt.sub + '</p>' : '') +
       body + (opt.noTotal ? '' : total) +
       /* opt.tableW — 원형은 기간 전체(w) · 표는 다른 기간(온라인 첫 화면 「이번 주」 · 20261204f) */
@@ -859,8 +859,15 @@
     var mon = mondayOf(t), sun = plusDays(mon, 6), wf = mon < sp.open ? sp.open : mon, wt = sun > sp.close ? sp.close : sun;
     var ww = wf <= wt && t >= sp.open && t <= sp.close ? AppWeek.compute(d, wf, wt, t) : null;
     var label = sp.m ? sp.m + '월' : sp.title ? OnlineRun.shortName(sp.title, null) : '';
-    return appBlockHtml(d, w, { title: periodTitle(label || '지금 반', sp.open, sp.close), month: t.slice(0, 7), noTotal: true,
+    /* 20261204i — 첫 화면 간결하게: 「📊 12월 과제 요약 (12/1~12/31)」 원형 3개 + 한 줄 요약 + 이번 주 한 줄 · 날짜별 달력은 달력 탭으로(여기선 안 그림) */
+    return appBlockHtml(d, w, { icon: '📊', title: (label || '지금 반') + ' 과제 요약 (' + Lesson.md(sp.open, false) + '~' + Lesson.md(sp.close, false) + ')', month: t.slice(0, 7), noTotal: true, noCal: true,
                                 tableW: ww, tableT: ww ? '이번 주 (' + Lesson.md(ww.from, false) + '~' + Lesson.md(ww.to, false) + ')' : '' });
+  }
+  /* 홈 바로가기 카드 숫자 (20261204i) — 달력 카드 「12월 n/n일 · n구간 달리는 중」(원형 「과제 제출」과 같은 n/n) */
+  function onlineFrontSum(d) {
+    if (!d || !global.AppWeek || !global.OnlineRun || !OnlineRun.curSpan) return null;
+    var t = todayISO(), sp = OnlineRun.curSpan(d, t), w = spanW(d, sp.open, sp.close, t);
+    return { m: sp.m ? sp.m + '월' : sp.title ? OnlineRun.shortName(sp.title, null) : '', done: w ? w.hwDone : 0, days: w ? w.hwDays : 0 };
   }
   /* 레포트(수업일 D)의 앱 과제 요약 — 「앱 과제 요약 · 지난 일주일 (10/15~10/21)」 · 「10/22 수업 전까지 한 것」 (20261029h)
      원형 3개 · n/n일 제출 · 날짜 칸(7칸) · 전체 누적(시작일 ~ D-1)이 모두 같은 기간. 앱 기록이 그 뒤에 시작했으면 「첫 주라 지난 기록이 없습니다」 */
@@ -1011,14 +1018,14 @@
     var L = PAST.list;
     if (!L.length) return '';
     var a = function (x) { return '<a class="ap-past__a" href="' + esc(safeUrl(x.url)) + '" target="_blank" rel="noopener">' + esc(pastName(x, L)) + ' ↗</a>'; };
-    return '<span class="ap-past__t">지난 달 과제</span>' + L.slice(0, 3).map(a).join('') +
+    return '<span class="ap-past__t">지난 달 풀이 흔적</span>' + L.slice(0, 3).map(a).join('') +
       (L.length > 3 ? '<details class="ap-past__more"><summary>더 보기 ▾</summary>' + L.slice(3).map(a).join('') + '</details>' : '');
   }
   function pastHtml() { return '<p class="ap-past" data-ap-past>' + pastInner() + '</p>'; }
   function paintPast() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-ap-past]'), function (el) { el.innerHTML = pastInner(); });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-ap-title]'), function (el) { el.textContent = nowM() + '과제 원본'; });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-ap-now]'), function (el) { el.textContent = nowM() + '제출 과제 전부 보기 ↗'; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ap-title]'), function (el) { el.textContent = nowM() + '풀이 흔적'; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ap-now]'), function (el) { el.textContent = nowM() + '풀이 흔적 보기 ↗'; });
   }
   var HUBD = null;        /* hub_get 이 준 것 (낸 복습 점수 · 공지 — 030 부터 확인 단계 없이 낸 점수 그대로) */
   var RVW = {};           /* 주(월요일) → hub_review_week (낸 것 · 맞은 수 / 전체 · 미응시 사유 이름) */
@@ -1585,7 +1592,9 @@
       root.innerHTML =
         '<section class="hub-panel" id="panelHome" role="tabpanel" hidden></section>' +
         '<section class="hub-panel" id="panelRun" role="tabpanel" hidden></section>' +
-        '<section class="hub-panel" id="panelBest" role="tabpanel" hidden></section>' +
+        /* 20261204i — 온라인 배지 탭: 위 레벨 카드 · 배지 · 완주증(hub-home.js paintSide) · 아래 우수 수행(online-best.js) */
+        '<section class="hub-panel" id="panelBest" role="tabpanel" hidden><div id="hubBadgeTop"></div><div id="hubBestBody"></div></section>' +
+        '<section class="hub-panel" id="panelAna" role="tabpanel" hidden></section>' +
         '<section class="hub-panel" id="panelReport" role="tabpanel"></section>' +
         '<section class="hub-panel" id="panelAward" hidden></section>' +
         '<section class="hub-panel" id="panelVideo" role="tabpanel" hidden></section>' +
@@ -1730,7 +1739,8 @@
       }
       /* 🏅 우수 수행 (20261118b · online-best.js · migration-120 hub_best) — 열 때마다 새로 */
       function openBest() {
-        var host = $('#panelBest');
+        if (global.HubHome && HubHome.seenBadge) HubHome.seenBadge();      /* 배지 탭 빨간 점 끄기 (20261204i) */
+        var host = $('#hubBestBody') || $('#panelBest');
         if (!host || !global.OnlineBest) return;
         host.innerHTML = OnlineBest.html(undefined);
         Promise.all([Promise.resolve().then(function () { return rpc('hub_best', { p_code: h.code }); }).then(function (v) { return v && typeof v === 'object' ? v : { __fail: true }; }, function () { return { __fail: true }; }),
@@ -1754,8 +1764,11 @@
           var ms = OnlineRun.months(data, todayISO());
           if (!RUN.ym || ms.indexOf(RUN.ym) < 0) RUN.ym = ms[0];
           var rr = runOf(data, RUN.ym);
+          /* 20261204i — 홈에서 옮겨 온 「🏁 n월 완주 현황」(구간 · 오늘의 지문 · 연속) 카드를 달력 위에 (이번 달 · 학부모는 한눈에 요약) */
+          var top = '';
+          try { top = OnlineRun.cardHtml(runOf(data), { parent: d.role !== 'student', base: '../assets/chars/' }); } catch (e) { top = ''; }
           /* 스위치 stale (20261203b) — 학생 · 학부모 화면은 「기록 다시 받는 중」 글자 없이 날짜와 「제출 · 미제출」만 · 직원 미리보기는 그대로 [다시 받기] */
-          host.innerHTML = asofHtml() + OnlineRun.calHtml(rr, { months: ms, open: RUN.open, staff: !!PV, hideStale: !PV && FLAGS.stale === true, data: data, more: appMoreHtml(APP.info, true) });   /* 직원(미리보기)만 [다시 받기] (20261120d) · 날짜 → 하루 활동(20261121a) · DAY 상세 안 「앱에서 자세히 보기 ↗」(20261201a) */
+          host.innerHTML = asofHtml() + top + OnlineRun.calHtml(rr, { months: ms, open: RUN.open, staff: !!PV, hideStale: !PV && FLAGS.stale === true, data: data, more: appMoreHtml(APP.info, true) });   /* 직원(미리보기)만 [다시 받기] (20261120d) · 날짜 → 하루 활동(20261121a) · DAY 상세 안 「앱에서 자세히 보기 ↗」(20261201a) */
           host.onclick = function (e) {
             var rw = e.target.closest && e.target.closest('[data-orn-row]');
             if (rw && OnlineRun.rowTap) { OnlineRun.rowTap(rw, rr, data); return; }
@@ -1824,9 +1837,14 @@
         var line = MODE.classes.filter(function (c) { return c.kind === 'online'; }).map(function (c) { return c.line; }).filter(Boolean)[0];
         if (line) $('#hubMeta').textContent = [line, st.school, st.grade].filter(Boolean).join(' · ');
         if (global.OnlineRun) {
-          var tRun = $('#tabRun'); if (tRun) tRun.hidden = false;
+          /* 20261204i — 아래 탭 다섯: 홈 · 달력 · 기록 · 분석 · 배지 (내 정보는 홈 맨 아래 작은 줄로 · 지우지 않음) */
+          var lite = !!(global.HubHome && global.Game);
+          document.body.classList.toggle('hub-lite', lite);
+          var tRun = $('#tabRun'); if (tRun) { tRun.hidden = false; tRun.textContent = lite ? '달력' : '완주 달력'; tRun.setAttribute('data-i', lite ? '📅' : '🗓️'); }
           var tApp = $('#tabApp'); if (tApp) { tApp.textContent = '기록'; tApp.setAttribute('data-i', '📒'); }
-          var tBest = $('#tabBest'); if (tBest) tBest.hidden = !global.OnlineBest;
+          var tAna = $('#tabAna'); if (tAna) tAna.hidden = !lite;
+          var tBest = $('#tabBest'); if (tBest) { tBest.hidden = !(lite || global.OnlineBest); tBest.textContent = lite ? '배지' : '우수 수행'; tBest.setAttribute('data-i', '🏅'); }
+          if (tabInfo && lite) tabInfo.hidden = true;
           appLoaded = null;
           if ($('#panelApp') && !$('#panelApp').hidden) openApp();
         }
@@ -1837,7 +1855,9 @@
         var tr = $('#tabReport'); if (tr) tr.hidden = false;
         if (tabVideo) tabVideo.hidden = false;
         if (tabMogo) tabMogo.hidden = !global.MogoView;
-        ['#tabRun', '#tabBest'].forEach(function (s) { var t = $(s); if (t) t.hidden = true; });
+        ['#tabRun', '#tabBest', '#tabAna'].forEach(function (s) { var t = $(s); if (t) t.hidden = true; });
+        document.body.classList.remove('hub-lite');
+        if (tabInfo) tabInfo.hidden = !infoOn;
         var tApp = $('#tabApp'); if (tApp) { tApp.textContent = '과제'; tApp.setAttribute('data-i', '✅'); }
         $('#hubMeta').textContent = [st.class_name, st.school, st.grade].filter(Boolean).join(' · ');
         renderDday(d.exam, (st.name || '') + ' 학생');
@@ -1896,7 +1916,15 @@
           appFail: function () { return !!APP.fail; }, appRetry: function () { APP.p = null; APP.fail = false; },
           run: function () { return global.OnlineRun && MODE.online ? { compute: function (data) { return runOf(data); }, parent: d.role !== 'student' } : null; },
           /* 온라인 첫 화면 (20261204f) — ① 원형 3개 ② 이번 주 ③ 날짜별 달력(현강 틀) → 겹치는 문장형 카드(접음) → ④ 앱 링크 카드 · 현강은 쓰지 않음 */
-          front: function (data, fold) { return onlineFrontHtml(data) + (fold || '') + appMoreHtml(APP.info); },
+          front: function (data) { return onlineFrontHtml(data); },
+          /* 홈 바로가기 카드 (20261204i) — 달력 숫자 · 구간 한 줄 · 풀이 흔적 링크(지금 반 앱 공유 링크 · 앱 안 모드면 없음) */
+          infoOn: function () { return infoOn; },                                   /* 온라인 홈 맨 아래 「👤 내 정보」 작은 줄 (탭 다섯에서 빠짐 · 20261204i) */
+          frontSum: function (data) { var s = onlineFrontSum(data); if (s && global.OnlineRun && OnlineRun.secLine) { try { s.sec = OnlineRun.secLine(runOf(data).app); } catch (e) { s.sec = ''; } } return s; },
+          appLink: function () {
+            var a = APP.info;
+            if ((!PV && global.AppMode && global.AppMode.on) || !(a && a.linked && a.share_url)) return null;
+            return { url: safeUrl(a.share_url), name: nowM() };
+          },
           afterPaint: function (root) { ringGrad(); animateRings(root); },   /* 학부모 링크는 요약 카드 (20261117c) */   /* 온라인 마라톤 완주 현황 카드 (20261117a) */
           mode: function () { return MODE; },
           placeMode: function () { placeModeBar(); },
@@ -1927,7 +1955,8 @@
         if (which === 'week') which = 'report';
         /* 온라인 — 수업 레포트 · 영상 · 필기 · 모의고사 탭은 숨김 → 예전 주소로 들어와도 홈으로 (20261118b) */
         if (MODE.online && /^(report|video|photo|mogo)$/.test(which)) which = homeOn ? 'home' : 'run';
-        if (which === 'best' && !(MODE.online && global.OnlineBest)) which = 'home';
+        if (which === 'best' && !(MODE.online && (global.OnlineBest || document.body.classList.contains('hub-lite')))) which = 'home';
+        if (which === 'ana' && !(MODE.online && document.body.classList.contains('hub-lite'))) which = 'home';   /* 분석 탭 — 온라인 (20261204i) */
         if (which === 'home' && !homeOn) which = 'report';
         /* 영상 · 필기는 한 탭 — 수업 영상 위 · 내 필기 아래 (20261110b) */
         var media = which === 'video' || which === 'photo';
@@ -1941,6 +1970,7 @@
          ['photo',  '#tabPhoto',  '#panelPhoto'],
          ['mogo',   '#tabMogo',   '#panelMogo'],
          ['best',   '#tabBest',   '#panelBest'],
+         ['ana',    '#tabAna',    '#panelAna'],
          ['book',   '#tabBook',   '#panelBook'],
          ['info',   '#tabInfo',   '#panelInfo']].forEach(function (t) {
           if (!$(t[1]) || !$(t[2])) return;
@@ -1961,6 +1991,7 @@
         if (which === 'app') openApp();
         if (which === 'run') openRun();
         if (which === 'best') openBest();
+        if ((which === 'ana' || which === 'best') && global.HubHome && HubHome.paintSide) HubHome.paintSide();
         if (media) { openPhoto(''); if (tabVideo && !tabVideo.hidden) openVideos(); }
         if (which === 'info') openInfo();
         if (which === 'mogo' && $('#panelMogo') && global.MogoView) $('#panelMogo').innerHTML = MOGO && MOGO.failed ? MogoView.failHtml() : MogoView.panelHtml(MOGO);
@@ -1980,6 +2011,7 @@
       $('#tabApp').onclick    = function () { select('app'); navPush('app'); };
       if ($('#tabRun')) $('#tabRun').onclick = function () { select('run'); navPush('run'); };
       if ($('#tabBest')) $('#tabBest').onclick = function () { select('best'); navPush('best'); };
+      if ($('#tabAna')) $('#tabAna').onclick = function () { select('ana'); navPush('ana'); window.scrollTo(0, 0); };
       $('#tabBook').onclick   = function () { select('book'); navPush('book'); };
       $('#tabPhoto').onclick  = function () { select('photo'); navPush('photo'); };
       if (tabInfo) tabInfo.onclick = function () { select('info'); navPush('info'); };
@@ -2021,6 +2053,7 @@
         else if (v === 'app') select('app');
         else if (v === 'run') select($('#tabRun') && !$('#tabRun').hidden ? 'run' : 'home');
         else if (v === 'best') select('best');
+        else if (v === 'ana') select('ana');
         else if (v === 'mogo') select(tabMogo && !tabMogo.hidden ? 'mogo' : 'report');
         else if (v === 'photo') { select('photo'); if (arg) openPhoto(arg); }
         else if (v === 'review' || v === 'todo') {
@@ -2827,7 +2860,7 @@
   /* 앱 링크 카드 (20261204e) — 「레포트」라는 말은 안 씀(러닝노트가 레포트) · 학생 · 학부모 같은 화면
      제목 「{지금 반의 달}월 과제 원본」 · 큰 버튼 「{달}월 제출 과제 전부 보기 ↗」(지금 반 토큰) · 달은 반 시작일 기준(모르면 달 없이)
      아래 한 줄 「지난 달 과제」 + 「11월 ↗」 작은 버튼 — 최근 3개 · 나머지 「더 보기 ▾」 · 토큰 없는 반은 안 보임 */
-  var APP_MORE = '마라톤 앱에서 학생이 낸 과제와 채점 내역을 그대로 볼 수 있어요';
+  var APP_MORE = '학생이 직접 푼 과제를 앱 화면 그대로 볼 수 있어요';   /* 20261204i — 이름 「풀이 흔적」으로 통일 */
   /* 카드 달 이름 — 월별 반 「12월 」 · 시즌 반 「파이널 VOL.1 」(짧은 반 이름) · 모르면 '' (월별 마라톤 기간 규칙 · 20261204f) */
   function nowM() {
     if (PAST.m) return PAST.m + '월 ';
@@ -2836,7 +2869,7 @@
   }
   function appMoreHtml(app, small, warn) {
     if (!PV && global.AppMode && global.AppMode.on) return '';         /* 앱 안 모드 — 이미 앱 안이라 그리지 않음 (20261204b) */
-    if (!(app && app.linked && app.share_url)) return small || !PAST.list.length ? '' : '<div class="ap-more ap-more--past"><div class="ap-more__t"><b class="ap-more__h">지난 달 과제 원본</b><p>' + APP_MORE + '</p></div>' + pastHtml() + '</div>';
+    if (!(app && app.linked && app.share_url)) return small || !PAST.list.length ? '' : '<div class="ap-more ap-more--past"><div class="ap-more__t"><b class="ap-more__h">지난 달 풀이 흔적</b><p>' + APP_MORE + '</p></div>' + pastHtml() + '</div>';
     return appMoreOne(app, small, warn);
   }
   function appMoreOne(app, small, warn) {
@@ -2847,9 +2880,9 @@
         '<a class="hub-btn hub-btn--ghost ap-more__btn" href="' + url + '" target="_blank" rel="noopener">그래도 앱에서 열기 ↗</a></div>';
     }
     return small
-      ? '<p class="ap-more ap-more--sm"><span>' + APP_MORE + '</span> <a class="ap-more__btn" href="' + url + '" target="_blank" rel="noopener">' + nowM() + '제출 과제 전부 보기 ↗</a></p>'
-      : '<div class="ap-more"><div class="ap-more__t"><b class="ap-more__h" data-ap-title>' + nowM() + '과제 원본</b><p>' + APP_MORE + '</p></div>' +
-        '<a class="hub-btn ap-more__btn" href="' + url + '" target="_blank" rel="noopener" data-ap-now>' + nowM() + '제출 과제 전부 보기 ↗</a>' + pastHtml() + '</div>';
+      ? '<p class="ap-more ap-more--sm"><span>' + APP_MORE + '</span> <a class="ap-more__btn" href="' + url + '" target="_blank" rel="noopener">' + nowM() + '풀이 흔적 보기 ↗</a></p>'
+      : '<div class="ap-more"><div class="ap-more__t"><b class="ap-more__h" data-ap-title>' + nowM() + '풀이 흔적</b><p>' + APP_MORE + '</p></div>' +
+        '<a class="hub-btn ap-more__btn" href="' + url + '" target="_blank" rel="noopener" data-ap-now>' + nowM() + '풀이 흔적 보기 ↗</a>' + pastHtml() + '</div>';
   }
 
   function renderApp(code, app, reports, base) {
