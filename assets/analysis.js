@@ -36,6 +36,7 @@
   }
   function reduced() { try { return !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } }
   function AB() { return global.Ability; }
+  function NS() { return global.NoteStats; }
   function avg(a) { return a.length ? a.reduce(function (s, x) { return s + x; }, 0) / a.length : null; }
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   var COLORS = { rate: '#F5C842', sub: '#7EE0C3', wrong: '#FF9F6B', text: '#8FB8FF', streak: '#FF7A59', total: '#C9B8FF' };
@@ -142,7 +143,8 @@
         });
         out.sections.rate = { avg: v, pts: rp, unit: unit, line: gp(cur), months: months, heat: heat, moves: movesOf(cur, R, tops, prv),
           areas: tops.map(function (t, i) { return { name: t, color: AREA_INK[i % AREA_INK.length], pts: gp(cur.filter(function (x) { return x.top === t; })) }; }), isNew: isNewBest(all), allPts: all };
-        out.cards.push({ key: 'rate', label: '정답률', v: v, unit: '%', pts: rp, delta: pv != null ? v - pv : null, isNew: isNewBest(all), color: COLORS.rate });
+        /* 온라인(o.named) — 이름에 기간(「최근 4주 정답률」 · NoteStats.rateLabel · 홈 학습 분석 카드와 같은 이름 · 20261205a) */
+        out.cards.push({ key: 'rate', label: o.named && NS() ? NS().rateLabel(kind, R) : '정답률', v: v, unit: '%', pts: rp, delta: pv != null ? v - pv : null, isNew: isNewBest(all), color: COLORS.rate });
       }
     }
     /* 제출률 · 제때/늦게 */
@@ -197,7 +199,8 @@
       allWeeks.forEach(function (w) { var e = addDays(w, 6); while (si < ss.length && ss[si].date <= e) { n++; si++; } cum.push({ w: w, v: n }); });
       var inP = ss.filter(function (x) { return inR(x.date, R); }).length;
       out.sections.total = { n: ss.length, pts: cum, inPeriod: inP };
-      out.cards.push({ key: 'total', label: '총 제출', v: ss.length, unit: '개', pts: cum.slice(-Math.max(2, weeks.length)), delta: null, isNew: false, color: COLORS.total, sub: inP ? '이 기간 +' + inP : '' });
+      /* 온라인 — 「누적 제출」(옛 반 기록까지 · 배지 탭 「이번 반 낸 날」과 기준이 달라 이름도 다르게 · 20261205a) */
+      out.cards.push({ key: 'total', label: o.named && NS() ? NS().LABEL.total : '총 제출', v: ss.length, unit: '개', pts: cum.slice(-Math.max(2, weeks.length)), delta: null, isNew: false, color: COLORS.total, sub: inP ? '이 기간 +' + inP : '' });
     }
     var b = o.badges || null;
     out.sections.records = {
@@ -208,6 +211,7 @@
                     months: (b.months || []).slice(), kings: ((b.kings || {}).weeks || []).slice() } : null
     };
     out.cards = out.cards.slice(0, 6);
+    out.named = !!o.named;
     out.glance = glance(out);
     out.recap = recap(data, o, out, its, cal, scores);
     return out;
@@ -217,8 +221,10 @@
     var s = a.sections, parts = [];
     if (s.rate) {
       var lv = lastVal(s.rate.allPts), last4 = s.rate.allPts.slice(-4).filter(function (p) { return p.v != null; });
-      if (lv && last4.length >= 2 && lv.v >= Math.max.apply(null, last4.map(function (p) { return p.v; }))) parts.push('정답률 ' + lv.v + '%로 4주 중 최고');
-      else if (lv) parts.push('정답률 ' + s.rate.avg + '%');
+      /* 온라인 — 기간이 다른 정답률은 이름에 기간(마지막 주 값 「지난주 정답률」 · 기간 평균은 카드와 같은 이름 · 20261205a) */
+      var rc = a.cards.filter(function (c) { return c.key === 'rate'; })[0];
+      if (lv && last4.length >= 2 && lv.v >= Math.max.apply(null, last4.map(function (p) { return p.v; }))) parts.push((a.named ? '마지막 주 정답률 ' : '정답률 ') + lv.v + '%로 4주 중 최고');
+      else if (lv) parts.push((a.named && rc ? rc.label + ' ' : '정답률 ') + s.rate.avg + '%');
     }
     ['wrong', 'text'].forEach(function (k) { if (s[k] && s[k].rise >= 2) parts.push((k === 'wrong' ? '오답정리' : '지문 장악') + ' 점수 ' + s[k].rise + '주째 상승'); });
     if (parts.length < 2 && s.sub) { var sl = lastVal(s.sub.pts); if (sl && sl.v === 100) parts.push('이번 주 과제 모두 냈어요'); }
@@ -355,7 +361,9 @@
     if (AB() && AB().view) return AB().view(ctx.data || {}, st, ctx.today).kind;
     return st.kind || 'w4';
   }
-  function analyze(ctx) { return build(ctx.data, { today: ctx.today, kind: effKind(ctx), badges: ctx.badges, scores: ctx.scores, streak: ctx.streak }); }
+  function analyze(ctx) { return build(ctx.data, { today: ctx.today, kind: effKind(ctx), badges: ctx.badges, scores: ctx.scores, streak: ctx.streak, named: !!ctx.named }); }
+  /* 맨 위 첫 숫자 카드 — 홈 「학습 분석」 바로가기가 같은 값 · 같은 이름을 쓴다 (20261205a) */
+  function first(ctx) { var a = analyze(ctx); return a.cards[0] || null; }
   function titleOf(ctx) { return ctx.parent ? '📊 ' + (ctx.name || '') + ' 학생의 학습 분석' : '📊 내 학습 분석'; }
   function cardHtml(c) {
     return '<div class="an-card' + (c.isNew ? ' is-new' : '') + '" data-an-card="' + c.key + '" style="--an-c:' + c.color + '">' +
@@ -534,7 +542,7 @@
     if (S.hours) secs += secHtml('hours', '⏰ 주로 내는 시간', '', says(a, 'hours'));
     if (S.dows) secs += secHtml('dows', '📅 요일별 제출', '', says(a, 'dows'));
     if (S.grass) secs += secHtml('grass', '🌱 한 해 제출 잔디', '', says(a, 'grass'));
-    if (S.total) secs += secHtml('total', '📈 총 제출 누적', '', says(a, 'total'), statsHtml([[S.total.n + '개', '지금까지']]));
+    if (S.total) secs += secHtml('total', a.named ? '📈 누적 제출' : '📈 총 제출 누적', '', says(a, 'total'), statsHtml([[S.total.n + '개', '지금까지']]));
     secs += recordsHtml(a);
     return '<div class="an-full__in" role="dialog" aria-modal="true" aria-label="' + esc(titleOf(ctx)) + '">' +
       '<div class="an-full__top"><h2 class="an-t">' + esc(titleOf(ctx)) + '</h2><button type="button" class="an-x" data-an-x aria-label="닫기">✕</button></div>' +
@@ -668,6 +676,6 @@
     return false;
   }
 
-  global.Analysis = { build: build, mountSummary: mountSummary, summary: summary, click: click, openFull: openFull, closeFull: closeFull, openRecap: openRecap, closeRecap: closeRecap, refresh: function () { repaintFull(); },
+  global.Analysis = { build: build, first: first, mountSummary: mountSummary, summary: summary, click: click, openFull: openFull, closeFull: closeFull, openRecap: openRecap, closeRecap: closeRecap, refresh: function () { repaintFull(); },
     _lineSvg: lineSvg, _says: says, _full: function () { return FULL; } };
 })(window);

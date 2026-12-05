@@ -327,6 +327,7 @@
   function tableHtml(w, opt) {
     if (!w) return '';
     var pending = !!(opt && opt.pending);
+    var rl = (opt && opt.rateLabel) || '정답률';        /* 온라인 첫 화면 「이번 주 정답률」 (이름에 기간 · 20261205a) */
     var cols = 'grid-template-columns: 30px repeat(' + w.days.length + ', minmax(0, 1fr)) auto';
     function cells(kind) {
       return w.days.map(function (d) {
@@ -350,7 +351,7 @@
       }).join('');
     }
     if (vid2()) {
-      try { return twoRowHtml(w, pending, cols, cells); } catch (e) { if (global.MH_FLAGS && typeof global.MH_FLAGS.err === 'function') global.MH_FLAGS.err('ui_vid2'); }
+      try { return twoRowHtml(w, pending, cols, cells, opt); } catch (e) { if (global.MH_FLAGS && typeof global.MH_FLAGS.err === 'function') global.MH_FLAGS.err('ui_vid2'); }
     }
     return '<div class="aw" role="group" aria-label="' + esc(md(w.from) + '~' + md(w.to) + ' 과제 · 영상') + '">' +
       '<div class="aw-grid aw-grid--one" style="' + cols + '">' +
@@ -360,37 +361,43 @@
         '<span class="aw-label">📝<span class="sr-only"> 과제</span></span>' + cells('hw') +
         (w.allNew ? '<span class="aw-sum aw-sum--new">신입생</span>'
           : pending && !w.hwDays ? '<span class="aw-sum aw-sum--wait">아직 과제 시작 전</span>'
-          : '<span class="aw-sum aw-sum--' + tone(w.hwDone, w.hwDays) + ' num">' + w.hwDone + '/' + w.hwDays + '일 제출' + (w.rate != null ? '<small>정답률 ' + w.rate + '%</small>' : '') +
+          : '<span class="aw-sum aw-sum--' + tone(w.hwDone, w.hwDays) + ' num">' + w.hwDone + '/' + w.hwDays + '일 제출' + (w.rate != null ? '<small>' + esc(rl) + ' ' + w.rate + '%</small>' : '') +
             (w.wa != null || w.tc != null ? '<small class="aw-sum__sc">' + [w.wa != null ? '오답정리 평균 ' + w.wa + '점' : '', w.tc != null ? '지문 장악 평균 ' + w.tc + '점' : ''].filter(Boolean).join(' · ') + '</small>' : '') + '</span>') +
       '</div>' +
       /* 🎬 앱 강의 영상 — 날짜 칸에서 빼고 강(회차) 기준 한 줄로 (20261130a · 앱은 언제 열었는지 아직 안 보냄 · 계산 lecDone/lecDays 그대로) */
       (w.allNew ? '' : vidLineHtml(w.lecDone, w.lecDays, pending)) +
-      '<p class="aw-legend">' + esc(LEGEND + (w.days.some(function (d) { return d.hw === 'exempt'; }) ? ' 「면제」인 날은 제출 수에 넣지 않아요.' : '')) + '</p>' +
+      legendHtml(LEGEND + (w.days.some(function (d) { return d.hw === 'exempt'; }) ? ' 「면제」인 날은 제출 수에 넣지 않아요.' : ''), opt) +
       (w.days.some(function (d) { return d.hw === 'onTime' || d.hw === 'late' || d.hw === 'none' || d.hw === 'today'; }) ? '<p class="aw-tap">과제 칸(● △ ✕)을 누르면 그날 활동을 볼 수 있어요</p>' : '') +
       '<div class="hwx" data-hwx hidden></div>' +
     '</div>';
   }
 
   /* 날짜마다 두 줄 (스위치 vid2) — 예전(20261130a 전) 두 줄 표와 같은 모양 · 🎬 표시만 ✓ / ✕ / 빈칸 / 오늘 */
-  function hwSum(w, pending) {
+  /* 기호 설명 — opt.fold(온라인 첫 화면)면 「ⓘ 기호 설명」 한 줄 · 누르면 펼침 (20261205a) · 현강은 예전 그대로 문단 */
+  function legendHtml(t, opt) {
+    if (opt && opt.fold) return '<details class="aw-legend aw-legend--fold"><summary>ⓘ 기호 설명</summary><p>' + esc(t) + '</p></details>';
+    return '<p class="aw-legend">' + esc(t) + '</p>';
+  }
+  function hwSum(w, pending, opt) {
+    var rl = (opt && opt.rateLabel) || '정답률';
     return w.allNew ? '<span class="aw-sum aw-sum--new">신입생</span>'
       : pending && !w.hwDays ? '<span class="aw-sum aw-sum--wait">아직 과제 시작 전</span>'
-      : '<span class="aw-sum aw-sum--' + tone(w.hwDone, w.hwDays) + ' num">' + w.hwDone + '/' + w.hwDays + '일 제출' + (w.rate != null ? '<small>정답률 ' + w.rate + '%</small>' : '') +
+      : '<span class="aw-sum aw-sum--' + tone(w.hwDone, w.hwDays) + ' num">' + w.hwDone + '/' + w.hwDays + '일 제출' + (w.rate != null ? '<small>' + esc(rl) + ' ' + w.rate + '%</small>' : '') +
         (w.wa != null || w.tc != null ? '<small class="aw-sum__sc">' + [w.wa != null ? '오답정리 평균 ' + w.wa + '점' : '', w.tc != null ? '지문 장악 평균 ' + w.tc + '점' : ''].filter(Boolean).join(' · ') + '</small>' : '') + '</span>';
   }
-  function twoRowHtml(w, pending, cols, cells) {
+  function twoRowHtml(w, pending, cols, cells, opt) {
     return '<div class="aw aw--vid2" role="group" aria-label="' + esc(md(w.from) + '~' + md(w.to) + ' 과제 · 영상') + '">' +
       '<div class="aw-grid" style="' + cols + '">' +
         '<span class="aw-head"></span>' +
         w.days.map(function (d) { return '<span class="aw-head aw-day"><b class="num">' + md(d.date).split('/')[1] + '</b>' + d.dow + '</span>'; }).join('') +
         '<span class="aw-head"></span>' +
-        '<span class="aw-label">📝<span class="sr-only"> 과제</span></span>' + cells('hw') + hwSum(w, pending) +
+        '<span class="aw-label">📝<span class="sr-only"> 과제</span></span>' + cells('hw') + hwSum(w, pending, opt) +
         '<span class="aw-label">🎬<span class="sr-only"> 영상</span></span>' + cells('lec') +
         (w.allNew ? '<span class="aw-sum aw-sum--new">신입생</span>'
           : pending && !w.lecDays ? '<span class="aw-sum aw-sum--wait">아직 강의 전</span>'
           : '<span class="aw-sum num">' + w.lecDone + '/' + w.lecDays + '일 시청</span>') +
       '</div>' +
-      '<p class="aw-legend">' + esc(LEGEND2 + (w.days.some(function (d) { return d.hw === 'exempt'; }) ? ' 「면제」인 날은 제출 수에 넣지 않아요.' : '')) + '</p>' +
+      legendHtml(LEGEND2 + (w.days.some(function (d) { return d.hw === 'exempt'; }) ? ' 「면제」인 날은 제출 수에 넣지 않아요.' : ''), opt) +
       (w.days.some(function (d) { return d.hw === 'onTime' || d.hw === 'late' || d.hw === 'none' || d.hw === 'today'; }) ? '<p class="aw-tap">과제 칸(● △ ✕)을 누르면 그날 활동을 볼 수 있어요</p>' : '') +
       '<div class="hwx" data-hwx hidden></div>' +
     '</div>';

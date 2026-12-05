@@ -76,15 +76,15 @@
   function dayN(from, to) { return Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000) + 1; }
   function dotDate(iso) { return iso.slice(0, 4) + '.' + (+iso.slice(5, 7)) + '.' + (+iso.slice(8, 10)); }
   /* 앱 기록상 첫 제출일 — 지금 기록 + 이전 기록(data.old) 의 제출 시각 · 낸 날 칸(정시 · 늦게) 중 가장 이른 날 · 오늘 뒤는 빼고 */
-  function firstRec() {
-    var d = H && H.data, today = H && H.ctx.today, best = '';
-    if (!d || typeof d !== 'object') return '';
-    var o = d.old && typeof d.old === 'object' ? d.old : {};
-    var take = function (iso) { if (isoOk(iso) && (!today || iso <= today) && (!best || iso < best)) best = iso; };
-    [].concat(o.history || [], d.history || d.recent || []).forEach(function (h) { if (h && h.submittedAt) take(kstDay(h.submittedAt)); });
-    [].concat(o.calendar || [], d.calendar || []).forEach(function (c) { if (c && (c.status === 'onTime' || c.status === 'late')) take(String(c.date || '')); });
-    return best;
+  function firstRec() { return H && global.NoteStats ? NoteStats.firstDay(H.data, H.ctx.today) : ''; }      /* 한 곳(note-stats.js · 20261205a) */
+  /* 여러 화면에 같이 나오는 값 (note-stats.js · 20261205a) — 온라인 연속은 완주 달력 · 코치룸과 같은 값 · 배지는 서버 목록(받는 중 「…」) */
+  function NS() { return global.NoteStats; }
+  function runR() {
+    if (!H || !H.data || !isOnline() || !runOn()) return null;
+    try { return H.ctx.run().compute(H.data); } catch (e) { return null; }
   }
+  function streakV() { return NS() ? NS().streak(runR(), H.g) : H.g ? H.g.streak : null; }
+  function badgeTxt() { var b = badgeN(); return NS() ? NS().show(b, !!H.bdgWait) : String(b == null ? 0 : b); }
   function startHtml() {
     var f = firstRec(), t = H.ctx.today;
     if (!f || !isoOk(t)) return '';
@@ -120,16 +120,17 @@
     if (w === 0 || w === 6) return false;
     return (d.calendar || []).some(function (c) { return c && c.date === t && c.status === 'none'; });
   }
-  function badgeN() { var b = H.badges; return b && typeof b === 'object' ? (+b.perfect || 0) + (Array.isArray(b.months) ? b.months.length : 0) : null; }
+  function badgeN() { var x = NS() ? NS().badges(H.badges) : null; return x ? x.total : null; }
   function keepHtml() {
     var g = H.g;
     if (!g || H.loading || !H.data) return '';
     var have = [], f = firstRec(), b = badgeN(), lv = g.level, next = [];
     if (f && isoOk(H.ctx.today)) have.push('시작 ' + dayN(f, H.ctx.today) + '일째');
-    have.push('총 제출 ' + g.total + '개');
+    have.push(lite() ? NS().LABEL.done + ' ' + g.total + '일' : '총 제출 ' + g.total + '개');
     have.push('최장 연속 ' + g.best + '일');
     if (b != null) have.push('배지 ' + b + '개');
-    if (todayOpen()) next.push(isParent() ? '오늘 제출하면 🔥' + (g.streak + 1) + '일 연속' : '오늘 내면 🔥' + (g.streak + 1) + '일');
+    var sk = lite() ? streakV() || 0 : g.streak;
+    if (todayOpen()) next.push(isParent() ? '오늘 제출하면 🔥' + (sk + 1) + '일 연속' : '오늘 내면 🔥' + (sk + 1) + '일');
     if (lv.next) next.push(lv.next + '까지 ' + lv.toNext + ' XP(과제 약 ' + moreHw(lv.toNext) + '개)');
     if (H.q && !H.q.perfect && H.q.toPerfect > 0) next.push('주간 배지까지 ' + H.q.toPerfect + '개');
     return '<div class="gm-keep" id="gmKeep"><p class="gm-keep__h">지금까지 쌓은 것</p><p class="gm-keep__s num">' + esc(have.join(' · ')) + '</p>' +
@@ -141,9 +142,10 @@
      ③ 「👉 눌러서 자세히 보기」 바로가기 4개(2×2) — 달력 · 학습 분석 · 배지 · 완주증 · 풀이 흔적(앱 링크)
      나머지는 탭으로 옮김(지우지 않음) — 달력 탭(완주 현황 · 달력) · 기록 탭 · 분석 탭(학습 분석 · 능력치) · 배지 탭(레벨 · 배지 · 완주증 · 우수 수행) */
   function lite() { return !!(H && isOnline() && runOn() && H.ctx.front); }
+  /* 지금 반 이름 — 한 곳(NoteStats.className) · 반 목록 첫 칸(이름순이라 지난 반)이 아니라 학생 기록의 지금 반 (20261205a) */
   function clsName() {
-    var m = H.ctx.mode ? H.ctx.mode() : null, on = m && m.classes ? m.classes.filter(function (x) { return x.kind === 'online'; })[0] : null;
-    return (on && on.name) || (H.ctx.student || {}).class_name || '';
+    var st = H.ctx.student || {}, m = H.ctx.mode ? H.ctx.mode() : null;
+    return NS() ? NS().className(st, m, H.ctx.today) : st.class_name || '';
   }
   function heroHtml() {
     var c = H.ctx, st = c.student || {}, g = H.g, lv = g ? g.level : G().levelOf(0), f = firstRec(), b = badgeN();
@@ -155,7 +157,7 @@
         '<p class="gm-hero__k">' + esc([role, clsName()].filter(Boolean).join(' · ')) + '</p>' +
         '<b class="gm-hero__n">' + esc(st.name || '') + '</b>' +
         '<p class="gm-hero__l num">' + (f && isoOk(c.today) ? '🏁 마라톤 ' + dayN(f, c.today) + '일째 · ' : '') + '🏆 Lv.' + (lv.i + 1) + ' ' + esc(lv.name) + '</p>' +
-        '<p class="gm-hero__c num"><span>🔥 ' + (g ? g.streak : 0) + '일 연속</span><span>⭐ 배지 ' + (b == null ? 0 : b) + '</span></p>' +
+        '<p class="gm-hero__c num"><span id="gmHeroStreak">🔥 ' + (H.loading && NS() ? NS().WAIT : H.data ? streakV() || 0 : 0) + '일 연속</span><span id="gmHeroBadge">⭐ 배지 ' + badgeTxt() + '</span></p>' +
       '</div>' +
       (global.HubShare && !c.preview ? '<span class="gm-hero__sh">' + HubShare.btnHtml('home') + '</span>' : '') +
     '</section>';
@@ -168,12 +170,12 @@
     var F = global.FinishHub && FinishHub._state ? FinishHub._state() : null;
     return { n: F && F.list ? F.list.length : 0, fresh: global.FinishHub && FinishHub.fresh ? FinishHub.fresh(H) : null };
   }
+  /* 홈 「학습 분석」 카드 글 — 분석 탭 맨 위 첫 숫자(Analysis.first)를 그대로 · 이름도 같게(「최근 4주 정답률 97%」 · 20261205a) */
   function anaLine() {
-    if (!global.Ability || !H.data) return '과제를 내면 열려요';
+    if (!global.Analysis || !Analysis.first || !H.data) return '과제를 내면 열려요';
     try {
-      var c = Ability.view(H.data, H.per || { kind: 'w4' }, H.ctx.today), t = c && c.total;
-      if (!t) return '과제를 내면 열려요';
-      return '정답률 ' + t.rate + '%' + (t.enough ? ' · 능력치 ' + t.grade + '등급' : '');
+      var c = Analysis.first(anaCtx());
+      return c ? c.label + ' ' + c.v + c.unit : '과제를 내면 열려요';
     } catch (e) { return '정답률 · 능력치 보기'; }
   }
   function shortcutsHtml() {
@@ -186,7 +188,7 @@
         '<span class="gm-go__i" aria-hidden="true">' + icon + '</span><b class="gm-go__t">' + t + '</b><span class="gm-go__d">' + esc(d) + '</span>' +
         '<span class="gm-go__b">' + btn + '</span></' + (attrs.href ? 'a' : 'button') + '>';
     };
-    var finT = fi.fresh ? fi.fresh.label + '이 도착했어요' : '배지 ' + (b == null ? 0 : b) + ' · 완주증 ' + fi.n + '장';
+    var finT = fi.fresh ? fi.fresh.label + '이 도착했어요' : '배지 ' + badgeTxt() + ' · 완주증 ' + fi.n + '장';
     return '<section class="gm-gos" id="gmGos" aria-label="눌러서 자세히 보기"><h2 class="gm-h gm-gos__h">👉 눌러서 자세히 보기</h2><div class="gm-gos__g">' +
       card('cal', '📅', '완주 달력', calT, '달력 보기 ›', { go: 'run' }) +
       card('ana', '📈', '학습 분석', anaLine(), '분석 보기 ›', { go: 'ana' }) +
@@ -223,6 +225,13 @@
     if (fi.fresh) store('mhub.finseen.' + H.ctx.code, fi.fresh.key);
     var tb = document.getElementById('tabBest'); if (tb) tb.classList.remove('has-new');
   }
+  /* 온라인 배지 탭 숫자 셋 (20261205a) — 연속은 완주 달력과 같은 값 · 주간 배지는 서버 배지 목록(받는 중 「…」) · 「이번 반 낸 날」(분석 탭 「누적 제출」과 기준이 달라 이름도 다르게) */
+  function liteStats(g) {
+    var sk = H.data ? streakV() : null, bx = NS().badges(H.badges), wk = bx ? bx.weekly : H.bdgWait ? null : g ? g.perfect : null;
+    return (sk > 0 ? statTile('🔥', sk + '일', NS().LABEL.streak) : sk === 0 ? zeroTile('streak') : statTile('🔥', H.loading ? NS().WAIT : '–', NS().LABEL.streak)) +
+      (wk > 0 ? statTile('⭐', wk + '개', '주간 배지') : wk === 0 ? zeroTile('perfect') : statTile('⭐', H.bdgWait ? NS().WAIT : '–', '주간 배지')) +
+      statTile('', g && H.data ? g.total + '일' : H.loading ? NS().WAIT : '–', NS().LABEL.done);
+  }
   function profileHtml(lvAlways) {
     var c = H.ctx, st = c.student || {}, g = H.g, lv = g ? g.level : G().levelOf(0), p = G().clean(H.prof, lv.i);
     /* D-day — 「D-day 문자」 목록(hub_dday)이 있으면 그것 · 그 학생에게 남은 D-day 가 없으면 숨김 · 094 전이면 예전 시험 */
@@ -239,7 +248,7 @@
         (H.prof.can_edit ? '<button type="button" class="gm-ava-btn" data-gm-pick aria-label="캐릭터 고르기">' + ava + '<span class="gm-ava-edit" aria-hidden="true">✎</span></button>' : '<span class="gm-ava-btn is-static">' + ava + '</span>') +
         '<div class="gm-id">' +
           '<b class="gm-name">' + esc(st.name || '') + '</b>' +
-          (st.class_name ? '<span class="gm-cls">' + esc(st.class_name) + '</span>' : '') +
+          ((lite() ? clsName() : st.class_name) ? '<span class="gm-cls">' + esc(lite() ? clsName() : st.class_name) + '</span>' : '') +
           (flag('start') ? safe('start', startHtml) : '') +                                  /* 마라톤 시작 N일째 (20261203b) */
           '<span class="gm-lv" id="gmLevel"><i class="gm-lv__i" aria-hidden="true">' + LV_ICON[lv.i] + '</i><b class="num">Lv.' + (lv.i + 1) + '</b> <span class="gm-lv__n">' + esc(lv.name) + '</span></span>' +
         '</div>' +
@@ -250,9 +259,10 @@
       '</div>' +
       (flag('level') || lvAlways ? safe('level', function () { return levelInfoHtml(lv); }) : '') +       /* 레벨은 이렇게 올라요 (20261203b · 온라인 배지 탭은 늘 · 20261204i) */
       '<div class="gm-stats">' +
+        (lite() ? liteStats(g) :
         (g && g.streak > 0 ? statTile('🔥', g.streak + '일', '연속 제출') : g ? zeroTile('streak') : statTile('🔥', '–', '연속 제출')) +
         (g && g.perfect > 0 ? statTile('⭐', g.perfect + '개', '주간 배지') : g ? zeroTile('perfect') : statTile('⭐', '–', '주간 배지')) +
-        statTile('', g ? g.total + '개' : '–', '총 제출') +
+        statTile('', g ? g.total + '개' : '–', '총 제출')) +
         (dd ? statTile('', esc(dd.badge), dd.name, ' gm-stat--dday') : '') +
       '</div>' +
       (flag('keep') ? safe('keep', keepHtml) : '') +                                       /* 지금까지 쌓은 것 · 다음 한 걸음 (20261203b) */
@@ -348,6 +358,7 @@
   function paintAbility() {
     var host = document.getElementById('gmAbilityHost');
     if (!host || !global.Ability || H.loading || H.data === undefined) return;
+    H.per.exact = lite();
     Ability.mount(host, H.data || {}, { today: H.ctx.today, parent: isParent(), name: (H.ctx.student || {}).name || '', state: H.per, remember: true,
       onKind: function () { paintAnalysis(); if (global.Analysis) Analysis.refresh(); },
       onGo: function () { if (H.ctx.go && !lite()) H.ctx.go('report-cats'); } });   /* 온라인 분석 탭에서는 그 자리 그대로 (레포트 탭 없음 · 20261204i) */
@@ -355,7 +366,7 @@
   /* 「📊 내 학습 분석」 — 능력치 바로 아래 요약 카드 · [자세히 보기] · [▶ 지난주 리캡] (analysis.js · 20261110l) */
   function anaCtx() {
     var c = H.ctx, nm = (c.student || {}).name || '';
-    return { data: H.data || {}, today: c.today, state: H.per, badges: H.badges, scores: H.scores || [], streak: H.g ? H.g.streak : null,
+    return { data: H.data || {}, today: c.today, state: H.per, badges: H.badges, scores: H.scores || [], streak: H.g ? (lite() ? streakV() : H.g.streak) : null, named: lite(),
       parent: isParent(), name: nm,
       onKind: function () { paintAbility(); paintAnalysis(); },
       openSubs: global.SubView && !c.preview ? function (from, to, host) { if (host) SubView.mountHub(host, c.code, from, to); } : null,
@@ -588,7 +599,9 @@
     /* 오답정리 · 지문 장악 점수 (숫자만 · hub_scores · migration-101 전이면 없음) */
     if (ctx.scoresP) ctx.scoresP.then(function (v) { if (H !== mine || !Array.isArray(v) || !v.length) return; H.scores = v; paintAnalysis(); }, function () {});
     loadProfile(ctx).then(function (p) { if (H !== mine) return; H.prof = p || { can_edit: false }; paint(); });
-    if (ctx.badges) ctx.badges.then(function (v) { if (H !== mine || !v) return; H.badges = v; paint(); }, function () {});
+    /* 배지 받는 중이면 학생 카드 · 바로가기 「배지 …」 — 받으면 다시 그림 · 못 받으면 「–」 (0 으로 보였다가 바뀌던 것 · 20261205a) */
+    H.bdgWait = !!ctx.badges;
+    if (ctx.badges) ctx.badges.then(function (v) { if (H !== mine) return; H.bdgWait = false; if (v) H.badges = v; paint(); }, function () { if (H !== mine) return; H.bdgWait = false; paint(); });
     H.dd = null;
     if (ctx.ddayP) ctx.ddayP.then(function (v) {
       if (H !== mine || !v || typeof v !== 'object') return;
@@ -620,7 +633,7 @@
       char: { name: ch.name, src: G().charSrc(ch.id, c.base), mascot: !!ch.mascot, prop: ch.mascot ? '' : (G().PROP_SVG[p.prop] || ''), ring: fr.color },
       level: { n: lv.i + 1, name: lv.name, icon: LV_ICON[lv.i] },
       quest: H.q ? { done: H.q.done, m: H.q.m, perfect: !!H.q.perfect } : null,
-      streak: g ? g.streak || 0 : 0,
+      streak: g ? (lite() ? streakV() : g.streak) || 0 : 0,
       badges: { weekly: +b.perfect || 0, monthly: (b.months || []).length, wrong: +k.wrong || 0, text: +k.text || 0 }
     };
   }

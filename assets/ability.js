@@ -213,9 +213,10 @@
     return '기타';
   }
   /* 문제 수로 무게를 둔 평균 — 기록이 있는 영역만 (영역 목록에는 기록 있는 영역만 들어온다) */
+  /* exact(온라인 · 20261205a) — 영역마다 반올림한 값 대신 반올림 전 합(문제 수 × 정답률)으로 · 분석 탭 「최근 4주 정답률」과 같은 식(NoteStats.wavg) */
   function sumOf(list) {
     var q = 0, s = 0;
-    list.forEach(function (a) { q += a.q; s += a.rate * a.q; });
+    list.forEach(function (a) { q += a.q; s += a.sum != null ? a.sum : a.rate * a.q; });
     if (!q) return null;
     var r = Math.round(s / q);
     return { rate: r, q: q, enough: q >= 5, grade: q >= 5 ? grade(r) : '' };
@@ -284,8 +285,10 @@
     cur.forEach(function (it) { var k = key(it); if (k && !tk[k]) tk[k] = it.top; });
     var areas = sortAreas(Object.keys(g).map(function (k) {
       var x = g[k], y = gp[k];
-      return { name: k, top: tk[k] || k, group: groupOf(tk[k] || k, k), rate: x.rate, q: x.q, enough: x.enough, grade: x.enough ? grade(x.rate) : '',
+      var ar = { name: k, top: tk[k] || k, group: groupOf(tk[k] || k, k), rate: x.rate, q: x.q, enough: x.enough, grade: x.enough ? grade(x.rate) : '',
                delta: x.enough && y && y.enough ? x.rate - y.rate : null };
+      if (opt && opt.exact) ar.sum = x.sum;
+      return ar;
     }));
     var ok = areas.filter(function (a) { return a.enough; });
     var hi = null, lo = null;
@@ -302,9 +305,10 @@
   }
   /* 화면에 쓰는 기간 — 학생이 고르기 전에는 [최근 4주]가 비거나 적으면(문제 5개 미만) 저절로 전체 기간 (20261110l) */
   function view(data, st, today) {
-    var c = compute(data, st.kind, today);
+    var ex = st && st.exact ? { exact: true } : undefined;
+    var c = compute(data, st.kind, today, ex);
     if (!st.picked && c.kind !== 'y1' && c.thin && (c.items || c.src === 'app' || catItems(data).length)) {
-      var y = compute(data, 'y1', today);
+      var y = compute(data, 'y1', today, ex);
       if (y.areas.length) { y.auto = true; return y; }
     }
     return c;

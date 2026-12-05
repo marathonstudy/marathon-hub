@@ -470,13 +470,13 @@
     if (o.parent) {
       var sum = '이번 달 인증 ' + r.okN + '일 · 연속 ' + r.streak + '일 · ' + secLine(r.app);
       return '<section class="gm-card orn-card orn-card--parent" id="ornCard" aria-label="이번 달 요약"><div class="orn-card__h"><h2 class="gm-h">🏁 ' + esc(monthName(r.ym)) + ' 한눈에</h2></div>' +
-        '<p class="orn-sum num">' + esc(sum) + '</p>' + appSegsHtml(r.app) + monthBar(r) + badgesHtml(r.app) +
+        '<p class="orn-sum num">' + esc(sum) + '</p>' + (o.noSegs ? '' : appSegsHtml(r.app)) + monthBar(r) + badgesHtml(r.app) +
         '<p class="orn-kakao">' + KAKAO + '</p>' +
         (o.go ? '<button type="button" class="gm-link orn-card__go" data-orn-go="run">인증 달력 보기 ›</button>' : '') + '</section>';
     }
     var head = '<div class="orn-card__h"><h2 class="gm-h">🏁 ' + esc(monthName(r.ym)) + ' 완주 현황</h2><span class="orn-card__s num">' + r.n + '회차 중 ' + r.okN + '회 정시 인증</span></div>';
     return '<section class="gm-card orn-card" id="ornCard" aria-label="이번 달 완주 현황">' + head +
-      todayCardHtml(r) + appSegsHtml(r.app) + monthBar(r) + badgesHtml(r.app) +
+      todayCardHtml(r) + (o.noSegs ? '' : appSegsHtml(r.app)) + monthBar(r) + badgesHtml(r.app) +
       '<div class="orn-stats"><div class="orn-stat"><span class="orn-stat__i" aria-hidden="true">🔥</span><span><b>연속 인증</b><em class="num">' + r.streak + '일</em></span></div></div>' +
       talkHtml(r, o.base) + NOTE +
       (o.go ? '<button type="button" class="gm-link orn-card__go" data-orn-go="run">완주 달력 보기 ›</button>' : '') +
@@ -704,8 +704,8 @@
     html += '<section class="card orn-rec"><h2 class="card-title">🎯 파트별 정답률 <span class="card-note">지금까지 누적</span></h2>' +
       (list.length ? '<ul class="orn-parts">' + list.map(function (p) {
         return '<li><span class="orn-parts__n">' + esc(p.name) + '</span><span class="orn-bar"><i style="width:' + p.rate + '%"></i></span><b class="num">' + p.rate + '%</b><small class="num">' + p.k + '/' + p.n + '문항</small></li>';
-      }).join('') + '</ul><p class="orn-hint">전체 ' + (tot.n ? Math.round(tot.k / tot.n * 100) : 0) + '% · ' + tot.n + '문항</p>'
-        : rates.length ? '<p class="orn-hint">과제 정답률 평균 ' + Math.round(rates.reduce(function (p, q) { return p + q; }, 0) / rates.length) + '% · ' + rates.length + '개 과제</p>'
+      }).join('') + '</ul><p class="orn-hint">지금까지 정답률 ' + (tot.n ? Math.round(tot.k / tot.n * 100) : 0) + '% · ' + tot.n + '문항</p>'
+        : rates.length ? '<p class="orn-hint">지금까지 과제 정답률 평균 ' + Math.round(rates.reduce(function (p, q) { return p + q; }, 0) / rates.length) + '% · ' + rates.length + '개 과제</p>'
         : '<p class="orn-hint">과제를 내면 파트별 정답률이 쌓여요</p>') + '</section>';
     html += growthHtml(data, r.today, { staff: o.staff });
     if (o.parent) html += fbHtml(data);

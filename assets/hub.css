@@ -869,6 +869,12 @@ label.hub-btn { cursor: pointer; text-align: center; }
 .aw-sum { padding-left: 6px; font-size: 12px; font-weight: 800; color: var(--ink-deep); white-space: nowrap; text-align: right; line-height: 1.25; }
 .aw-sum small { display: block; font-size: 11px; font-weight: 700; color: var(--ink-light); }
 .aw-legend { margin: 6px 0 0; font-size: 11px; line-height: 1.5; color: var(--ink-light); }
+/* 20261205a — 온라인 첫 화면: 기호 설명은 「ⓘ 기호 설명」 한 줄 · 누르면 펼침 */
+.aw-legend--fold summary { display: inline-flex; align-items: center; min-height: 32px; padding: 0 2px; font-size: 12px; font-weight: 700; color: #5A5683; cursor: pointer; list-style: none; }
+.aw-legend--fold summary::-webkit-details-marker { display: none; }
+.aw-legend--fold summary::after { content: ' ▾'; margin-left: 2px; }
+.aw-legend--fold[open] summary::after { content: ' ▴'; }
+.aw-legend--fold p { margin: 2px 0 0; }
 /* 20261130a — 📝 과제 한 줄 표 · 🎬 영상 열어 봄은 표 아래 강 기준 한 줄 */
 .aw-grid--one .aw-cell.aw-wk { grid-row: auto; min-height: 34px; }
 .aw-vid { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 8px 0 0; padding: 7px 10px; border-radius: 10px; background: #F6F5FB; font-size: 12.5px; }
