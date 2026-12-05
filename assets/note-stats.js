@@ -6,7 +6,7 @@
    (문자에 나오는 것은 「n월 풀이 흔적 보기」의 달 하나 — 서버 _class_month(지금 반 이름) · 아래 className 과 같은 반)
    규칙
    · 같은 이름이면 같은 값 — 기간이 다른 숫자는 이름에 기간을 붙인다(「이번 주 정답률」 「최근 4주 정답률」)
-   · 기준이 다른 수는 이름을 다르게 — 「이번 반 낸 날」(지금 반 달력에서 낸 날 수 · 레벨 XP 기준) / 「누적 제출」(옛 반 기록까지 낸 과제 수)
+   · 기준이 다른 수는 이름을 다르게 — 「지금까지 낸 날」(앱 기록 날짜 칸에서 낸 날 수 · 레벨 XP 기준 · 20261206a) / 「누적 제출」(옛 반 기록까지 낸 과제 수)
    · 데이터가 아직 안 왔으면 숫자 대신 「…」(0 으로 보였다가 바뀌지 않게)
    새 데이터를 모으지 않는다 — 이미 받은 앱 기록 · 배지 · 반 종류만. 현강 화면은 이 이름표를 쓰지 않는다(예전 그대로)
    ============================================================ */
@@ -83,10 +83,32 @@
   }
   function marathonDay(data, today) { var f = firstDay(data, today); return f && valid(today) ? dayN(f, today) : null; }
 
-  /* ---------- 연속 — 온라인은 완주 달력 · 코치룸과 같은 값(서버 요약 · 없으면 같은 규칙으로 계산) · 현강은 레벨 계산 값 ---------- */
-  function streak(run, g) {
-    if (run && run.streak != null) return +run.streak || 0;
-    return g ? +g.streak || 0 : null;
+  /* ---------- 연속 — 반이 바뀌어도 이어서 센다 (20261206a · 원장 원칙 「끊고 싶지 않게」) ----------
+     서버 _note_streak(migration-146 · 코치룸 「연속」 · 주간 레포트 #{연속})와 같은 규칙 —
+     앱 기록 날짜 칸(지난 반 기록 old + 지금 기록 · 같은 날은 지금 기록 · 같은 기록 안에서는 뒤의 것)을 오늘부터 거꾸로
+     · 토 · 일 · 면제 · 과제 없는 날(날짜 칸 없음 — 강의 없는 날 · 반 사이 방학) 건너뜀 · 오늘 아직(마감 전)은 건너뜀
+     · 정시 · 늦게 낸 날 +1 · 안 낸 날에서 멈춤 → 지난 반 마지막 날 다음 평일에 지금 반 첫날이 이어지면 끊기지 않음
+     「이번 달 연속」(이번 달 칸만 · OnlineRun.streakOf)은 이름에 「이번 달」을 붙여 따로 둔다 */
+  function streakAll(data, today) {
+    if (!data || typeof data !== 'object' || !valid(today)) return null;
+    var by = {}, o = data.old && typeof data.old === 'object' ? data.old : {};
+    var put = function (c) { if (c && typeof c === 'object' && valid(c.date)) by[c.date] = String(c.status || ''); };
+    (Array.isArray(o.calendar) ? o.calendar : []).forEach(put);
+    (Array.isArray(data.calendar) ? data.calendar : []).forEach(put);
+    var ds = Object.keys(by).filter(function (d) { return d <= today; }).sort().reverse(), n = 0;
+    for (var i = 0; i < ds.length; i++) {
+      var d = ds[i], w = new Date(d + 'T00:00:00Z').getUTCDay(), st = by[d];
+      if (w === 0 || w === 6 || st === 'exempt') continue;
+      if (st === 'onTime' || st === 'late') n++;
+      else if (d === today) continue;
+      else break;
+    }
+    return n;
+  }
+  /* 화면에 쓰는 연속 — 기록이 있으면 streakAll · 없으면 레벨 계산 값(현강 · 예전) */
+  function streak(data, today, g) {
+    var v = streakAll(data, today);
+    return v != null ? v : g ? +g.streak || 0 : null;
   }
 
   /* ---------- 배지 — 서버 배지 목록(주간 + 월간) · 아직 안 왔으면 null ---------- */
@@ -120,7 +142,8 @@
 
   /* ---------- 제출 수 — 이름이 다르면 기준도 다르다 ---------- */
   var LABEL = {
-    done: '이번 반 낸 날',          /* 지금 반 달력에서 낸 날 수 (레벨 XP 기준 · game.js total) */
+    done: '지금까지 낸 날',         /* 앱 기록 날짜 칸 전체에서 낸 날 수 — 레벨 XP 와 같은 기준(game.js total · 20261206a · 예전 이름 「이번 반 낸 날」은 값과 안 맞았음) */
+    monthStreak: '이번 달 연속',    /* 이번 달 칸만 (OnlineRun.streakOf · 「12월 한눈에」) */
     total: '누적 제출',             /* 옛 반 기록까지 낸 과제 수 (분석 탭 · Ability.submitted) */
     weekRate: '이번 주 정답률',
     streak: '연속 제출',
@@ -129,6 +152,6 @@
   function totalAll(data) { return global.Ability && Ability.submitted ? Ability.submitted(data || {}) : null; }
 
   global.NoteStats = { WAIT: WAIT, LABEL: LABEL, className: className, clsShort: clsShort, pastList: pastList, gradeOf: gradeOf, monthOf: monthOf, sameCls: sameCls,
-    firstDay: firstDay, marathonDay: marathonDay, streak: streak, badges: badges, show: show,
+    firstDay: firstDay, marathonDay: marathonDay, streak: streak, streakAll: streakAll, badges: badges, show: show,
     periodName: periodName, rateLabel: rateLabel, wavg: wavg, rate: rate, rateIn: rateIn, totalAll: totalAll };
 })(window);

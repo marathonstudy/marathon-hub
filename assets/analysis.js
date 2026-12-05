@@ -193,6 +193,7 @@
       if (c.status === 'onTime' || c.status === 'late') { run++; if (run > best) best = run; } else if (c.date < today) run = 0;
     });
     var nowRun = o.streak != null ? +o.streak || 0 : run;
+    if (o.named && nowRun > best) best = nowRun;            /* 온라인 — 반 넘어 이어 센 「지금」이 최장보다 길면 최장도 그 값 (20261206a) */
     if (best > 0) out.cards.push({ key: 'streak', label: '연속 제출 최장', v: best, unit: '일', pts: null, delta: null, isNew: nowRun > 0 && nowRun >= best && best >= 5, color: COLORS.streak, sub: nowRun ? '지금 ' + nowRun + '일째' : '' });
     if (subs.length) {
       var cum = [], n = 0, si = 0, ss = subs.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; });

@@ -77,13 +77,10 @@
   function dotDate(iso) { return iso.slice(0, 4) + '.' + (+iso.slice(5, 7)) + '.' + (+iso.slice(8, 10)); }
   /* 앱 기록상 첫 제출일 — 지금 기록 + 이전 기록(data.old) 의 제출 시각 · 낸 날 칸(정시 · 늦게) 중 가장 이른 날 · 오늘 뒤는 빼고 */
   function firstRec() { return H && global.NoteStats ? NoteStats.firstDay(H.data, H.ctx.today) : ''; }      /* 한 곳(note-stats.js · 20261205a) */
-  /* 여러 화면에 같이 나오는 값 (note-stats.js · 20261205a) — 온라인 연속은 완주 달력 · 코치룸과 같은 값 · 배지는 서버 목록(받는 중 「…」) */
+  /* 여러 화면에 같이 나오는 값 (note-stats.js · 20261205a) — 배지는 서버 목록(받는 중 「…」)
+     연속은 반이 바뀌어도 이어서(NoteStats.streakAll · 서버 146 _note_streak 와 같은 규칙 · 코치룸 「연속」과 같은 값 · 20261206a) */
   function NS() { return global.NoteStats; }
-  function runR() {
-    if (!H || !H.data || !isOnline() || !runOn()) return null;
-    try { return H.ctx.run().compute(H.data); } catch (e) { return null; }
-  }
-  function streakV() { return NS() ? NS().streak(runR(), H.g) : H.g ? H.g.streak : null; }
+  function streakV() { return NS() ? NS().streak(H.data, H.ctx.today, H.g) : H.g ? H.g.streak : null; }
   function badgeTxt() { var b = badgeN(); return NS() ? NS().show(b, !!H.bdgWait) : String(b == null ? 0 : b); }
   function startHtml() {
     var f = firstRec(), t = H.ctx.today;
@@ -98,7 +95,7 @@
         '<li>과제 1개 제출 <b class="num">+' + R.hw + ' XP</b>' + (R.late === R.hw ? ' · 늦게 내도 같아요' : ' · 늦게 내면 <b class="num">+' + R.late + ' XP</b>') + '</li>' +
         '<li>주간 배지 — 한 주(수업일 ~ 다음 수업 전날) 과제가 있던 평일을 모두 내면 <b class="num">+' + R.perfect + ' XP</b></li>' +
         '<li>연속 제출 ' + R.streakEvery + '일마다 <b class="num">+' + R.streakBonus + ' XP</b> (주말 · 과제 없던 날 · 면제는 건너뛰어요)</li>' +
-        '<li>XP는 줄지 않아요 · 이번 반 앱 과제 기록으로 세요</li>' +
+        '<li>XP는 줄지 않아요 · ' + (lite() ? '지금까지 낸 앱 과제 기록으로 세요' : '이번 반 앱 과제 기록으로 세요') + '</li>' +   /* 온라인 — 값(앱 기록 전체)에 맞는 말 (20261206a) */
       '</ul>' +
       '<table class="gm-lvinfo__t"><thead><tr><th>레벨</th><th>이름</th><th>필요 XP</th></tr></thead><tbody>' +
         L.map(function (x) {
@@ -127,7 +124,7 @@
     var have = [], f = firstRec(), b = badgeN(), lv = g.level, next = [];
     if (f && isoOk(H.ctx.today)) have.push('시작 ' + dayN(f, H.ctx.today) + '일째');
     have.push(lite() ? NS().LABEL.done + ' ' + g.total + '일' : '총 제출 ' + g.total + '개');
-    have.push('최장 연속 ' + g.best + '일');
+    have.push('최장 연속 ' + (lite() ? Math.max(g.best, streakV() || 0) : g.best) + '일');      /* 온라인 — 반 넘어 이어 센 연속이 더 길면 그 값 (20261206a) */
     if (b != null) have.push('배지 ' + b + '개');
     var sk = lite() ? streakV() || 0 : g.streak;
     if (todayOpen()) next.push(isParent() ? '오늘 제출하면 🔥' + (sk + 1) + '일 연속' : '오늘 내면 🔥' + (sk + 1) + '일');

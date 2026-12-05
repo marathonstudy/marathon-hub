@@ -458,7 +458,7 @@
     var justDone = r.app && r.app.status === 'ok' ? r.app.secs.filter(function (s) { return s.state === 'done' && plus(s.to, 7) >= r.today; }).pop() : null;
     if (justDone) return { who: 'maratoni', t: justDone.no + '구간 결승선 통과! 🏁 박수 짝짝짝, 다음 구간도 같이 뛰어 보자고~' };
     if (last && (last.kind === 'miss' || last.kind === 'late') && r.current) return { who: 'marabugi', t: '어제는 쉬어 갔네요. 괜찮아요, 오늘 한 지문부터 천천히 다시 걸어가요.' };
-    if (r.streak >= 3) return (r.streak % 2) ? { who: 'maratoni', t: '벌써 ' + r.streak + '회 연속! 발바닥에 불붙었다 🔥 이 리듬 그대로 가 보자!' } : { who: 'marabugi', t: r.streak + '회째 이어지고 있어요. 꾸준함이 제일 멀리 가요.' };
+    if (r.streak >= 3) return (r.streak % 2) ? { who: 'maratoni', t: '이번 달 벌써 ' + r.streak + '회 연속! 발바닥에 불붙었다 🔥 이 리듬 그대로 가 보자!' } : { who: 'marabugi', t: '이번 달 ' + r.streak + '회째 이어지고 있어요. 꾸준함이 제일 멀리 가요.' };
     return (+r.today.slice(8) % 2) ? { who: 'maratoni', t: '오늘 지문 한 판 어때? 한 지문이면 몸풀기 끝!' } : { who: 'marabugi', t: '오늘도 한 지문, 한 걸음씩이면 충분해요.' };
   }
   function talkHtml(r, base) {
@@ -468,7 +468,7 @@
   function cardHtml(r, o) {
     o = o || {};
     if (o.parent) {
-      var sum = '이번 달 인증 ' + r.okN + '일 · 연속 ' + r.streak + '일 · ' + secLine(r.app);
+      var sum = '이번 달 인증 ' + r.okN + '일 · 이번 달 연속 ' + r.streak + '일 · ' + secLine(r.app);   /* 「이번 달」 기준이라 이름에 붙임 · 반 넘어 이어 센 연속은 홈 · 배지 탭(NoteStats.streakAll · 20261206a) */
       return '<section class="gm-card orn-card orn-card--parent" id="ornCard" aria-label="이번 달 요약"><div class="orn-card__h"><h2 class="gm-h">🏁 ' + esc(monthName(r.ym)) + ' 한눈에</h2></div>' +
         '<p class="orn-sum num">' + esc(sum) + '</p>' + (o.noSegs ? '' : appSegsHtml(r.app)) + monthBar(r) + badgesHtml(r.app) +
         '<p class="orn-kakao">' + KAKAO + '</p>' +
@@ -477,7 +477,7 @@
     var head = '<div class="orn-card__h"><h2 class="gm-h">🏁 ' + esc(monthName(r.ym)) + ' 완주 현황</h2><span class="orn-card__s num">' + r.n + '회차 중 ' + r.okN + '회 정시 인증</span></div>';
     return '<section class="gm-card orn-card" id="ornCard" aria-label="이번 달 완주 현황">' + head +
       todayCardHtml(r) + (o.noSegs ? '' : appSegsHtml(r.app)) + monthBar(r) + badgesHtml(r.app) +
-      '<div class="orn-stats"><div class="orn-stat"><span class="orn-stat__i" aria-hidden="true">🔥</span><span><b>연속 인증</b><em class="num">' + r.streak + '일</em></span></div></div>' +
+      '<div class="orn-stats"><div class="orn-stat"><span class="orn-stat__i" aria-hidden="true">🔥</span><span><b>이번 달 연속 인증</b><em class="num">' + r.streak + '일</em></span></div></div>' +
       talkHtml(r, o.base) + NOTE +
       (o.go ? '<button type="button" class="gm-link orn-card__go" data-orn-go="run">완주 달력 보기 ›</button>' : '') +
     '</section>';
@@ -699,7 +699,7 @@
       '<section class="card orn-rec"><h2 class="card-title">📒 ' + esc(monthName(r.ym)) + ' 기록</h2>' +
       '<div class="orn-kpis"><div><b class="num">' + r.okN + '회</b><span>정시 인증 (' + r.n + '회차 중)</span></div>' +
       '<div><b class="num">' + (doneN == null ? '확인 전' : doneN + '/3') + '</b><span>완주 구간</span></div>' +
-      '<div><b class="num">' + r.streak + '일</b><span>연속 인증</span></div></div></section>';
+      '<div><b class="num">' + r.streak + '일</b><span>이번 달 연속 인증</span></div></div></section>';
     html += lecVidsHtml(data, r);
     html += '<section class="card orn-rec"><h2 class="card-title">🎯 파트별 정답률 <span class="card-note">지금까지 누적</span></h2>' +
       (list.length ? '<ul class="orn-parts">' + list.map(function (p) {
@@ -741,7 +741,7 @@
         '<b>' + esc(monthName(r.ym)) + '</b><button type="button" class="btn btn--sm" data-orn-sm="' + esc(next) + '"' + (next ? '' : ' disabled') + '>▶</button></div>' +
       '<h4 class="orn-sub">앱 기준 <small>앱과 같은 계산 · 학생 · 학부모 화면에 보이는 것(기준 % 는 직원만)</small></h4>' + appSegsHtml(r.app, { staff: true }) +
       '<h4 class="orn-sub">허브 기준 <small>골든패스 · 사정 인정 반영 · 직원만</small></h4>' + hubSegsHtml(r) +
-      '<p class="orn-hint">골든패스 ' + (r.golden ? esc(mdw(r.golden)) : '안 씀') + ' · 사정 인정 ' + r.exN + '회 · 연속 ' + r.streak + '회</p>' +
+      '<p class="orn-hint">골든패스 ' + (r.golden ? esc(mdw(r.golden)) : '안 씀') + ' · 사정 인정 ' + r.exN + '회 · 이번 달 연속 ' + r.streak + '회</p>' +
       (rows ? '<details class="orn-sdbox"' + (o.openList ? ' open' : '') + '><summary>날짜별 인증 · 사정 인정 체크</summary><ul class="orn-sdl">' + rows + '</ul>' +
         '<p class="orn-hint">시험 등으로 미리 알린 날만 체크해 주세요 · 허브 기준에만 반영돼요(앱 기준 · 학생 화면은 그대로)</p></details>' : '') +
       (o.msg ? '<p class="orn-hint" role="status">' + esc(o.msg) + '</p>' : '') +
