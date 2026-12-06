@@ -194,7 +194,9 @@
     });
     var nowRun = o.streak != null ? +o.streak || 0 : run;
     if (o.named && nowRun > best) best = nowRun;            /* 온라인 — 반 넘어 이어 센 「지금」이 최장보다 길면 최장도 그 값 (20261206a) */
-    if (best > 0) out.cards.push({ key: 'streak', label: '연속 제출 최장', v: best, unit: '일', pts: null, delta: null, isNew: nowRun > 0 && nowRun >= best && best >= 5, color: COLORS.streak, sub: nowRun ? '지금 ' + nowRun + '일째' : '' });
+    /* 루틴 「상위 N%」 꼬리표 (20261206b · 온라인만 · 루틴 3항목만 · 서버가 그 학생 퍼센트만) — 성적 카드(정답률 · 점수)에는 붙이지 않음 */
+    var RT = o.named && NS() && NS().routineTag ? o.routine || null : null, rtag = function (k) { var t = RT ? NS().routineTag(RT, k) : null; return t ? '🏅 상위 ' + t.p + '%' : ''; };
+    if (best > 0) out.cards.push({ key: 'streak', label: '연속 제출 최장', v: best, unit: '일', pts: null, delta: null, isNew: nowRun > 0 && nowRun >= best && best >= 5, color: COLORS.streak, sub: nowRun ? '지금 ' + nowRun + '일째' : '', tag: nowRun ? rtag('streak') : '' });
     if (subs.length) {
       var cum = [], n = 0, si = 0, ss = subs.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; });
       allWeeks.forEach(function (w) { var e = addDays(w, 6); while (si < ss.length && ss[si].date <= e) { n++; si++; } cum.push({ w: w, v: n }); });
@@ -205,7 +207,7 @@
     }
     var b = o.badges || null;
     out.sections.records = {
-      best: best, now: nowRun,
+      best: best, now: nowRun, tags: RT ? ['streak', 'rate', 'done'].map(function (k) { return NS().routineTag(RT, k); }).filter(Boolean) : [],
       perfect: b ? +b.perfect || 0 : null,
       badges: b ? { weekly: +b.perfect || 0, monthly: (b.months || []).length, wrong: +((b.kings || {}).wrong) || 0, text: +((b.kings || {}).text) || 0,
                     weeks: (b.weeks || []).filter(function (x) { return x && x.perfect; }).map(function (x) { return x.lesson || x.week; }),
@@ -362,7 +364,7 @@
     if (AB() && AB().view) return AB().view(ctx.data || {}, st, ctx.today).kind;
     return st.kind || 'w4';
   }
-  function analyze(ctx) { return build(ctx.data, { today: ctx.today, kind: effKind(ctx), badges: ctx.badges, scores: ctx.scores, streak: ctx.streak, named: !!ctx.named }); }
+  function analyze(ctx) { return build(ctx.data, { today: ctx.today, kind: effKind(ctx), badges: ctx.badges, scores: ctx.scores, streak: ctx.streak, named: !!ctx.named, routine: ctx.routine || null }); }
   /* 맨 위 첫 숫자 카드 — 홈 「학습 분석」 바로가기가 같은 값 · 같은 이름을 쓴다 (20261205a) */
   function first(ctx) { var a = analyze(ctx); return a.cards[0] || null; }
   function titleOf(ctx) { return ctx.parent ? '📊 ' + (ctx.name || '') + ' 학생의 학습 분석' : '📊 내 학습 분석'; }
@@ -371,7 +373,7 @@
       (c.isNew ? '<span class="an-newb">NEW 최고 기록!</span>' : '') +
       '<span class="an-card__l">' + esc(c.label) + '</span>' +
       '<span class="an-card__v"><b class="num" data-an-count="' + c.v + '">' + c.v + '</b><small>' + esc(c.unit) + '</small>' + deltaHtml(c.delta) + '</span>' +
-      (c.pts ? spark(c.pts, c.color) : '') + (c.sub ? '<span class="an-card__s">' + esc(c.sub) + '</span>' : '') + '</div>';
+      (c.pts ? spark(c.pts, c.color) : '') + (c.sub ? '<span class="an-card__s">' + esc(c.sub) + (c.tag ? ' <span class="an-rtag">' + esc(c.tag) + '</span>' : '') + '</span>' : '') + '</div>';
   }
   function summaryHtml(ctx, a) {
     if (!a.cards.length) return '';
@@ -522,12 +524,13 @@
     var r = a.sections.records, b = r.badges, it = [];
     if (r.best) it.push([r.best + '일', '연속 제출 최장']);
     if (r.now) it.push([r.now + '일', '지금 연속']);
+    var tg = r.tags || [], tagHtml = tg.length ? '<p class="an-rtags">' + tg.map(function (t) { return '<span class="an-rtag">🏅 ' + esc(t.text) + '</span>'; }).join('') + '</p>' : '';
     if (r.perfect != null) it.push([r.perfect + '주', '퍼펙트 위크']);
     var badges = b ? [['⭐', '주간 배지', b.weekly, b.weeks], ['🏅', '월간 배지', b.monthly, b.months.map(function (m) { return m + '-01'; })],
       ['📝', '오답정리왕', b.wrong, b.kings.filter(function (k) { return k.kind === 'wrong'; }).map(function (k) { return k.lesson; })],
       ['🔍', '지문장악왕', b.text, b.kings.filter(function (k) { return k.kind === 'text'; }).map(function (k) { return k.lesson; })]].filter(function (x) { return x[2] > 0; }) : [];
-    if (!it.length && !badges.length) return '';
-    return '<section class="an-sec" id="anSec-records"><h3 class="an-sec__t">🏆 기록</h3>' + (it.length ? statsHtml(it) : '') +
+    if (!it.length && !badges.length && !tagHtml) return '';
+    return '<section class="an-sec" id="anSec-records"><h3 class="an-sec__t">🏆 기록</h3>' + (it.length ? statsHtml(it) : '') + tagHtml +
       (badges.length ? '<ul class="an-badges">' + badges.map(function (x) {
         return '<li><span class="an-bd__i" aria-hidden="true">' + x[0] + '</span><b>' + esc(x[1]) + ' <span class="num">' + x[2] + '</span></b>' +
           (x[3] && x[3].length ? '<span class="an-bd__w num">' + x[3].slice(-6).map(function (d) { return x[1] === '월간 배지' ? (+String(d).slice(5, 7)) + '월' : md(String(d)); }).join(' · ') + (x[3].length > 6 ? ' …' : '') + '</span>' : '') + '</li>';

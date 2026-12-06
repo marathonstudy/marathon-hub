@@ -52,9 +52,31 @@
     var sn = global.OnlineRun && OnlineRun.shortName ? OnlineRun.shortName(raw, m) : '';
     return sn && sn !== m + '월' ? sn : raw.slice(0, 12) || m + '월';
   }
+  /* 지난 달 풀이 흔적 · 같이 듣는 반 나누기 (20261206b) — 지금 반(이름이 같거나 · 같은 달 같은 학년)은 빼고
+     · 지금 같이 듣는 다른 반(겸반 · 같은 달 반 · cur.also 이름)은 「같이 듣는 반」 줄로 · 「지난 달 풀이 흔적」에는 끝난 반만
+     list = [{ label, title, m, url }] · cur = { m, names: [지금 반 이름들], also: [같이 듣는 다른 반 이름들] } → { past: [{ url, name, m }], now: [...] } */
+  function splitPast(list, cur) {
+    cur = cur || {};
+    var also = (cur.also || []).filter(Boolean);
+    var nowOf = function (x) {
+      if (also.some(function (n) { return sameCls(n, x.title) || sameCls(n, x.label); })) return true;
+      var xm = x.m || monthOf(x.title || x.label);
+      return !!(cur.m && xm && xm === cur.m);
+    };
+    var rest = pastList(list, cur, true), now = [], past = [];
+    rest.forEach(function (x) { (nowOf(x.src) ? now : past).push(x); });
+    var nm = function (arr) {
+      return arr.map(function (x) {
+        var y = x.src, s = y.title || y.label || '', xm = y.m || monthOf(s);
+        var many = !!xm && (arr === now || arr.filter(function (z) { return (z.src.m || monthOf(z.src.title || z.src.label)) === xm; }).length > 1);
+        return { url: x.url, name: clsShort(s, xm, many) || (arr === now ? '같이 듣는 반' : '지난 반'), m: xm };
+      });
+    };
+    return { past: nm(past), now: nm(now) };
+  }
   /* 지난 달 풀이 흔적 목록 — 지금 반(이름이 같거나 · 같은 달 같은 학년)은 빼고 · 이름은 clsShort
      list = [{ label, title, m, url }] · cur = { m, names: [지금 반 이름들] } */
-  function pastList(list, cur) {
+  function pastList(list, cur, raw) {
     cur = cur || {};
     var names = (cur.names || []).filter(Boolean), cg = names.map(gradeOf).filter(Boolean)[0] || '';
     var isCur = function (x) {
@@ -64,6 +86,7 @@
       return !!(cur.m && xm === cur.m && gradeOf(nm) === cg);
     };
     var rest = (list || []).filter(function (x) { return x && x.url && !isCur(x); });
+    if (raw) return rest.map(function (x) { return { url: x.url, src: x }; });
     return rest.map(function (x) {
       var nm = x.title || x.label || '', xm = x.m || monthOf(nm);
       var many = !!xm && (xm === cur.m || rest.filter(function (y) { return (y.m || monthOf(y.title || y.label)) === xm; }).length > 1);
@@ -151,7 +174,45 @@
   };
   function totalAll(data) { return global.Ability && Ability.submitted ? Ability.submitted(data || {}) : null; }
 
+  /* ---------- 그 달 낸 날 (20261206b) — 같은 날 · 같은 과제는 한 번(낸 날 기준) · 주중(월~금)만 ----------
+     앱 기록 날짜 칸(지난 반 기록 + 지금 기록 · 같은 날은 지금 기록) — 정시 · 늦게 낸 날 / 그중 정시 · 면제 · 토 · 일 · 앞으로 날은 뺌
+     「n월 활동 한눈에」 숙제 제출 · 정시 제출 · 달력 「이번 달 인증」 · 서버 요약표 month_done 과 같은 기준(토 · 일은 ✓ 만 · 세지 않음) */
+  function weekday(d) { var w = new Date(d + 'T00:00:00Z').getUTCDay(); return w !== 0 && w !== 6; }
+  function monthDays(data, ym, today) {
+    if (!data || typeof data !== 'object' || !/^\d{4}-\d{2}$/.test(String(ym || ''))) return { done: 0, on: 0 };
+    var by = {}, o = data.old && typeof data.old === 'object' ? data.old : {};
+    var put = function (c) { if (c && typeof c === 'object' && valid(c.date)) by[c.date] = String(c.status || ''); };
+    (Array.isArray(o.calendar) ? o.calendar : []).forEach(put);
+    (Array.isArray(data.calendar) ? data.calendar : []).forEach(put);
+    var done = 0, on = 0;
+    Object.keys(by).forEach(function (d) {
+      if (d.slice(0, 7) !== ym || (valid(today) && d > today) || !weekday(d)) return;
+      if (by[d] === 'onTime' || by[d] === 'late') { done++; if (by[d] === 'onTime') on++; }
+    });
+    return { done: done, on: on };
+  }
+
+  /* ---------- 루틴 「상위 N%」 꼬리표 (20261206b · 원장 결정 · 서버 migration-147 _routine_pct) ----------
+     학생 · 학부모 화면에 순위 · 비교는 넣지 않는다 — 한 가지 예외: 잘하는 학생에게만 칭찬 꼬리표
+     · 루틴(노력) 3항목만 — 연속 제출 · 이번 달 정시 제출률 · 지금까지 낸 날 (정답률 · 점수 · 능력치 같은 성적 항목은 절대 안 씀)
+     · 서버가 그 학생 퍼센트만 보냄(다른 학생 값 · 인원수 없음) · 상위 5 · 10 · … · 30% 일 때만 · 밖이면 아무것도 안 보임(낮은 쪽을 알리는 말은 쓰지 않음) */
+  var ROUTINE = { streak: '연속 제출', rate: '이번 달 정시 제출률', done: '지금까지 낸 날' };
+  var RKEYS = ['streak', 'rate', 'done'];
+  function pctOk(v) { v = +v; return isFinite(v) && v >= 5 && v <= 30 && v % 5 === 0 ? v : null; }
+  function routineTag(p, key) {
+    if (!p || typeof p !== 'object' || !ROUTINE[key]) return null;
+    var v = pctOk(p[key]);
+    return v == null ? null : { key: key, p: v, label: ROUTINE[key], text: ROUTINE[key] + ' 상위 ' + v + '%' };
+  }
+  /* 가장 좋은 항목 하나 (퍼센트가 작은 것 · 같으면 연속 → 정시 → 낸 날 순) */
+  function routineBest(p) {
+    var best = null;
+    RKEYS.forEach(function (k) { var t = routineTag(p, k); if (t && (!best || t.p < best.p)) best = t; });
+    return best;
+  }
+
   global.NoteStats = { WAIT: WAIT, LABEL: LABEL, className: className, clsShort: clsShort, pastList: pastList, gradeOf: gradeOf, monthOf: monthOf, sameCls: sameCls,
+    splitPast: splitPast, monthDays: monthDays, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
     firstDay: firstDay, marathonDay: marathonDay, streak: streak, streakAll: streakAll, badges: badges, show: show,
     periodName: periodName, rateLabel: rateLabel, wavg: wavg, rate: rate, rateIn: rateIn, totalAll: totalAll };
 })(window);

@@ -119,6 +119,7 @@
         return sb().rpc('staff_hub_class_mode', { p_student: cur.sid }).then(function (r) { return r.error || !r.data || !r.data.ok ? local() : r.data; }, local);
       }
       if (name === 'hub_online_stats') return sb().rpc('staff_hub_online_stats', { p_student: cur.sid }).then(function (r) { return r.error ? null : r.data; }, function () { return null; });
+      if (name === 'hub_routine_pct') return sb().rpc('staff_hub_routine_pct', { p_student: cur.sid }).then(function (r) { return r.error ? null : r.data; }, function () { return null; });   /* 20261206b · 147 전이면 꼬리표 없음 */
       if (name === 'hub_best') return sb().rpc('staff_hub_best', { p_student: cur.sid }).then(function (r) { return r.error ? null : r.data; }, function () { return null; });
       /* 학습 분석 점수 (101) — 직원 함수로 */
       if (name === 'hub_scores') return sb().rpc('staff_scores', { p_student: cur.sid }).then(function (r) { return r.error ? null : r.data; }, function () { return null; });

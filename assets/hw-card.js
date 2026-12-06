@@ -37,7 +37,17 @@
     if (!p) return t || '숙제';
     return [p.genre === 'read' ? '독서' : p.genre === 'lit' ? '문학' : '', p.part, clean(p.rest)].filter(Boolean).join(' · ');
   }
-  function all(data) { return [].concat((data && data.old && data.old.history) || [], (data && (data.history || data.recent)) || []).filter(function (h) { return h && typeof h === 'object'; }); }
+  /* 옛 반 기록 + 지금 기록 — 같은 과제(같은 id · 같은 낸 시각)가 양쪽에 오면 한 번만(지금 기록 쪽 · 20261206b) */
+  function all(data) {
+    var list = [].concat((data && data.old && data.old.history) || [], (data && (data.history || data.recent)) || []).filter(function (h) { return h && typeof h === 'object'; });
+    var seen = {}, out = [];
+    for (var i = list.length - 1; i >= 0; i--) {
+      var h = list[i], k = (h.id != null ? 'i' + h.id : 't' + String(h.title || '') + '|' + (h.order || '')) + '|' + String(h.submittedAt || '');
+      if (seen[k]) continue;
+      seen[k] = 1; out.unshift(h);
+    }
+    return out;
+  }
   /* 그 숙제의 날짜(지문 날짜) — 강 번호의 반 달력 날짜 → 이름 안 날짜 → 낸 날 */
   function dayOf(h, data) {
     var A = AW();
@@ -278,7 +288,11 @@
   /* 이번 달 활동 한눈에 (온라인 기록 탭) — 숙제 제출 · 정시 · 영상 · 필기노트 · 선생님 피드백 · 스스로 쓴 칭찬/발전 · 점수 평균 · 날짜별 추이 · 숙제 카드(최신순) */
   function monthHtml(data, ym, today) {
     var from = ym + '-01', to = ym + '-31', its = all(data).filter(function (h) { var d = dayOf(h, data); return h.submittedAt && d >= from && d <= to; });
-    var on = its.filter(function (h) { return !h.late; }).length, fb = its.filter(function (h) { return txt(h.fb); }).length;
+    var fb = its.filter(function (h) { return txt(h.fb); }).length;
+    /* 20261206b — 숙제 제출 · 정시 제출은 낸 날 기준(같은 날 · 같은 과제 한 번 · 주중만 · NoteStats.monthDays = 달력 「이번 달 인증」과 같은 기준)
+       예전에는 숙제 한 건마다 세어(옛 반 기록 · 지금 기록에 같은 과제 · 하루 여러 건) 5일 낸 학생이 「8회」로 보였다 */
+    var NS = global.NoteStats, md0 = NS && NS.monthDays ? NS.monthDays(data, ym, today) : null;
+    var dn = md0 ? md0.done : its.length, on = md0 ? md0.on : its.filter(function (h) { return !h.late; }).length, unit = md0 ? '일' : '회';
     var self = its.reduce(function (s, h) { return s + (txt(h.sp) ? 1 : 0) + (txt(h.im) ? 1 : 0); }, 0);
     var cal = {}; ((data && data.calendar) || []).forEach(function (c) { if (c && c.order && String(c.date || '').slice(0, 7) === ym && (!today || c.date <= today)) cal[c.order] = c.date; });
     var vids = 0, notes = 0, anyNote = false;
@@ -292,7 +306,7 @@
     var k = function (v, label) { return '<div><b class="num">' + v + '</b><span>' + esc(label) + '</span></div>'; };
     var mon = (+ym.slice(5, 7)) + '월';
     var html = '<section class="card hwm"><h2 class="card-title">🗂️ ' + esc(mon) + ' 활동 한눈에</h2><div class="hwm-k">' +
-      k(its.length + '회', '숙제 제출') + k(on + '회', '정시 제출') + k(vids + '편', '🎬 강의 영상 열어 봄') + (anyNote ? k(notes + '회', '필기노트 열어 봄') : '') +
+      k(dn + unit, '숙제 제출') + k(on + unit, '정시 제출') + k(vids + '편', '🎬 강의 영상 열어 봄') + (anyNote ? k(notes + '회', '필기노트 열어 봄') : '') +
       k(fb + '개', '선생님 피드백') + k(self + '개', '스스로 쓴 칭찬 · 발전') + '</div>';
     if (av.wa || av.tc) {
       var days = {};

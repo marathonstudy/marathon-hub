@@ -201,7 +201,7 @@
         /* 20261204d · 141 — 마감(그날 밤 12시) 전 오늘 회차를 아직 안 냈으면 뺌 */
         var tc = cal && cal[today], tOrd = tc && !(tc.status === 'onTime' || tc.status === 'late') ? +tc.order || 0 : 0;
         /* 20261204f · 서버 143 — 미리 열린 날(반 시작일 전 · 12월 반의 11/30)에 걸린 강은 뺌(기록은 그대로) */
-        var pre = {}; Object.keys(cal || {}).forEach(function (d) { if (d < info.openDate && +cal[d].order > 0) pre[+cal[d].order] = 1; });
+        var pre = {}; Object.keys(cal || {}).forEach(function (d) { if ((d < info.openDate || isWeekend(d)) && +cal[d].order > 0) pre[+cal[d].order] = 1; });   /* 20261206b · 147 — 토 · 일 강도 뺌(주중만) */
         g.lectures.forEach(function (l) { if (l.raw >= s.s && l.raw <= s.e && !(tOrd > 0 && +l.order === tOrd) && !pre[+l.order]) { n += +l.hwTotal || 0; on += +l.hwOnTime || 0; } });
         rate = n > 0 ? Math.round(on / n * 100) : 0;
       }
@@ -278,14 +278,15 @@
     var all = datesOf(ym), inCal = all.filter(function (d) { return ix.cal[d]; });
     var empty = !inCal.length;
     /* 반 달력 (20261118d · 서버 _online_calc 와 같은 규칙) — 학생 본인 기록의 날짜 칸이 아니라
-       평일 전부 + 주말은 같은 반 누구든 숙제가 있던 날(o.extra · 서버 online_class_extra) · 앱 반 정보가 다 있으면 그 기간 안만
+       평일 전부(20261206b · 147 부터 주말은 세지 않음 · o.extra 는 받기만) · 앱 반 정보가 다 있으면 그 기간 안만
        학생마다 그 달 1일 또는 앱 기록 첫날 중 늦은 날부터 · 기록이 빠진 날은 「안 냄」 */
     var extra = {}; (o.extra || []).forEach(function (d) { if (valid(d)) extra[d] = 1; });
     var join = Object.keys(ix.cal).filter(function (d) { return +ix.cal[d].order > 0; }).sort()[0] || '';
     var app0 = appOf(data, ym, today), rOpen = app0 && valid(app0.open) ? app0.open : '', rClose = app0 && valid(app0.close) ? app0.close : '';
     var days = all.map(function (d) {
       var c = ix.cal[d] || null, order = c ? +c.order || 0 : 0, h = order ? ix.hist[String(order)] : null, l = order ? ix.lec[String(order)] : null;
-      var counted0 = (!isWeekend(d) || extra[d] || (!!c && order > 0)) && (!rOpen || d >= rOpen) && (!rClose || d <= rClose);
+      /* 20261206b · 서버 147 — 주중(월~금)만 센다 · 토 · 일은 앱에 내면 ✓ 만(제출 수 · 구간 · 제출률 · 연속에 넣지 않음 · 기호 설명 · 환급 기준과 같음) */
+      var counted0 = !isWeekend(d) && (!rOpen || d >= rOpen) && (!rClose || d <= rClose);
       var counted = counted0 && (!join || d >= join);
       var x = { date: d, dow: dowOf(d), counted: counted, order: order, day: (h && +h.day > 0 ? +h.day : order ? (ix.rank[String(order)] || order % 1000) : 0), title: h ? String(h.title || '') : '',
                 pre: counted0 && !counted,                                         /* 합류 전 (지문 목록 「합류 전」 · 20261120d) */
@@ -293,7 +294,7 @@
                 genre: h && h.parts && h.parts[0] && h.parts[0].c ? String(h.parts[0].c) : '', correct: h && h.total ? +h.correct || 0 : null, total: h && h.total ? +h.total : null,
                 at: h && h.submittedAt ? kst(h.submittedAt) : null, quiz: h && typeof h.quiz === 'boolean' ? h.quiz : null,
                 vids: l && +l.videosTotal > 0 ? { done: +l.videosDone || 0, total: +l.videosTotal } : null, kind: 'off' };
-      if (!counted) { x.kind = c || isWeekend(d) ? 'weekend' : 'off'; return x; }
+      if (!counted) { x.kind = c || isWeekend(d) ? 'weekend' : 'off'; if (isWeekend(d) && c && (c.status === 'onTime' || c.status === 'late') && d <= today) x.wkDone = true; return x; }
       var st = c ? c.status : 'none';
       x.st = st;
       if (st === 'onTime') x.kind = 'ok';
@@ -607,9 +608,9 @@
     r.days.forEach(function (x) {
       var K = KIND[x.kind] || KIND.off, on = o.open === x.date;
       cells.push('<button type="button" class="orn-cal__c orn-k--' + K.c + (x.segStart ? ' is-segstart' : '') + (x.date === r.today ? ' is-today' : '') + (on ? ' is-open' : '') + '" data-orn-day="' + x.date + '"' +
-        ' aria-label="' + esc(mdw(x.date) + (K.t ? ' ' + K.t : '') + (x.seg ? ' · ' + x.seg + '구간' : '')) + '"' + (on ? ' aria-pressed="true"' : '') + '>' +
+        ' aria-label="' + esc(mdw(x.date) + (x.wkDone ? ' 주말 자율 과제 냄 ✓' : K.t ? ' ' + K.t : '') + (x.seg ? ' · ' + x.seg + '구간' : '')) + '"' + (on ? ' aria-pressed="true"' : '') + '>' +
         (x.segStart ? '<span class="orn-cal__sg">' + x.segStart + '구간</span>' : '') +
-        '<b class="num">' + (+x.date.slice(8)) + '</b><span class="orn-cal__i" aria-hidden="true">' + (K.i || '') + '</span>' + (V2 ? vidMark(x, r.today) : '') + '</button>');
+        '<b class="num">' + (+x.date.slice(8)) + '</b><span class="orn-cal__i" aria-hidden="true">' + (x.wkDone ? '✓' : K.i || '') + '</span>' + (V2 ? vidMark(x, r.today) : '') + '</button>');
     });
     var open = o.open ? r.days.filter(function (x) { return x.date === o.open; })[0] : null;
     return '<section class="card orn-calbox" id="ornCal">' +
@@ -652,7 +653,7 @@
   }
   function dayBase(x, noVid) {
     var K = KIND[x.kind] || KIND.off, rows = [];
-    if (!x.counted) rows.push(x.kind === 'weekend' ? '숙제가 없는 날이에요' + (isWeekend(x.date) ? ' · 주말 자율 과제(어휘테스트 · 모의고사)' : '') : '지문이 없는 날이에요');
+    if (!x.counted) rows.push(x.wkDone ? '주말 자율 과제를 냈어요 ✓ · 제출 수 · 구간 · 연속은 주중(월~금)만 세요' : x.kind === 'weekend' ? '숙제가 없는 날이에요' + (isWeekend(x.date) ? ' · 주말 자율 과제(어휘테스트 · 모의고사)' : '') : '지문이 없는 날이에요');
     else {
       var its = (x.items || []).filter(function (it) { return it && it.title; });
       if (its.length > 1) its.forEach(function (it) { rows.push('<b>' + esc(cleanTitle(it.title)) + '</b>' + (it.submittedAt ? '' : ' <small>미제출</small>')); });

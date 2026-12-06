@@ -144,6 +144,11 @@
     var st = H.ctx.student || {}, m = H.ctx.mode ? H.ctx.mode() : null;
     return NS() ? NS().className(st, m, H.ctx.today) : st.class_name || '';
   }
+  /* 루틴 「상위 N%」 꼬리표 (20261206b) — 온라인 홈 학생 카드 꼬리표 줄에 가장 좋은 항목 하나만 · 상위 30% 밖 · 받기 전 · 현강은 아무것도 없음 */
+  function heroTag() {
+    var t = lite() && NS() && NS().routineBest ? NS().routineBest(H.rpct) : null;
+    return t ? '<span id="gmHeroTag" class="gm-hero__tag">🏅 ' + esc(t.text) + '</span>' : '';
+  }
   function heroHtml() {
     var c = H.ctx, st = c.student || {}, g = H.g, lv = g ? g.level : G().levelOf(0), f = firstRec(), b = badgeN();
     var base = (c.base || '../assets/chars/');
@@ -154,7 +159,7 @@
         '<p class="gm-hero__k">' + esc([role, clsName()].filter(Boolean).join(' · ')) + '</p>' +
         '<b class="gm-hero__n">' + esc(st.name || '') + '</b>' +
         '<p class="gm-hero__l num">' + (f && isoOk(c.today) ? '🏁 마라톤 ' + dayN(f, c.today) + '일째 · ' : '') + '🏆 Lv.' + (lv.i + 1) + ' ' + esc(lv.name) + '</p>' +
-        '<p class="gm-hero__c num"><span id="gmHeroStreak">🔥 ' + (H.loading && NS() ? NS().WAIT : H.data ? streakV() || 0 : 0) + '일 연속</span><span id="gmHeroBadge">⭐ 배지 ' + badgeTxt() + '</span></p>' +
+        '<p class="gm-hero__c num"><span id="gmHeroStreak">🔥 ' + (H.loading && NS() ? NS().WAIT : H.data ? streakV() || 0 : 0) + '일 연속</span><span id="gmHeroBadge">⭐ 배지 ' + badgeTxt() + '</span>' + heroTag() + '</p>' +
       '</div>' +
       (global.HubShare && !c.preview ? '<span class="gm-hero__sh">' + HubShare.btnHtml('home') + '</span>' : '') +
     '</section>';
@@ -363,7 +368,7 @@
   /* 「📊 내 학습 분석」 — 능력치 바로 아래 요약 카드 · [자세히 보기] · [▶ 지난주 리캡] (analysis.js · 20261110l) */
   function anaCtx() {
     var c = H.ctx, nm = (c.student || {}).name || '';
-    return { data: H.data || {}, today: c.today, state: H.per, badges: H.badges, scores: H.scores || [], streak: H.g ? (lite() ? streakV() : H.g.streak) : null, named: lite(),
+    return { data: H.data || {}, today: c.today, state: H.per, badges: H.badges, scores: H.scores || [], streak: H.g ? (lite() ? streakV() : H.g.streak) : null, named: lite(), routine: lite() ? H.rpct || null : null,
       parent: isParent(), name: nm,
       onKind: function () { paintAbility(); paintAnalysis(); },
       openSubs: global.SubView && !c.preview ? function (from, to, host) { if (host) SubView.mountHub(host, c.code, from, to); } : null,
@@ -597,6 +602,7 @@
     if (ctx.scoresP) ctx.scoresP.then(function (v) { if (H !== mine || !Array.isArray(v) || !v.length) return; H.scores = v; paintAnalysis(); }, function () {});
     loadProfile(ctx).then(function (p) { if (H !== mine) return; H.prof = p || { can_edit: false }; paint(); });
     /* 배지 받는 중이면 학생 카드 · 바로가기 「배지 …」 — 받으면 다시 그림 · 못 받으면 「–」 (0 으로 보였다가 바뀌던 것 · 20261205a) */
+    if (ctx.routine) ctx.routine.then(function (v) { if (H !== mine) return; H.rpct = v && typeof v === 'object' ? v : null; if (H.rpct) paint(); }, function () { /* 꼬리표 없이 그대로 */ });
     H.bdgWait = !!ctx.badges;
     if (ctx.badges) ctx.badges.then(function (v) { if (H !== mine) return; H.bdgWait = false; if (v) H.badges = v; paint(); }, function () { if (H !== mine) return; H.bdgWait = false; paint(); });
     H.dd = null;

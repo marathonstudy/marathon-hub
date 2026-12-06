@@ -1017,16 +1017,22 @@
     return sn || '지난 반';
   }
   /* 지난 달 목록 (20261205a · NoteStats.pastList) — 지금 반(이름이 같거나 같은 달 같은 학년)은 빼고 · 같은 달 반이 여럿이면 「12월 예비고3」 */
-  function pastL() {
-    if (!global.NoteStats) return PAST.list.map(function (x) { return { url: x.url, name: pastName(x, PAST.list) }; });
-    return NoteStats.pastList(PAST.list, { m: PAST.m, names: [PAST.name, PAST.cls] });
+  /* 20261206b — 지금 같이 듣는 다른 반(겸반)은 「같이 듣는 반」 줄로 따로 · 「지난 달 풀이 흔적」에는 끝난 반만 (NoteStats.splitPast) */
+  function pastSplit() {
+    if (!global.NoteStats) return { past: PAST.list.map(function (x) { return { url: x.url, name: pastName(x, PAST.list) }; }), now: [] };
+    var also = (MODE.classes || []).filter(function (c) { return c && c.kind === 'online' && c.name && PAST.m && NoteStats.monthOf(c.name) === PAST.m && !NoteStats.sameCls(c.name, PAST.name) && !NoteStats.sameCls(c.name, PAST.cls); })
+      .map(function (c) { return c.name; });
+    var cur = { m: PAST.m, names: [PAST.name, PAST.cls], also: also };
+    return NoteStats.splitPast ? NoteStats.splitPast(PAST.list, cur) : { past: NoteStats.pastList(PAST.list, cur), now: [] };
   }
+  function pastL() { return pastSplit().past; }
   function pastInner() {
-    var L = pastL();
-    if (!L.length) return '';
+    var S = pastSplit(), L = S.past;
+    if (!L.length && !S.now.length) return '';
     var a = function (x) { return '<a class="ap-past__a" href="' + esc(safeUrl(x.url)) + '" target="_blank" rel="noopener">' + esc(x.name) + ' ↗</a>'; };
-    return '<span class="ap-past__t">지난 달 풀이 흔적</span>' + L.slice(0, 3).map(a).join('') +
-      (L.length > 3 ? '<details class="ap-past__more"><summary>더 보기 ▾</summary>' + L.slice(3).map(a).join('') + '</details>' : '');
+    return (S.now.length ? '<span class="ap-past__line ap-past__line--now"><span class="ap-past__t">같이 듣는 반</span>' + S.now.map(a).join('') + '</span>' : '') +
+      (L.length ? '<span class="ap-past__line"><span class="ap-past__t">지난 달 풀이 흔적</span>' + L.slice(0, 3).map(a).join('') +
+      (L.length > 3 ? '<details class="ap-past__more"><summary>더 보기 ▾</summary>' + L.slice(3).map(a).join('') + '</details>' : '') + '</span>' : '');
   }
   function pastHtml() { return '<p class="ap-past" data-ap-past>' + pastInner() + '</p>'; }
   function paintPast() {
@@ -1923,6 +1929,8 @@
           mogo: function () { return MOGO && !MOGO.failed ? MOGO : null; },
           latestVideo: function () { var x = videoWeeks()[0]; return x ? { label: weekName(x.w.week_start) } : null; },
           badges: rpc('hub_badges', { p_code: h.code }).catch(function () { return null; }),
+          /* 루틴 「상위 N%」 꼬리표 (20261206b · migration-147 hub_routine_pct) — 그 학생 퍼센트만 · 온라인 화면만 씀 · 147 전이면 조용히 없음 */
+          routine: rpc('hub_routine_pct', { p_code: h.code }).catch(function () { return null; }),
           appFail: function () { return !!APP.fail; }, appRetry: function () { APP.p = null; APP.fail = false; },
           run: function () { return global.OnlineRun && MODE.online ? { compute: function (data) { return runOf(data); }, parent: d.role !== 'student' } : null; },
           /* 온라인 첫 화면 (20261204f) — ① 원형 3개 ② 이번 주 ③ 날짜별 달력(현강 틀) → 겹치는 문장형 카드(접음) → ④ 앱 링크 카드 · 현강은 쓰지 않음 */
@@ -2880,7 +2888,7 @@
   }
   function appMoreHtml(app, small, warn) {
     if (!PV && global.AppMode && global.AppMode.on) return '';         /* 앱 안 모드 — 이미 앱 안이라 그리지 않음 (20261204b) */
-    if (!(app && app.linked && app.share_url)) return small || !pastL().length ? '' : '<div class="ap-more ap-more--past"><div class="ap-more__t"><b class="ap-more__h">지난 달 풀이 흔적</b><p>' + APP_MORE + '</p></div>' + pastHtml() + '</div>';
+    if (!(app && app.linked && app.share_url)) return small || !(pastL().length || pastSplit().now.length) ? '' : '<div class="ap-more ap-more--past"><div class="ap-more__t"><b class="ap-more__h">지난 달 풀이 흔적</b><p>' + APP_MORE + '</p></div>' + pastHtml() + '</div>';
     return appMoreOne(app, small, warn);
   }
   function appMoreOne(app, small, warn) {

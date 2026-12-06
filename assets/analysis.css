@@ -24,6 +24,9 @@
 .an-card__v > b { font-size: 28px; font-weight: 900; line-height: 1.05; color: #fff; letter-spacing: -.02em; }
 .an-card__v > small { font-size: 13px; font-weight: 800; color: rgba(255,255,255,.75); }
 .an-card__s { font-size: 11px; color: rgba(255,255,255,.65); font-weight: 700; }
+/* 20261206b 루틴 「상위 N%」 칭찬 꼬리표 — 루틴 3항목만 */
+.an-rtag { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: #FFF4D6; color: #8A5A00; white-space: nowrap; }
+.an-rtags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
 .an-up { font-size: 12px; font-weight: 900; color: #7EE0C3; margin-left: 4px; animation: an-glow 2.4s ease-in-out infinite; }
 .an-down { font-size: 12px; font-weight: 800; color: rgba(255,255,255,.5); margin-left: 4px; }
 @keyframes an-glow { 0%, 100% { text-shadow: none; } 50% { text-shadow: 0 0 8px rgba(126, 224, 195, .8); } }
