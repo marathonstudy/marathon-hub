@@ -118,6 +118,7 @@
     o = o || {};
     var date = o.date || dayOf(h, data), day = o.day || (+h.day > 0 ? +h.day : 0), sub = kst(h.submittedAt), det = !!o.detail, words = !det || WORDS;
     var head = '<div class="hwc-h"><span class="hwc-d num">' + (valid(date) ? esc(mdw(date)) : '') + (day ? ' · DAY ' + day : '') + '</span>' +
+      (o.cls ? '<span class="hwc-tag hwc-tag--cls">' + esc(o.cls) + '</span>' : '') +     /* 겸반 — 반 짧은 이름 (20261206d) */
       (h.re ? '<span class="hwc-tag hwc-tag--re">다시 제출</span>' : h.rj ? '<span class="hwc-tag hwc-tag--rj">반려 · 다시 내기</span>' : '') +
       (!h.submittedAt ? '<span class="hwc-tag hwc-tag--miss">미제출</span>' : h.late ? '<span class="hwc-tag hwc-tag--late">늦게 제출</span>' : '<span class="hwc-tag">정시 제출</span>') + '</div>' +
       '<p class="hwc-t">' + esc(titleOf(h)) + '</p>';
@@ -321,12 +322,20 @@
         }).join('') + '</div><p class="hwm-lg"><i class="hwm-bar__w"></i>오답정리 <i class="hwm-bar__t"></i>지문 장악</p>' : '');
     }
     html += '</section>';
-    var list = its.slice().sort(function (a, b) { return dayOf(b, data).localeCompare(dayOf(a, data)) || String(b.submittedAt).localeCompare(String(a.submittedAt)); });
+    /* 20261206d — 카드 목록 한 곳(NoteStats.hwList) · 날짜 내림차순(오늘이 맨 위) · 같은 과제 한 장 · 겸반은 반 꼬리표 · 오늘 마감 전 한 장 · 개수 = 카드 수 */
+    var list = NS && NS.hwList ? NS.hwList(data, its.map(function (h) { return { h: h, date: dayOf(h, data) }; }), today && today.slice(0, 7) === ym ? today : '')
+      : its.slice().sort(function (a, b) { return dayOf(b, data).localeCompare(dayOf(a, data)) || String(b.submittedAt).localeCompare(String(a.submittedAt)); }).map(function (h) { return { h: h, date: dayOf(h, data) }; });
     if (list.length) html += '<section class="card hwm-list"><h2 class="card-title">📝 ' + esc(mon) + ' 숙제 <span class="card-note">최신순 · ' + list.length + '개</span></h2>' +
-      list.map(function (h, i) { return itemHtml(h, data, { fold: true, open: i === 0 }); }).join('') + '</section>';
+      list.map(function (x, i) { return x.pend ? pendHtml(x) : itemHtml(x.h, data, { fold: true, open: i === 0, date: x.date, cls: x.cls }); }).join('') + '</section>';
     return html;
   }
 
+  /* 오늘 과제 · 마감 전(아직 안 냄) 카드 (20261206d) */
+  function pendHtml(x) {
+    var day = +x.h.day > 0 ? +x.h.day : 0;
+    return '<article class="hwc hwc--pend"><div class="hwc-h"><span class="hwc-d num">' + esc(mdw(x.date)) + (day ? ' · DAY ' + day : '') + '</span>' +
+      '<span class="hwc-tag hwc-tag--pend">오늘 · 마감 전</span></div><p class="hwc-t">' + esc(titleOf(x.h)) + '</p><p class="hwc-at">오늘 밤 12시까지 내면 정시 제출이에요</p></article>';
+  }
   /* 오늘의 지문 카드 아래 — 오늘 낸 숙제가 있으면 점수 줄 + 스스로 칭찬 · 발전 한 줄씩 */
   function todayHtml(items, data) {
     var its = (items || []).filter(function (h) { return h && h.submittedAt; });

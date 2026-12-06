@@ -1029,7 +1029,7 @@
   function pastInner() {
     var S = pastSplit(), L = S.past;
     if (!L.length && !S.now.length) return '';
-    var a = function (x) { return '<a class="ap-past__a" href="' + esc(safeUrl(x.url)) + '" target="_blank" rel="noopener">' + esc(x.name) + ' ↗</a>'; };
+    var a = function (x) { return '<a class="ap-past__a" href="' + esc(safeUrl(x.url)) + '" target="_blank" rel="noopener" title="' + esc(x.full || x.name) + '">' + esc(x.name) + ' ↗</a>'; };
     return (S.now.length ? '<span class="ap-past__line ap-past__line--now"><span class="ap-past__t">같이 듣는 반</span>' + S.now.map(a).join('') + '</span>' : '') +
       (L.length ? '<span class="ap-past__line"><span class="ap-past__t">지난 달 풀이 흔적</span>' + L.slice(0, 3).map(a).join('') +
       (L.length > 3 ? '<details class="ap-past__more"><summary>더 보기 ▾</summary>' + L.slice(3).map(a).join('') + '</details>' : '') + '</span>' : '');
