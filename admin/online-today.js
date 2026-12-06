@@ -202,7 +202,7 @@
       ' · ' + (d.today_open ? '오늘 제출 <b class="num">' + (d.today_done || 0) + '/' + d.today_open + '</b>' : '오늘은 숙제 없는 날') +
       (d.avg != null ? ' · ' + avgHtml(d.avg) : '') +
       ' · 이틀 이상 미제출 <b class="num">' + (d.miss2 || 0) + '</b>명' +
-      (d.top30 != null ? ' · <span class="ot-top30" title="연속 제출 · 이번 달 정시 제출률 · 지금까지 낸 날 중 하나라도 온라인 학생 전체 상위 30% (참고 · 학생 화면에는 그 학생 칭찬 꼬리표만)">루틴 상위 30% <b class="num">' + d.top30 + '</b>명</span>' : '') +
+      (d.top30 != null ? ' · <span class="ot-top30" title="연속 제출 · 최근 4주 정시 제출 · 지금까지 낸 날 중 하나라도 온라인 학생 전체 상위 30% (참고 · 학생 화면에는 그 학생 칭찬 꼬리표만)">루틴 상위 30% <b class="num">' + d.top30 + '</b>명</span>' : '') +
       (d.pending ? ' · <span class="ot-calc">계산 중 ' + d.pending + '명</span>' : '') + '</span>';
   }
   /* 반 목록 카드 (20261120b) — 한 줄만 · 카드 전체를 누르면 반 화면 · 설정(왕 뽑기 · 환급 기준 · 앱 클래스 · 반 종류)은 반 화면 [⚙ 반 설정]으로 옮김 */

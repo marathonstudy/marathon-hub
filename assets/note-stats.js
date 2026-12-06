@@ -6,7 +6,7 @@
    (문자에 나오는 것은 「n월 풀이 흔적 보기」의 달 하나 — 서버 _class_month(지금 반 이름) · 아래 className 과 같은 반)
    규칙
    · 같은 이름이면 같은 값 — 기간이 다른 숫자는 이름에 기간을 붙인다(「이번 주 정답률」 「최근 4주 정답률」)
-   · 기준이 다른 수는 이름을 다르게 — 「지금까지 낸 날」(앱 기록 날짜 칸에서 낸 날 수 · 레벨 XP 기준 · 20261206a) / 「누적 제출」(옛 반 기록까지 낸 과제 수)
+   · 기준이 다른 수는 이름을 다르게 — 「지금까지 낸 날」(주중 낸 날 · 지난 반 기록까지 · 20261206c 분석 탭 「누적 제출」과 합침) / 예전 「누적 제출」(옛 반 기록까지 낸 과제 수)
    · 데이터가 아직 안 왔으면 숫자 대신 「…」(0 으로 보였다가 바뀌지 않게)
    새 데이터를 모으지 않는다 — 이미 받은 앱 기록 · 배지 · 반 종류만. 현강 화면은 이 이름표를 쓰지 않는다(예전 그대로)
    ============================================================ */
@@ -165,9 +165,9 @@
 
   /* ---------- 제출 수 — 이름이 다르면 기준도 다르다 ---------- */
   var LABEL = {
-    done: '지금까지 낸 날',         /* 앱 기록 날짜 칸 전체에서 낸 날 수 — 레벨 XP 와 같은 기준(game.js total · 20261206a · 예전 이름 「이번 반 낸 날」은 값과 안 맞았음) */
+    done: '지금까지 낸 날',         /* 주중 낸 날(지난 반 기록까지 · doneAll · 20261206c) — 배지 탭 · 분석 탭 · 홈 같은 값 · 예전 이름 「이번 반 낸 날」 「누적 제출」 */
     monthStreak: '이번 달 연속',    /* 이번 달 칸만 (OnlineRun.streakOf · 「12월 한눈에」) */
-    total: '누적 제출',             /* 옛 반 기록까지 낸 과제 수 (분석 탭 · Ability.submitted) */
+    total: '지금까지 낸 날',        /* 20261206c — 예전 「누적 제출」(과제 건수 · 토 · 일 포함)을 주중 낸 날(doneAll)로 바꿔 「지금까지 낸 날」 하나로 합침 */
     weekRate: '이번 주 정답률',
     streak: '연속 제출',
     badge: '배지'
@@ -192,11 +192,40 @@
     return { done: done, on: on };
   }
 
+  /* ---------- 지금까지 낸 날 · 최근 4주 정시 제출 (20261206c · 서버 migration-148 _routine_done · _routine_rate4 와 같은 규칙) ----------
+     앱 기록 날짜 칸(지난 반 기록 + 지금 기록 · 같은 날은 지금 기록) · 주중(월~금)만 · 면제 빼고
+     doneDays — 정시 · 늦게 낸 날(오늘까지) · 「지금까지 낸 날」 한 이름(분석 탭 예전 「누적 제출」 · 배지 탭 · 홈 「지금까지 쌓은 것」)
+     rate4 — 오늘 기준 지난 28일(오늘 포함 · 오늘은 냈을 때만) 주중 과제 중 정시 비율 · 과제 10개 미만이면 rate null(비교에서 빠짐) */
+  function calBy(data) {
+    var by = {}, o = data && data.old && typeof data.old === 'object' ? data.old : {};
+    var put = function (c) { if (c && typeof c === 'object' && valid(c.date)) by[c.date] = String(c.status || ''); };
+    (Array.isArray(o.calendar) ? o.calendar : []).forEach(put);
+    (Array.isArray(data && data.calendar) ? data.calendar : []).forEach(put);
+    return by;
+  }
+  function doneDays(data, today) {
+    if (!data || typeof data !== 'object') return [];
+    var by = calBy(data);
+    return Object.keys(by).filter(function (d) { return (!valid(today) || d <= today) && weekday(d) && (by[d] === 'onTime' || by[d] === 'late'); }).sort();
+  }
+  function doneAll(data, today) { return data && typeof data === 'object' ? doneDays(data, today).length : null; }
+  function rate4(data, today) {
+    if (!data || typeof data !== 'object' || !valid(today)) return { on: 0, n: 0, rate: null };
+    var by = calBy(data), from = new Date(Date.parse(today + 'T00:00:00Z') - 27 * 864e5).toISOString().slice(0, 10), on = 0, n = 0;
+    Object.keys(by).forEach(function (d) {
+      var st = by[d];
+      if (d < from || d > today || !weekday(d) || st === 'exempt') return;
+      if (d === today && st !== 'onTime' && st !== 'late') return;        /* 오늘 아직(마감 전)은 뺌 */
+      n++; if (st === 'onTime') on++;
+    });
+    return { on: on, n: n, rate: n >= 10 ? Math.round(on / n * 100) : null };
+  }
+
   /* ---------- 루틴 「상위 N%」 꼬리표 (20261206b · 원장 결정 · 서버 migration-147 _routine_pct) ----------
      학생 · 학부모 화면에 순위 · 비교는 넣지 않는다 — 한 가지 예외: 잘하는 학생에게만 칭찬 꼬리표
-     · 루틴(노력) 3항목만 — 연속 제출 · 이번 달 정시 제출률 · 지금까지 낸 날 (정답률 · 점수 · 능력치 같은 성적 항목은 절대 안 씀)
+     · 루틴(노력) 3항목만 — 연속 제출 · 최근 4주 정시 제출 · 지금까지 낸 날 (정답률 · 점수 · 능력치 같은 성적 항목은 절대 안 씀)
      · 서버가 그 학생 퍼센트만 보냄(다른 학생 값 · 인원수 없음) · 상위 5 · 10 · … · 30% 일 때만 · 밖이면 아무것도 안 보임(낮은 쪽을 알리는 말은 쓰지 않음) */
-  var ROUTINE = { streak: '연속 제출', rate: '이번 달 정시 제출률', done: '지금까지 낸 날' };
+  var ROUTINE = { streak: '연속 제출', rate: '최근 4주 정시 제출', done: '지금까지 낸 날' };   /* rate — 20261206c 「이번 달 정시 제출률」 → 최근 4주(rate4) */
   var RKEYS = ['streak', 'rate', 'done'];
   function pctOk(v) { v = +v; return isFinite(v) && v >= 5 && v <= 30 && v % 5 === 0 ? v : null; }
   function routineTag(p, key) {
@@ -212,7 +241,7 @@
   }
 
   global.NoteStats = { WAIT: WAIT, LABEL: LABEL, className: className, clsShort: clsShort, pastList: pastList, gradeOf: gradeOf, monthOf: monthOf, sameCls: sameCls,
-    splitPast: splitPast, monthDays: monthDays, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
+    splitPast: splitPast, monthDays: monthDays, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
     firstDay: firstDay, marathonDay: marathonDay, streak: streak, streakAll: streakAll, badges: badges, show: show,
     periodName: periodName, rateLabel: rateLabel, wavg: wavg, rate: rate, rateIn: rateIn, totalAll: totalAll };
 })(window);

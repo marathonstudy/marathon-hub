@@ -101,7 +101,7 @@
   function build(data, o) {
     o = o || {};
     data = data || {};
-    var today = o.today, Ab = AB();
+    var today = o.today, Ab = AB(), data0 = data;           /* data0 — 옛 기록을 합치기 전(NoteStats.doneDays 가 old 를 따로 읽음) */
     if (Ab && Ab.withOld) data = Ab.withOld(data);          /* 앱 옛 기록(2026-01-01부터 · 104)도 같이 — 그래프 · 추이선 · NEW 최고 기록 */
     var hist = (data.history || data.recent || []).filter(function (h) { return h && h.submittedAt; });
     var subs = hist.map(function (h) { var k = kst(h.submittedAt); return k ? { date: k.d, h: k.h, late: !!h.late } : null; }).filter(Boolean);
@@ -197,13 +197,14 @@
     /* 루틴 「상위 N%」 꼬리표 (20261206b · 온라인만 · 루틴 3항목만 · 서버가 그 학생 퍼센트만) — 성적 카드(정답률 · 점수)에는 붙이지 않음 */
     var RT = o.named && NS() && NS().routineTag ? o.routine || null : null, rtag = function (k) { var t = RT ? NS().routineTag(RT, k) : null; return t ? '🏅 상위 ' + t.p + '%' : ''; };
     if (best > 0) out.cards.push({ key: 'streak', label: '연속 제출 최장', v: best, unit: '일', pts: null, delta: null, isNew: nowRun > 0 && nowRun >= best && best >= 5, color: COLORS.streak, sub: nowRun ? '지금 ' + nowRun + '일째' : '', tag: nowRun ? rtag('streak') : '' });
-    if (subs.length) {
-      var cum = [], n = 0, si = 0, ss = subs.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    /* 20261206c — 온라인은 「지금까지 낸 날」(주중 낸 날 · 지난 반 기록까지 · NoteStats.doneDays) 하나 · 예전 「누적 제출」(과제 건수 · 토 · 일 포함)은 없앰 */
+    var DD = o.named && NS() && NS().doneDays ? NS().doneDays(data0, today).map(function (d) { return { date: d }; }) : null;
+    if (DD ? DD.length : subs.length) {
+      var cum = [], n = 0, si = 0, ss = (DD || subs).slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; });
       allWeeks.forEach(function (w) { var e = addDays(w, 6); while (si < ss.length && ss[si].date <= e) { n++; si++; } cum.push({ w: w, v: n }); });
       var inP = ss.filter(function (x) { return inR(x.date, R); }).length;
-      out.sections.total = { n: ss.length, pts: cum, inPeriod: inP };
-      /* 온라인 — 「누적 제출」(옛 반 기록까지 · 배지 탭 「이번 반 낸 날」과 기준이 달라 이름도 다르게 · 20261205a) */
-      out.cards.push({ key: 'total', label: o.named && NS() ? NS().LABEL.total : '총 제출', v: ss.length, unit: '개', pts: cum.slice(-Math.max(2, weeks.length)), delta: null, isNew: false, color: COLORS.total, sub: inP ? '이 기간 +' + inP : '' });
+      out.sections.total = { n: ss.length, pts: cum, inPeriod: inP, unit: DD ? '일' : '개' };
+      out.cards.push({ key: 'total', label: DD ? NS().LABEL.done : '총 제출', v: ss.length, unit: DD ? '일' : '개', pts: cum.slice(-Math.max(2, weeks.length)), delta: null, isNew: false, color: COLORS.total, sub: inP ? '이 기간 +' + inP : '' });
     }
     var b = o.badges || null;
     out.sections.records = {
@@ -347,7 +348,7 @@
     if (key === 'sub') { var t = s.onTime + s.late; return t ? '낸 과제의 ' + Math.round(s.onTime * 100 / t) + '%를 제때 냈어요' : ''; }
     if (key === 'rate') { return s.isNew ? '지난주가 지금까지 가장 높았어요 ★' : '정답률 평균 ' + s.avg + '% · ' + (s.unit === 'month' ? '한 달씩' : '한 주씩') + ' 쌓이고 있어요'; }
     if (key === 'wrong' || key === 'text') return s.rise >= 2 ? s.rise + '주째 오르는 중이에요' : '평균 ' + s.avg + ' · 최고 ' + s.max + (s.all ? ' (가진 점수 전체)' : '');
-    if (key === 'total') return '지금까지 ' + s.n + '개 · 꾸준함이 실력이 돼요';
+    if (key === 'total') return '지금까지 ' + s.n + (s.unit || '개') + ' · 꾸준함이 실력이 돼요';
     if (key === 'grass') { var n = Object.keys(s.days).length; return n ? '한 해 동안 ' + n + '일 과제를 냈어요' : ''; }
     return '';
   }
@@ -476,7 +477,7 @@
     if (key === 'hours') { var hl = []; for (var i = 0; i < 24; i++) hl.push(i + '시'); return barSvg(s.bins, hl, { every: 3, short: hl.map(function (x, i) { return String(i); }), label: '시간대별 제출' }); }
     if (key === 'dows') { var order = [1, 2, 3, 4, 5, 6, 0]; return barSvg(order.map(function (i) { return s.bins[i]; }), order.map(function (i) { return WD[i]; }), { label: '요일별 제출' }); }
     if (key === 'grass') return grassSvg(s) + '<p class="an-grass-lg"><span>적게</span><i class="an-gr--1"></i><i class="an-gr--2"></i><i class="an-gr--3"></i><i class="an-gr--4"></i><span>많이</span></p>';
-    if (key === 'total') return lineSvg([{ name: '누적 제출', color: COLORS.total, pts: s.pts.slice(-Math.max(8, a.weeks.length)) }], { unit: '개', label: '누적 제출' });
+    if (key === 'total') { var tn = s.unit === '일' ? '지금까지 낸 날' : '누적 제출'; return lineSvg([{ name: tn, color: COLORS.total, pts: s.pts.slice(-Math.max(8, a.weeks.length)) }], { unit: s.unit || '개', label: tn }); }
     return '';
   }
   /* 영역 변화 한 줄 두 개 (그래프 위) — 기록이 적으면 없음 */
@@ -546,7 +547,7 @@
     if (S.hours) secs += secHtml('hours', '⏰ 주로 내는 시간', '', says(a, 'hours'));
     if (S.dows) secs += secHtml('dows', '📅 요일별 제출', '', says(a, 'dows'));
     if (S.grass) secs += secHtml('grass', '🌱 한 해 제출 잔디', '', says(a, 'grass'));
-    if (S.total) secs += secHtml('total', a.named ? '📈 누적 제출' : '📈 총 제출 누적', '', says(a, 'total'), statsHtml([[S.total.n + '개', '지금까지']]));
+    if (S.total) secs += secHtml('total', a.named ? '📈 지금까지 낸 날' : '📈 총 제출 누적', '', says(a, 'total'), statsHtml([[S.total.n + (S.total.unit || '개'), a.named ? '주중 낸 날' : '지금까지']]));
     secs += recordsHtml(a);
     return '<div class="an-full__in" role="dialog" aria-modal="true" aria-label="' + esc(titleOf(ctx)) + '">' +
       '<div class="an-full__top"><h2 class="an-t">' + esc(titleOf(ctx)) + '</h2><button type="button" class="an-x" data-an-x aria-label="닫기">✕</button></div>' +

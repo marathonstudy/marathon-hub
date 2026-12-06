@@ -117,13 +117,15 @@
     if (w === 0 || w === 6) return false;
     return (d.calendar || []).some(function (c) { return c && c.date === t && c.status === 'none'; });
   }
+  /* 지금까지 낸 날 — 한 곳(NoteStats.doneAll · 주중 · 지난 반 기록까지 · 20261206c) · 분석 탭 · 배지 탭 같은 값 */
+  function doneV() { var v = NS() && NS().doneAll ? NS().doneAll(H.data, H.ctx.today) : null; return v != null ? v : H.g ? H.g.total : 0; }
   function badgeN() { var x = NS() ? NS().badges(H.badges) : null; return x ? x.total : null; }
   function keepHtml() {
     var g = H.g;
     if (!g || H.loading || !H.data) return '';
     var have = [], f = firstRec(), b = badgeN(), lv = g.level, next = [];
     if (f && isoOk(H.ctx.today)) have.push('시작 ' + dayN(f, H.ctx.today) + '일째');
-    have.push(lite() ? NS().LABEL.done + ' ' + g.total + '일' : '총 제출 ' + g.total + '개');
+    have.push(lite() ? NS().LABEL.done + ' ' + doneV() + '일' : '총 제출 ' + g.total + '개');
     have.push('최장 연속 ' + (lite() ? Math.max(g.best, streakV() || 0) : g.best) + '일');      /* 온라인 — 반 넘어 이어 센 연속이 더 길면 그 값 (20261206a) */
     if (b != null) have.push('배지 ' + b + '개');
     var sk = lite() ? streakV() || 0 : g.streak;
@@ -232,7 +234,7 @@
     var sk = H.data ? streakV() : null, bx = NS().badges(H.badges), wk = bx ? bx.weekly : H.bdgWait ? null : g ? g.perfect : null;
     return (sk > 0 ? statTile('🔥', sk + '일', NS().LABEL.streak) : sk === 0 ? zeroTile('streak') : statTile('🔥', H.loading ? NS().WAIT : '–', NS().LABEL.streak)) +
       (wk > 0 ? statTile('⭐', wk + '개', '주간 배지') : wk === 0 ? zeroTile('perfect') : statTile('⭐', H.bdgWait ? NS().WAIT : '–', '주간 배지')) +
-      statTile('', g && H.data ? g.total + '일' : H.loading ? NS().WAIT : '–', NS().LABEL.done);
+      statTile('', g && H.data ? (lite() ? doneV() : g.total) + '일' : H.loading ? NS().WAIT : '–', NS().LABEL.done);
   }
   function profileHtml(lvAlways) {
     var c = H.ctx, st = c.student || {}, g = H.g, lv = g ? g.level : G().levelOf(0), p = G().clean(H.prof, lv.i);
