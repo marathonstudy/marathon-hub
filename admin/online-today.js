@@ -631,7 +631,8 @@
     /* 한 가지 길 (20261120b) — 반 목록(첫 화면) → 카드를 누르면 반 화면 · 예전 위쪽 「반 현황표 + 반 고르기」 상자는 없앰 */
     if (S.view && classes.some(function (c) { return c.name === S.view; })) { S.tbl.cls = S.view; return tableHtml(); }
     S.view = '';
-    return (E ? E.noticeHtml() : '') + '<div class="tdc-list-wrap ot-list">' + sp.run.map(function (c) { return cardHtml(c); }).join('') + '</div>' + (E ? E.listHtml(sp.ended) : '');
+    /* 20261207b — 🩺 러닝노트 점검 한 줄(note-check-admin.js · 마지막 결과 · 버튼 하나) */
+    return (E ? E.noticeHtml() : '') + (window.NoteCheckAdmin ? NoteCheckAdmin.html() : '') + '<div class="tdc-list-wrap ot-list">' + sp.run.map(function (c) { return cardHtml(c); }).join('') + '</div>' + (E ? E.listHtml(sp.ended) : '');
   }
   /* 반 화면 열기 · 닫기 */
   function openView(n) {

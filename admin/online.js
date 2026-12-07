@@ -446,6 +446,7 @@
         var filled = Promise.all((M.src || []).map(function (x) { return shareFill(x.rows || [], x.app_class); }));
         /* 20261203d — 지난 달 종강반에서 이어지는 학생은 새 반으로 옮김(online-ended.js · migration-142) · 토큰을 먼저 받아 둔 뒤(옮기면서 새 반 토큰으로) */
         if (window.OnlineEnded) filled.then(function () { return OnlineEnded.afterImport(((r.data && r.data.items) || []).filter(function (x) { return x.mode === 'online' && x.class; }).map(function (x) { return x.class; })); });
+        filled.then(function () { if (window.NoteCheckAdmin) NoteCheckAdmin.run('import'); });   /* 러닝노트 점검 — 가져온 직후 조용히 (20261207b · migration-149) */
         loadProg().then(paintImp);
         paintImp();
         toast('반 ' + ((r.data && r.data.items) || []).length + '개를 가져왔어요', 'good');
@@ -480,6 +481,7 @@
         var filled = shareFill(S.roster, S.pick ? S.pick.id : null);
         toast('‘' + name + '’ — 새로 ' + (+r.data.created) + '명 · 반만 더함 ' + (+r.data.added) + '명', 'good');
         if (window.OnlineEnded) filled.then(function () { return OnlineEnded.afterImport([name]); });   /* 이어지는 학생은 새 반으로 · 토큰 받아 둔 뒤 (20261204e) */
+        filled.then(function () { if (window.NoteCheckAdmin) NoteCheckAdmin.run('import'); });   /* 러닝노트 점검 — 가져온 직후 조용히 (20261207b) */
         load();
         if (window.Store && Store.refreshAll) Store.refreshAll().catch(function () {}).then(function () { window.dispatchEvent(new CustomEvent('jt:roster-changed')); });
       });

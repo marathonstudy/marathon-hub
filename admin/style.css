@@ -5311,6 +5311,17 @@ body.td-online #mgOps { display: none !important; }
 .errko__d code { display: block; white-space: pre-wrap; word-break: break-all; }
 /* ---------- 20261120b 온라인 탭 한 가지 길 — 반 목록(한 줄 카드) → 반 화면(제목 · 표 머리줄 붙어 있음) · ⚙ 반 설정 창 ---------- */
 .ot-list { display: grid; gap: 8px; }
+/* 20261207b — 🩺 러닝노트 점검 한 줄 */
+.nc-box { border: 1px solid var(--line, #E2DEF0); border-radius: 12px; padding: 8px 12px; margin: 0 0 10px; background: #FBFAFF; font-size: 13px; }
+.nc-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.nc-t { font-weight: 800; }
+.nc-s { flex: 1 1 200px; color: var(--ink-mid, #555); }
+.nc-bad { color: #B42318; }
+.nc-counts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 0; padding: 0; list-style: none; color: var(--ink-mid, #555); }
+.nc-more { margin-top: 6px; border: 0; background: none; color: #4B47B8; font-weight: 700; padding: 4px 0; cursor: pointer; }
+.nc-rows { margin: 4px 0 0; padding-left: 18px; }
+.nc-rows li { margin: 3px 0; }
+.nc-tag { display: inline-block; font-size: 11.5px; border-radius: 999px; padding: 0 7px; background: #FFF1E0; color: #A35A00; }
 .ot-lcard { cursor: pointer; padding: 10px 12px; }
 .ot-lcard:hover { border-color: #B9AEF5; background: #FBFAFF; }
 .ot-lcard:focus-visible { outline: 2px solid #6A55D8; outline-offset: 2px; }
