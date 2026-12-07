@@ -369,22 +369,37 @@
     var s = vidState(x, today);
     return s ? '<span class="orn-cal__v orn-cal__v--' + s + '" aria-hidden="true">' + (s === 'done' ? '🎬✓' : s === 'todo' ? '🎬✕' : '🎬') + '</span>' : '';
   }
-  function lecDaysHtml(r) {
-    var rows = r.days.filter(function (x) { return vidState(x, r.today); }).slice().reverse();
+  /* 20261207a — 겸반(달력에 강 번호가 없는 둘째 반) · 오늘 칸이 달력에 없을 때 — NoteStats.hwItems 의 그날 숙제 강으로 줄을 더한다(반 꼬리표 · 「영상 n/n일」 셈은 예전 그대로 달력 날짜만) */
+  function lecExtra(data, r) {
+    var NS = global.NoteStats; if (!NS || !NS.hwItems || !data) return [];
+    var ix = index(data), have = {}, out = [];
+    r.days.forEach(function (x) { if (x.order) have[x.order] = 1; });
+    NS.hwItems(data, r.today).forEach(function (it) {
+      var o = +it.h.order || 0, l = ix.lec[String(o)];
+      if (o && it.cls) r.days.forEach(function (x) { if (x.order === o && !x.cls) x.cls = it.cls; });     /* 달력 줄에도 반 꼬리표 */
+      if (!o || have[o] || it.date > r.today || ymOf(it.date) !== r.ym || isWeekend(it.date) || !l || !(+l.videosTotal > 0)) return;
+      have[o] = 1;
+      out.push({ date: it.date, title: it.h.title, day: +it.h.day || 0, cls: it.cls || '', extra: true, vids: { done: +l.videosDone || 0, total: +l.videosTotal }, counted: true });
+    });
+    return out;
+  }
+  function lecDaysHtml(r, data) {
+    var base = r.days.filter(function (x) { return vidState(x, r.today); });
+    var rows = base.concat(lecExtra(data, r)).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.extra ? 1 : 0) - (b.extra ? 1 : 0); });
     if (!rows.length) return '';
     var n = 0, d = 0;
-    rows.forEach(function (x) { var s = vidState(x, r.today); if (s !== 'today') { n++; if (s === 'done') d++; } });
+    base.forEach(function (x) { var s = vidState(x, r.today); if (s !== 'today') { n++; if (s === 'done') d++; } });
     return '<section class="card orn-rec orn-vids"><h2 class="card-title">🎬 날짜별 영상 시청 <span class="card-note">' + esc(monthName(r.ym)) + ' · 영상 ' + d + '/' + n + '일 시청</span></h2>' +
       '<p class="orn-hint">✓ 시청 · ✕ 미시청 · 오늘은 아직 세지 않아요 · 시청 = 앱에서 영상을 연 기록 기준</p>' +
       '<ul class="orn-vids__ul">' + rows.map(function (x) {
         var s = vidState(x, r.today);
         return '<li class="' + (s === 'done' ? 'is-done' : '') + '"><span class="orn-vids__d num">' + esc(mdw(x.date)) + '</span>' +
-          '<span class="orn-vids__t">' + esc(cleanTitle(x.title) || (x.day ? 'DAY ' + x.day : md(x.date) + ' 강의')) + '</span><b>' + (s === 'done' ? '✓ 시청' : s === 'today' ? '오늘' : '✕ 미시청') + '</b></li>';
+          '<span class="orn-vids__t">' + (x.cls ? '<span class="orn-vids__c">' + esc(x.cls) + '</span> ' : '') + esc(cleanTitle(x.title) || (x.day ? 'DAY ' + x.day : md(x.date) + ' 강의')) + '</span><b>' + (s === 'done' ? '✓ 시청' : s === 'today' ? '오늘' : '✕ 미시청') + '</b></li>';
       }).join('') + '</ul></section>';
   }
   /* 🎬 강(회차)별 영상 열어 봄 (20261130a · 기록 탭) — 그 달 숙제가 걸린 강만 · DAY 최신순 · 앱은 영상 화면을 열면 「열어 봄」 */
   function lecVidsHtml(data, r) {
-    if (v2()) { try { return lecDaysHtml(r); } catch (e) { if (global.MH_FLAGS && typeof global.MH_FLAGS.err === 'function') global.MH_FLAGS.err('ui_vid2'); } }
+    if (v2()) { try { return lecDaysHtml(r, data); } catch (e) { if (global.MH_FLAGS && typeof global.MH_FLAGS.err === 'function') global.MH_FLAGS.err('ui_vid2'); } }
     var ix = index(data || {}), seen = {}, rows = [];
     r.days.forEach(function (x) {
       if (!x.counted || !x.order || x.date > r.today || seen[x.order]) return;
@@ -656,7 +671,7 @@
     if (!x.counted) rows.push(x.wkDone ? '주말 자율 과제를 냈어요 ✓ · 제출 수 · 구간 · 연속은 주중(월~금)만 세요' : x.kind === 'weekend' ? '숙제가 없는 날이에요' + (isWeekend(x.date) ? ' · 주말 자율 과제(어휘테스트 · 모의고사)' : '') : '지문이 없는 날이에요');
     else {
       var its = (x.items || []).filter(function (it) { return it && it.title; });
-      if (its.length > 1) its.forEach(function (it) { rows.push('<b>' + esc(cleanTitle(it.title)) + '</b>' + (it.submittedAt ? '' : ' <small>미제출</small>')); });
+      if (its.length > 1) its.forEach(function (it) { rows.push('<b>' + esc(cleanTitle(it.title)) + '</b>' + (it.submittedAt ? '' : x.kind === 'today' ? ' <small>마감 전</small>' : ' <small>미제출</small>')); });
       else if (x.title) rows.push('<b>' + esc(cleanTitle(x.title)) + '</b>');
       rows.push((x.day ? x.day + '회차 · ' : '') + (x.seg ? x.seg + '구간 · ' : '') + esc(K.t));
       if (x.at) rows.push('인증 시각 ' + esc(md(x.at.day) + ' ' + x.at.hm));

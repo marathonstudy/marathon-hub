@@ -15,6 +15,7 @@
 
   var WAIT = '…';
   function valid(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); }
+  function todayKst() { return kstDay(new Date().toISOString()); }
   function kstDay(v) { var t = Date.parse(String(v || '')); return isFinite(t) ? new Date(t + 9 * 3600000).toISOString().slice(0, 10) : ''; }
   function dayN(from, to) { return Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000) + 1; }
 
@@ -227,38 +228,79 @@
     return { on: on, n: n, rate: n >= 10 ? Math.round(on / n * 100) : null };
   }
 
-  /* ---------- 「n월 숙제」 카드 목록 (20261206d · 기록 탭) ----------
-     its = [{ h, date }] (그 달 낸 숙제 · date = 숙제 날짜) · 개수 = 카드 수
-     · 같은 날 · 같은 반 · 같은 DAY(없으면 제목) = 같은 과제 → 한 장(늦게 받은 것 · 다시 낸 것)
-     · 반이 다르면(겸반) 따로 · 반이 둘 이상이면 카드마다 반 짧은 이름 꼬리표(「예비고3」)
-     · 오늘 과제를 아직 안 냈으면(마감 전) 맨 위에 「오늘 · 마감 전」 한 장
-     · 날짜 내림차순(오늘이 맨 위) · 같은 날은 낸 시각 내림차순 */
-  function hwList(data, its, today) {
-    var cls = {};
-    [].concat((data && data.old && data.old.classes) || [], (data && data.classes) || []).forEach(function (c) { if (c && typeof c === 'object' && c.title) cls[+c.off || 0] = String(c.title); });
-    var offOf = function (h) { var o = +(h && h.order) || 0; return o > 0 && o < 100000 ? Math.floor(o / 1000) * 1000 : null; };
-    var keyOf = function (x) { var h = x.h, d = +h.day > 0 ? 'd' + h.day : 't' + String(h.title || '').replace(/\s+/g, ''); return x.date + '|' + offOf(h) + '|' + d; };
-    var by = {}, order = [];
-    (its || []).forEach(function (x) {
-      if (!x || !x.h || !valid(x.date)) return;
-      var k = keyOf(x), was = by[k];
-      if (!was) { by[k] = x; order.push(k); }
-      else if (String(x.h.submittedAt || '') >= String(was.h.submittedAt || '')) by[k] = x;
+  /* ---------- 숙제 한 건씩 — 날짜 · 반 · 상태 (20261207a · 기록 탭 「n월 숙제」 · 「날짜별 과제」 · 하루 활동 · 영상 · 자동 점검이 모두 이것 하나) ----------
+     앱 기록(app-sync mergeClasses)은 반마다 강 번호를 1000 단위로 띄우고(off) 달력은 날짜마다 한 칸(더 좋은 상태)만 남긴다
+     → 겸반의 둘째 반 숙제는 달력에 강 번호가 없다 · 그 반 안 강 번호(raw)가 같은 다른 반 달력 날짜로 맞춘다(안 낸 숙제만 · 낸 것은 제목 날짜 · 낸 날)
+     · 같은 과제(같은 날 · 같은 반 · 같은 DAY · 같은 제목 — 옛 기록에도 온 것 · 다시 낸 것)는 한 건(늦게 받은 것)
+     · 반이 다르면 따로 · 지금 반이 둘 이상이면 반 짧은 이름 꼬리표(cls · 「예비고3」)
+     · st: onTime · late · pend(오늘 · 아직 안 냄 · 마감 전 — 「정시」 「미제출」로 쓰지 않음) · none(지난날 안 냄) · wk(주말 · 안 냄) · future
+     · 달력에 오늘 숙제가 있는데 그 반 숙제 기록이 없으면 강 제목으로 pend 한 건(synth) */
+  function offOfOrder(o) { o = +o || 0; return o > 0 && o < 100000 ? Math.floor(o / 1000) * 1000 : null; }
+  var ITEMS = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function hwItems(data, today) {
+    if (!data || typeof data !== 'object') return [];
+    today = valid(today) ? today : todayKst();
+    var memo = ITEMS && ITEMS.get(data);
+    if (memo && memo.t === today) return memo.v;
+    var AW = global.AppWeek || {}, old = data.old && typeof data.old === 'object' ? data.old : {};
+    var cls = {}, cur = {};
+    (old.classes || []).forEach(function (c) { if (c && typeof c === 'object' && c.title) cls[+c.off || 0] = String(c.title); });
+    (data.classes || []).forEach(function (c) { if (c && typeof c === 'object' && c.title) { cls[+c.off || 0] = String(c.title); cur[+c.off || 0] = 1; } });
+    var many = Object.keys(cur).length > 1;
+    var byOrder = {}, byRaw = {}, calToday = [];
+    [].concat(old.calendar || [], data.calendar || []).forEach(function (c) { if (c && +c.order > 0 && valid(c.date)) byOrder[+c.order] = c.date; });
+    (data.calendar || []).forEach(function (c) {
+      if (!c || !(+c.order > 0) || !valid(c.date)) return;
+      var f = offOfOrder(c.order); if (f != null) byRaw[+c.order - f] = c.date;
+      if (c.date === today) calToday.push(c);
     });
-    var out = order.map(function (k) { return { h: by[k].h, date: by[k].date, off: offOf(by[k].h) }; });
-    var offs = {}; out.forEach(function (x) { if (x.off != null && cls[x.off]) offs[x.off] = 1; });
-    var many = Object.keys(offs).length > 1;
-    out.forEach(function (x) { x.cls = many && x.off != null && cls[x.off] ? (gradeOf(cls[x.off]) || clsShort(cls[x.off])) : ''; });
-    if (valid(today) && data && Array.isArray(data.calendar)) {
-      var tc = data.calendar.filter(function (c) { return c && c.date === today && +c.order > 0; })[0];
-      if (tc && tc.status !== 'onTime' && tc.status !== 'late' && tc.status !== 'exempt' && weekday(today) && !out.some(function (x) { return x.date === today; })) {
-        var lec = ((data && data.lectures) || []).filter(function (l) { return l && +l.order === +tc.order; })[0] || {};
-        out.push({ h: { order: tc.order, day: +lec.day > 0 ? +lec.day : 0, title: lec.title || '오늘 과제' }, date: today, off: offOf(tc), pend: true, cls: '' });
-      }
-    }
-    out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.pend ? -1 : b.pend ? 1 : String(b.h.submittedAt || '').localeCompare(String(a.h.submittedAt || ''))); });
+    var lec = {}; [].concat(old.lectures || [], data.lectures || []).forEach(function (l) { if (l && +l.order > 0) lec[+l.order] = l; });
+    var src = [].concat(old.history || [], data.history || data.recent || []).filter(function (h) { return h && typeof h === 'object'; });
+    var by = {}, keys = [];
+    src.forEach(function (h) {
+      var o = +h.order || 0, f = offOfOrder(o), sub = kstDay(h.submittedAt), date = '';
+      if (o && byOrder[o]) date = byOrder[o];
+      else if (AW.hwDateOf) date = AW.hwDateOf(h, {}).date || '';
+      if (!date && !sub && f != null && byRaw[o - f]) date = byRaw[o - f];           /* 겸반 둘째 반 · 안 낸 숙제 — 같은 회차 날짜 */
+      if (!valid(date)) return;
+      var title = String(h.title || '').replace(/\s+/g, ''), day = +h.day > 0 ? +h.day : 0;
+      var k = date + '|' + f + '|' + day + '|' + title, was = by[k];
+      if (!was) { by[k] = { h: h, date: date, off: f }; keys.push(k); return; }
+      var a = String(was.h.submittedAt || ''), b = String(h.submittedAt || '');
+      if (b && (!a || b >= a)) by[k] = { h: h, date: date, off: f };
+    });
+    var out = keys.map(function (k) { return by[k]; });
+    out.forEach(function (x) {
+      var h = x.h, we = !weekday(x.date);
+      x.cls = many && x.off != null && cls[x.off] ? (gradeOf(cls[x.off]) || clsShort(cls[x.off])) : '';
+      if (h.submittedAt) x.st = (AW.lateOf ? AW.lateOf(h, x.date) : !!h.late) ? 'late' : 'onTime';
+      else x.st = x.date > today ? 'future' : we ? 'wk' : x.date === today ? 'pend' : 'none';
+    });
+    calToday.forEach(function (c) {
+      var f = offOfOrder(c.order);
+      if (c.status === 'onTime' || c.status === 'late' || c.status === 'exempt' || !weekday(today)) return;
+      if (out.some(function (x) { return x.date === today && x.off === f; })) return;
+      var l = lec[+c.order] || {};
+      out.push({ h: { order: +c.order, day: +l.day > 0 ? +l.day : 0, title: String(l.title || '오늘 과제') }, date: today, off: f, st: 'pend', synth: true,
+        cls: many && f != null && cls[f] ? (gradeOf(cls[f]) || clsShort(cls[f])) : '' });
+    });
+    if (ITEMS) ITEMS.set(data, { t: today, v: out });
     return out;
   }
+  /* 「n월 숙제」 카드 목록 — 그 달 낸 숙제 + 오늘 마감 전 · 날짜 내림차순(오늘이 맨 위) · 같은 날은 마감 전 먼저 · 낸 시각 내림차순 · 개수 = 카드 수 */
+  function hwList(data, ym, today) {
+    today = valid(today) ? today : todayKst();
+    return hwItems(data, today).filter(function (x) {
+      return x.date.slice(0, 7) === ym && (x.st === 'onTime' || x.st === 'late' || (x.st === 'pend' && x.date === today));
+    }).slice().sort(function (a, b) {
+      return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.st === 'pend') !== (b.st === 'pend') ? (a.st === 'pend' ? -1 : 1)
+        : String(b.h.submittedAt || '').localeCompare(String(a.h.submittedAt || '')) || String(a.cls).localeCompare(String(b.cls));
+    }).map(function (x) { return Object.assign({}, x, { pend: x.st === 'pend' }); });
+  }
+  /* 그날 숙제(하루 활동 · 날짜별 과제) — 같은 기준 */
+  function hwOn(data, date, today) { return hwItems(data, today).filter(function (x) { return x.date === date && x.st !== 'future'; }); }
+  /* 표시 글자 — 어디서든 같게 */
+  var ST_TXT = { onTime: '정시', late: '늦게', pend: '마감 전', none: '미제출', wk: '주말 자율', future: '아직' };
 
   /* ---------- 루틴 「상위 N%」 꼬리표 (20261206b · 원장 결정 · 서버 migration-147 _routine_pct) ----------
      학생 · 학부모 화면에 순위 · 비교는 넣지 않는다 — 한 가지 예외: 잘하는 학생에게만 칭찬 꼬리표
@@ -280,7 +322,7 @@
   }
 
   global.NoteStats = { WAIT: WAIT, LABEL: LABEL, className: className, clsShort: clsShort, pastList: pastList, gradeOf: gradeOf, monthOf: monthOf, sameCls: sameCls,
-    splitPast: splitPast, monthDays: monthDays, hwList: hwList, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
+    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
     firstDay: firstDay, marathonDay: marathonDay, streak: streak, streakAll: streakAll, badges: badges, show: show,
     periodName: periodName, rateLabel: rateLabel, wavg: wavg, rate: rate, rateIn: rateIn, totalAll: totalAll };
 })(window);

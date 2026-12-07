@@ -2706,13 +2706,17 @@
                        lecture: c.order ? lec[c.order] || null : null, items: [] };
       if (c.order) byOrder[c.order] = c.date;
     });
-    (d.history || d.recent || []).forEach(function (h) {
-      if (!h) return;
-      var day = AppWeek.hwDateOf ? AppWeek.hwDateOf(h, byOrder).date : String(h.submittedAt || '').slice(0, 10);
+    /* 20261207a — 그날 숙제는 NoteStats.hwItems 한 곳(같은 과제 한 건 · 겸반 둘째 반 · 오늘 안 낸 것은 「마감 전」 · 반 꼬리표) · 없으면 예전 */
+    var NS = global.NoteStats, xs = NS && NS.hwItems ? NS.hwItems(d, t).filter(function (x) { return !x.synth && x.st !== 'future' && !(x.st === 'wk'); }) : null;
+    (xs || (d.history || d.recent || []).map(function (h) { return h ? { h: h, date: AppWeek.hwDateOf ? AppWeek.hwDateOf(h, byOrder).date : String(h.submittedAt || '').slice(0, 10) } : null; })).forEach(function (x) {
+      if (!x) return;
+      var h = x.h, day = x.date;
       if (!isDay(day) || day < from || day > to) return;
-      if (!days[day]) days[day] = { date: day, status: AppWeek.lateOf(h, day) ? 'late' : 'onTime', weekend: AppWeek.isWeekend(day), lecture: h.order ? lec[h.order] || null : null, items: [] };
-      if (days[day].weekend) days[day].status = 'wkDone';
+      if (!days[day]) days[day] = { date: day, status: x.st === 'pend' ? 'today' : x.st === 'none' ? 'none' : AppWeek.lateOf(h, day) ? 'late' : 'onTime', weekend: AppWeek.isWeekend(day), lecture: h.order ? lec[h.order] || null : null, items: [] };
+      if (days[day].weekend) days[day].status = h.submittedAt ? 'wkDone' : days[day].status;
+      else if (x.st === 'pend') days[day].status = 'today';                /* 오늘 안 낸 숙제가 있으면 머리줄도 「오늘 · 마감 전」 */
       days[day].items.push(h);
+      (days[day].meta = days[day].meta || []).push({ st: x.st || '', cls: x.cls || '' });
     });
     return Object.keys(days).sort().reverse().map(function (k) { return days[k]; });
   }
@@ -2816,9 +2820,10 @@
             (x.items.length >= 2 ? '<span class="ap-muted">과제 ' + x.items.length + '개</span>' : '') +
             (global.HwCard ? x.items.map(HwCard.chipHtml).join('') : '') +            /* 오답정리 · 지문 장악 점수 (20261121a) */
           '</summary><div class="ap-day__body">' +
-            (x.items.length ? '<ul class="app-recent">' + x.items.map(function (h) {
+            (x.items.length ? '<ul class="app-recent">' + x.items.map(function (h, j) {
               var late = AppWeek.lateOf ? AppWeek.lateOf(h, x.date) : !!h.late, sub = AppWeek.kstDay ? AppWeek.kstDay(h.submittedAt) : String(h.submittedAt || '').slice(0, 10);
-              var tag = late ? '<span class="app-tag app-tag--late">늦게' + (isDay(sub) ? ' · ' + esc(Lesson.md(sub, false)) + ' 제출' : '') + '</span>' : '<span class="app-tag">정시</span>';
+              var mt = (x.meta && x.meta[j]) || {}, ct = mt.cls ? '<span class="app-tag app-tag--cls">' + esc(mt.cls) + '</span>' : '';     /* 20261207a — 겸반 반 꼬리표 */
+              var tag = ct + (!h.submittedAt ? (mt.st === 'pend' || x.status === 'today' ? '<span class="app-tag app-tag--wk">마감 전</span>' : '<span class="app-tag app-tag--none">미제출</span>') : late ? '<span class="app-tag app-tag--late">늦게' + (isDay(sub) ? ' · ' + esc(Lesson.md(sub, false)) + ' 제출' : '') + '</span>' : '<span class="app-tag">정시</span>');
               var rate = itemRateHtml(h) ? '<span class="app-recent__rate num">' + itemRateHtml(h) + '</span>' : '';
               /* 파트를 알면 — [과학기술] 정답 3/4 … 정시 / 아래 줄에 지문 제목 작게 (20261106f) · 모르면 예전 한 줄 */
               var pt = partOfItem(h);

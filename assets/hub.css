@@ -1236,6 +1236,7 @@ html.rn-lock, html.rn-lock body { overflow: hidden; }
 .ap-past:empty { display: none; }
 .ap-past__line { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }   /* 20261206b 「같이 듣는 반」 · 「지난 달 풀이 흔적」 두 줄 */
 .ap-past__t { color: var(--ink-light); font-weight: 700; margin-right: 2px; }
+.app-tag--cls { background: #F3F0FA; color: #5B4E8C; margin-right: 4px; }   /* 20261207a — 겸반 반 꼬리표 */
 .ap-past__a { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 22px; vertical-align: middle; box-sizing: border-box;   /* 20261206d — 긴 반 이름은 말줄임표(글자 수로 자르지 않음) */
   align-items: center; min-height: 32px; padding: 4px 10px; border: 1px solid var(--line, #E2DEF0); border-radius: 999px; color: var(--ink-mid); text-decoration: none; background: #fff; }
 .ap-past__more { display: inline-flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }

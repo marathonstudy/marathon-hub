@@ -67,6 +67,7 @@
 .orn-vids__ul li { display: grid; grid-template-columns: 58px 1fr auto; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid #F0EFF6; font-size: 13px; }
 .orn-vids__ul li:first-child { border-top: 0; }
 .orn-vids__d { font-weight: 800; color: #5B42D6; font-size: 12px; }
+.orn-vids__c { display: inline-block; font-size: 11px; font-weight: 800; border-radius: 999px; padding: 0 7px; background: #F3F0FA; color: #5B4E8C; }   /* 20261207a 겸반 */
 .orn-vids__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-mid, #4A4F6A); }
 .orn-vids__ul li b { color: #8A8DA3; } .orn-vids__ul li.is-done b { color: #2F8F6E; }
 .orn-gp { margin: 0; font-size: 12.5px; font-weight: 700; color: #8A5A00; }
