@@ -254,13 +254,11 @@
     if (memo && memo.t === today) return memo.v;
     var AW = global.AppWeek || {}, old = data.old && typeof data.old === 'object' ? data.old : {};
     /* 20261208a — 반 하나 = 앱 반 id(없으면 이름) · 같은 반이 두 번 들어와도(지난 반 기록 이어붙이기 · 같은 반 두 번) 한 반 · 꼬리표는 실제로 다른 반이 둘 이상일 때만 */
-    var ident = {}, curT = {};
+    /* 20261208b — 실제 기록: 앱은 학생이 다닌 반을 모두 보낸다(지난 달 반 · 긴 과정 반까지 · 반마다 강 번호 +1000) → 「지금 반」 = 이번 달 숙제가 있는 반만 · 겸반 = 그런 반이 둘 이상 */
+    var ident = {}, titleOf = {};
     var idOf = function (c) { return c.id != null && c.id !== '' ? 'i' + c.id : 't' + String(c.title || '').replace(/\s+/g, ''); };
-    (old.classes || []).forEach(function (c) { if (c && typeof c === 'object' && (c.title || c.id != null)) ident[+c.off || 0] = idOf(c); });
-    (data.classes || []).forEach(function (c) { if (c && typeof c === 'object' && (c.title || c.id != null)) { ident[+c.off || 0] = idOf(c); curT[idOf(c)] = String(c.title || ''); } });
-    var curIds = Object.keys(curT), many = curIds.length > 1, lab = clsLabels(curIds.map(function (k) { return curT[k]; }));
-    var label = {}; curIds.forEach(function (k, i) { label[k] = lab[i]; });
-    var classOf = function (f) { return f == null ? '' : ident[f] || (curIds.length === 1 ? curIds[0] : 'o' + f); };
+    [].concat(old.classes || [], data.classes || []).forEach(function (c) { if (c && typeof c === 'object' && (c.title || c.id != null)) { ident[+c.off || 0] = idOf(c); titleOf[idOf(c)] = String(c.title || ''); } });
+    var classOf = function (f) { return f == null ? '' : ident[f] || ''; };                 /* 반 정보가 없는 강 번호(옛 기록 이어붙이기 등)는 「모름」 */
     var byOrder = {}, byRaw = {}, calToday = [];
     [].concat(old.calendar || [], data.calendar || []).forEach(function (c) { if (c && +c.order > 0 && valid(c.date)) byOrder[+c.order] = c.date; });
     (data.calendar || []).forEach(function (c) {
@@ -270,14 +268,24 @@
     });
     var lec = {}; [].concat(old.lectures || [], data.lectures || []).forEach(function (l) { if (l && +l.order > 0) lec[+l.order] = l; });
     var src = [].concat(old.history || [], data.history || data.recent || []).filter(function (h) { return h && typeof h === 'object'; });
-    var by = {}, keys = [], alias = {};
+    /* 1) 숙제마다 날짜 · 반 → 2) 지금 반(이번 달 숙제가 있는 반) → 반이 하나면 「모름」도 그 반 → 3) 같은 숙제 합치기 (20261208b) */
+    var rows = [], mon = today.slice(0, 7), act = {};
     src.forEach(function (h) {
       var o = +h.order || 0, f = offOfOrder(o), sub = kstDay(h.submittedAt), date = '';
       if (o && byOrder[o]) date = byOrder[o];
       else if (AW.hwDateOf) date = AW.hwDateOf(h, {}).date || '';
       if (!date && !sub && f != null && byRaw[o - f]) date = byRaw[o - f];           /* 겸반 둘째 반 · 안 낸 숙제 — 같은 회차 날짜 */
       if (!valid(date)) return;
-      var tt = String(h.title || '').replace(/\s+/g, ''), day = +h.day > 0 ? +h.day : 0, ck = classOf(f);
+      var ck = classOf(f);
+      if (ck && date.slice(0, 7) === mon) act[ck] = 1;
+      rows.push({ h: h, date: date, f: f, ck: ck });
+    });
+    calToday.forEach(function (c) { var ck = classOf(offOfOrder(c.order)); if (ck) act[ck] = 1; });
+    var actIds = Object.keys(act), many = actIds.length > 1;
+    var by = {}, keys = [], alias = {};
+    rows.forEach(function (r) {
+      var h = r.h, date = r.date, f = r.f, ck = r.ck || (actIds.length === 1 ? actIds[0] : '');
+      var tt = String(h.title || '').replace(/\s+/g, ''), day = +h.day > 0 ? +h.day : 0;
       /* 같은 과제 — 앱 숙제 id 가 같거나(같은 반이 두 번 들어와 강 번호만 다른 것 · 다시 낸 것) · 같은 날 · 같은 반 · 같은 DAY · 같은 제목 */
       var kd = date + '|' + ck + '|' + day + '|' + tt, ki = h.id != null ? 'i' + h.id : '';
       var k = (ki && alias[ki]) || alias[kd] || kd, was = by[k];
@@ -290,18 +298,21 @@
     var out = keys.map(function (k) { return by[k]; });
     out.forEach(function (x) {
       var h = x.h, we = !weekday(x.date);
-      x.cls = many ? label[x.ck] || '' : '';
       if (h.submittedAt) x.st = (AW.lateOf ? AW.lateOf(h, x.date) : !!h.late) ? 'late' : 'onTime';
       else x.st = x.date > today ? 'future' : we ? 'wk' : x.date === today ? 'pend' : 'none';
     });
     calToday.forEach(function (c) {
       var f = offOfOrder(c.order);
       if (c.status === 'onTime' || c.status === 'late' || c.status === 'exempt' || !weekday(today)) return;
-      if (out.some(function (x) { return x.date === today && x.ck === classOf(f); })) return;
+      var cf = classOf(f) || (actIds.length === 1 ? actIds[0] : '');
+      if (out.some(function (x) { return x.date === today && x.ck === cf; })) return;
       var l = lec[+c.order] || {};
-      out.push({ h: { order: +c.order, day: +l.day > 0 ? +l.day : 0, title: String(l.title || '오늘 과제') }, date: today, off: f, ck: classOf(f), st: 'pend', synth: true,
-        cls: many ? label[classOf(f)] || '' : '' });
+      out.push({ h: { order: +c.order, day: +l.day > 0 ? +l.day : 0, title: String(l.title || '오늘 과제') }, date: today, off: f, ck: cf, st: 'pend', synth: true });
     });
+    /* 지금 반 — 이번 달 숙제가 있는 반(반을 모르는 옛 기록 숙제는 빼고 셈) · 하나면 모르는 숙제도 그 반 · 둘 이상이면 반 꼬리표 */
+    var lab = clsLabels(actIds.map(function (k) { return titleOf[k] || ''; })), label = {};
+    actIds.forEach(function (k, i) { label[k] = lab[i]; });
+    out.forEach(function (x) { x.cls = many ? label[x.ck] || '' : ''; });
     if (ITEMS) ITEMS.set(data, { t: today, v: out });
     return out;
   }
@@ -309,7 +320,8 @@
   function hwList(data, ym, today) {
     today = valid(today) ? today : todayKst();
     return hwItems(data, today).filter(function (x) {
-      return x.date.slice(0, 7) === ym && (x.st === 'onTime' || x.st === 'late' || (x.st === 'pend' && x.date === today));
+      /* 20261208b — 겸반(반 꼬리표가 있는 숙제)은 지난 주중 안 낸 숙제도 「미제출」 카드 — 반마다 그날 카드가 다 있게(「날짜별 과제」 과제 수 = 카드 수) · 실제 기록: 두 반에 같은 숙제가 따로 있고 한 반에만 냄 */
+      return x.date.slice(0, 7) === ym && (x.st === 'onTime' || x.st === 'late' || (x.st === 'pend' && x.date === today) || (x.st === 'none' && !!x.cls));
     }).slice().sort(function (a, b) {
       return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.st === 'pend') !== (b.st === 'pend') ? (a.st === 'pend' ? -1 : 1)
         : String(b.h.submittedAt || '').localeCompare(String(a.h.submittedAt || '')) || String(a.cls).localeCompare(String(b.cls));

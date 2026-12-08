@@ -84,7 +84,8 @@
       var offs = {}; (data.classes || []).forEach(function (k) { if (k && typeof k === 'object') offs[+k.off || 0] = 1; });
       /* 20261208a — 코치룸 반은 이름에 이번 달(「12월」)이 있는 반만(끝난 시즌 반 · 지난 달 반은 빼고) · 앱 반은 같은 반이 두 번 들어와도 하나(id · 이름) */
       var curM = +today.slice(5, 7), hubCur = (row.cls || []).filter(function (n) { return monthOf(n) === curM; });
-      var ids = {}; (data.classes || []).forEach(function (k) { if (k && typeof k === 'object') ids[k.id != null && k.id !== '' ? 'i' + k.id : 't' + String(k.title || '').replace(/\s+/g, '')] = 1; });
+      /* 20261208b — 앱은 다닌 반을 모두 보냄 → 앱 반 = 이번 달 숙제가 있는 반만(화면과 같은 기준) */
+      var ids = {}; items.forEach(function (x) { if (x.ck && x.date.slice(0, 7) === today.slice(0, 7)) ids[x.ck] = 1; });
       var nApp = Object.keys(ids).length, nHub = hubCur.length;
       if (nHub >= 2 && nApp < 2) add('dual', { hub: nHub, app: nApp });
       if (nApp >= 2) {
@@ -105,6 +106,8 @@
         if (seenH[hk]) return;
         seenH[hk] = 1; raw[dd] = (raw[dd] || 0) + 1;
       });
+      /* 20261208b — 겸반은 「날짜별 과제」의 지난 주중 안 낸 반 숙제도(반 꼬리표 있는 것) 카드로 — 날짜별 과제 수와 같게 */
+      NS.hwItems(data, today).forEach(function (x) { if (x.st === 'none' && x.cls && !x.synth && x.date.slice(0, 7) === ym && x.date < today) raw[x.date] = (raw[x.date] || 0) + 1; });
       var perDay = {}; c.heads.forEach(function (h) {
         if (h.tags.indexOf('오늘 · 마감 전') >= 0) return;
         var m = /^(\d+)\/(\d+)/.exec(h.d); if (!m) return;
