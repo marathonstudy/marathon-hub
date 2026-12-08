@@ -18,6 +18,7 @@
      span   반 이름 「N월」과 기간(1일 ~ 말일)이 다름 · 코치룸 반 이름의 달과 앱 반의 달이 다름
      share  공유 토큰이 없음 · 지금 반 토큰이 아님
      wkend  주말을 셈 · 평일 낸 날 셈이 달력과 다름
+     reg    반 등록 확인 필요 — 지금 반이 둘 이상인데 그중 이번 달 제출 0 인 반(다른 반에 제출이 있을 때만 · 러닝노트에는 그 반을 안 넣음 · 저장은 반 id 만) (20261208c)
    ============================================================ */
 (function (global) {
   'use strict';
@@ -25,7 +26,7 @@
   var LABEL = {
     cnt: '「n월 숙제」 개수 ≠ 카드 수', sort: '최신순 · 오늘 카드 맨 위 아님', dual: '겸반 카드 · 반 꼬리표 빠짐', pend: '오늘 안 낸 숙제에 「정시」 · 「미제출」',
     sum: '홈 · 기록 · 달력 과제 수 다름', done: '「지금까지 낸 날」 어긋남', streak: '연속 일수 다름(화면 · 서버)', drop: '연속 일수 하루 만에 크게 줄어듦',
-    span: '반 이름 「N월」과 기간 다름', share: '공유 토큰 없음 · 지금 반 것 아님', wkend: '주말 · 평일 세기 어긋남', err: '점검 중 오류'
+    span: '반 이름 「N월」과 기간 다름', share: '공유 토큰 없음 · 지금 반 것 아님', wkend: '주말 · 평일 세기 어긋남', reg: '반 등록 확인 필요', err: '점검 중 오류'
   };
   var ORDER = Object.keys(LABEL);
 
@@ -87,7 +88,9 @@
       /* 20261208b — 앱은 다닌 반을 모두 보냄 → 앱 반 = 이번 달 숙제가 있는 반만(화면과 같은 기준) */
       var ids = {}; items.forEach(function (x) { if (x.ck && x.date.slice(0, 7) === today.slice(0, 7)) ids[x.ck] = 1; });
       var nApp = Object.keys(ids).length, nHub = hubCur.length;
-      if (nHub >= 2 && nApp < 2) add('dual', { hub: nHub, app: nApp });
+      var rg = NS.regOf ? NS.regOf(data, today) : { ok: [], bad: [] };
+      if (rg.bad.length) add('reg', { ok: rg.ok.map(function (k) { return k.id; }), bad: rg.bad.map(function (k) { return k.id; }) });   /* 겸반 카드 경고와 따로 셈 */
+      else if (nHub >= 2 && nApp < 2) add('dual', { hub: nHub, app: nApp });
       if (nApp >= 2) {
         var mon = items.filter(function (x) { return x.date.slice(0, 7) === ym && (x.st === 'onTime' || x.st === 'late' || (x.st === 'pend' && x.date === today)); });
         var want = {}; mon.forEach(function (x) { if (x.cls) want[x.cls] = 1; });
@@ -156,7 +159,8 @@
       }
       /* share */
       /* 지금 다니는 반이 있는 학생만(이번 달 이름 반 · 또는 앱 반 기간 안) — 끝난 반(11월 반 · 수능 파이널)만 남은 학생은 빼고 (20261208a) */
-      var hasCur = nHub > 0 || (sp && !sp.def && valid(sp.open) && valid(sp.close) && sp.open <= today && today <= sp.close);
+      /* 20261208c — 이번 달 반(코치룸 반 이름에 이번 달)에 등록된 학생만 · 앱 반 기간이 오늘을 덮어도(긴 과정 반 등) 이번 달 반 등록이 없으면 빼기 */
+      var hasCur = nHub > 0;
       if (row.share === false && hasCur) add('share', 1);
       /* wkend — 주말은 세지 않음 · 평일 낸 날 = 달력 */
       var wk = r.days.filter(function (x) { return !weekday(x.date) && x.counted; }).length;

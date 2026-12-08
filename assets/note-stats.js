@@ -281,7 +281,15 @@
       rows.push({ h: h, date: date, f: f, ck: ck });
     });
     calToday.forEach(function (c) { var ck = classOf(offOfOrder(c.order)); if (ck) act[ck] = 1; });
-    var actIds = Object.keys(act), many = actIds.length > 1;
+    var actIds = Object.keys(act);
+    /* 20261208c — 「등록 확인 필요」 반: 지금 반이 둘 이상 · 그중 이번 달 제출 0 인 반(다른 반에 제출이 1개 이상일 때만) → 러닝노트 어디에도 안 넣음 · 남은 반이 하나면 단일반처럼
+       (앱에서 그 반을 빼면 다음부터 저절로 사라짐 · 버튼 · 스위치 없음) */
+    var subN = {}; actIds.forEach(function (k) { subN[k] = 0; });
+    rows.forEach(function (r) { if (r.ck && subN[r.ck] != null && r.h.submittedAt && r.date.slice(0, 7) === mon) subN[r.ck]++; });
+    var okIds = actIds.filter(function (k) { return subN[k] > 0; }), badIds = actIds.length > 1 && okIds.length ? actIds.filter(function (k) { return !subN[k]; }) : [];
+    var bad = {}; badIds.forEach(function (k) { bad[k] = 1; });
+    if (badIds.length) { actIds = okIds; rows = rows.filter(function (r) { return !bad[r.ck]; }); }
+    var many = actIds.length > 1;
     var by = {}, keys = [], alias = {};
     rows.forEach(function (r) {
       var h = r.h, date = r.date, f = r.f, ck = r.ck || (actIds.length === 1 ? actIds[0] : '');
@@ -305,6 +313,7 @@
       var f = offOfOrder(c.order);
       if (c.status === 'onTime' || c.status === 'late' || c.status === 'exempt' || !weekday(today)) return;
       var cf = classOf(f) || (actIds.length === 1 ? actIds[0] : '');
+      if (bad[cf]) return;
       if (out.some(function (x) { return x.date === today && x.ck === cf; })) return;
       var l = lec[+c.order] || {};
       out.push({ h: { order: +c.order, day: +l.day > 0 ? +l.day : 0, title: String(l.title || '오늘 과제') }, date: today, off: f, ck: cf, st: 'pend', synth: true });
@@ -313,6 +322,8 @@
     var lab = clsLabels(actIds.map(function (k) { return titleOf[k] || ''; })), label = {};
     actIds.forEach(function (k, i) { label[k] = lab[i]; });
     out.forEach(function (x) { x.cls = many ? label[x.ck] || '' : ''; });
+    var clsInfo = function (k) { return { id: k.charAt(0) === 'i' ? k.slice(1) : '', title: titleOf[k] || '' }; };
+    out.reg = { ok: okIds.map(clsInfo), bad: badIds.map(clsInfo) };     /* 점검(코치룸)용 — 화면에는 안 씀 */
     if (ITEMS) ITEMS.set(data, { t: today, v: out });
     return out;
   }
@@ -352,7 +363,7 @@
   }
 
   global.NoteStats = { WAIT: WAIT, LABEL: LABEL, className: className, clsShort: clsShort, pastList: pastList, gradeOf: gradeOf, monthOf: monthOf, sameCls: sameCls,
-    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
+    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
     firstDay: firstDay, marathonDay: marathonDay, streak: streak, streakAll: streakAll, badges: badges, show: show,
     periodName: periodName, rateLabel: rateLabel, wavg: wavg, rate: rate, rateIn: rateIn, totalAll: totalAll };
 })(window);
