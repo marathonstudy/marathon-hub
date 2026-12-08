@@ -235,6 +235,16 @@
      · 반이 다르면 따로 · 지금 반이 둘 이상이면 반 짧은 이름 꼬리표(cls · 「예비고3」)
      · st: onTime · late · pend(오늘 · 아직 안 냄 · 마감 전 — 「정시」 「미제출」로 쓰지 않음) · none(지난날 안 냄) · wk(주말 · 안 냄) · future
      · 달력에 오늘 숙제가 있는데 그 반 숙제 기록이 없으면 강 제목으로 pend 한 건(synth) */
+  /* 반 꼬리표 글 — 반 이름에서 학년 · 과정(「예비고3」 · 「통합과학2 화학변화」) · 「12월」처럼 달만 남으면 쓰지 않음 · 반끼리 같으면 학년 + 과정 · 그래도 같으면 빈칸 (20261208a) */
+  function clsCourse(t) {
+    return String(t || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/(^|\s)\d{1,2}\s*월/g, ' ').replace(/(마라톤|온라인|클래스|국어|반)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function clsLabels(ts) {
+    var a = ts.map(function (t) { return gradeOf(t) || clsCourse(t); });
+    var dup = function (v, i) { return !v || a.some(function (w, j) { return j !== i && w === v; }); };
+    a = a.map(function (v, i) { if (!dup(v, i)) return v; var g = gradeOf(ts[i]), c = clsCourse(ts[i]); return g && c && c.indexOf(g) < 0 ? g + ' ' + c : c || g; });
+    return a.map(function (v, i) { return v && !a.some(function (w, j) { return j !== i && w === v; }) && !/^\d{1,2}\s*월$/.test(v) ? v : ''; });
+  }
   function offOfOrder(o) { o = +o || 0; return o > 0 && o < 100000 ? Math.floor(o / 1000) * 1000 : null; }
   var ITEMS = typeof WeakMap === 'function' ? new WeakMap() : null;
   function hwItems(data, today) {
@@ -243,10 +253,14 @@
     var memo = ITEMS && ITEMS.get(data);
     if (memo && memo.t === today) return memo.v;
     var AW = global.AppWeek || {}, old = data.old && typeof data.old === 'object' ? data.old : {};
-    var cls = {}, cur = {};
-    (old.classes || []).forEach(function (c) { if (c && typeof c === 'object' && c.title) cls[+c.off || 0] = String(c.title); });
-    (data.classes || []).forEach(function (c) { if (c && typeof c === 'object' && c.title) { cls[+c.off || 0] = String(c.title); cur[+c.off || 0] = 1; } });
-    var many = Object.keys(cur).length > 1;
+    /* 20261208a — 반 하나 = 앱 반 id(없으면 이름) · 같은 반이 두 번 들어와도(지난 반 기록 이어붙이기 · 같은 반 두 번) 한 반 · 꼬리표는 실제로 다른 반이 둘 이상일 때만 */
+    var ident = {}, curT = {};
+    var idOf = function (c) { return c.id != null && c.id !== '' ? 'i' + c.id : 't' + String(c.title || '').replace(/\s+/g, ''); };
+    (old.classes || []).forEach(function (c) { if (c && typeof c === 'object' && (c.title || c.id != null)) ident[+c.off || 0] = idOf(c); });
+    (data.classes || []).forEach(function (c) { if (c && typeof c === 'object' && (c.title || c.id != null)) { ident[+c.off || 0] = idOf(c); curT[idOf(c)] = String(c.title || ''); } });
+    var curIds = Object.keys(curT), many = curIds.length > 1, lab = clsLabels(curIds.map(function (k) { return curT[k]; }));
+    var label = {}; curIds.forEach(function (k, i) { label[k] = lab[i]; });
+    var classOf = function (f) { return f == null ? '' : ident[f] || (curIds.length === 1 ? curIds[0] : 'o' + f); };
     var byOrder = {}, byRaw = {}, calToday = [];
     [].concat(old.calendar || [], data.calendar || []).forEach(function (c) { if (c && +c.order > 0 && valid(c.date)) byOrder[+c.order] = c.date; });
     (data.calendar || []).forEach(function (c) {
@@ -256,33 +270,37 @@
     });
     var lec = {}; [].concat(old.lectures || [], data.lectures || []).forEach(function (l) { if (l && +l.order > 0) lec[+l.order] = l; });
     var src = [].concat(old.history || [], data.history || data.recent || []).filter(function (h) { return h && typeof h === 'object'; });
-    var by = {}, keys = [];
+    var by = {}, keys = [], alias = {};
     src.forEach(function (h) {
       var o = +h.order || 0, f = offOfOrder(o), sub = kstDay(h.submittedAt), date = '';
       if (o && byOrder[o]) date = byOrder[o];
       else if (AW.hwDateOf) date = AW.hwDateOf(h, {}).date || '';
       if (!date && !sub && f != null && byRaw[o - f]) date = byRaw[o - f];           /* 겸반 둘째 반 · 안 낸 숙제 — 같은 회차 날짜 */
       if (!valid(date)) return;
-      var title = String(h.title || '').replace(/\s+/g, ''), day = +h.day > 0 ? +h.day : 0;
-      var k = date + '|' + f + '|' + day + '|' + title, was = by[k];
-      if (!was) { by[k] = { h: h, date: date, off: f }; keys.push(k); return; }
+      var tt = String(h.title || '').replace(/\s+/g, ''), day = +h.day > 0 ? +h.day : 0, ck = classOf(f);
+      /* 같은 과제 — 앱 숙제 id 가 같거나(같은 반이 두 번 들어와 강 번호만 다른 것 · 다시 낸 것) · 같은 날 · 같은 반 · 같은 DAY · 같은 제목 */
+      var kd = date + '|' + ck + '|' + day + '|' + tt, ki = h.id != null ? 'i' + h.id : '';
+      var k = (ki && alias[ki]) || alias[kd] || kd, was = by[k];
+      if (ki) alias[ki] = k;
+      alias[kd] = k;
+      if (!was) { by[k] = { h: h, date: date, off: f, ck: ck }; keys.push(k); return; }
       var a = String(was.h.submittedAt || ''), b = String(h.submittedAt || '');
-      if (b && (!a || b >= a)) by[k] = { h: h, date: date, off: f };
+      if (b && (!a || b >= a)) by[k] = { h: h, date: date, off: f, ck: ck };
     });
     var out = keys.map(function (k) { return by[k]; });
     out.forEach(function (x) {
       var h = x.h, we = !weekday(x.date);
-      x.cls = many && x.off != null && cls[x.off] ? (gradeOf(cls[x.off]) || clsShort(cls[x.off])) : '';
+      x.cls = many ? label[x.ck] || '' : '';
       if (h.submittedAt) x.st = (AW.lateOf ? AW.lateOf(h, x.date) : !!h.late) ? 'late' : 'onTime';
       else x.st = x.date > today ? 'future' : we ? 'wk' : x.date === today ? 'pend' : 'none';
     });
     calToday.forEach(function (c) {
       var f = offOfOrder(c.order);
       if (c.status === 'onTime' || c.status === 'late' || c.status === 'exempt' || !weekday(today)) return;
-      if (out.some(function (x) { return x.date === today && x.off === f; })) return;
+      if (out.some(function (x) { return x.date === today && x.ck === classOf(f); })) return;
       var l = lec[+c.order] || {};
-      out.push({ h: { order: +c.order, day: +l.day > 0 ? +l.day : 0, title: String(l.title || '오늘 과제') }, date: today, off: f, st: 'pend', synth: true,
-        cls: many && f != null && cls[f] ? (gradeOf(cls[f]) || clsShort(cls[f])) : '' });
+      out.push({ h: { order: +c.order, day: +l.day > 0 ? +l.day : 0, title: String(l.title || '오늘 과제') }, date: today, off: f, ck: classOf(f), st: 'pend', synth: true,
+        cls: many ? label[classOf(f)] || '' : '' });
     });
     if (ITEMS) ITEMS.set(data, { t: today, v: out });
     return out;

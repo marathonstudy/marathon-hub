@@ -82,7 +82,10 @@
       if (!desc || !firstPend || pendT !== pendC) add('sort', { desc: desc ? 1 : 0, pend: pendT, cards: pendC });
       /* dual — 코치룸 반이 둘 이상인데 앱 기록 반이 하나 · 반마다 카드 · 꼬리표 */
       var offs = {}; (data.classes || []).forEach(function (k) { if (k && typeof k === 'object') offs[+k.off || 0] = 1; });
-      var nApp = Object.keys(offs).length, nHub = (row.cls || []).length;
+      /* 20261208a — 코치룸 반은 이름에 이번 달(「12월」)이 있는 반만(끝난 시즌 반 · 지난 달 반은 빼고) · 앱 반은 같은 반이 두 번 들어와도 하나(id · 이름) */
+      var curM = +today.slice(5, 7), hubCur = (row.cls || []).filter(function (n) { return monthOf(n) === curM; });
+      var ids = {}; (data.classes || []).forEach(function (k) { if (k && typeof k === 'object') ids[k.id != null && k.id !== '' ? 'i' + k.id : 't' + String(k.title || '').replace(/\s+/g, '')] = 1; });
+      var nApp = Object.keys(ids).length, nHub = hubCur.length;
       if (nHub >= 2 && nApp < 2) add('dual', { hub: nHub, app: nApp });
       if (nApp >= 2) {
         var mon = items.filter(function (x) { return x.date.slice(0, 7) === ym && (x.st === 'onTime' || x.st === 'late' || (x.st === 'pend' && x.date === today)); });
@@ -91,6 +94,24 @@
         var lost = Object.keys(want).filter(function (k) { return !have[k]; }).length, untag = c.heads.filter(function (h) { return !h.cls; }).length;
         if (lost || untag) add('dual', { lost: lost, untag: untag });
       }
+      /* 20261208a — 날짜마다 「날짜별 과제」 낸 숙제 수(앱 기록 그대로 · 같은 숙제 id 는 한 번) = 「n월 숙제」 카드 수 · 반마다 카드가 다 있는지(겸반은 dual · 아니면 cnt) */
+      var byO = {}; [].concat((data.old && data.old.calendar) || [], data.calendar || []).forEach(function (k) { if (k && +k.order > 0 && valid(k.date)) byO[+k.order] = k.date; });
+      var raw = {}, seenH = {};
+      [].concat((data.old && data.old.history) || [], data.history || []).forEach(function (h) {
+        if (!h || !h.submittedAt) return;
+        var dd = AW.hwDateOf(h, byO).date;
+        if (!valid(dd) || dd.slice(0, 7) !== ym || dd > today) return;
+        var hk = h.id != null ? 'i' + h.id : dd + '|' + String(h.title || '').replace(/\s+/g, '');
+        if (seenH[hk]) return;
+        seenH[hk] = 1; raw[dd] = (raw[dd] || 0) + 1;
+      });
+      var perDay = {}; c.heads.forEach(function (h) {
+        if (h.tags.indexOf('오늘 · 마감 전') >= 0) return;
+        var m = /^(\d+)\/(\d+)/.exec(h.d); if (!m) return;
+        var dd = ym + '-' + String(+m[2]).padStart(2, '0'); perDay[dd] = (perDay[dd] || 0) + 1;
+      });
+      var badDays = Object.keys(raw).filter(function (k) { return raw[k] !== (perDay[k] || 0); });
+      if (badDays.length) add(nApp >= 2 ? 'dual' : 'cnt', { days: badDays.length, raw: raw[badDays[0]], cards: perDay[badDays[0]] || 0 });
       /* 달력(compute) — 아래 여러 항목이 같이 씀 */
       var r = OR.compute(data, ym, { today: today });
       /* pend — 오늘 안 낸 숙제는 「마감 전」만 */
@@ -131,7 +152,9 @@
         if (!okSpan || (hm.length && hm.indexOf(sp.m) < 0)) add('span', { m: sp.m, hub: hm.join(',') });
       }
       /* share */
-      if (row.share === false) add('share', 1);
+      /* 지금 다니는 반이 있는 학생만(이번 달 이름 반 · 또는 앱 반 기간 안) — 끝난 반(11월 반 · 수능 파이널)만 남은 학생은 빼고 (20261208a) */
+      var hasCur = nHub > 0 || (sp && !sp.def && valid(sp.open) && valid(sp.close) && sp.open <= today && today <= sp.close);
+      if (row.share === false && hasCur) add('share', 1);
       /* wkend — 주말은 세지 않음 · 평일 낸 날 = 달력 */
       var wk = r.days.filter(function (x) { return !weekday(x.date) && x.counted; }).length;
       var cb = {}; [].concat((data.old && data.old.calendar) || [], data.calendar || []).forEach(function (k) { if (k && valid(k.date)) cb[k.date] = String(k.status || ''); });

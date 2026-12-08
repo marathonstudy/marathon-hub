@@ -53,9 +53,10 @@
   }
   function html() {
     if (!S.tried) setTimeout(load, 0);
-    return '<div class="nc-box" id="ncBox" role="status">' + inner() + '</div>';
+    return '<div class="nc-box" role="status">' + inner() + '</div>';
   }
-  function paint() { var el = document.getElementById('ncBox'); if (el) el.innerHTML = inner(); }
+  /* 반 목록이 다시 그려지면 줄이 둘일 수 있다 — 모두 고침 (20261208a) */
+  function paint() { var h = inner(); Array.prototype.forEach.call(document.querySelectorAll('.nc-box'), function (el) { el.innerHTML = h; }); }
   /* trig 'button' | 'import' — 가져오기 직후는 조용히(끝나면 줄만 바뀜) */
   function run(trig) {
     var c = sb();
@@ -74,11 +75,21 @@
       return null;
     });
   }
+  /* 20261208a — 누르는 순간(pointerdown) 시작 · 반 목록이 「요약 불러오는 중」에서 다시 그려져 단추가 바뀌면 click 이 오지 않아 시작되지 않던 것 고침 · 키보드(Enter)는 click */
+  var lastDown = 0;
+  function onRun(e) {
+    var t = e.target;
+    if (!t || !t.closest || !t.closest('[data-nc-run]')) return;
+    if (e.type === 'click' && Date.now() - lastDown < 1500) return;
+    if (e.type === 'pointerdown') { if (e.button != null && e.button !== 0) return; lastDown = Date.now(); }
+    run('button');
+  }
+  document.addEventListener('pointerdown', onRun, true);
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
-    if (t.closest('[data-nc-run]')) { run('button'); return; }
+    if (t.closest('[data-nc-run]')) { onRun(e); return; }
     if (t.closest('[data-nc-more]')) { S.open = !S.open; paint(); }
-  });
+  }, true);
   window.NoteCheckAdmin = { html: html, run: run, load: load };
 })();
