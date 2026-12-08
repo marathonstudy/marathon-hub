@@ -19,6 +19,7 @@
      share  공유 토큰이 없음 · 지금 반 토큰이 아님
      wkend  주말을 셈 · 평일 낸 날 셈이 달력과 다름
      day    날짜마다 낸 날 다름 — 「n월 숙제」 카드 · 앱 날짜 칸(홈 퀘스트 · 기록 「낸 날」) · 달력이 날짜까지 같은지(개수만 같은 경우도) (20261209b)
+     abil   능력치 카드 전체 정답률 · 등급 ≠ 분석 탭 정답률(같은 기간 · 문제 수 가중 평균) (20261209c)
      reg    반 등록 확인 필요 — 지금 반이 둘 이상인데 그중 이번 달 제출 0 인 반(다른 반에 제출이 있을 때만 · 러닝노트에는 그 반을 안 넣음 · 저장은 반 id 만) (20261208c)
    ============================================================ */
 (function (global) {
@@ -28,7 +29,7 @@
     cnt: '「n월 숙제」 개수 ≠ 카드 수', sort: '최신순 · 오늘 카드 맨 위 아님', dual: '겸반 카드 · 반 꼬리표 빠짐', pend: '오늘 안 낸 숙제에 「정시」 · 「미제출」',
     sum: '홈 · 기록 · 달력 과제 수 다름', done: '「지금까지 낸 날」 어긋남', streak: '연속 일수 다름(화면 · 서버)', drop: '연속 일수 하루 만에 크게 줄어듦',
     span: '반 이름 「N월」과 기간 다름', share: '공유 토큰 없음 · 지금 반 것 아님', wkend: '주말 · 평일 세기 어긋남', reg: '반 등록 확인 필요',
-    day: '낸 날이 화면마다 다름(숙제 카드 · 홈 퀘스트 · 달력)', err: '점검 중 오류'
+    day: '낸 날이 화면마다 다름(숙제 카드 · 홈 퀘스트 · 달력)', abil: '능력치 정답률 · 등급이 분석 탭과 다름', err: '점검 중 오류'
   };
   var ORDER = Object.keys(LABEL);
 
@@ -181,6 +182,18 @@
       var onlyCard = Object.keys(cardD).filter(function (k) { return !calD[k] && cb[k] !== 'exempt'; }).sort();
       var onlyCal = Object.keys(calD).filter(function (k) { return !cardD[k]; }).sort();
       var compX = Object.keys(calD).filter(function (k) { return !compD[k]; }).concat(Object.keys(compD).filter(function (k) { return !calD[k]; })).sort();
+      /* 20261209c — abil: 능력치 카드 전체 정답률 · 등급 = 분석 탭 정답률(같은 기간 · 같은 문제 · 문제 수 가중 평균 — analysis.js wavg 와 같은 셈) · 이번 달 · 최근 4주 · 1년 */
+      var AB = global.Ability;
+      if (AB && AB.view && AB.items) {
+        var its = AB.items(data);
+        ['month', 'w4', 'y1'].forEach(function (kd) {
+          var v = AB.view(data, { kind: kd, picked: true }, today);
+          if (!v || v.src !== 'hw' || !v.total || !v.range) return;
+          var q = 0, s = 0; its.forEach(function (x) { if (x.date >= v.range.from && x.date <= v.range.to) { s += x.r * x.n; q += x.n; } });
+          var want = q ? Math.round(s / q) : null;
+          if (want !== v.total.rate || (q >= 5 && AB.grade && AB.grade(want) !== v.total.grade)) add('abil', { k: kd, card: v.total.rate, an: want });
+        });
+      }
       if (onlyCard.length || onlyCal.length || compX.length) add('day', { card: onlyCard.length, cal: onlyCal.length, comp: compX.length, d: (onlyCard[0] || onlyCal[0] || compX[0]).slice(5) });
     } catch (e) {
       add('err', String((e && e.message) || e).replace(/[^\w .:()'-]/g, '').slice(0, 60));

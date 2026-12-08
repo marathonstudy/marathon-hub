@@ -216,7 +216,7 @@
   /* exact(온라인 · 20261205a) — 영역마다 반올림한 값 대신 반올림 전 합(문제 수 × 정답률)으로 · 분석 탭 「최근 4주 정답률」과 같은 식(NoteStats.wavg) */
   function sumOf(list) {
     var q = 0, s = 0;
-    list.forEach(function (a) { q += a.q; s += a.sum != null ? a.sum : a.rate * a.q; });
+    list.forEach(function (a) { q += a.q; s += a.sum != null ? a.sum : a._s != null ? a._s : a.rate * a.q; });
     if (!q) return null;
     var r = Math.round(s / q);
     return { rate: r, q: q, enough: q >= 5, grade: q >= 5 ? grade(r) : '' };
@@ -288,6 +288,8 @@
       var ar = { name: k, top: tk[k] || k, group: groupOf(tk[k] || k, k), rate: x.rate, q: x.q, enough: x.enough, grade: x.enough ? grade(x.rate) : '',
                delta: x.enough && y && y.enough ? x.rate - y.rate : null };
       if (opt && opt.exact) ar.sum = x.sum;
+      /* 20261209c — 합계 · 묶음 정답률은 영역마다 반올림하기 전 값으로(분석 탭 정답률과 같은 값 · 예전엔 1%p 차이 · 등급 경계에서 등급도 달라짐) · 저장되는 모양은 그대로(숨은 값) */
+      else Object.defineProperty(ar, '_s', { value: x.sum, enumerable: false });
       return ar;
     }));
     var ok = areas.filter(function (a) { return a.enough; });
