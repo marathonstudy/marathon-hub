@@ -147,7 +147,8 @@
 
   /* ---------- 반 목록 — 분류 · 정렬 · 거르기 (20261114j) ---------- */
   var GR = [['mid', '중등'], ['g1', '고1'], ['g2', '고2'], ['g3', '고3·N수'], ['etc', '기타']];
-  var TY = [['month', '월간 마라톤'], ['weak', '약점 정복'], ['season', '윈터/썸머'], ['trial', '체험'], ['live', '현장'], ['pre', '선수능'], ['etc', '기타']];
+  /* 20261208g — 목록이 코치룸 관리 대상 반(NoteStats.clsManaged)만이라 종류도 그 둘만(약점 정복 · 체험 · 현장 · 선수능 · 기타는 결과가 없어 뺌) */
+  var TY = [['month', '월간 마라톤'], ['season', '윈터/썸머']];
   var STS = [['on', '진행 중'], ['soon', '곧 시작'], ['end', '끝남']];
   var SORTS = [['open_desc', '시작일 최신순'], ['open_asc', '시작일 오래된순'], ['close_near', '종료일 가까운순'], ['count_desc', '학생 많은순'], ['count_asc', '학생 적은순'], ['name', '이름 가나다순']];
   function gradeOf(t) {
@@ -158,16 +159,7 @@
     if (/중등|중\s*[1-3]|중학/.test(t)) return 'mid';
     return 'etc';
   }
-  function typeOf(t) {
-    t = String(t || '');
-    if (/현장/.test(t)) return 'live';
-    if (/선수능/.test(t)) return 'pre';
-    if (/약점/.test(t)) return 'weak';
-    if (/윈터|썸머|겨울|여름|방학/.test(t)) return 'season';
-    if (/체험|무료/.test(t)) return 'trial';
-    if (/\d{1,2}\s*월.*마라톤|월간/.test(t)) return 'month';
-    return 'etc';
-  }
+  function typeOf(t) { return /썸머|윈터/.test(String(t || '')) ? 'season' : 'month'; }
   function isTest(t) { return /테스트|test|시험용|연습용|샘플|sample|복사본/i.test(String(t || '')); }
   function metaOf(c) {
     var t = today(), open = /^\d{4}-\d{2}-\d{2}/.test(c.open || '') ? c.open.slice(0, 10) : '', close = /^\d{4}-\d{2}-\d{2}/.test(c.close || '') ? c.close.slice(0, 10) : '';
@@ -178,7 +170,9 @@
   var F_KEY = 'mh.ol.list';
   var F0 = function () { return { sort: 'open_desc', st: ['on', 'soon'], gr: [], ty: [], yr: [], hideImp: false, hideTest: true, min: 0, q: '', view: 'card' }; };
   var F = F0();
-  function fLoad() { try { var o = JSON.parse(localStorage.getItem(F_KEY) || 'null'); if (o && typeof o === 'object') F = Object.assign(F0(), o, { q: '' }); } catch (e) { F = F0(); } }
+  function fLoad() { try { var o = JSON.parse(localStorage.getItem(F_KEY) || 'null'); if (o && typeof o === 'object') F = Object.assign(F0(), o, { q: '' }); } catch (e) { F = F0(); }
+    /* 예전에 고른 종류(약점 정복 등)가 기억돼 있으면 버림 — 아니면 목록이 늘 0개 */
+    F.ty = (Array.isArray(F.ty) ? F.ty : []).filter(function (k) { return TY.some(function (x) { return x[0] === k; }); }); }
   function fSave() { try { localStorage.setItem(F_KEY, JSON.stringify(Object.assign({}, F, { q: '' }))); } catch (e) { /* 기억 못 해도 이번엔 그대로 */ } }
   function filtered() {
     var q = String(F.q || '').trim().toLowerCase();
