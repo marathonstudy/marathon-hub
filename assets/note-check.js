@@ -18,6 +18,7 @@
      span   반 이름 「N월」과 기간(1일 ~ 말일)이 다름 · 코치룸 반 이름의 달과 앱 반의 달이 다름
      share  공유 토큰이 없음 · 지금 반 토큰이 아님
      wkend  주말을 셈 · 평일 낸 날 셈이 달력과 다름
+     day    날짜마다 낸 날 다름 — 「n월 숙제」 카드 · 앱 날짜 칸(홈 퀘스트 · 기록 「낸 날」) · 달력이 날짜까지 같은지(개수만 같은 경우도) (20261209b)
      reg    반 등록 확인 필요 — 지금 반이 둘 이상인데 그중 이번 달 제출 0 인 반(다른 반에 제출이 있을 때만 · 러닝노트에는 그 반을 안 넣음 · 저장은 반 id 만) (20261208c)
    ============================================================ */
 (function (global) {
@@ -26,7 +27,8 @@
   var LABEL = {
     cnt: '「n월 숙제」 개수 ≠ 카드 수', sort: '최신순 · 오늘 카드 맨 위 아님', dual: '겸반 카드 · 반 꼬리표 빠짐', pend: '오늘 안 낸 숙제에 「정시」 · 「미제출」',
     sum: '홈 · 기록 · 달력 과제 수 다름', done: '「지금까지 낸 날」 어긋남', streak: '연속 일수 다름(화면 · 서버)', drop: '연속 일수 하루 만에 크게 줄어듦',
-    span: '반 이름 「N월」과 기간 다름', share: '공유 토큰 없음 · 지금 반 것 아님', wkend: '주말 · 평일 세기 어긋남', reg: '반 등록 확인 필요', err: '점검 중 오류'
+    span: '반 이름 「N월」과 기간 다름', share: '공유 토큰 없음 · 지금 반 것 아님', wkend: '주말 · 평일 세기 어긋남', reg: '반 등록 확인 필요',
+    day: '낸 날이 화면마다 다름(숙제 카드 · 홈 퀘스트 · 달력)', err: '점검 중 오류'
   };
   var ORDER = Object.keys(LABEL);
 
@@ -170,6 +172,16 @@
       var cb = {}; [].concat((data.old && data.old.calendar) || [], data.calendar || []).forEach(function (k) { if (k && valid(k.date)) cb[k.date] = String(k.status || ''); });
       var wd = Object.keys(cb).filter(function (k) { return k.slice(0, 7) === ym && k <= today && weekday(k) && (cb[k] === 'onTime' || cb[k] === 'late'); }).length;
       if (wk || wd !== md.done) add('wkend', { wk: wk, cal: wd, rec: md.done });
+      /* 20261209b — day: 날짜마다 같은지(개수만 같고 날짜가 다른 경우까지) — 「n월 숙제」 카드에 낸 숙제가 있는 날 = 앱 날짜 칸(홈 퀘스트 · 기록 「낸 날」) 낸 날 = 달력(compute) 낸 날
+         · 이번 달 · 오늘까지 · 평일만 · 면제 날은 뺌 · 저장은 개수와 첫 어긋난 날(월-일)만 */
+      var cardD = {}, calD = {}, compD = {};
+      items.forEach(function (x) { if (x.date.slice(0, 7) === ym && x.date <= today && weekday(x.date) && (x.st === 'onTime' || x.st === 'late')) cardD[x.date] = 1; });
+      Object.keys(cb).forEach(function (k) { if (k.slice(0, 7) === ym && k <= today && weekday(k) && (cb[k] === 'onTime' || cb[k] === 'late')) calD[k] = 1; });
+      r.days.forEach(function (x) { if (x.counted && x.date <= today && weekday(x.date) && (x.kind === 'ok' || x.kind === 'late')) compD[x.date] = 1; });
+      var onlyCard = Object.keys(cardD).filter(function (k) { return !calD[k] && cb[k] !== 'exempt'; }).sort();
+      var onlyCal = Object.keys(calD).filter(function (k) { return !cardD[k]; }).sort();
+      var compX = Object.keys(calD).filter(function (k) { return !compD[k]; }).concat(Object.keys(compD).filter(function (k) { return !calD[k]; })).sort();
+      if (onlyCard.length || onlyCal.length || compX.length) add('day', { card: onlyCard.length, cal: onlyCal.length, comp: compX.length, d: (onlyCard[0] || onlyCal[0] || compX[0]).slice(5) });
     } catch (e) {
       add('err', String((e && e.message) || e).replace(/[^\w .:()'-]/g, '').slice(0, 60));
     }
