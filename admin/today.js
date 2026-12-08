@@ -359,7 +359,7 @@
       b.disabled = on; b.textContent = on ? '…' : '↻';
     });
   }
-  function loadApp(only, force) {
+  function loadApp(only, force, auto) {
     if (STORE.on) {
       if (only) {
         var one0 = rowById(only);
@@ -368,9 +368,9 @@
       reloadStore();
       return;
     }
-    liveLoad(only, force);
+    liveLoad(only, force, auto);
   }
-  function liveLoad(only, force) {
+  function liveLoad(only, force, auto) {
     var d = st.data;
     if (!d) return;
     var all = liveList();
@@ -384,7 +384,7 @@
     fromCache(all);
     var missing = all.filter(function (s) { return !app[s.id] || app[s.id].failed; });
     if (appMeta.busy) return;
-    if (!force && !missing.length && Date.now() - appMeta.at < REFRESH_MS) return;     /* 5분 안이면 그대로 */
+    if (!force && !missing.length && (Date.now() - appMeta.at < REFRESH_MS || !todayVisible())) return;     /* 5분 안이면 그대로 · 20261209a 다 있는 기록 새로 받기는 「오늘」이 보일 때만 */
     appMeta.busy = true;
     paintStamp();
     /* 처음 받는 학생이 있을 때만 위에 「과제 기록 불러오는 중 3/11」 */
@@ -396,9 +396,11 @@
     /* 반마다 한 번 — 반 4개씩 함께 */
     var by = {}, groups = [];
     all.forEach(function (s) { var k = s.class_name || '(반 없음)'; if (!by[k]) { by[k] = []; groups.push(k); } by[k].push(s); });
-    var gi = 0;
+    var gi = 0, cut = false;
     function nextGroup() {
       if (gi >= groups.length) return Promise.resolve();
+      /* 20261209a — 5분 자동 새로고침 도중 다른 탭 · 숨긴 창이 되면 남은 반 묶음은 받지 않음(앱 호출 줄임 · 다시 보이면 이어서 받음) */
+      if (auto && !firstFill && !todayVisible()) { cut = true; return Promise.resolve(); }
       var rows = by[groups[gi++]];
       return AppFetch.getMany(rows.map(function (s) { return s.code; })).then(function (res) {
         rows.forEach(function (s) {
@@ -416,7 +418,7 @@
     /* 반 묶음도 하나씩 차례로 (20261101d · 예전 4개 동시) — 끝나면 못 불러온 학생만 1.5초 · 4초 쉬었다가 2번까지 다시 */
     nextGroup().then(function () { return autoRetry(all, 0); }).then(function () {
       appMeta.busy = false;
-      appMeta.at = appMeta.shown = Date.now();
+      if (!cut) appMeta.at = appMeta.shown = Date.now();
       clearInterval(appProg.timer);
       appProg.total = 0;
       renderApp();
@@ -439,7 +441,7 @@
   }
   /* 5분마다 — 「오늘」이 보일 때만 (다른 탭 · 숨긴 창이면 멈춤) */
   function todayVisible() { var p = $('#panel-today'); return !document.hidden && !$('#appRoot').hidden && !!p && !p.hidden; }
-  function autoRefresh() { if (STORE.on) paintStamp(); if (st.data && todayVisible() && !appMeta.busy && Date.now() - appMeta.at >= REFRESH_MS) loadApp(null, true); }
+  function autoRefresh() { if (STORE.on) paintStamp(); if (st.data && todayVisible() && !appMeta.busy && Date.now() - appMeta.at >= REFRESH_MS) loadApp(null, true, true); }
   setInterval(autoRefresh, 30000);
   document.addEventListener('visibilitychange', autoRefresh);
 
