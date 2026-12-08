@@ -131,8 +131,13 @@
     }, function (e) { S.busy = false; S.err = String((e && e.message) || e); paint(); });
   }
   /* 옛 기록 받는 중 — 1월 ~ 이번 달 중 받은 달(옛 기록 달 + 지금 기록이 있는 달) */
+  /* 20261209d — 받아야 할 마지막 달 = 오늘과 고른 기간 끝 중 이른 달(예전엔 늘 이번 달 → 11월에 끝난 반은 12월 기록이 없어 「아직 받는 중」에 멈춤) */
+  function lastDue() {
+    var t = today(), to = S.kind === 'year' ? String(S.to || '') : (S.month ? monthEnd(S.month) : '');
+    return /^\d{4}-\d{2}/.test(to) && to < t ? to : t;
+  }
   function covered(s) {
-    var t = today(), y = (S.kind === 'year' ? S.from : S.month + '-01').slice(0, 4), months = [], got = {};
+    var t = lastDue(), y = (S.kind === 'year' ? S.from : S.month + '-01').slice(0, 4), months = [], got = {};
     for (var m = 1; m <= +t.slice(5, 7) && y === t.slice(0, 4); m++) months.push(y + '-' + String(m).padStart(2, '0'));
     (s.old_parts || []).forEach(function (m2) { got[m2] = 1; });
     ((s.old && s.old.history) || []).concat((s.data && s.data.history) || []).forEach(function (h) { var k = String(h && h.submittedAt || '').slice(0, 7); if (k) got[k] = 1; });
@@ -145,7 +150,7 @@
     /* 20261114c — 예전에는 수강 시작일 전까지만 받아 1월 개강 학생은 「다 받음」으로 끝났다 → 받은 끝(cut)이 지금 기록 시작보다 앞이면 아직 받는 중 */
     var stale = s.old_at && df && (!cut || cut.slice(0, 7) < df.slice(0, 7));
     if (s.old_at && !stale) return null;
-    var t = today(), y = (S.kind === 'year' ? S.from : S.month + '-01').slice(0, 4), months = [];
+    var t = lastDue(), y = (S.kind === 'year' ? S.from : S.month + '-01').slice(0, 4), months = [];
     for (var m = 1; m <= +t.slice(5, 7) && y === t.slice(0, 4); m++) months.push(y + '-' + String(m).padStart(2, '0'));
     if (!months.length) return null;
     var c = covered(s);
