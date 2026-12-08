@@ -1022,8 +1022,14 @@
     if (!global.NoteStats) return { past: PAST.list.map(function (x) { return { url: x.url, name: pastName(x, PAST.list) }; }), now: [] };
     var also = (MODE.classes || []).filter(function (c) { return c && c.kind === 'online' && c.name && PAST.m && NoteStats.monthOf(c.name) === PAST.m && !NoteStats.sameCls(c.name, PAST.name) && !NoteStats.sameCls(c.name, PAST.cls); })
       .map(function (c) { return c.name; });
+    /* 20261208d — 「등록 확인 필요」 반(이번 달 제출 0 · NoteStats.regOf)은 「같이 듣는 반」 줄에서도 뺌 */
+    var badT = APD.data && NoteStats.regOf ? NoteStats.regOf(APD.data, todayISO()).bad.map(function (k) { return k.title; }).filter(Boolean) : [];
+    var isBad = function (n) { return badT.some(function (t) { return NoteStats.sameCls(t, n); }); };
+    also = also.filter(function (n) { return !isBad(n); });
     var cur = { m: PAST.m, names: [PAST.name, PAST.cls], also: also };
-    return NoteStats.splitPast ? NoteStats.splitPast(PAST.list, cur) : { past: NoteStats.pastList(PAST.list, cur), now: [] };
+    var S = NoteStats.splitPast ? NoteStats.splitPast(PAST.list, cur) : { past: NoteStats.pastList(PAST.list, cur), now: [] };
+    if (badT.length) S.now = S.now.filter(function (x) { return !isBad(x.full) && !isBad(x.name); });
+    return S;
   }
   function pastL() { return pastSplit().past; }
   function pastInner() {
@@ -2858,7 +2864,9 @@
   }
 
   function apDetailHtml(d) {
+    var hadApd = !!APD.data;
     APD.data = AppWeek.normalize ? AppWeek.normalize(d) : d;            /* 날짜를 펼치면 그날 하루 활동 · 숙제 카드 (20261121a) */
+    if (!hadApd) setTimeout(paintPast, 0);                                /* 「같이 듣는 반」에서 등록 확인 필요 반 빼기 — 앱 기록이 처음 들어오면 한 번 다시 (20261208d) */
     var r = periodRange(d, APD.period), list = appDays(d, r.from, r.to);
     return '<div class="card ap-period">' +
         '<h2 class="card-title">📊 기간별 기록</h2>' +

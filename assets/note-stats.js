@@ -245,6 +245,24 @@
     a = a.map(function (v, i) { if (!dup(v, i)) return v; var g = gradeOf(ts[i]), c = clsCourse(ts[i]); return g && c && c.indexOf(g) < 0 ? g + ' ' + c : c || g; });
     return a.map(function (v, i) { return v && !a.some(function (w, j) { return j !== i && w === v; }) && !/^\d{1,2}\s*월$/.test(v) ? v : ''; });
   }
+  /* 지금 반인지 — 한 곳(20261208d · 겸반 판정 · 반 꼬리표 · 등록 확인 필요 · 공유 토큰 점검 모두 이것)
+     · 반 이름에 월이 있으면 그 달 1일 ~ 말일만(「[11-12월]」처럼 범위면 그 범위 · 12-1월처럼 해를 넘기면 이어서) · 앱 끝날이 그 달 전이면 끝난 반
+     · 월이 없는 반만 앱 기간(시작일 ~ 끝날) · 기간도 없으면 지금 반 아님 */
+  function clsMonths(name) {
+    var s = String(name || ''), r = /(?:^|[^0-9])([0-9]{1,2})\s*[-~]\s*([0-9]{1,2})\s*월/.exec(s);
+    if (r && +r[1] >= 1 && +r[1] <= 12 && +r[2] >= 1 && +r[2] <= 12) return [+r[1], +r[2]];
+    var m = monthOf(s); return m ? [m, m] : null;
+  }
+  function clsLive(name, open, close, day) {
+    day = valid(day) ? day : todayKst();
+    var mm = clsMonths(name), m = +day.slice(5, 7);
+    if (mm) {
+      if (valid(close) && close < day.slice(0, 7) + '-01') return false;
+      return mm[0] <= mm[1] ? m >= mm[0] && m <= mm[1] : m >= mm[0] || m <= mm[1];
+    }
+    if (!valid(open) && !valid(close)) return false;
+    return (!valid(open) || open <= day) && (!valid(close) || day <= close);
+  }
   function offOfOrder(o) { o = +o || 0; return o > 0 && o < 100000 ? Math.floor(o / 1000) * 1000 : null; }
   var ITEMS = typeof WeakMap === 'function' ? new WeakMap() : null;
   function hwItems(data, today) {
@@ -259,6 +277,8 @@
     var idOf = function (c) { return c.id != null && c.id !== '' ? 'i' + c.id : 't' + String(c.title || '').replace(/\s+/g, ''); };
     [].concat(old.classes || [], data.classes || []).forEach(function (c) { if (c && typeof c === 'object' && (c.title || c.id != null)) { ident[+c.off || 0] = idOf(c); titleOf[idOf(c)] = String(c.title || ''); } });
     var classOf = function (f) { return f == null ? '' : ident[f] || ''; };                 /* 반 정보가 없는 강 번호(옛 기록 이어붙이기 등)는 「모름」 */
+    /* 20261208d — 지금 반인지는 한 곳(clsLive) — 이름에 월이 있으면 그 달(범위면 그 범위) · 월이 없으면 앱 기간 */
+    var live = {}; [].concat(old.classes || [], data.classes || []).forEach(function (c) { if (c && typeof c === 'object' && (c.title || c.id != null)) live[idOf(c)] = clsLive(c.title, c.openDate, c.closeDate, today); });
     var byOrder = {}, byRaw = {}, calToday = [];
     [].concat(old.calendar || [], data.calendar || []).forEach(function (c) { if (c && +c.order > 0 && valid(c.date)) byOrder[+c.order] = c.date; });
     (data.calendar || []).forEach(function (c) {
@@ -274,13 +294,13 @@
       var o = +h.order || 0, f = offOfOrder(o), sub = kstDay(h.submittedAt), date = '';
       if (o && byOrder[o]) date = byOrder[o];
       else if (AW.hwDateOf) date = AW.hwDateOf(h, {}).date || '';
-      if (!date && !sub && f != null && byRaw[o - f]) date = byRaw[o - f];           /* 겸반 둘째 반 · 안 낸 숙제 — 같은 회차 날짜 */
-      if (!valid(date)) return;
       var ck = classOf(f);
-      if (ck && date.slice(0, 7) === mon) act[ck] = 1;
+      if (!date && !sub && f != null && byRaw[o - f] && (!ck || live[ck])) date = byRaw[o - f];   /* 겸반 둘째 반 · 안 낸 숙제 — 같은 회차 날짜(끝난 반은 안 맞춤 · 20261208d) */
+      if (!valid(date)) return;
+      if (ck && live[ck] && date.slice(0, 7) === mon) act[ck] = 1;
       rows.push({ h: h, date: date, f: f, ck: ck });
     });
-    calToday.forEach(function (c) { var ck = classOf(offOfOrder(c.order)); if (ck) act[ck] = 1; });
+    calToday.forEach(function (c) { var ck = classOf(offOfOrder(c.order)); if (ck && live[ck]) act[ck] = 1; });
     var actIds = Object.keys(act);
     /* 20261208c — 「등록 확인 필요」 반: 지금 반이 둘 이상 · 그중 이번 달 제출 0 인 반(다른 반에 제출이 1개 이상일 때만) → 러닝노트 어디에도 안 넣음 · 남은 반이 하나면 단일반처럼
        (앱에서 그 반을 빼면 다음부터 저절로 사라짐 · 버튼 · 스위치 없음) */
@@ -363,7 +383,7 @@
   }
 
   global.NoteStats = { WAIT: WAIT, LABEL: LABEL, className: className, clsShort: clsShort, pastList: pastList, gradeOf: gradeOf, monthOf: monthOf, sameCls: sameCls,
-    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
+    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, clsLive: clsLive, clsMonths: clsMonths, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
     firstDay: firstDay, marathonDay: marathonDay, streak: streak, streakAll: streakAll, badges: badges, show: show,
     periodName: periodName, rateLabel: rateLabel, wavg: wavg, rate: rate, rateIn: rateIn, totalAll: totalAll };
 })(window);

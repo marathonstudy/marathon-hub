@@ -38,6 +38,26 @@
     ks.sort(function (a, b) { return ord.indexOf(a) - ord.indexOf(b); });
     return ks.length ? '<ul class="nc-counts">' + ks.map(function (k) { return '<li>' + esc(label(k)) + ' <b class="num">' + (+cn[k]) + '명</b></li>'; }).join('') + '</ul>' : '';
   }
+  /* 20261208d — 경고 학생 줄마다 「러닝노트 열기」(새 탭 · 코치룸 화면에만) — 학생 링크(없으면 학부모 링크) · 둘 다 없으면 누를 때 학생 링크를 만든 뒤 엶 */
+  function meUrl(id) {
+    var l = window.Store && Store.linkOf ? Store.linkOf(id) : {}, code = l.studentCode || l.hubCode;
+    return code && Store.hubUrl ? Store.hubUrl(code, 'home') : '';
+  }
+  function openHtml(id) {
+    var u = meUrl(id);
+    return u ? '<a class="nc-open" href="' + esc(u) + '" target="_blank" rel="noopener">러닝노트 열기 ↗</a>'
+      : '<button type="button" class="nc-open" data-nc-open="' + esc(id) + '">러닝노트 열기 ↗</button>';
+  }
+  function openMake(id) {
+    if (!window.UI || !UI.ensureStudentLink) return;
+    var w = window.open('', '_blank');                                     /* 누른 순간 새 탭(팝업 막힘 방지) → 링크가 생기면 그 주소로 */
+    Promise.resolve().then(function () { return UI.ensureStudentLink(id); }).then(function (code) {
+      if (!code) throw new Error('no code');
+      var u = Store.hubUrl(code, 'home');
+      if (w) w.location.href = u; else window.open(u, '_blank', 'noopener');
+      paint();
+    }).catch(function () { if (w) w.close(); toast('링크를 만들지 못했어요', 'bad'); });
+  }
   function inner() {
     var L = S.v && S.v.last, run = S.v && S.v.run, rows = (S.v && S.v.rows) || [];
     var head = L ? esc(when(L.at)) + ' · ' + esc(TRIG[L.trig] || '') + ' · ' + (+L.n || 0) + '명 중 경고 <b class="num">' + (+L.warn || 0) + '명</b>' : S.err ? esc(S.err) : S.tried ? '아직 돌린 적 없어요' : '불러오는 중…';
@@ -47,7 +67,7 @@
       (S.open ? '<ul class="nc-rows">' + rows.map(function (x) {
         /* 20261208c — 반 등록 확인 필요: 제출 있는 반 · 제출 0 인 반(반 이름은 SQL 150 이 앱 기록에서 찾아 줌 · 이 화면에만) */
         var rg = x.reg && (x.codes || []).indexOf('reg') >= 0 ? '<span class="nc-reg">제출 있는 반 <b>' + esc((x.reg.ok || []).join(', ') || '-') + '</b> · 제출 0인 반 <b>' + esc((x.reg.bad || []).join(', ') || '-') + '</b></span>' : '';
-        return '<li><b>' + esc(x.name || '') + '</b> <small>' + esc(x.cls || '') + '</small> — ' + (x.codes || []).map(function (k) { return '<span class="nc-tag">' + esc(label(k)) + '</span>'; }).join(' ') + (rg ? ' ' + rg : '') + '</li>';
+        return '<li><b>' + esc(x.name || '') + '</b> <small>' + esc(x.cls || '') + '</small> ' + openHtml(x.id) + ' — ' + (x.codes || []).map(function (k) { return '<span class="nc-tag">' + esc(label(k)) + '</span>'; }).join(' ') + (rg ? ' ' + rg : '') + '</li>';
       }).join('') + '</ul>' : '') : '';
     return '<div class="nc-h"><span class="nc-t">🩺 러닝노트 점검</span><span class="nc-s">' + head + err + '</span>' +
       '<button type="button" class="btn btn--sm" data-nc-run' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '점검 중…' : '러닝노트 점검 돌리기') + '</button></div>' +
@@ -91,7 +111,8 @@
     var t = e.target;
     if (!t || !t.closest) return;
     if (t.closest('[data-nc-run]')) { onRun(e); return; }
-    if (t.closest('[data-nc-more]')) { S.open = !S.open; paint(); }
+    if (t.closest('[data-nc-more]')) { S.open = !S.open; paint(); return; }
+    var op = t.closest('[data-nc-open]'); if (op) openMake(op.getAttribute('data-nc-open'));
   }, true);
   window.NoteCheckAdmin = { html: html, run: run, load: load };
 })();
