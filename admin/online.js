@@ -376,7 +376,9 @@
       var r = x[0];
       S.busy = false;
       if (!r.ok) { S.err = why(r); paintImp(); return; }
-      S.classes = r.classes || [];
+      /* 20261208f — 코치룸 관리 대상 반(월별 · 썸머 · 윈터 마라톤 · NoteStats.clsManaged)만 · 이미 가져온 반은 그대로 둠 */
+      var NS = window.NoteStats;
+      S.classes = (r.classes || []).filter(function (c) { return !(NS && NS.clsManaged) || NS.clsManaged(c.title); });
       paintImp();
     });
   }

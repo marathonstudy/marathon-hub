@@ -1040,7 +1040,8 @@
       (L.length ? '<span class="ap-past__line"><span class="ap-past__t">지난 달 풀이 흔적</span>' + L.slice(0, 3).map(a).join('') +
       (L.length > 3 ? '<details class="ap-past__more"><summary>더 보기 ▾</summary>' + L.slice(3).map(a).join('') + '</details>' : '') + '</span>' : '');
   }
-  function pastHtml() { return '<p class="ap-past" data-ap-past>' + pastInner() + '</p>'; }
+  /* 20261208e — <p> 안의 <details>(더 보기)는 첫 그림 때 브라우저가 <p> 밖으로 빼서, 다시 그리면 「더 보기」가 둘 → <div> */
+  function pastHtml() { return '<div class="ap-past" data-ap-past>' + pastInner() + '</div>'; }
   function paintPast() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-ap-past]'), function (el) { el.innerHTML = pastInner(); });
     Array.prototype.forEach.call(document.querySelectorAll('[data-ap-title]'), function (el) { el.textContent = nowM() + '풀이 흔적'; });

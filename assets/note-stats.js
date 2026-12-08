@@ -253,6 +253,16 @@
     if (r && +r[1] >= 1 && +r[1] <= 12 && +r[2] >= 1 && +r[2] <= 12) return [+r[1], +r[2]];
     var m = monthOf(s); return m ? [m, m] : null;
   }
+  /* 코치룸 관리 대상 반인지 — 한 곳(20261208f · 원장 기준)
+     · 월별 마라톤 = 이름에 「N월」(또는 「N-M월」)과 「마라톤」 · 썸머 · 윈터 마라톤 = 「썸머」 · 「윈터」와 「마라톤」
+     · 그 밖(약점 정복 · 체험마라톤 · 수능특강 · 수능완성 패키지 · 언어와 매체 · 음운변동 · 내신대비 · 수학 · 과학 마라톤 등)은 아님
+     · 「새 달 반」 안내 · 「온라인 반 가져오기」 목록 · 점검의 반 세기에만 씀 — 이미 코치룸에 있는 반은 건드리지 않음 */
+  function clsManaged(name) {
+    var s = String(name || '');
+    if (!/마라톤/.test(s)) return false;
+    if (/약점|체험|수능\s*특강|수능\s*완성|패키지|언어\s*와\s*매체|언매|음운|내신|수학|과학/.test(s)) return false;
+    return !!clsMonths(s) || /썸머|윈터/.test(s);
+  }
   function clsLive(name, open, close, day) {
     day = valid(day) ? day : todayKst();
     var mm = clsMonths(name), m = +day.slice(5, 7);
@@ -306,9 +316,11 @@
        (앱에서 그 반을 빼면 다음부터 저절로 사라짐 · 버튼 · 스위치 없음) */
     var subN = {}; actIds.forEach(function (k) { subN[k] = 0; });
     rows.forEach(function (r) { if (r.ck && subN[r.ck] != null && r.h.submittedAt && r.date.slice(0, 7) === mon) subN[r.ck]++; });
-    var okIds = actIds.filter(function (k) { return subN[k] > 0; }), badIds = actIds.length > 1 && okIds.length ? actIds.filter(function (k) { return !subN[k]; }) : [];
+    /* 20261208f — 판정은 코치룸 관리 대상 반(clsManaged)끼리만 — 관리 대상이 아닌 반의 기록은 화면에 그대로 · 「제출 있는 반」으로 쓰지 않음 */
+    var man = actIds.filter(function (k) { return clsManaged(titleOf[k]); });
+    var okIds = man.filter(function (k) { return subN[k] > 0; }), badIds = man.length > 1 && okIds.length ? man.filter(function (k) { return !subN[k]; }) : [];
     var bad = {}; badIds.forEach(function (k) { bad[k] = 1; });
-    if (badIds.length) { actIds = okIds; rows = rows.filter(function (r) { return !bad[r.ck]; }); }
+    if (badIds.length) { actIds = actIds.filter(function (k) { return !bad[k]; }); rows = rows.filter(function (r) { return !bad[r.ck]; }); }
     var many = actIds.length > 1;
     var by = {}, keys = [], alias = {};
     rows.forEach(function (r) {
@@ -341,7 +353,7 @@
     /* 지금 반 — 이번 달 숙제가 있는 반(반을 모르는 옛 기록 숙제는 빼고 셈) · 하나면 모르는 숙제도 그 반 · 둘 이상이면 반 꼬리표 */
     var lab = clsLabels(actIds.map(function (k) { return titleOf[k] || ''; })), label = {};
     actIds.forEach(function (k, i) { label[k] = lab[i]; });
-    out.forEach(function (x) { x.cls = many ? label[x.ck] || '' : ''; });
+    out.forEach(function (x) { x.cls = many ? label[x.ck] || '' : ''; x.man = !!(x.ck && clsManaged(titleOf[x.ck])); });
     var clsInfo = function (k) { return { id: k.charAt(0) === 'i' ? k.slice(1) : '', title: titleOf[k] || '' }; };
     out.reg = { ok: okIds.map(clsInfo), bad: badIds.map(clsInfo) };     /* 점검(코치룸)용 — 화면에는 안 씀 */
     if (ITEMS) ITEMS.set(data, { t: today, v: out });
@@ -383,7 +395,7 @@
   }
 
   global.NoteStats = { WAIT: WAIT, LABEL: LABEL, className: className, clsShort: clsShort, pastList: pastList, gradeOf: gradeOf, monthOf: monthOf, sameCls: sameCls,
-    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, clsLive: clsLive, clsMonths: clsMonths, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
+    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, clsManaged: clsManaged, clsLive: clsLive, clsMonths: clsMonths, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
     firstDay: firstDay, marathonDay: marathonDay, streak: streak, streakAll: streakAll, badges: badges, show: show,
     periodName: periodName, rateLabel: rateLabel, wavg: wavg, rate: rate, rateIn: rateIn, totalAll: totalAll };
 })(window);

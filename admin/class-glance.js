@@ -13,7 +13,8 @@
   function sb() { return global.SB && SB.client; }
   function today() { return global.DDay ? DDay.today() : new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
   function addD(iso, n) { var d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
-  function md(d) { return d ? (+String(d).slice(5, 7)) + '/' + (+String(d).slice(8, 10)) : ''; }
+  /* 20261208f — 올해가 아닌 날짜는 연도까지(2028.8.31) */
+  function md(d) { var s = String(d || '').slice(0, 10), y = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 4); if (!d) return ''; return /^\d{4}-/.test(s) && s.slice(0, 4) !== y ? s.slice(0, 4) + '.' + (+s.slice(5, 7)) + '.' + (+s.slice(8, 10)) : (+s.slice(5, 7)) + '/' + (+s.slice(8, 10)); }
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
   function dowOf(d) { return new Date(d + 'T00:00:00Z').getUTCDay(); }
   function kst(iso) { var t = Date.parse(iso || ''); if (!isFinite(t)) return null; var s = new Date(t + 9 * 3600000).toISOString(); return { day: s.slice(0, 10), hm: s.slice(11, 16) }; }

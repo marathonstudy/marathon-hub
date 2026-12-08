@@ -14,6 +14,8 @@
   function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function sb() { return window.SB && SB.client; }
   function md(d) { return d ? (+String(d).slice(5, 7)) + '/' + (+String(d).slice(8, 10)) : ''; }
+  /* 20261208f — 반 기간 보여 주기: 올해가 아닌 날짜는 연도까지(2028.8.31) · 올해는 8/31 */
+  function mdY(d) { var s = String(d || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return md(d); return s.slice(0, 4) === today().slice(0, 4) ? md(s) : s.slice(0, 4) + '.' + (+s.slice(5, 7)) + '.' + (+s.slice(8, 10)); }
   function kmd(iso) { var t = Date.parse(iso || ''); if (!isFinite(t)) return ''; return md(new Date(t + 9 * 3600000).toISOString().slice(0, 10)); }
   function toast(m, k) { if (window.UI && UI.toast) UI.toast(m, k); }
   function today() { return window.DDay ? DDay.today() : new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
@@ -64,7 +66,7 @@
     var x = P.by[c.name] || {}, k = esc(c.name);
     return '<div class="tdc-card ot-card ot-lcard oe-card" data-oe-open="' + k + '" role="button" tabindex="0" aria-label="' + k + ' 종강반 화면 열기">' +
       '<div class="ot-lrow"><span class="ot-lname">🏁 ' + esc(c.name) + '</span><span class="ot-line">' + sumText(x.summary) + '</span><span class="ot-go" aria-hidden="true">›</span></div>' +
-      '<small class="muted-note">종강 · ' + esc(md(x.open) + '~' + md(x.close)) + ' · ' + esc(finalText(x)) + '</small></div>';
+      '<small class="muted-note">종강 · ' + esc(mdY(x.open) + '~' + mdY(x.close)) + ' · ' + esc(finalText(x)) + '</small></div>';
   }
   function listHtml(ended) {
     if (!ended.length) return '';
@@ -107,7 +109,7 @@
           (window.Roster ? Roster.btnHtml(cls) : '') +
           (window.ClassGlance ? ClassGlance.btnHtml(cls) : '') +   /* 📊 반 한눈에 — 종강반은 최종 숫자 (20261203e) */
           (P.owner ? '<button type="button" class="btn btn--sm btn--ghost" data-oe-remake="' + esc(cls) + '">최종본 다시 만들기</button>' : '') + '</div>' +
-        '<p class="oe-top"><b>종강</b> · ' + esc(md(x.open) + '~' + md(x.close)) + ' · ' + esc(finalText(x)) + '</p></div>';
+        '<p class="oe-top"><b>종강</b> · ' + esc(mdY(x.open) + '~' + mdY(x.close)) + ' · ' + esc(finalText(x)) + '</p></div>';
       var body;
       if (!v || v.busy) body = '<p class="muted-note">불러오는 중…</p>';
       else if (v.err) body = '<p class="muted-note">' + esc(v.err) + '</p> <button type="button" class="btn btn--sm" data-oe-reload="' + esc(cls) + '">다시 불러오기</button>';
@@ -121,7 +123,7 @@
             '<span>정시 <b class="num">' + (s.on_rate == null ? '—' : s.on_rate + '%') + '</b></span>' +
             (s.finish_known ? '<span>완주 <b class="num">' + s.finish + '/' + s.finish_known + '</b>명</span>' : '<span>완주 <b>앱 구간 기록 없음</b></span>') +
             '<span>참여 <b class="num">' + (s.n || 0) + '</b>명' + (none ? ' <small>(기록 없음 ' + none + '명)</small>' : '') + '</span>' +
-            '<small class="muted-note">' + esc(md(open) + '~' + md(close)) + ' 그 반 기록만 · ' + (d.final ? '최종본(다시 계산 안 함)' : '종료일 + 7일까지 새로 받은 기록으로 바뀔 수 있어요') + '</small></div>' +
+            '<small class="muted-note">' + esc(mdY(open) + '~' + mdY(close)) + ' 그 반 기록만 · ' + (d.final ? '최종본(다시 계산 안 함)' : '종료일 + 7일까지 새로 받은 기록으로 바뀔 수 있어요') + '</small></div>' +
           '<div class="oe-tblwrap"><table class="ot-table oe-table"><thead><tr><th>이름</th><th>제출</th><th>제출률</th><th>1구간</th><th>2구간</th><th>3구간</th><th>완주</th><th>날짜별 (● 정시 △ 늦게 ✕ 미제출)</th><th></th></tr></thead><tbody>' +
           rows.map(function (r) {
             var sc = function (no) { var z = (r.secs || []).filter(function (q) { return q.no === no; })[0]; return z ? '<span class="' + (z.pass ? 'oe-pass' : 'oe-miss') + '">' + z.rate + '%</span>' : '—'; };
@@ -138,6 +140,27 @@
   }
 
   /* ---------- 새 달 반 (앱에 진행 중인데 코치룸에 없는 반) ---------- */
+  /* 20261208e — 넣을 반인지: 「지금 반」 판정 한 곳(NoteStats.clsLive — 이름에 월이 있으면 그 달 · [11-12월] 범위 · 없으면 앱 기간이 오늘 포함)
+     + 다음 달 월간 반(이름의 달 = 다음 달 · 앱 끝날이 다음 달 전이 아님) · 끝난 반은 절대 안 넣음 */
+  function newMonthOk(x, t) {
+    var NS = window.NoteStats;
+    if (!x || !x.title) return false;
+    var open = String(x.open || '').slice(0, 10), close = String(x.close || '').slice(0, 10), ok10 = function (v) { return /^\d{4}-\d{2}-\d{2}$/.test(v); };
+    if (ok10(close) && close < t) return false;                                        /* 끝난 반 */
+    if (NS && NS.clsManaged && !NS.clsManaged(x.title)) return false;                  /* 20261208f — 코치룸 관리 대상(월별 · 썸머 · 윈터 마라톤)만 */
+    if (NS && NS.clsLive) {
+      if (NS.clsLive(x.title, open, close, t)) return true;
+      var mm = NS.clsMonths ? NS.clsMonths(x.title) : null;
+      var y = +t.slice(0, 4), m = +t.slice(5, 7) + 1; if (m > 12) { m = 1; y++; }
+      var next = y + '-' + (m < 10 ? '0' : '') + m + '-15';                              /* 다음 달 가운데 날 */
+      if (!mm) {                                                                        /* 썸머 · 윈터 마라톤(월 없음) — 다음 달 안에 시작하면 */
+        var nextEnd = next.slice(0, 8) + '31';
+        return ok10(open) && open <= nextEnd && !(ok10(close) && close < t);
+      }
+      return NS.clsLive(x.title, '', '', next) && !(ok10(close) && close < next.slice(0, 8) + '01');
+    }
+    return ok10(open) && ok10(close) && open <= t && close >= t;
+  }
   function loadApps() {
     if (P.apps && Date.now() - P.appsAt < 600000) return;
     var c = sb();
@@ -148,8 +171,16 @@
       ((a[1] && a[1].data) || []).forEach(function (x) { if (!x.archived && x.app_class_id != null) have[String(x.app_class_id)] = 1; });
       var t = today();
       /* 20261204f — 월별 마라톤 기간 규칙(OnlineRun.span · 이름에 「N월」 → 그 달 1일 ~ 말일) */
-      var sp = function (x) { if (!window.OnlineRun || !OnlineRun.span || !x.open) return x; var s = OnlineRun.span(OnlineRun.monthOfName(x.title), x.open, x.close); return Object.assign({}, x, { open: s.open || x.open, close: s.close || x.close }); };
-      P.apps = r.ok ? (r.classes || []).map(sp).filter(function (x) { return !have[String(x.id)] && !x.ended && x.open && x.close && x.open <= t && x.close >= t; }) : null;
+      var d10 = function (v) { return String(v || '').slice(0, 10); };
+      /* 20261208f — 판정은 앱 날짜 그대로(끝난 반 · 앱 기간) · 보여 줄 기간만 이름의 달로 — 그 달은 오늘에 가까운 해(앱 끝날이 2028 이어도 이번 12월) · [11-12월] 범위는 앱 날짜 */
+      var sp = function (x) {
+        x = Object.assign({}, x, { open: d10(x.open), close: d10(x.close) });
+        var NS = window.NoteStats, mm = NS && NS.clsMonths ? NS.clsMonths(x.title) : null;
+        if (!mm || mm[0] !== mm[1] || !window.OnlineRun || !OnlineRun.span) return x;
+        var s = OnlineRun.span(mm[0], t, t);
+        return Object.assign({}, x, { open: s.open || x.open, close: s.close || x.close });
+      };
+      P.apps = r.ok ? (r.classes || []).filter(function (x) { return x && !have[String(x.id)] && !x.ended && newMonthOk(Object.assign({}, x, { open: d10(x.open), close: d10(x.close) }), t); }).map(sp) : null;
       repaint();
     }, function () { P.apps = null; });
   }
@@ -158,7 +189,7 @@
     if (!P.apps || !P.apps.length) return '';
     try {
       return '<div class="oe-new" role="status"><b>새 달 반이 있어요</b> <span class="muted-note">앱에 진행 중인데 코치룸에 없는 반 ' + P.apps.length + '개 — ' +
-        P.apps.map(function (x) { return esc(x.title) + ' (' + esc(md(x.open) + '~' + md(x.close)) + ')'; }).join(' · ') + '</span> ' +
+        P.apps.map(function (x) { return esc(x.title) + ' (' + esc(mdY(x.open) + '~' + mdY(x.close)) + ')'; }).join(' · ') + '</span> ' +
         '<button type="button" class="btn btn--sm" data-oe-import>가져오기</button></div>';
     } catch (e) { note('ui_newmonth'); return ''; }
   }
@@ -223,6 +254,6 @@
   var sbtn = document.querySelector('#tdSettingsBtn');
   if (sbtn) sbtn.addEventListener('click', setLoad);
 
-  window.OnlineEnded = { load: load, ready: ready, on: on, setLoad: setLoad, isEnded: isEnded, split: split, listHtml: listHtml, viewHtml: viewHtml, noticeHtml: noticeHtml, click: click, afterImport: afterImport,
+  window.OnlineEnded = { newMonthOk: newMonthOk, load: load, ready: ready, on: on, setLoad: setLoad, isEnded: isEnded, split: split, listHtml: listHtml, viewHtml: viewHtml, noticeHtml: noticeHtml, click: click, afterImport: afterImport,
                          setHook: function (f) { hook = f; }, loadOwner: loadOwner, _state: function () { return P; } };
 })();
