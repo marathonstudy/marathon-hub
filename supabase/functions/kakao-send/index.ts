@@ -255,9 +255,13 @@ const ONLINE_REASON: Record<string, string> = {
   noname: "이름 없음", nocase: "경우 없음", notpl: "템플릿 등록 전", nophone: "번호 없음", same: "학부모와 같은 번호",
   nolink: "링크 없음", already: "이번 주 이미 보냄", notroster: "이 반 학생 아님",
 };
+/* 20261209d · migration-151 — 월간 레포트 · period "week" | "month" · start(그 주 월요일 · 그 달 1일) → online_report_prepare2
+   (151 전이면 주간은 예전 online_report_prepare 로 · 월간은 「SQL 151 먼저」) · 「같은 기간 이미 보냄」은 다른 반에서 받은 학생도 */
+const ONLINE_REASON2: Record<string, string> = { ...ONLINE_REASON, already: "같은 기간 이미 보냄", period: "기간이 맞지 않음" };
 async function onlineReport(auth: string, apikey: string, body: Any, action: string, have: Record<string, boolean>, cors: Record<string, string>) {
   if (action !== "send" && action !== "test") return json({ ok: false, reason: "input", message: "알 수 없는 요청입니다." }, cors, 400);
-  const week = String(body.week ?? "");
+  const period = body.period === "month" ? "month" : body.period === "week" ? "week" : "";
+  const week = String(body.start ?? body.week ?? "");
   const cls = String(body.cls ?? "").trim();
   const target = body.target === "parent" ? "parent" : "student";
   const items = (Array.isArray(body.items) ? body.items : [])
@@ -272,16 +276,30 @@ async function onlineReport(auth: string, apikey: string, body: Any, action: str
   if (missing.length) return json({ ok: false, reason: "nokeys", missing, message: "알림톡 키가 아직 다 들어가지 않았습니다 (" + missing.join(", ") + "). Supabase Secrets 에 넣어 주세요." }, cors, 200);
 
   let prep: Any;
+  const noFn = (e: unknown) => /Could not find the function|schema cache/i.test(String((e as Error)?.message || e));
+  const old = () => rpcAs(auth, apikey, "online_report_prepare", {
+    p_class: cls, p_week: week, p_target: target, p_items: items, p_test: action === "test", p_resend: body.resend === true, p_site: SITE,
+  });
   try {
-    prep = await rpcAs(auth, apikey, "online_report_prepare", {
-      p_class: cls, p_week: week, p_target: target, p_items: items, p_test: action === "test", p_resend: body.resend === true, p_site: SITE,
-    });
+    if (!period) prep = await old();
+    else {
+      try {
+        prep = await rpcAs(auth, apikey, "online_report_prepare2", {
+          p_class: cls, p_kind: period, p_start: week, p_target: target, p_items: items, p_test: action === "test", p_resend: body.resend === true, p_site: SITE,
+        });
+      } catch (e) {
+        if (!noFn(e)) throw e;
+        if (period === "month") return json({ ok: false, reason: "nosql", message: "migration-151 SQL 을 먼저 실행해 주세요(월간 레포트)." }, cors, 200);
+        prep = await old();
+      }
+    }
   } catch (e) {
     const m = String((e as Error).message || e);
-    if (/Could not find the function|schema cache/i.test(m)) return json({ ok: false, reason: "nosql", message: "migration-129 SQL 을 먼저 실행해 주세요." }, cors, 200);
+    if (noFn(e)) return json({ ok: false, reason: "nosql", message: "migration-129 SQL 을 먼저 실행해 주세요." }, cors, 200);
     return json({ ok: false, reason: "prepare", message: m }, cors, 200);
   }
-  const skipped = (prep?.skipped || []).map((s: Any) => ({ id: s.id, name: s.name, reason: s.reason, case: s.case || "", label: ONLINE_REASON[s.reason] || s.reason }));
+  const RS = period ? ONLINE_REASON2 : ONLINE_REASON;
+  const skipped = (prep?.skipped || []).map((s: Any) => ({ id: s.id, name: s.name, reason: s.reason, case: s.case || "", cls: s.cls || "", label: (s.reason === "already" && s.cls && s.cls !== cls ? "다른 반(" + s.cls + ")에서 " : "") + (RS[s.reason] || s.reason) }));
   if (!prep?.ok) return json({ ok: false, reason: prep?.reason || "prepare", message: prep?.message || "보낼 수 없습니다.", skipped }, cors, 200);
   const rows: Any[] = prep.rows || [];
   if (!rows.length) return json({ ok: true, test: action === "test", sent: 0, failed: 0, skipped, results: [] }, cors);

@@ -153,7 +153,12 @@ export function classMeta(ci: Any, off: number, rec?: Any): Any {
   /* 앱이 직접 계산한 구간 정시 제출(getSectionOnTimeStats) — 주면 그대로(숫자만) */
   const ss = ci.sectionStats ?? ci.section_stats;
   if (Array.isArray(ss)) o.sectionStats = ss.slice(0, 3).map((s: Any) => ({ section: num(s?.section), on: num(s?.onTimeCount), n: num(s?.totalCount), rate: num(s?.onTimeRate) })).filter((s: Any) => s.section >= 1 && s.section <= 3);
+  if (susOf(rec)) o.sus = 1;              /* 20261209d — 앱 「클래스 정지」(반마다 student.isSuspended) — 지금 반 · 관리 대상에서 뺌 */
   return o;
+}
+/* 20261209d — 앱이 반마다 보내는 정지 표시: hubReport student.isSuspended(= enrollments.is_suspended · 그 반만) · 학생 계정 정지(users.suspended)는 이 값이 아님 */
+export function susOf(rec: Any): boolean {
+  return rec?.student?.isSuspended === true || rec?.isSuspended === true || rec?.enrollment?.isSuspended === true;
 }
 /* 20261121a — 「숙제 한 건」 카드 · 하루 활동 타임라인(러닝노트 · 그 학생 링크로만) — 앱이 주는데 버리던 값 + 앱이 보내 주면 받을 값
    wa · tc = 오답정리 · 지문 장악 점수(wrongAnswerScore · textComprehensionScore · 0~100 · 숫자일 때만) · g = 채점 끝(status graded · 점수가 비면 「채점 전」 판단용)
@@ -240,6 +245,8 @@ export function pick(src: Any) {
     classTitle: String(src?.classInfo?.title ?? ""),
     fb,
     classes: (Array.isArray(src?.__classes) ? src.__classes : [classMeta(src?.classInfo, 0, src)]).filter(Boolean),
+    /* 20261209d — 앱에서 「클래스 정지」된 반 — classes 에 넣지 않고(요약표 · 구간 · 러닝노트가 반으로 세지 않게) 이름만 따로(같이 듣는 반 · 점검이 코치룸 반과 맞춰 뺌) */
+    ...(Array.isArray(src?.__sus) && src.__sus.length ? { susCls: src.__sus } : {}),
     who: whoOf(src),
     stats: {
       submissionRate: Math.round(num(st.homeworkSubmissionRate)),
@@ -629,10 +636,14 @@ export function mergeClasses(recs: Any[], stable = false): Any {
   const today = kstToday();
   let cur: Any = null;
   const metas: Any[] = [];
+  /* 20261209d — 정지된 반(앱 「클래스 정지」)은 날짜 칸 · 숙제 · 강 · 숫자 · 반 정보(classes)에 합치지 않고 이름만 __sus 로 · 지금 반으로 고르지 않는다
+     (반을 잘못 넣었다가 정지한 반이 같은 날 「안 냄」 칸 · 숙제 수 · 겸반을 보태지 않게) · 모든 반이 정지면 예전처럼 다 합침 · 강 번호 띄움(off)은 그대로 */
+  const keep = sorted.some((c: Any) => !susOf(c));
   sorted.forEach((c: Any, i: number) => {
     const ci = c?.classInfo ?? {};
     const off = stable ? classOff(ci) : i * 1000;
     const mt = classMeta(c?.classInfo, off, c); if (mt) metas.push(mt);
+    if (keep && susOf(c)) return;
     const sp = monthSpan(monthOfName(ci.title ?? ci.classTitle), ci.openDate ?? ci.open_date, ci.closeDate ?? ci.close_date);   /* 143 — 12월 반은 12/1 부터 「지금 반」 */
     if (!cur || (sp.open <= today && (!sp.close || sp.close >= today))) cur = c;
     (Array.isArray(c?.calendarData) ? c.calendarData : []).forEach((d: Any) => {
@@ -651,12 +662,13 @@ export function mergeClasses(recs: Any[], stable = false): Any {
   });
   const pct = (a: number, b: number) => (b > 0 ? Math.round(a * 100 / b) : 0);
   return {
-    ...(cur || sorted[sorted.length - 1]),
+    ...(cur || sorted.filter((c: Any) => !keep || !susOf(c)).pop() || sorted[sorted.length - 1]),
     stats: { ...st, homeworkSubmissionRate: pct(st.totalSubmitted, st.totalHomework), onTimeSubmissionRate: pct(st.totalOnTime, st.totalHomework), lectureCompletionRate: pct(st.totalCompleted, st.totalVideos) },
     calendarData: Array.from(cal.values()).sort((a: Any, b: Any) => String(a.date).localeCompare(String(b.date))),
     homeworkHistory: hist,
     lectures: lec,
-    __classes: metas,
+    __classes: metas.filter((m: Any) => !keep || !m.sus),
+    __sus: keep ? metas.filter((m: Any) => m.sus).map((m: Any) => ({ id: m.id, title: m.title, off: m.off })) : [],
     categoryStats: Array.from(cats.values()).map((g: Any) => ({ category: g.category, correctRate: g.count ? Math.round(g.w / g.count) : 0, count: g.count })),
   };
 }

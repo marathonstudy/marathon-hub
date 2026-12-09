@@ -119,6 +119,11 @@
     }
     return { open: best, close: best.slice(0, 8) + String(lastDay(best.slice(0, 7))).padStart(2, '0') };
   }
+  /* 앱 반 정보 — 앱에서 「클래스 정지」된 반(sus · 20261209d)은 지금 반 기간 · 반 묶음에서 뺌(모두 정지면 그대로 · app-sync mergeClasses 와 같은 규칙) */
+  function clsOf(data) {
+    var cs = (data && Array.isArray(data.classes) ? data.classes : []).filter(function (c) { return c && typeof c === 'object'; });
+    return cs.some(function (c) { return !c.sus; }) ? cs.filter(function (c) { return !c.sus; }) : cs;
+  }
   function metaSpan(info, name) {
     if (!info || typeof info !== 'object') return info;
     var m = monthOfName(info.title) || monthOfName(name);
@@ -142,7 +147,7 @@
   /* 지금 반 기간 — 앱 반 정보(규칙대로) 중 오늘이 든 반(앱 classTitle 과 같은 반 먼저) · 없으면 가장 최근에 시작한 반 · 그것도 없으면 이번 달 1일 ~ 말일 */
   function curSpan(data, today) {
     data = data || {}; today = valid(today) ? today : todayKst();
-    var ms = (Array.isArray(data.classes) ? data.classes : []).filter(function (c) { return c && typeof c === 'object'; }).map(function (c) { return metaSpan(c); })
+    var ms = clsOf(data).map(function (c) { return metaSpan(c); })
       .filter(function (c) { return valid(c.openDate) && valid(c.closeDate) && c.openDate <= c.closeDate; });
     var now = ms.filter(function (c) { return c.openDate <= today && today <= c.closeDate; });
     var ct = String(data.classTitle || '');
@@ -164,7 +169,7 @@
   function groups(data) {
     data = data || {};
     var lec = (data.lectures || []).filter(function (l) { return l && +l.order > 0 && +l.order < 100000; });
-    var metas = Array.isArray(data.classes) ? data.classes.filter(function (c) { return c && typeof c === 'object'; }).map(function (c) { return metaSpan(c); }) : [];   /* 20261204f — 월별 마라톤 기간 규칙 */
+    var metas = clsOf(data).map(function (c) { return metaSpan(c); });   /* 20261204f — 월별 마라톤 기간 규칙 · 20261209d 정지 반 뺌 */
     var offs = {};
     lec.forEach(function (l) { offs[Math.floor(+l.order / 1000) * 1000] = 1; });
     metas.forEach(function (m) { offs[+m.off || 0] = 1; });

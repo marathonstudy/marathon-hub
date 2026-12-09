@@ -1023,7 +1023,8 @@
     var also = (MODE.classes || []).filter(function (c) { return c && c.kind === 'online' && c.name && PAST.m && NoteStats.monthOf(c.name) === PAST.m && !NoteStats.sameCls(c.name, PAST.name) && !NoteStats.sameCls(c.name, PAST.cls); })
       .map(function (c) { return c.name; });
     /* 20261208d — 「등록 확인 필요」 반(이번 달 제출 0 · NoteStats.regOf)은 「같이 듣는 반」 줄에서도 뺌 */
-    var badT = APD.data && NoteStats.regOf ? NoteStats.regOf(APD.data, todayISO()).bad.map(function (k) { return k.title; }).filter(Boolean) : [];
+    /* 20261209d — 앱에서 「클래스 정지」된 반(NoteStats.susList)도 같은 기준으로 뺌 */
+    var badT = APD.data && NoteStats.regOf ? NoteStats.regOf(APD.data, todayISO()).bad.concat(NoteStats.susList ? NoteStats.susList(APD.data) : []).map(function (k) { return k.title; }).filter(Boolean) : [];
     var isBad = function (n) { return badT.some(function (t) { return NoteStats.sameCls(t, n); }); };
     also = also.filter(function (n) { return !isBad(n); });
     var cur = { m: PAST.m, names: [PAST.name, PAST.cls], also: also };

@@ -5477,6 +5477,9 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .orp-ti .input { flex: 1 1 200px; min-width: 0; }
 .orp-some { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13.5px; }
 .orp-some .input { width: 70px; }
+/* 20261209d — 월간 레포트 · 템플릿 코드 화면 주간 / 월간 제목 · 「월간 템플릿을 먼저 등록해 주세요」 */
+.orp-th { margin: 6px 0 0; font-size: 14px; font-weight: 800; }
+.orp-mneed { padding: 8px 10px; border-radius: 10px; background: #FBEDEA; font-size: 13.5px; overflow-wrap: anywhere; }
 .orp-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .orp-log__i { padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 12px; font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
 .orp-res { font-weight: 700; }

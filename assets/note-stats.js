@@ -273,6 +273,21 @@
     if (!valid(open) && !valid(close)) return false;
     return (!valid(open) || open <= day) && (!valid(close) || day <= close);
   }
+  /* 앱에서 「클래스 정지」된 반 (20261209d) — [{ id, title }]
+     app-sync 가 정지 반을 classes 에서 빼고 이름만 susCls 로 줌 · 옛 기록(old.classes · old.history)에 그 반이 남아 있어도 같은 반 id 로 뺀다
+     (classes 에 sus 1 로 온 반도 · 반이 모두 정지면 빈 목록 — 서버 mergeClasses 와 같은 규칙) */
+  function susList(data) {
+    var ok = function (c) { return c && typeof c === 'object' && (c.title || c.id != null); };
+    var cs = data && Array.isArray(data.classes) ? data.classes.filter(ok) : [];
+    var out = (data && Array.isArray(data.susCls) ? data.susCls.filter(ok) : []).concat(cs.some(function (c) { return !c.sus; }) ? cs.filter(function (c) { return c.sus; }) : []);
+    return out.map(function (c) { return { id: c.id, title: String(c.title || '') }; });
+  }
+  /* 반 고정 자리 — app-sync classOff 와 같은 셈(옛 기록을 달마다 받을 때 반 id(없으면 이름)로 강 번호를 띄움) */
+  function classOff(c) {
+    var k = String(c && c.id != null && c.id !== '' ? c.id : (c && c.title) || ''), h = 0;
+    for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+    return (h % 89 + 1) * 1000;
+  }
   function offOfOrder(o) { o = +o || 0; return o > 0 && o < 100000 ? Math.floor(o / 1000) * 1000 : null; }
   /* ---------- 늦게 낸 숙제의 날짜 (20261209b) — 숙제 목록도 달력 · 홈과 같은 「낸 날」 기준
      실제 기록: 늦게 낸 숙제는 강 번호로 달력 날짜를 못 찾으면 「낸 날」(다음 날 이후)로 밀려 그날 「늦게 제출」 카드가 되고 원래 날짜 칸이 비었다
@@ -323,6 +338,7 @@
       var o = c && +c.order || 0, d = c && String(c.date || '');
       if (!o || has[o] || !valid(d) || d > today || (c.status !== 'onTime' && c.status !== 'late')) return;
       var f = offOfOrder(o), ck = f == null ? '' : classOf(f), raw = o % 1000;
+      if (ck === null) return;                                                       /* 정지된 반 칸 (20261209d) */
       var same = function (r) { return !ck || !r.ck || r.ck === ck; };
       if (rows.some(function (r) { return r.date === d && (r.h.submittedAt || r.h.norec) && same(r); })) return;
       var pair = raw ? rows.filter(function (r) {
@@ -331,7 +347,8 @@
       })[0] : null;
       if (pair) { pair.date = d; pair.how = 'order'; pair.cs = c.status; if (!pair.ck) pair.ck = ck; return; }     /* 상태도 달력 칸 */
       var l = lec[o] || {};
-      rows.push({ h: { order: o, day: +l.day > 0 ? +l.day : 0, title: String(l.title || '숙제'), submittedAt: '', late: c.status === 'late', norec: 1 }, date: d, f: f, ck: ck, how: 'order' });
+      /* DAY — 강 기록의 DAY · 없으면 강 번호 회차(끝 세 자리) — 다른 카드와 같은 「· DAY n」 (20261209d) */
+      rows.push({ h: { order: o, day: +l.day > 0 ? +l.day : raw, title: String(l.title || '숙제'), submittedAt: '', late: c.status === 'late', norec: 1 }, date: d, f: f, ck: ck, how: 'order' });
       has[o] = 1;
     });
   }
@@ -351,6 +368,11 @@
     var classOf = function (f) { return f == null ? '' : ident[f] || ''; };                 /* 반 정보가 없는 강 번호(옛 기록 이어붙이기 등)는 「모름」 */
     /* 20261208d — 지금 반인지는 한 곳(clsLive) — 이름에 월이 있으면 그 달(범위면 그 범위) · 월이 없으면 앱 기간 */
     var live = {}; [].concat(old.classes || [], data.classes || []).forEach(function (c) { if (c && typeof c === 'object' && (c.title || c.id != null)) live[idOf(c)] = clsLive(c.title, c.openDate, c.closeDate, today); });
+    /* 20261209d — 앱에서 「클래스 정지」된 반(app-sync sus) = 지금 반 아님 · 관리 대상 · 겸반 · 꼬리표 · 점검 · 「같이 듣는 반」 모두에서 뺌 (susList 한 곳) */
+    /* 옛 기록(old · 강 번호 100000 + 반 고정 자리 + 회차 · 예 148001)에는 반 정보가 없음 → 정지 반의 고정 자리(app-sync classOff · 반 id 로 셈)와 같은 옛 강 번호도 뺌 */
+    var sus = {}, susOff = {}; susList(data).forEach(function (c) { var k = idOf(c); sus[k] = 1; live[k] = false; if (!titleOf[k]) titleOf[k] = c.title; susOff[classOff(c)] = 1; });
+    [].concat(old.classes || [], data.classes || []).forEach(function (c) { if (c && typeof c === 'object' && !sus[idOf(c)]) delete susOff[classOff(c)]; });   /* 다른 반과 자리가 겹치면 빼지 않음 */
+    var oldSus = function (o) { return o >= 100000 && !!susOff[Math.floor((o - 100000) / 1000) * 1000]; };
     var byOrder = {}, byRaw = {}, calToday = [];
     [].concat(old.calendar || [], data.calendar || []).forEach(function (c) { if (c && +c.order > 0 && valid(c.date)) byOrder[+c.order] = c.date; });
     (data.calendar || []).forEach(function (c) {
@@ -368,11 +390,11 @@
       else if (AW.hwDateOf) { var hd = AW.hwDateOf(h, {}); date = hd.date || ''; how = hd.how || 'sub'; }
       var ck = classOf(f);
       if (!date && !sub && f != null && byRaw[o - f] && (!ck || live[ck])) { date = byRaw[o - f]; how = 'raw'; }   /* 겸반 둘째 반 · 안 낸 숙제 — 같은 회차 날짜(끝난 반은 안 맞춤 · 20261208d) */
-      if (!valid(date)) return;
+      if (!valid(date) || (ck && sus[ck]) || oldSus(o)) return;                                      /* 정지된 반 숙제는 넣지 않음 */
       rows.push({ h: h, date: date, f: f, ck: ck, how: how });
     });
     fixLate(rows, data, old);
-    fillCal(rows, data, src, lec, classOf, today);
+    fillCal(rows, data, src, lec, function (f) { var k = classOf(f); return sus[k] ? null : k; }, today);
     rows.forEach(function (r) { if (r.ck && live[r.ck] && r.date.slice(0, 7) === mon) act[r.ck] = 1; });
     calToday.forEach(function (c) { var ck = classOf(offOfOrder(c.order)); if (ck && live[ck]) act[ck] = 1; });
     var actIds = Object.keys(act);
@@ -412,7 +434,7 @@
       var f = offOfOrder(c.order);
       if (c.status === 'onTime' || c.status === 'late' || c.status === 'exempt' || !weekday(today)) return;
       var cf = classOf(f) || (actIds.length === 1 ? actIds[0] : '');
-      if (bad[cf]) return;
+      if (bad[cf] || sus[cf]) return;
       if (out.some(function (x) { return x.date === today && x.ck === cf; })) return;
       var l = lec[+c.order] || {};
       out.push({ h: { order: +c.order, day: +l.day > 0 ? +l.day : 0, title: String(l.title || '오늘 과제') }, date: today, off: f, ck: cf, st: 'pend', synth: true });
@@ -422,7 +444,7 @@
     actIds.forEach(function (k, i) { label[k] = lab[i]; });
     out.forEach(function (x) { x.cls = many ? label[x.ck] || '' : ''; x.man = !!(x.ck && clsManaged(titleOf[x.ck])); });
     var clsInfo = function (k) { return { id: k.charAt(0) === 'i' ? k.slice(1) : '', title: titleOf[k] || '' }; };
-    out.reg = { ok: okIds.map(clsInfo), bad: badIds.map(clsInfo) };     /* 점검(코치룸)용 — 화면에는 안 씀 */
+    out.reg = { ok: okIds.map(clsInfo), bad: badIds.map(clsInfo), sus: Object.keys(sus).map(clsInfo) };     /* 점검(코치룸)용 — 화면에는 안 씀 · sus = 앱에서 정지된 반(점검에 안 잡음) */
     if (ITEMS) ITEMS.set(data, { t: today, v: out });
     return out;
   }
@@ -462,7 +484,7 @@
   }
 
   global.NoteStats = { WAIT: WAIT, LABEL: LABEL, className: className, clsShort: clsShort, pastList: pastList, gradeOf: gradeOf, monthOf: monthOf, sameCls: sameCls,
-    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, clsManaged: clsManaged, clsLive: clsLive, clsMonths: clsMonths, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
+    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, clsManaged: clsManaged, clsLive: clsLive, clsMonths: clsMonths, susList: susList, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
     firstDay: firstDay, marathonDay: marathonDay, streak: streak, streakAll: streakAll, badges: badges, show: show,
     periodName: periodName, rateLabel: rateLabel, wavg: wavg, rate: rate, rateIn: rateIn, totalAll: totalAll };
 })(window);

@@ -89,7 +89,9 @@
       /* 20261208a — 코치룸 반은 이름에 이번 달(「12월」)이 있는 반만(끝난 시즌 반 · 지난 달 반은 빼고) · 앱 반은 같은 반이 두 번 들어와도 하나(id · 이름) */
       /* 20261208d — 지금 반 판정은 화면과 같은 한 곳(NoteStats.clsLive) — 이름에 월(범위)이 있으면 그 달 · 없으면 기간(코치룸 반은 기간이 없어 지금 반 아님) */
       /* 20261208f — 코치룸 관리 대상 반(월별 · 썸머 · 윈터 마라톤)만 셈 — 겸반 · 공유 토큰 모두 */
-      var hubCur = (row.cls || []).filter(function (n) { return (NS.clsLive ? NS.clsLive(n, null, null, today) : monthOf(n) === +today.slice(5, 7)) && (!NS.clsManaged || NS.clsManaged(n)); });
+      /* 20261209d — 앱에서 「클래스 정지」된 반(NS.susList)과 같은 이름의 코치룸 반도 지금 반으로 세지 않음(화면 「같이 듣는 반」과 같은 기준) */
+      var susT = NS.susList ? NS.susList(data).map(function (k) { return k.title; }).filter(Boolean) : [];
+      var hubCur = (row.cls || []).filter(function (n) { return (NS.clsLive ? NS.clsLive(n, null, null, today) : monthOf(n) === +today.slice(5, 7)) && (!NS.clsManaged || NS.clsManaged(n)) && !susT.some(function (t) { return NS.sameCls ? NS.sameCls(t, n) : t === n; }); });
       /* 20261208b — 앱은 다닌 반을 모두 보냄 → 앱 반 = 이번 달 숙제가 있는 반만(화면과 같은 기준) */
       /* 20261208f — 코치룸 관리 대상 반(월별 · 썸머 · 윈터 마라톤)만 셈 */
       var ids = {}; items.forEach(function (x) { if (x.ck && x.man !== false && x.date.slice(0, 7) === today.slice(0, 7)) ids[x.ck] = 1; });

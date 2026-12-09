@@ -148,7 +148,11 @@ export function classMeta(ci: Any, off: number, rec?: Any): Any {
   /* 앱이 직접 계산한 구간 정시 제출(getSectionOnTimeStats) — 주면 그대로(숫자만) */
   const ss = ci.sectionStats ?? ci.section_stats;
   if (Array.isArray(ss)) o.sectionStats = ss.slice(0, 3).map((s: Any) => ({ section: num(s?.section), on: num(s?.onTimeCount), n: num(s?.totalCount), rate: num(s?.onTimeRate) })).filter((s: Any) => s.section >= 1 && s.section <= 3);
+  if (susOf(rec)) o.sus = 1;              /* 20261209d — 앱 「클래스 정지」(반마다 student.isSuspended) — app-sync 와 같은 사본 */
   return o;
+}
+export function susOf(rec: Any): boolean {
+  return rec?.student?.isSuspended === true || rec?.isSuspended === true || rec?.enrollment?.isSuspended === true;
 }
 /* 20261121a — 「숙제 한 건」 카드 · 하루 활동 타임라인(러닝노트 · 그 학생 링크로만) — app-sync 와 같은 사본(시험 e2e150 · e2e157)
    wa · tc = 오답정리 · 지문 장악 점수(wrongAnswerScore · textComprehensionScore · 0~100 · 숫자일 때만) · g = 채점 끝(status graded · 점수가 비면 「채점 전」 판단용)
@@ -235,6 +239,8 @@ function pick(src: Any) {
     classTitle: String(src?.classInfo?.title ?? ""),
     fb,
     classes: (Array.isArray(src?.__classes) ? src.__classes : [classMeta(src?.classInfo, 0, src)]).filter(Boolean),
+    /* 20261209d — 앱에서 「클래스 정지」된 반 — classes 에 넣지 않고(요약표 · 구간 · 러닝노트가 반으로 세지 않게) 이름만 따로(같이 듣는 반 · 점검이 코치룸 반과 맞춰 뺌) */
+    ...(Array.isArray(src?.__sus) && src.__sus.length ? { susCls: src.__sus } : {}),
     who: whoOf(src),
     stats: {
       submissionRate: Math.round(num(st.homeworkSubmissionRate)),
