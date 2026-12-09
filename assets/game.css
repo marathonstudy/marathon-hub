@@ -278,6 +278,7 @@ body.hub-bar-on #panelReport .card-title, body.hub-bar-on #panelApp .card-title,
 .gm-hero__sh { position: absolute; top: 10px; right: 10px; z-index: 1; }
 .gm-hero__sh button, .gm-hero__sh a { color: #fff; }
 .gm-sum > .awb { margin: 0; }
+.gm-sum > .ocw { margin: 0; }
 .gm-gos { display: grid; gap: 8px; }
 .gm-gos__h { margin: 4px 2px 0; font-size: 15.5px; }
 .gm-gos__g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

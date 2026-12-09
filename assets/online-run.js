@@ -617,31 +617,80 @@
       fb.map(function (x) { return '<blockquote class="orn-fb__q"><p>' + esc(x.t) + '</p><footer class="num">' + esc([x.at ? md(x.at) : '', x.title || ''].filter(Boolean).join(' · ')) + '</footer></blockquote>'; }).join('') + '</section>';
   }
 
+  /* ---------- 20261210a — 날짜 칸 하나(홈 「이번 주」 · 달력 탭 한 달 같이) ----------
+     날짜 숫자 아래 칸을 좌우 둘로(테두리로 나눔) — 왼쪽 과제(● 정시 · ▲ 늦게 · ✕ 미제출 · 아직 안 온 날 · 숙제 없는 날 빈칸)
+     오른쪽 영상(본 날만 ✓ · 안 본 날 빈칸) · 토 · 일 「주중 복습」(점선 · 앱에 냈으면 ✓) · 오늘 마감 전 「오늘」(✕ 로 세지 않음)
+     판정은 compute 의 kind · vidState 그대로(새로 셈하지 않음) */
+  var HW_SYM = { ok: '●', late: '▲', miss: '✕', golden: '🎫', excused: '📋' };
+  function cellParts(x, today) {
+    if (!x) return { k: 'pad', hw: '', v: '' };
+    if (isWeekend(x.date) && !x.counted) return { k: 'we', hw: '', v: '', done: !!x.wkDone };
+    var k = x.counted ? x.kind : 'off', hw = HW_SYM[k] || (k === 'today' ? '오늘' : '');
+    return { k: k, hw: hw, v: x.counted && vidState(x, today) === 'done' ? '✓' : '' };
+  }
+  var CELL_TIP = { ok: '과제 정시 제출', late: '과제 늦게 제출', miss: '과제 미제출', today: '오늘 — 밤 12시 마감 전(아직 세지 않음)', golden: '골든패스', excused: '사정 인정', future: '아직 안 온 날', off: '숙제 없는 날', weekend: '숙제 없는 날' };
+  function cellHtml(x, today, o) {
+    o = o || {};
+    var p = cellParts(x, today), d = +x.date.slice(8), tap = x.kind !== 'future' || !!x.wkDone;   /* 예전 달력처럼 아직 안 온 날 빼고 모두 누름(토 · 일 · 합류 전도 그날 안내) */
+    var lab = mdw(x.date) + ' · ' + (p.k === 'we' ? '주중 복습' + (p.done ? ' · 냄 ✓' : '') : (CELL_TIP[p.k] || '') + (p.v ? ' · 영상 시청 ✓' : '')) + (x.seg ? ' · ' + x.seg + '구간' : '');
+    var body = p.k === 'we'
+      ? '<span class="ocx__b ocx__b--we">주중<br>복습' + (p.done ? '<b> ✓</b>' : '') + '</span>'
+      : '<span class="ocx__b"><span class="ocx__h ocx__h--' + p.k + (p.hw === '오늘' ? ' ocx__h--txt' : '') + '">' + p.hw + '</span><span class="ocx__v">' + p.v + '</span></span>';
+    var cls = 'ocx ocx--' + p.k + (x.date === today ? ' is-today' : '') + (o.open === x.date ? ' is-open' : '') + (x.pre ? ' is-pre' : '') + (x.segStart && o.seg ? ' is-segstart' : '');
+    var inner = (x.segStart && o.seg ? '<span class="ocx__sg">' + x.segStart + '구간</span>' : '') + '<b class="ocx__d num">' + d + '</b>' + body;
+    return tap && o.attr
+      ? '<button type="button" class="' + cls + '" ' + o.attr + '="' + x.date + '" aria-label="' + esc(lab) + '"' + (o.open === x.date ? ' aria-pressed="true"' : '') + '>' + inner + '</button>'
+      : '<span class="' + cls + '" title="' + esc(lab) + '"><span class="sr-only">' + esc(lab) + '</span>' + inner + '</span>';
+  }
+  function cellLegendHtml() {
+    return '<p class="ocx-legend"><span class="ocx-legend__k">과제</span> <i class="ocx-s ocx-s--ok">●</i> 정시 · <i class="ocx-s ocx-s--late">▲</i> 늦게 · <i class="ocx-s ocx-s--miss">✕</i> 미제출' +
+      ' <span class="ocx-legend__sep">/</span> <span class="ocx-legend__k">영상</span> <i class="ocx-s ocx-s--v">✓</i> 시청 · 빈칸 안 봄' +
+      '<small>토 · 일은 주중 복습(점선) · 오늘은 밤 12시 마감 전이라 「오늘」 · 날짜를 누르면 그날 활동</small></p>';
+  }
+  /* 한 주(월 ~ 일) 칸 — run(ym) 은 그 달 compute 결과(화면과 같은 값) · 두 달에 걸친 주도 날짜마다 그 달 결과에서 */
+  function weekDays(run, mon) {
+    var by = {}, out = [];
+    for (var i = 0; i < 7; i++) {
+      var d = plus(mon, i), ym = ymOf(d);
+      if (!by[ym]) by[ym] = run(ym) || { days: [] };
+      out.push(by[ym].days.filter(function (x) { return x.date === d; })[0] || { date: d, dow: dowOf(d), counted: false, kind: isWeekend(d) ? 'weekend' : 'off' });
+    }
+    return out;
+  }
+  /* 홈 「이번 주」 — ◀ 지난주 · 2주 전 … · 지난 주를 볼 때만 ▶ · 칸 아래 그 주 한 줄(n/n일 제출 · 영상 n/n일 · 정답률) */
+  function weekHtml(o) {
+    var head = '<div class="ocw-h"><button type="button" class="ocw-step" data-ocw-step="1" aria-label="지난주"' + (o.prev ? '' : ' disabled') + '>◀</button>' +
+      '<h2 class="ocw-t">🗓️ ' + esc(o.title) + '</h2>' +
+      (o.next ? '<button type="button" class="ocw-step" data-ocw-step="-1" aria-label="다음 주">▶</button>' : '<span class="ocw-step ocw-step--none" aria-hidden="true"></span>') + '</div>';
+    return '<section class="card ocw" id="ocw" aria-label="' + esc(o.title) + '">' + head +
+      '<div class="ocx-grid ocx-grid--wk" role="group" aria-label="날짜별 과제 · 영상">' + ['월', '화', '수', '목', '금', '토', '일'].map(function (w, j) { return '<span class="ocx-w' + (j >= 5 ? ' is-we' : '') + '">' + w + '</span>'; }).join('') +
+        o.days.map(function (x) { return cellHtml(x, o.today, { attr: 'data-ocw-day', open: o.open }); }).join('') + '</div>' +
+      (o.sum ? '<p class="ocw-sum num">' + o.sum + '</p>' : '') + cellLegendHtml() +
+      (o.box ? '<div class="ocw-box">' + o.box + '</div>' : '') + '</section>';
+  }
+
   /* 완주 달력 (학생 · 학부모 — 골든패스 · 사정 인정 없음) */
   function legend(staff) { return (staff ? ['ok', 'golden', 'excused', 'late', 'miss', 'today', 'weekend', 'future'] : ['ok', 'late', 'miss', 'today', 'weekend', 'future']); }
   function calHtml(r, o) {
     o = o || {};
     var mlist = o.months || [r.ym], i = mlist.indexOf(r.ym);
     var prev = i >= 0 && i < mlist.length - 1 ? mlist[i + 1] : '', next = i > 0 ? mlist[i - 1] : '';
-    var first = r.days[0] ? r.days[0].dow : 0, cells = [], V2 = v2();
-    for (var k = 0; k < first; k++) cells.push('<span class="orn-cal__c orn-cal__c--pad" aria-hidden="true"></span>');
-    r.days.forEach(function (x) {
-      var K = KIND[x.kind] || KIND.off, on = o.open === x.date;
-      cells.push('<button type="button" class="orn-cal__c orn-k--' + K.c + (x.segStart ? ' is-segstart' : '') + (x.date === r.today ? ' is-today' : '') + (on ? ' is-open' : '') + '" data-orn-day="' + x.date + '"' +
-        ' aria-label="' + esc(mdw(x.date) + (x.wkDone ? ' 주말 자율 과제 냄 ✓' : K.t ? ' ' + K.t : '') + (x.seg ? ' · ' + x.seg + '구간' : '')) + '"' + (on ? ' aria-pressed="true"' : '') + '>' +
-        (x.segStart ? '<span class="orn-cal__sg">' + x.segStart + '구간</span>' : '') +
-        '<b class="num">' + (+x.date.slice(8)) + '</b><span class="orn-cal__i" aria-hidden="true">' + (x.wkDone ? '✓' : K.i || '') + '</span>' + (V2 ? vidMark(x, r.today) : '') + '</button>');
-    });
+    var first = r.days[0] ? r.days[0].dow : 0, cells = [];
+    for (var k = 0; k < first; k++) cells.push('<span class="ocx ocx--pad" aria-hidden="true"></span>');
+    /* 20261210a — 날짜 칸 모양 하나(cellHtml · 홈 「이번 주」와 같음) · 누르면 그날 활동은 예전 그대로(data-orn-day) */
+    r.days.forEach(function (x) { cells.push(cellHtml(x, r.today, { attr: 'data-orn-day', open: o.open, seg: true })); });
     var open = o.open ? r.days.filter(function (x) { return x.date === o.open; })[0] : null;
-    return '<section class="card orn-calbox" id="ornCal">' +
-      '<div class="orn-mnav"><button type="button" class="orn-mnav__b" data-orn-m="' + esc(prev) + '"' + (prev ? '' : ' disabled') + ' aria-label="지난 달">◀</button>' +
+    /* o.head — 달력 탭 맨 위 「N월 과제 요약」(◀ ▶ 달 넘기기를 그 제목에 하나로 · 20261210a) · 없으면 예전처럼 달력 위 ◀ ▶ */
+    var nav = o.head ? '' : '<div class="orn-mnav"><button type="button" class="orn-mnav__b" data-orn-m="' + esc(prev) + '"' + (prev ? '' : ' disabled') + ' aria-label="지난 달">◀</button>' +
         '<h2 class="orn-mnav__t">' + esc(r.ym.slice(0, 4) + '년 ' + monthName(r.ym)) + ' 완주 달력</h2>' +
-        '<button type="button" class="orn-mnav__b" data-orn-m="' + esc(next) + '"' + (next ? '' : ' disabled') + ' aria-label="다음 달">▶</button></div>' +
-      appSegsHtml(r.app) +
-      '<div class="orn-cal" role="group" aria-label="날짜별 인증">' + DOW.map(function (d, j) { return '<span class="orn-cal__w' + (j === 0 || j === 6 ? ' is-we' : '') + '">' + d + '</span>'; }).join('') + cells.join('') + '</div>' +
-      (open ? dayHtml(open, o.data, o.more) : '<p class="orn-hint">날짜를 누르면 그날 지문 · 활동을 볼 수 있어요</p>') +
-      '<ul class="orn-legend">' + legend(false).map(function (k) { var K = KIND[k]; return '<li><i class="orn-k--' + K.c + '">' + (K.i || '') + '</i>' + esc(K.t) + '</li>'; }).join('') + '</ul>' + (V2 ? NOTE2 : NOTE) +
-    '</section>' + listHtml(r, { staff: o.staff, hideStale: !o.staff && o.hideStale === true, tap: !!(o.data && global.HwCard) });
+        '<button type="button" class="orn-mnav__b" data-orn-m="' + esc(next) + '"' + (next ? '' : ' disabled') + ' aria-label="다음 달">▶</button></div>';
+    return (o.head || '') + '<section class="card orn-calbox" id="ornCal">' + nav +
+      (o.head ? '<h2 class="card-title orn-calbox__t">🗓️ ' + esc(monthName(r.ym)) + ' 날짜별 과제 · 영상</h2>' : '') +
+      '<div class="ocx-grid orn-cal" role="group" aria-label="날짜별 과제 · 영상">' + DOW.map(function (d, j) { return '<span class="ocx-w' + (j === 0 || j === 6 ? ' is-we' : '') + '">' + d + '</span>'; }).join('') + cells.join('') + '</div>' +
+      cellLegendHtml() +
+      (open ? dayHtml(open, o.data, o.more) : '') +
+      '<div class="orn-calbox__segs">' + appSegsHtml(r.app) + '</div>' +
+    '</section>' + (o.mid || '') + listHtml(r, { staff: o.staff, hideStale: !o.staff && o.hideStale === true, tap: !!(o.data && global.HwCard) });
   }
   /* 20261209c — 앱 숙제 기록 없이 달력에만 낸 날(NoteStats.hwItems norec) — 하루 활동에도 같은 카드(「늦게 제출」 · 「앱 기록 없음」) */
   function norecOn(data, date) {
@@ -801,6 +850,6 @@
 
   global.OnlineRun = { monthOfName: monthOfName, span: span, metaSpan: metaSpan, shortName: shortName, curSpan: curSpan,
     compute: compute, months: months, groups: groups, appSections: appSections, sectionsOf: sectionsOf, appOf: appOf, defaultApp: defaultApp, streakOf: streakOf, DEF_TH: DEF_TH, pendToday: pendToday,
-    cardHtml: cardHtml, secLine: secLine, calHtml: calHtml, dayHtml: dayHtml, rowTap: rowTap, recordHtml: recordHtml, listHtml: listHtml, listRows: listRows, cleanTitle: cleanTitle, growthHtml: growthHtml, fbHtml: fbHtml, talkOf: talkOf, KAKAO: KAKAO, staffHtml: staffHtml, appSegsHtml: appSegsHtml,
+    cardHtml: cardHtml, secLine: secLine, calHtml: calHtml, cellHtml: cellHtml, cellParts: cellParts, weekDays: weekDays, weekHtml: weekHtml, cellLegendHtml: cellLegendHtml, dayHtml: dayHtml, rowTap: rowTap, recordHtml: recordHtml, listHtml: listHtml, listRows: listRows, cleanTitle: cleanTitle, growthHtml: growthHtml, fbHtml: fbHtml, talkOf: talkOf, KAKAO: KAKAO, staffHtml: staffHtml, appSegsHtml: appSegsHtml,
     classRow: classRow, csv: csv, appCell: appCell, hubCell: hubCell, KIND: KIND, monthName: monthName, shiftYm: shiftYm, ymOf: ymOf };
 })(window);

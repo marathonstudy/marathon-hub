@@ -215,3 +215,59 @@
 .ob-wk__k { font-size: 12px; font-weight: 700; }
 .ob-k--ok { color: #1E7A4E; } .ob-k--miss { color: #8A8DA3; } .ob-k--wait { color: #8A6A10; } .ob-k--off { color: #A2A6BB; }
 .ob-note { margin: 8px 0 0; font-size: 12px; color: #8A90AC; }
+/* 20261210a — 날짜 칸 하나(홈 「이번 주」 · 달력 탭 한 달 같이) — 날짜 숫자 아래 칸을 좌우로(왼쪽 과제 · 오른쪽 영상) · 375px 에서 7칸 × 2 */
+.ocx-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.ocx-w { text-align: center; font-size: 11.5px; font-weight: 800; color: var(--ink-light, #7A7F99); }
+.ocx-w.is-we { color: #B0B3C8; }
+.ocx { position: relative; appearance: none; border: 0; background: none; padding: 2px 0 0; margin: 0; font: inherit; color: var(--ink, #2E3150); min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; border-radius: 8px; }
+button.ocx { cursor: pointer; }
+.ocx__d { text-align: center; font-size: 13px; line-height: 16px; }
+.ocx__b { display: grid; grid-template-columns: 1fr 1fr; min-height: 30px; border: 1px solid #DDD8F5; border-radius: 8px; overflow: hidden; background: #fff; }
+.ocx__h, .ocx__v { display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; line-height: 1; min-width: 0; }
+.ocx__h { border-right: 1px solid #DDD8F5; }
+.ocx__h--ok { color: #1E9B5E; } .ocx__h--late { color: #D9822B; } .ocx__h--miss { color: #D0463F; }
+.ocx__h--golden, .ocx__h--excused { font-size: 11px; }
+.ocx__h--txt { font-size: 9.5px; color: #5B42D6; letter-spacing: -0.04em; }
+.ocx__v { color: #2F8F6E; }
+.ocx__b--we { display: flex; align-items: center; justify-content: center; text-align: center; border-style: dashed; border-color: #C9CCDA; background: #FAFAFD; color: #9A9DB2; font-size: 9.5px; font-weight: 700; line-height: 1.15; letter-spacing: -0.04em; }
+.ocx__b--we b { color: #2F8F6E; }
+.ocx--pad { visibility: hidden; }
+.ocx--future .ocx__b, .ocx--off .ocx__b { background: #FAFAFD; }
+.ocx.is-pre .ocx__b { opacity: .5; }
+.ocx.is-today .ocx__d { color: #5B42D6; }
+.ocx.is-today .ocx__b { border-color: #5B42D6; box-shadow: inset 0 0 0 1px #5B42D6; }
+.ocx.is-today .ocx__h { border-right-color: #5B42D6; }
+.ocx.is-open .ocx__b { outline: 2px solid #23264A; outline-offset: 1px; }
+.ocx.is-segstart::before { content: ''; position: absolute; left: -3px; top: 18px; bottom: 2px; width: 2px; border-radius: 2px; background: #5B42D6; }
+.ocx__sg { position: absolute; top: -6px; left: 0; font-size: 8.5px; font-weight: 800; color: #5B42D6; background: #fff; border-radius: 6px; padding: 0 2px; line-height: 11px; white-space: nowrap; }
+.ocx-legend { margin: 6px 0 0; font-size: 12px; color: var(--ink-mid, #565B78); line-height: 1.6; }
+.ocx-legend__k { font-weight: 800; color: var(--ink-deep, #23264A); }
+.ocx-legend__sep { color: #C5C7D6; margin: 0 2px; }
+.ocx-legend small { display: block; font-size: 11px; color: var(--ink-light, #7A7F99); }
+.ocx-s { font-style: normal; font-weight: 800; }
+.ocx-s--ok { color: #1E9B5E; } .ocx-s--late { color: #D9822B; } .ocx-s--miss { color: #D0463F; } .ocx-s--v { color: #2F8F6E; }
+/* 홈 「이번 주」 카드 — ◀ 지난주 · 지난 주를 볼 때만 ▶ */
+.ocw { display: grid; gap: 8px; }
+.ocw-h { display: flex; align-items: center; gap: 6px; }
+.ocw-t { margin: 0; flex: 1; min-width: 0; text-align: center; font-size: 15px; font-weight: 800; }
+.ocw-step { appearance: none; border: 1px solid #DDD8F5; background: #fff; border-radius: 10px; min-width: 40px; min-height: 36px; font-size: 14px; color: #5B42D6; cursor: pointer; }
+.ocw-step:disabled { opacity: .35; cursor: default; }
+.ocw-step--none { visibility: hidden; }
+.ocw-sum { margin: 0; text-align: center; font-size: 13.5px; font-weight: 700; color: var(--ink-deep, #23264A); }
+.ocw-box:empty { display: none; }
+/* 달력 탭 맨 위 「◀ N월 과제 요약 ▶」 */
+.orn-mnav--sum { display: flex; width: 100%; }
+.orn-mnav--sum .orn-mnav__t { font-size: 15px; }
+.orn-mnav--sum .orn-mnav__t small { font-weight: 600; font-size: 12px; color: var(--ink-light, #7A7F99); }
+.orn-mnav__b--none { visibility: hidden; }
+.orn-calbox__t { margin: 0; }
+@media (max-width: 400px) {
+  .ocx-grid { gap: 3px; }
+  .ocx__d { font-size: 12px; }
+  .ocx__b { min-height: 28px; border-radius: 7px; }
+  .ocx__h, .ocx__v { font-size: 12px; }
+}
+/* 오늘 칸 — 「오늘」이 두 줄로 꺾이지 않게 왼쪽을 넓게 */
+.ocx.is-today .ocx__b { grid-template-columns: 3fr 2fr; }
+.ocx__h--txt { white-space: nowrap; overflow: hidden; }
+@media (max-width: 400px) { .ocx__h--txt { font-size: 9px; letter-spacing: -0.08em; } }

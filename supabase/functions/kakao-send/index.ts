@@ -306,7 +306,15 @@ async function onlineReport(auth: string, apikey: string, body: Any, action: str
 
   /* 20261209e — 「#{월} 실시간 레포트」: 월간은 #{월}(보내는 기간의 달 · 예 12월)을 늘 넘김 — SQL 152 가 채우고, 없으면 여기서 기간 첫날로 채움 */
   const monthVar = period === "month" ? (+String(prep.from || week).slice(5, 7) || 0) + "월" : "";
-  const varsOf = (r: Any) => period === "month" ? { ...(r.vars || {}), "#{월}": String(r.vars?.["#{월}"] || monthVar) } : (r.vars || {});
+  /* 20261210a — 실시간 레포트 버튼 변수 #{코드} 에 그 달을 붙임(코드&m=2026-12 → 러닝노트 달력 탭 그 달) · 템플릿 버튼 링크(/me/?c=#{코드})는 그대로 · 주간 레포트는 그대로 */
+  const monthYm = period === "month" ? (/^\d{4}-\d{2}/.exec(String(prep.from || week || "")) || [""])[0] : "";
+  const codeOf = (v: Any) => { const c = String(v || ""); return c && monthYm && !/[?&]m=/.test(c) ? c + "&m=" + monthYm : c; };
+  const varsOf = (r: Any) => {
+    if (period !== "month") return r.vars || {};
+    const v: Any = { ...(r.vars || {}), "#{월}": String(r.vars?.["#{월}"] || monthVar) };
+    if (v["#{코드}"] != null) v["#{코드}"] = codeOf(v["#{코드}"]);
+    return v;
+  };
   const messages = rows.map((r) => ({
     to: String(r.to),
     from: env("SOLAPI_SENDER").replace(/\D/g, ""),
