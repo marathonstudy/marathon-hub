@@ -403,7 +403,10 @@ export function fillParts(dst: Any, src: Any): number {
 export async function runList(list: Any[], started = Date.now()) {
   const out = { saved: 0, failed: 0, left: 0, reasons: {} as Record<string, number>, user: 0, fallback: 0, filled: 0, userWhy: {} as Record<string, number>,
                 parts: { tried: 0, got: 0, share: 0, user: 0 }, onlineWeeks: 0 };
-  const onl = new Set<string>(list.filter((x: Any) => x && x.online).map((x: Any) => String(x.id)));     /* 온라인 반만 듣는 학생 (app_sync_due · 114) */
+  /* 20261209f — 앱 학생번호는 있는데 공유 토큰이 비어 있는 학생 · 그 학생 앱 반 번호(받은 기록의 classes) — 코치룸 [새로고침]이 그 반 명단에서 토큰을 채움(fillMissingShare)
+     숨김 칸(펼치기 · 기록 · 응답에 안 나감 · 앱 번호만) */
+  Object.defineProperty(out, "noShare", { value: [] as Any[], enumerable: false });
+  const onl =new Set<string>(list.filter((x: Any) => x && x.online).map((x: Any) => String(x.id)));     /* 온라인 반만 듣는 학생 (app_sync_due · 114) */
   /* 영역 정보 채우기 (20261113d) — 한 번에 PARTS_MAX 명 · 시간이 모자라면 건너뜀 */
   let userStop = false;
   const partsFrom = async (r: Any, x: Any, way: "share" | "user", why = "") => {
@@ -461,6 +464,7 @@ export async function runList(list: Any[], started = Date.now()) {
       const recs = got.ok ? got.by.get(num(x.uid)) : null;
       if (recs && recs.length) {
         const raw = mergeClasses(recs), data = pick(raw);
+        if (!shareTok(x.share)) { const cs = shareClassIds(data); if (cs.length) (out as Any).noShare.push({ uid: num(x.uid), cls: cs }); }
         const r: Any = { id: x.id, ok: true, src: "user", data, subs: subsOf(raw), fill: !!x.fill, days: daysOf(data) };
         await partsFrom(r, x, "share");                                 /* 학생 기준 주소에 영역 정보가 없으면 공유 코드에서 (20261113d) */
         results.push({ ...r, lite: lite(data) });
@@ -970,6 +974,38 @@ export function rosterOf(j: Any): Any[] {
     share: shareTok(s?.reportShareToken ?? s?.report_share_token ?? s?.shareToken ?? s?.share_token),
   })).filter((s: Any) => s.uid > 0 && s.name).slice(0, 500);
 }
+/* 20261209f — 공유 토큰이 빈 학생의 앱 반 번호(지금 반 먼저 · 정지 반은 이미 classes 에 없음 · 2개까지) */
+export function shareClassIds(data: Any): number[] {
+  const cur = String(data?.classTitle ?? "");
+  return (Array.isArray(data?.classes) ? data.classes : []).filter((c: Any) => c && num(c.id) > 0 && !c.sus)
+    .sort((a: Any, b: Any) => (Number(b.title === cur) - Number(a.title === cur)) || (num(b.off) - num(a.off)))
+    .map((c: Any) => num(c.id)).filter((v: number, i: number, a: number[]) => a.indexOf(v) === i).slice(0, 2);
+}
+/* 20261209f — 코치룸 [새로고침]: 공유 토큰이 빈 학생만, 그 학생 앱 반 명단을 읽어 그 학생 줄만 shareFill(밤 명단 맞추기 · 명단 열기와 같은 저장 · 비어 있거나 명단에서 채운 것만 바꿈)
+   반 4개까지 · 앱 학생번호 · 토큰만 넘김(이름 · 번호 없음) */
+export async function fillMissingShare(miss: Any[]): Promise<Any> {
+  const by = new Map<number, Set<number>>();
+  for (const m of Array.isArray(miss) ? miss : []) for (const c of (m?.cls || [])) {
+    if (!(num(m.uid) > 0) || !(num(c) > 0)) continue;
+    if (!by.has(num(c))) by.set(num(c), new Set());
+    by.get(num(c))!.add(num(m.uid));
+  }
+  const out = { want: 0, classes: 0, filled: 0, err: 0 };
+  out.want = new Set((Array.isArray(miss) ? miss : []).map((m: Any) => num(m?.uid))).size;
+  if (!by.size || !hubKey()) return out;
+  const left = new Set<number>((Array.isArray(miss) ? miss : []).map((m: Any) => num(m?.uid)));
+  for (const [c, uids] of [...by].slice(0, 4)) {
+    if (![...uids].some((u) => left.has(u))) continue;                 /* 앞 반에서 이미 채운 학생만 남았으면 건너뜀 */
+    const r = await appRoster(c);
+    if (!r || !r.ok) { out.err++; continue; }
+    out.classes++;
+    const rows = (r.students || []).filter((s: Any) => s && uids.has(num(s.uid)) && left.has(num(s.uid)) && s.share);
+    if (!rows.length) continue;
+    out.filled += await shareFill(rows, c);
+    rows.forEach((s: Any) => left.delete(num(s.uid)));
+  }
+  return out;
+}
 export function shareTok(v: unknown): string { const t = strOf(v, 130); return /^[A-Za-z0-9_-]{8,128}$/.test(t) ? t : ""; }
 /* 명단의 공유 토큰 → student_links.app_share_code (migration-140 · 비어 있거나 명단에서 채운 것만 · 손으로 넣은 것은 그대로) · 140 전이면 조용히 0 */
 /* 20261204e · migration-142 — 앱 반 번호를 같이 넘김: 반마다 토큰을 받아 두고 온라인 반 학생은 「지금 반」 토큰으로(예전 것은 지난 반 레포트) · 142 전이면 140 방식으로 */
@@ -1215,9 +1251,11 @@ async function handle(req: Request, cors: Record<string, string>) {
   if (!ids.length && !cls) return json({ ok: false, reason: "input", message: "반이나 학생을 골라 주세요." }, cors, 400);
   const list: Any[] = await rpc("app_sync_targets", { p_students: ids.length ? ids : null, p_class: cls || null }) || [];
   const r = await runList(list);
+  /* 20261209f — 공유 토큰이 빈 학생(앱 학생번호는 있음) → 그 반 명단에서 토큰 채움 · 밤 명단 맞추기를 기다리지 않음 */
+  const share = (r as Any).noShare && (r as Any).noShare.length ? await fillMissingShare((r as Any).noShare).catch((e) => ({ err: short(e) })) : null;
   await flushCalls();
-  await logRun("refresh", { due: list.length, ...r });
-  return json({ ok: true, due: list.length, ...r }, cors);
+  await logRun("refresh", { due: list.length, ...r, ...(share ? { share } : {}) });
+  return json({ ok: true, due: list.length, ...r, ...(share ? { share } : {}) }, cors);
 }
 
 Deno.serve(async (req: Request) => {
