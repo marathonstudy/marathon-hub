@@ -289,7 +289,7 @@ async function onlineReport(auth: string, apikey: string, body: Any, action: str
         });
       } catch (e) {
         if (!noFn(e)) throw e;
-        if (period === "month") return json({ ok: false, reason: "nosql", message: "migration-151 SQL 을 먼저 실행해 주세요(월간 레포트)." }, cors, 200);
+        if (period === "month") return json({ ok: false, reason: "nosql", message: "migration-151 SQL 을 먼저 실행해 주세요(실시간 레포트)." }, cors, 200);
         prep = await old();
       }
     }
@@ -304,10 +304,13 @@ async function onlineReport(auth: string, apikey: string, body: Any, action: str
   const rows: Any[] = prep.rows || [];
   if (!rows.length) return json({ ok: true, test: action === "test", sent: 0, failed: 0, skipped, results: [] }, cors);
 
+  /* 20261209e — 「#{월} 실시간 레포트」: 월간은 #{월}(보내는 기간의 달 · 예 12월)을 늘 넘김 — SQL 152 가 채우고, 없으면 여기서 기간 첫날로 채움 */
+  const monthVar = period === "month" ? (+String(prep.from || week).slice(5, 7) || 0) + "월" : "";
+  const varsOf = (r: Any) => period === "month" ? { ...(r.vars || {}), "#{월}": String(r.vars?.["#{월}"] || monthVar) } : (r.vars || {});
   const messages = rows.map((r) => ({
     to: String(r.to),
     from: env("SOLAPI_SENDER").replace(/\D/g, ""),
-    kakaoOptions: { pfId: env("SOLAPI_PFID"), templateId: String(r.tpl), variables: r.vars || {}, disableSms: true },
+    kakaoOptions: { pfId: env("SOLAPI_PFID"), templateId: String(r.tpl), variables: varsOf(r), disableSms: true },
     customFields: { log: String(r.log_id) },
   }));
   const results: Any[] = rows.map((r) => ({ log_id: r.log_id, student_id: r.student_id, case: r.case, ok: true, error: "", message_id: "" }));

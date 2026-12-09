@@ -9,7 +9,7 @@
        같은 기간 이미 보냄(다른 반에서 받은 학생도 · 151) — 표시 · 기본 체크 안 함 · 체크해 보내면 확인 창에서 한 번 더 경고
      · [🧪 내 시험 번호로 시험 발송](경우마다 한 통) → 그 경우들이 시험을 거쳐야 [📨 보내기] 가 켜짐 → 확인 창 → 발송
        시험은 오늘 · 같은 기간 · 같은 템플릿이면 반이 달라도 한 번만(서버 tested · 151 — 하루 한도에 시험이 쌓이지 않게)
-     · 월간은 월간 전용 템플릿 6개 — 코드가 하나라도 비면 시험 · 보내기를 막고 「월간 템플릿을 먼저 등록해 주세요」
+     · 월간은 월간 전용 템플릿 6개 — 코드가 하나라도 비면 시험 · 보내기를 막고 「실시간 레포트 템플릿을 먼저 등록해 주세요」(20261209e 이름 바꿈)
      · 「템플릿 등록 전」 경우만 막고 나머지는 보낼 수 있다(주간) · ⚙ 템플릿 코드(원장만 고침 · 주간 6 · 월간 6 · 「1~n일」의 n) · 🧾 보낸 기록
    문구는 서버(online_report_preview2 → cfg.bodies · SQL _online_report_body · _online_report_mbody)가 하나뿐인 원본 — 여기서는 채워서 보여 주기만
    번호는 가린 것만 받는다(010-****-1234) · 순위 · 비교 · 금액 · 환급 기준 · 사진 · 모의고사 · AI 는 넣지 않는다
@@ -36,7 +36,8 @@
   var KEYS = ['s_full', 's_some', 's_many', 'p_full', 'p_some', 'p_many'];
   var MKEYS = ['ms_full', 'ms_some', 'ms_many', 'mp_full', 'mp_some', 'mp_many'];
   var KEY_LABEL = { s: '학생', p: '학부모' };
-  var MONTH_NEED = '월간 템플릿을 먼저 등록해 주세요';
+  var ML = '실시간 레포트';   /* 20261209e — 월간 레포트 → 「#{월} 실시간 레포트」(링크를 누르면 그 달 기록이 실시간) */
+  var MONTH_NEED = ML + ' 템플릿을 먼저 등록해 주세요';
   function caseLabel(c, n, month) {
     n = n || 2;
     return c === 'full' ? '다 완주' : c === 'some' ? '1~' + n + '일 빠짐' : c === 'many' ? (n + 1) + '일 이상 빠짐' : month ? '이 기간 숙제 없음' : '이번 주 숙제 없음';
@@ -56,6 +57,8 @@
   function submitOf(r) { var w = r.w || {}; return (w.open || 0) + '일 중 ' + (w.done || 0) + '일'; }
   function streakOf(r) { var w = r.w || {}; return Math.max(1, +w.run || 0) + '일'; }
   function ontimeOf(r) { var w = r.w || {}; return (+w.on || 0) + '일'; }
+  /* #{월} — 보내는 기간의 달(반 이름 달 규칙으로 고른 달 · 지난달이면 그 달) */
+  function monthOf() { var d = S.data || {}, f = d.from || S.week || ''; return f ? +f.slice(5, 7) + '월' : ''; }
   function spanOf() { var d = S.data || {}, f = d.from || d.week || S.week, t = d.to || (f ? addDays(f, 6) : ''); return f && t ? md(f) + '~' + md(t) : ''; }
   function clab(c) { return caseLabel(c, someMax(), isM()); }
   /* 월간 — 받는 사람 템플릿 셋 중 하나라도 비면 막음 */
@@ -93,7 +96,7 @@
   function fill(key, r, sms) {
     var b = (cfg().bodies || {})[key] || '';
     if (sms) b = b.replace('아래 [레포트 보기]에서', '아래 링크에서') + '\n(링크)';
-    return b.split('#{이름}').join(r.name || '').split('#{반}').join(S.cls).split('#{기간}').join(spanOf()).split('#{제출}').join(submitOf(r))
+    return b.split('#{이름}').join(r.name || '').split('#{반}').join(S.cls).split('#{월}').join(monthOf()).split('#{기간}').join(spanOf()).split('#{제출}').join(submitOf(r))
       .split('#{정시}').join(ontimeOf(r)).split('#{연속}').join(streakOf(r));
   }
 
@@ -108,12 +111,12 @@
       var v = 'month:' + x[0], bad = cm && +x[0].slice(5, 7) !== cm;
       return '<option value="' + v + '"' + (cur === v ? ' selected' : '') + (bad ? ' disabled' : '') + '>' + x[1] + ' (' + md(x[0]) + ' ~ ' + md(x[2]) + ')' + (bad ? ' — 이 반은 ' + cm + '월 반' : '') + '</option>';
     }).join('');
-    return '<optgroup label="주간">' + w + '</optgroup><optgroup label="월간">' + mo + '</optgroup>';
+    return '<optgroup label="주간">' + w + '</optgroup><optgroup label="' + ML + '">' + mo + '</optgroup>';
   }
   function tplLine() {
     return '<div class="orp-tpls" aria-label="템플릿 상태">' + CASES.map(function (c) {
       var ok = tplOk(c);
-      return '<span class="orp-tpl' + (ok ? ' is-ok' : ' is-no') + '">' + (isM() ? '월간 ' : '') + KEY_LABEL[S.target === 'parent' ? 'p' : 's'] + ' · ' + esc(clab(c)) + ' <b>' + (ok ? '등록됨' : '템플릿 등록 전') + '</b></span>';
+      return '<span class="orp-tpl' + (ok ? ' is-ok' : ' is-no') + '">' + (isM() ? ML + ' ' : '') + KEY_LABEL[S.target === 'parent' ? 'p' : 's'] + ' · ' + esc(clab(c)) + ' <b>' + (ok ? '등록됨' : '템플릿 등록 전') + '</b></span>';
     }).join('') + '</div>';
   }
   function rowHtml(r) {
@@ -159,7 +162,7 @@
       var canTest = pk.length && c.testPhone && !S.busy && !mb;
       var canGo = pk.length && !need.length && !S.busy && !mb;
       body = tplLine() +
-        (mb ? '<p class="orp-err orp-mneed" role="alert">' + esc(mb) + ' — 아래 [⚙ 템플릿 코드]의 「월간」 칸(원장 계정) · 등록용 초안은 코치룸 .local/알림톡_월간레포트_템플릿.md</p>' : '') +
+        (mb ? '<p class="orp-err orp-mneed" role="alert">' + esc(mb) + ' — 아래 [⚙ 템플릿 코드]의 「' + ML + '」 칸(원장 계정) · 등록용 초안은 코치룸 .local/알림톡_월간레포트_템플릿.md</p>' : '') +
         '<p class="muted-note orp-legend">' + (isM()
           ? '경우는 기간(' + esc(spanOf()) + ') 숙제가 열린 날 중 빠진 날 수 기준 · 주중만 · 오늘은 마감 전이라 빠진 날로 안 셈'
           : '경우는 이번 주(' + md(d.week) + ' ~ ' + md(addDays(d.week, 6)) + ') 숙제가 열린 날 기준 · 오늘은 마감 전이라 빠진 날로 안 셈') + ' · 자동으로 골라 두었고 바꿀 수 있어요' +
@@ -186,18 +189,18 @@
     var c = cfg(), own = !!c.owner, n = +c.some_max || 2, mn = +c.m_some_max || 3;
     var li = function (k) {
       var m = k.charAt(0) === 'm', who = m ? k.charAt(1) : k.charAt(0), cs = k.slice(m ? 3 : 2), set = !!(c.tplSet || {})[k], v = S.tplIn[k] != null ? S.tplIn[k] : ((c.tpl || {})[k] || '');
-      var lab = (m ? '월간 ' : '') + KEY_LABEL[who] + ' · ' + caseLabel(cs, m ? mn : n, m);
+      var lab = (m ? ML + ' ' : '') + KEY_LABEL[who] + ' · ' + caseLabel(cs, m ? mn : n, m);
       return '<li class="orp-ti"><span class="orp-ti__n">' + esc(lab) + '</span>' +
         (own ? '<input class="input input--sm" data-orp-tin="' + k + '" value="' + esc(v) + '" placeholder="솔라피 템플릿 코드 (비우면 등록 전)" aria-label="' + esc(lab + ' 템플릿 코드') + '"><button type="button" class="btn btn--sm" data-orp-tsave="' + k + '">저장</button>' : '') +
         '<b class="orp-tag ' + (set ? 'is-ok' : 'is-bad') + '">' + (set ? '등록됨' : '등록 전') + '</b></li>';
     };
-    return '<div class="orp-body"><p class="muted-note">템플릿은 카카오 비즈니스 채널(솔라피)에 원장님이 직접 등록해요 — 등록용 초안은 코치룸 .local/알림톡_온라인레포트_템플릿.md(주간) · .local/알림톡_월간레포트_템플릿.md(월간) · 심사가 끝난 코드만 여기에 넣어 주세요.' +
+    return '<div class="orp-body"><p class="muted-note">템플릿은 카카오 비즈니스 채널(솔라피)에 원장님이 직접 등록해요 — 등록용 초안은 코치룸 .local/알림톡_온라인레포트_템플릿.md(주간) · .local/알림톡_월간레포트_템플릿.md(' + ML + ') · 심사가 끝난 코드만 여기에 넣어 주세요.' +
         (own ? '' : ' 코드는 원장 계정만 바꿀 수 있어요.') + '</p>' +
       '<h3 class="orp-th">주간 (이번 주 · 지난주 · 2주 전)</h3><ul class="orp-tlist">' + KEYS.map(li).join('') + '</ul>' +
       '<div class="orp-some"><label>「1~n일 빠짐」의 n <input class="input input--sm" type="number" min="1" max="6" inputmode="numeric" data-orp-some value="' + n + '"' + (own ? '' : ' disabled') + '></label>' +
         (own ? '<button type="button" class="btn btn--sm" data-orp-somesave>저장</button>' : '') + '<small class="muted-note">n일보다 많이 빠지면 「' + esc(caseLabel('many', n)) + '」</small></div>' +
-      '<h3 class="orp-th">월간 (이번 달 · 지난달)</h3><ul class="orp-tlist">' + MKEYS.map(li).join('') + '</ul>' +
-      '<div class="orp-some"><label>월간 「1~n일 빠짐」의 n <input class="input input--sm" type="number" min="1" max="10" inputmode="numeric" data-orp-msome value="' + mn + '"' + (own ? '' : ' disabled') + '></label>' +
+      '<h3 class="orp-th">' + ML + ' (이번 달 · 지난달)</h3><ul class="orp-tlist">' + MKEYS.map(li).join('') + '</ul>' +
+      '<div class="orp-some"><label>' + ML + ' 「1~n일 빠짐」의 n <input class="input input--sm" type="number" min="1" max="10" inputmode="numeric" data-orp-msome value="' + mn + '"' + (own ? '' : ' disabled') + '></label>' +
         (own ? '<button type="button" class="btn btn--sm" data-orp-msomesave>저장</button>' : '') + '<small class="muted-note">빠진 날 0일 = 다 완주 · 1~' + mn + '일 · ' + (mn + 1) + '일 이상</small></div>' +
       (S.msg ? '<p class="orp-msg" role="status">' + esc(S.msg) + '</p>' : '') + '</div>' +
       '<div class="modal__foot orp-foot"><button type="button" class="btn btn--sm" data-orp-view="form">◀ 보내기로</button><div class="spacer"></div><button type="button" class="btn" data-orp-close>닫기</button></div>';
@@ -210,7 +213,7 @@
     else body = '<ul class="orp-log">' + S.log.map(function (g) {
       var m = g.kind === 'month', n = m ? (+cfg().m_some_max || 3) : (+cfg().some_max || 2);
       return '<li class="orp-log__i"><b>' + esc(hm(g.at)) + '</b> · ' + esc(g.by || '') + (g.test ? ' <span class="orp-tag">시험</span>' : '') + '<br>' +
-        esc(g.class) + ' · ' + (m ? esc(md(g.week) + '~' + (g.end ? md(g.end) : '')) + ' 월간' : esc(md(g.week)) + ' 주') + ' · ' + KEY_LABEL[g.target === 'parent' ? 'p' : 's'] + ' ' + g.people + '명(' + g.msgs + '통)<br>' +
+        esc(g.class) + ' · ' + (m ? esc(md(g.week) + '~' + (g.end ? md(g.end) : '')) + ' ' + (+String(g.week || '').slice(5, 7) || '') + '월 ' + ML : esc(md(g.week)) + ' 주') + ' · ' + KEY_LABEL[g.target === 'parent' ? 'p' : 's'] + ' ' + g.people + '명(' + g.msgs + '통)<br>' +
         '<small>' + CASES.filter(function (k) { return g[k]; }).map(function (k) { return esc(caseLabel(k, n, m)) + ' ' + g[k]; }).join(' · ') + '</small><br>' +
         '<span class="orp-res">알림톡 접수 ' + g.ok + ' · 대체 문자 ' + g.alt + ' · 실패 ' + g.fail + (g.wait ? ' · 보내는 중 ' + g.wait : '') + '</span></li>';
     }).join('') + '</ul>';
@@ -222,7 +225,7 @@
     var sc = dlg.querySelector('.orp-body'), top = sc ? sc.scrollTop : 0;
     var title = S.view === 'log' ? '🧾 레포트 알림톡 보낸 기록' : S.view === 'tpl' ? '⚙ 레포트 알림톡 템플릿 코드' : '📨 레포트 알림톡 보내기';
     dlg.innerHTML = '<div class="modal__head"><h2 class="modal__title" id="orpTitle">' + title + ' <small>· ' + esc(S.cls) + '</small></h2>' +
-      (S.view === 'form' ? '<p class="modal__desc">자동으로 보내지 않아요 · 시험 발송 → 확인 → 발송 · ' + (isM() ? '이름 · 반 · 기간 · 낸 날 · 정시 · 연속만 나가요' : '이름 · 반 · 이번 주 낸 날 · 연속만 나가요') + '</p>' : '') + '</div>' +
+      (S.view === 'form' ? '<p class="modal__desc">자동으로 보내지 않아요 · 시험 발송 → 확인 → 발송 · ' + (isM() ? '이름 · 반 · 월 · 기간 · 낸 날 · 정시 · 연속만 나가요' : '이름 · 반 · 이번 주 낸 날 · 연속만 나가요') + '</p>' : '') + '</div>' +
       (S.view === 'log' ? logHtml() : S.view === 'tpl' ? tplHtml() : formHtml());
     var b = dlg.querySelector('.orp-body'); if (b) b.scrollTop = top;
   }
@@ -234,7 +237,7 @@
     if (!c) { S.err = '서버에 연결되지 않았어요'; paint(); return; }
     var done = function (r) {
       if (run !== S.run) return;
-      if (r && r.error) { S.err = needSql(r.error) ? (isM() ? 'migration-151 SQL 을 먼저 실행해 주세요(월간 레포트)' : 'migration-129 SQL 을 먼저 실행해 주세요') : '불러오지 못했어요 — ' + errText(r.error); paint(); return; }
+      if (r && r.error) { S.err = needSql(r.error) ? (isM() ? 'migration-151 SQL 을 먼저 실행해 주세요(' + ML + ')' : 'migration-129 SQL 을 먼저 실행해 주세요') : '불러오지 못했어요 — ' + errText(r.error); paint(); return; }
       S.data = r && r.data; S.cases = {}; S.open = {};
       if (S.data && S.data.week) S.week = S.data.week;
       defaultPick(); paint();
@@ -297,7 +300,7 @@
     var cnt = casesIn(pk), resend = pk.filter(function (r) { return sentOf(r); });
     var who = S.target === 'parent' ? '학부모 ' + pk.length + '명(번호 ' + msgCount(pk) + '개)' : '학생 ' + pk.length + '명';
     var other = resend.filter(function (r) { var s = sentOf(r); return s && s.cls && s.cls !== S.cls; }).length;
-    var text = S.cls + ' · ' + (isM() ? spanOf() + ' 월간' : md(S.week) + ' 주') + ' 레포트 알림톡을 ' + who + '에게 보냅니다.\n' +
+    var text = S.cls + ' · ' + (isM() ? spanOf() + ' ' + monthOf() + ' 실시간' : md(S.week) + ' 주') + ' 레포트 알림톡을 ' + who + '에게 보냅니다.\n' +
       CASES.filter(function (k) { return cnt[k]; }).map(function (k) { return clab(k) + ' ' + cnt[k] + '명'; }).join(' · ') +
       (S.fallback ? '\n알림톡이 안 되면 같은 글을 문자로 대신 보내요.' : '') +
       (resend.length ? '\n\n⚠ ' + (isM() ? '같은 기간에' : '이번 주에') + ' 이미 보낸 학생 ' + resend.length + '명(' + resend.slice(0, 5).map(function (r) { return r.name; }).join(', ') + (resend.length > 5 ? ' 외' : '') + ')에게 한 번 더 갑니다.' +
@@ -341,7 +344,7 @@
       var kind = m ? 'month' : 'week', tg = (m ? k.charAt(1) : k.charAt(0)) === 'p' ? 'parent' : 'student', cs = k.slice(m ? 3 : 2);
       Object.keys(S.tested).forEach(function (t) { var p = t.split('|'); if (p[0] === kind && p[2] === tg && p[3] === cs) delete S.tested[t]; });
       if (d.tested) d.tested = d.tested.filter(function (x) { return x !== k; });
-      S.msg = (m ? '월간 ' : '') + KEY_LABEL[m ? k.charAt(1) : k.charAt(0)] + ' · ' + caseLabel(cs, m ? (+d.m_some_max || 3) : (+d.some_max || 2), m) + ' — ' + (v ? '저장했어요' : '비웠어요(등록 전)');
+      S.msg = (m ? ML + ' ' : '') + KEY_LABEL[m ? k.charAt(1) : k.charAt(0)] + ' · ' + caseLabel(cs, m ? (+d.m_some_max || 3) : (+d.some_max || 2), m) + ' — ' + (v ? '저장했어요' : '비웠어요(등록 전)');
       paint();
     });
   }
@@ -410,7 +413,7 @@
   }
   function btnHtml(cls) {
     if (!cls) return '';
-    return '<button type="button" class="btn btn--sm orp-open" data-orp-open="' + esc(cls) + '" title="이 반 학생 · 학부모에게 주간 · 월간 레포트 알림톡 (미리보기 → 시험 발송 → 확인 → 발송)">📨 레포트 알림톡 보내기</button>';
+    return '<button type="button" class="btn btn--sm orp-open" data-orp-open="' + esc(cls) + '" title="이 반 학생 · 학부모에게 주간 · 실시간 레포트 알림톡 (미리보기 → 시험 발송 → 확인 → 발송)">📨 레포트 알림톡 보내기</button>';
   }
   if (global.document && document.addEventListener) {
     document.addEventListener('click', function (e) {
