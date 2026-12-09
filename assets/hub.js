@@ -2828,9 +2828,9 @@
             (global.HwCard ? x.items.map(HwCard.chipHtml).join('') : '') +            /* 오답정리 · 지문 장악 점수 (20261121a) */
           '</summary><div class="ap-day__body">' +
             (x.items.length ? '<ul class="app-recent">' + x.items.map(function (h, j) {
-              var late = AppWeek.lateOf ? AppWeek.lateOf(h, x.date) : !!h.late, sub = AppWeek.kstDay ? AppWeek.kstDay(h.submittedAt) : String(h.submittedAt || '').slice(0, 10);
+              var late = h.norec ? !!h.late : AppWeek.lateOf ? AppWeek.lateOf(h, x.date) : !!h.late, sub = AppWeek.kstDay ? AppWeek.kstDay(h.submittedAt) : String(h.submittedAt || '').slice(0, 10);
               var mt = (x.meta && x.meta[j]) || {}, ct = mt.cls ? '<span class="app-tag app-tag--cls">' + esc(mt.cls) + '</span>' : '';     /* 20261207a — 겸반 반 꼬리표 */
-              var tag = ct + (!h.submittedAt ? (mt.st === 'pend' || x.status === 'today' ? '<span class="app-tag app-tag--wk">마감 전</span>' : '<span class="app-tag app-tag--none">미제출</span>') : late ? '<span class="app-tag app-tag--late">늦게' + (isDay(sub) ? ' · ' + esc(Lesson.md(sub, false)) + ' 제출' : '') + '</span>' : '<span class="app-tag">정시</span>');
+              var tag = ct + (h.norec ? (late ? '<span class="app-tag app-tag--late">늦게</span>' : '<span class="app-tag">정시</span>') + '<span class="ap-muted">앱 기록 없음</span>' : !h.submittedAt ? (mt.st === 'pend' || x.status === 'today' ? '<span class="app-tag app-tag--wk">마감 전</span>' : '<span class="app-tag app-tag--none">미제출</span>') : late ? '<span class="app-tag app-tag--late">늦게' + (isDay(sub) ? ' · ' + esc(Lesson.md(sub, false)) + ' 제출' : '') + '</span>' : '<span class="app-tag">정시</span>');
               var rate = itemRateHtml(h) ? '<span class="app-recent__rate num">' + itemRateHtml(h) + '</span>' : '';
               /* 파트를 알면 — [과학기술] 정답 3/4 … 정시 / 아래 줄에 지문 제목 작게 (20261106f) · 모르면 예전 한 줄 */
               var pt = partOfItem(h);

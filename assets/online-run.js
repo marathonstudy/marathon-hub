@@ -638,11 +638,17 @@
       '<ul class="orn-legend">' + legend(false).map(function (k) { var K = KIND[k]; return '<li><i class="orn-k--' + K.c + '">' + (K.i || '') + '</i>' + esc(K.t) + '</li>'; }).join('') + '</ul>' + (V2 ? NOTE2 : NOTE) +
     '</section>' + listHtml(r, { staff: o.staff, hideStale: !o.staff && o.hideStale === true, tap: !!(o.data && global.HwCard) });
   }
+  /* 20261209c — 앱 숙제 기록 없이 달력에만 낸 날(NoteStats.hwItems norec) — 하루 활동에도 같은 카드(「늦게 제출」 · 「앱 기록 없음」) */
+  function norecOn(data, date) {
+    var NS = global.NoteStats;
+    return NS && NS.hwOn ? NS.hwOn(data, date).filter(function (x) { return x.h && x.h.norec; }).map(function (x) { return x.h; }) : [];
+  }
   /* 날짜 칸 — 그날 지문 · 상태 + (앱 기록이 있으면) 하루 활동 타임라인 · 숙제 한 건 카드 (20261121a) */
   function dayHtml(x, data, more) {
     var base = dayBase(x);
     if (!data || !global.HwCard || !x.counted || x.pre || x.kind === 'future') return base;
     var its = (x.items && x.items.length ? x.items : HwCard.itemsOn(data, x.date)).filter(function (h) { return h && h.submittedAt; });
+    if (!its.length) its = norecOn(data, x.date);
     /* DAY 상세 (20261130b) — 📝 그날 제출(사진 · 정답 · 점수 · 지각 · 영역별 · 제출 시각) → 🎬 그 강 영상 열어 봄 → ✍️ 그 주 내 점수
        (🎬 줄은 HwCard 가 📝 아래에 그리므로 위 칸(dayBase)에서는 뺀다)
        more — 「앱에서 자세히 보기 ↗」 작은 한 줄(hub.js appMoreHtml · 현강과 같은 부품 · 공유 링크 없는 학생은 빈 글 · 20261201a)
@@ -662,6 +668,7 @@
     var li = document.createElement('li');
     li.className = 'orn-list__x';
     var its = (x.items || []).filter(function (h) { return h && h.submittedAt; });
+    if (!its.length) its = norecOn(data, date);
     li.innerHTML = global.HwCard ? HwCard.dayHtml(data, date, { day: x.day, items: its }) : '';
     last.parentNode.insertBefore(li, last.nextSibling);
     btn.setAttribute('aria-expanded', 'true');

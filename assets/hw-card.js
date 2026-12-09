@@ -120,10 +120,10 @@
     var head = '<div class="hwc-h"><span class="hwc-d num">' + (valid(date) ? esc(mdw(date)) : '') + (day ? ' · DAY ' + day : '') + '</span>' +
       (o.cls ? '<span class="hwc-tag hwc-tag--cls">' + esc(o.cls) + '</span>' : '') +     /* 겸반 — 반 짧은 이름 (20261206d) */
       (h.re ? '<span class="hwc-tag hwc-tag--re">다시 제출</span>' : h.rj ? '<span class="hwc-tag hwc-tag--rj">반려 · 다시 내기</span>' : '') +
-      (!h.submittedAt && o.pend ? '<span class="hwc-tag hwc-tag--pend">마감 전</span>' : !h.submittedAt ? '<span class="hwc-tag hwc-tag--miss">미제출</span>' : h.late ? '<span class="hwc-tag hwc-tag--late">늦게 제출</span>' : '<span class="hwc-tag">정시 제출</span>') + '</div>' +
+      (h.norec ? (h.late ? '<span class="hwc-tag hwc-tag--late">늦게 제출</span>' : '<span class="hwc-tag">정시 제출</span>') : !h.submittedAt && o.pend ? '<span class="hwc-tag hwc-tag--pend">마감 전</span>' : !h.submittedAt ? '<span class="hwc-tag hwc-tag--miss">미제출</span>' : h.late ? '<span class="hwc-tag hwc-tag--late">늦게 제출</span>' : '<span class="hwc-tag">정시 제출</span>') + '</div>' +
       '<p class="hwc-t">' + esc(titleOf(h)) + '</p>';
-    var bits = h.submittedAt ? scoreBits(h, data) : [];
-    var body = (bits.length ? '<p class="hwc-s num">' + bits.map(function (b) { return '<span' + (/채점 전/.test(b) ? ' class="is-wait"' : '') + '>' + esc(b) + '</span>'; }).join('') + '</p>' : '') +
+    var bits = h.submittedAt ? scoreBits(h, data) : h.norec ? ['앱 기록 없음'] : [];       /* 20261209c — 달력에만 낸 날(앱이 숙제 기록을 안 줌) · 점수 · 정답 칸 비움 */
+    var body = (bits.length ? '<p class="hwc-s num">' + bits.map(function (b) { return '<span' + (/채점 전|기록 없음/.test(b) ? ' class="is-wait"' : '') + '>' + esc(b) + '</span>'; }).join('') + '</p>' : '') +
       (det && sub && sub.hm ? '<p class="hwc-at num">' + esc(md(sub.day) + ' ' + sub.hm) + ' 제출' + (h.late ? ' · 늦게' : ' · 정시') + '</p>'
         : sub && sub.day !== date && sub.hm ? '<p class="hwc-at num">' + esc(md(sub.day) + ' ' + sub.hm) + ' 제출</p>' : '') +
       (det ? partsHtml(h) : '') +
@@ -346,7 +346,7 @@
     if (!its.length) return '';
     return '<div class="hwc-today">' + its.map(function (h) {
       var bits = scoreBits(h, data);
-      return (bits.length ? '<p class="hwc-s num">' + bits.map(function (b) { return '<span' + (/채점 전/.test(b) ? ' class="is-wait"' : '') + '>' + esc(b) + '</span>'; }).join('') + '</p>' : '') +
+      return (bits.length ? '<p class="hwc-s num">' + bits.map(function (b) { return '<span' + (/채점 전|기록 없음/.test(b) ? ' class="is-wait"' : '') + '>' + esc(b) + '</span>'; }).join('') + '</p>' : '') +
         (txt(h.sp) ? '<p class="hwc-one"><b>스스로 칭찬</b> ' + esc(txt(h.sp)) + '</p>' : '') +
         (txt(h.im) ? '<p class="hwc-one"><b>발전</b> ' + esc(txt(h.im)) + '</p>' : '');
     }).join('') + '</div>';

@@ -293,9 +293,9 @@
     [].concat(old.calendar || [], data.calendar || []).forEach(function (c) { if (c && valid(c.date)) cal[c.date] = String(c.status || ''); });
     subs.forEach(function (r) {
       var d = r.h.id != null && r.h.id !== '' ? idD[r.h.id] : '';
-      if (d) { r.date = d; r.how = 'id'; r.lt = cal[d] === 'late'; return; }
+      if (d) { r.date = d; r.how = 'id'; r.cs = cal[d] === 'late' || cal[d] === 'onTime' ? cal[d] : ''; return; }
       d = +r.h.day > 0 ? dayD[r.ck + '|' + (+r.h.day)] : '';
-      if (d && d !== '?') { r.date = d; r.how = 'day'; r.lt = cal[d] === 'late'; }
+      if (d && d !== '?') { r.date = d; r.how = 'day'; r.cs = cal[d] === 'late' || cal[d] === 'onTime' ? cal[d] : ''; }
     });
     var has = function (d, ck, me) { return rows.some(function (x) { return x !== me && x.date === d && (!ck || !x.ck || x.ck === ck) && x.h.submittedAt; }); };   /* 반을 모르는 기록(강 번호 없음)은 어느 반과도 겹침 */
     subs.filter(function (r) { return r.how === 'sub'; }).sort(function (a, b) {
@@ -306,8 +306,33 @@
       for (var d = addDay(r.date, -1); d >= from; d = addDay(d, -1)) {
         if (!weekday(d) || (cal[d] !== 'late' && cal[d] !== 'onTime')) continue;
         if (has(d, r.ck, r)) continue;
-        r.date = d; r.how = 'cal'; r.lt = cal[d] === 'late'; return;
+        r.date = d; r.how = 'cal'; r.cs = cal[d] === 'late' || cal[d] === 'onTime' ? cal[d] : ''; return;
       }
+    });
+  }
+  /* ---------- 앱 숙제 기록이 없는 낸 날 (20261209c) — 실제 기록: 앱은 숙제 기록을 최근 몇 개만 준다 · 옛 기록(old · cut 앞)과 지금 기록 사이가 비면
+     달력 · 강(lectures)에는 「제출(늦음)」인데 숙제 기록은 어디에도 없음 → 숙제 목록 · 날짜별 과제 · 하루 활동에서 그날이 빠지고 홈 · 달력 · 활동 한눈에와 어긋났다
+     → 지금 달력 칸(낸 날 · 정시 · 늦게 · 오늘까지)마다 그 강 번호 숙제 기록이 없고 그날 같은 반(또는 반 모름) 낸 숙제도 없으면:
+        ① 회차로 짝 찾기 — 옛 기록 강 번호(100000 + 반 자리 + 회차 · 예 148001)와 지금 강 번호(반 자리 + 회차 · 예 4001)는 끝 세 자리(회차)가 같음
+           · 같은 반(또는 옛 기록) · 같은 회차 · 14일 안 · 강 번호로 날짜를 정하지 못한 낸 숙제 → 그 칸 날짜로(같은 숙제 두 장 없음)
+        ② 없으면 그 칸 날짜에 카드 한 장(norec) — 제목 = 같은 강 번호 강 제목 · 상태 = 달력(정시 · 늦게) · 점수 칸은 「앱 기록 없음」 */
+  function fillCal(rows, data, src, lec, classOf, today) {
+    var has = {}; src.forEach(function (h) { if (+h.order > 0) has[+h.order] = 1; });
+    var gap = function (a, b) { return Math.abs(Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 864e5; };
+    (Array.isArray(data.calendar) ? data.calendar : []).forEach(function (c) {
+      var o = c && +c.order || 0, d = c && String(c.date || '');
+      if (!o || has[o] || !valid(d) || d > today || (c.status !== 'onTime' && c.status !== 'late')) return;
+      var f = offOfOrder(o), ck = f == null ? '' : classOf(f), raw = o % 1000;
+      var same = function (r) { return !ck || !r.ck || r.ck === ck; };
+      if (rows.some(function (r) { return r.date === d && (r.h.submittedAt || r.h.norec) && same(r); })) return;
+      var pair = raw ? rows.filter(function (r) {
+        var ro = +r.h.order || 0;
+        return r.h.submittedAt && r.how !== 'order' && r.how !== 'raw' && ro % 1000 === raw && (ro >= 100000 || (r.ck && r.ck === ck)) && gap(r.date, d) <= 14;
+      })[0] : null;
+      if (pair) { pair.date = d; pair.how = 'order'; pair.cs = c.status; if (!pair.ck) pair.ck = ck; return; }     /* 상태도 달력 칸 */
+      var l = lec[o] || {};
+      rows.push({ h: { order: o, day: +l.day > 0 ? +l.day : 0, title: String(l.title || '숙제'), submittedAt: '', late: c.status === 'late', norec: 1 }, date: d, f: f, ck: ck, how: 'order' });
+      has[o] = 1;
     });
   }
   function addDay(d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
@@ -347,13 +372,14 @@
       rows.push({ h: h, date: date, f: f, ck: ck, how: how });
     });
     fixLate(rows, data, old);
+    fillCal(rows, data, src, lec, classOf, today);
     rows.forEach(function (r) { if (r.ck && live[r.ck] && r.date.slice(0, 7) === mon) act[r.ck] = 1; });
     calToday.forEach(function (c) { var ck = classOf(offOfOrder(c.order)); if (ck && live[ck]) act[ck] = 1; });
     var actIds = Object.keys(act);
     /* 20261208c — 「등록 확인 필요」 반: 지금 반이 둘 이상 · 그중 이번 달 제출 0 인 반(다른 반에 제출이 1개 이상일 때만) → 러닝노트 어디에도 안 넣음 · 남은 반이 하나면 단일반처럼
        (앱에서 그 반을 빼면 다음부터 저절로 사라짐 · 버튼 · 스위치 없음) */
     var subN = {}; actIds.forEach(function (k) { subN[k] = 0; });
-    rows.forEach(function (r) { if (r.ck && subN[r.ck] != null && r.h.submittedAt && r.date.slice(0, 7) === mon) subN[r.ck]++; });
+    rows.forEach(function (r) { if (r.ck && subN[r.ck] != null && (r.h.submittedAt || r.h.norec) && r.date.slice(0, 7) === mon) subN[r.ck]++; });
     /* 20261208f — 판정은 코치룸 관리 대상 반(clsManaged)끼리만 — 관리 대상이 아닌 반의 기록은 화면에 그대로 · 「제출 있는 반」으로 쓰지 않음 */
     var man = actIds.filter(function (k) { return clsManaged(titleOf[k]); });
     var okIds = man.filter(function (k) { return subN[k] > 0; }), badIds = man.length > 1 && okIds.length ? man.filter(function (k) { return !subN[k]; }) : [];
@@ -369,15 +395,17 @@
       var k = (ki && alias[ki]) || alias[kd] || kd, was = by[k];
       if (ki) alias[ki] = k;
       alias[kd] = k;
-      if (!was) { by[k] = { h: h, date: date, off: f, ck: ck, hr: HOW[r.how] || 0, lt: !!r.lt }; keys.push(k); return; }
+      if (!was) { by[k] = { h: h, date: date, off: f, ck: ck, hr: HOW[r.how] || 0, cs: r.cs || '' }; keys.push(k); return; }
       var a = String(was.h.submittedAt || ''), b = String(h.submittedAt || '');
       /* 20261209b — 늦게 받은 기록을 쓰되 날짜는 더 믿을 만한 쪽(강 번호 > 제목 날짜 > 낸 날) — 예전엔 늦게 낸 기록의 「낸 날」로 덮여 원래 날짜 칸이 비었음 */
-      if (b && (!a || b >= a)) by[k] = (HOW[r.how] || 0) >= was.hr ? { h: h, date: date, off: f, ck: ck, hr: HOW[r.how] || 0, lt: !!r.lt } : { h: h, date: was.date, off: was.off, ck: was.ck, hr: was.hr, lt: was.lt };
+      if (b && (!a || b >= a)) by[k] = (HOW[r.how] || 0) >= was.hr ? { h: h, date: date, off: f, ck: ck, hr: HOW[r.how] || 0, cs: r.cs || '' } : { h: h, date: was.date, off: was.off, ck: was.ck, hr: was.hr, cs: was.cs };
     });
     var out = keys.map(function (k) { return by[k]; });
     out.forEach(function (x) {
       var h = x.h, we = !weekday(x.date);
-      if (h.submittedAt) x.st = x.lt || (AW.lateOf ? AW.lateOf(h, x.date) : !!h.late) ? 'late' : 'onTime';   /* 원래 날짜로 옮긴 숙제 — 달력이 그날 「늦은 인증」이면 늦게 */
+      if (h.norec) x.st = h.late ? 'late' : 'onTime';                  /* 앱 숙제 기록 없이 달력에만 낸 날(fillCal) — 상태는 달력 */
+      else if (h.submittedAt && x.cs) x.st = x.cs;                    /* 원래 날짜로 옮긴 숙제 — 상태는 그날 달력 칸(정시 · 늦은 인증) */
+      else if (h.submittedAt) x.st = (AW.lateOf ? AW.lateOf(h, x.date) : !!h.late) ? 'late' : 'onTime';   
       else x.st = x.date > today ? 'future' : we ? 'wk' : x.date === today ? 'pend' : 'none';
     });
     calToday.forEach(function (c) {
