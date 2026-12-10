@@ -19,6 +19,7 @@
   'use strict';
 
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
+  var WK_MON = ['월', '화', '수', '목', '금', '토', '일'];   /* 날짜 칸 머리 — 홈 「이번 주」 · 달력 탭 한 달 모두 월요일부터 */
   var KIND = {
     ok:      { t: '정시 인증',  i: '✓',  c: 'ok' },
     excused: { t: '사정 인정',  i: '📋', c: 'ex' },
@@ -663,7 +664,7 @@
       '<h2 class="ocw-t">🗓️ ' + esc(o.title) + '</h2>' +
       (o.next ? '<button type="button" class="ocw-step" data-ocw-step="-1" aria-label="다음 주">▶</button>' : '<span class="ocw-step ocw-step--none" aria-hidden="true"></span>') + '</div>';
     return '<section class="card ocw" id="ocw" aria-label="' + esc(o.title) + '">' + head +
-      '<div class="ocx-grid ocx-grid--wk" role="group" aria-label="날짜별 과제 · 영상">' + ['월', '화', '수', '목', '금', '토', '일'].map(function (w, j) { return '<span class="ocx-w' + (j >= 5 ? ' is-we' : '') + '">' + w + '</span>'; }).join('') +
+      '<div class="ocx-grid ocx-grid--wk" role="group" aria-label="날짜별 과제 · 영상">' + WK_MON.map(function (w, j) { return '<span class="ocx-w' + (j >= 5 ? ' is-we' : '') + '">' + w + '</span>'; }).join('') +
         o.days.map(function (x) { return cellHtml(x, o.today, { attr: 'data-ocw-day', open: o.open }); }).join('') + '</div>' +
       (o.sum ? '<p class="ocw-sum num">' + o.sum + '</p>' : '') + cellLegendHtml() +
       (o.box ? '<div class="ocw-box">' + o.box + '</div>' : '') + '</section>';
@@ -675,7 +676,8 @@
     o = o || {};
     var mlist = o.months || [r.ym], i = mlist.indexOf(r.ym);
     var prev = i >= 0 && i < mlist.length - 1 ? mlist[i + 1] : '', next = i > 0 ? mlist[i - 1] : '';
-    var first = r.days[0] ? r.days[0].dow : 0, cells = [];
+    /* 20261210b — 한 달 칸도 홈 「이번 주」처럼 월요일부터(월 ~ 일) · 첫 줄 빈칸 = (요일 + 6) % 7 */
+    var first = r.days[0] ? (r.days[0].dow + 6) % 7 : 0, cells = [];
     for (var k = 0; k < first; k++) cells.push('<span class="ocx ocx--pad" aria-hidden="true"></span>');
     /* 20261210a — 날짜 칸 모양 하나(cellHtml · 홈 「이번 주」와 같음) · 누르면 그날 활동은 예전 그대로(data-orn-day) */
     r.days.forEach(function (x) { cells.push(cellHtml(x, r.today, { attr: 'data-orn-day', open: o.open, seg: true })); });
@@ -686,7 +688,7 @@
         '<button type="button" class="orn-mnav__b" data-orn-m="' + esc(next) + '"' + (next ? '' : ' disabled') + ' aria-label="다음 달">▶</button></div>';
     return (o.head || '') + '<section class="card orn-calbox" id="ornCal">' + nav +
       (o.head ? '<h2 class="card-title orn-calbox__t">🗓️ ' + esc(monthName(r.ym)) + ' 날짜별 과제 · 영상</h2>' : '') +
-      '<div class="ocx-grid orn-cal" role="group" aria-label="날짜별 과제 · 영상">' + DOW.map(function (d, j) { return '<span class="ocx-w' + (j === 0 || j === 6 ? ' is-we' : '') + '">' + d + '</span>'; }).join('') + cells.join('') + '</div>' +
+      '<div class="ocx-grid orn-cal" role="group" aria-label="날짜별 과제 · 영상">' + WK_MON.map(function (d, j) { return '<span class="ocx-w' + (j >= 5 ? ' is-we' : '') + '">' + d + '</span>'; }).join('') + cells.join('') + '</div>' +
       cellLegendHtml() +
       (open ? dayHtml(open, o.data, o.more) : '') +
       '<div class="orn-calbox__segs">' + appSegsHtml(r.app) + '</div>' +
