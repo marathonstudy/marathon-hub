@@ -393,12 +393,14 @@
        온라인 — 예전 「완주 현황 → 배지 → 프로필」을 「프로필 → 완주 현황 → 배지」로 · 현강 · 온라인 둘 다 다니면 [🏫 현강][💻 온라인] 고르기는 게임 카드 바로 아래(#gmModeSlot · hub.js 가 옮김) */
     var mb = document.getElementById('hubMode'), mbIn = !!(mb && H.host.contains(mb));
     if (mbIn) mb.parentNode.removeChild(mb);           /* 다시 그릴 때 고르기 줄이 지워지지 않게 잠깐 떼어 둔다 */
+    /* 20261210c — 맨 위 칸(러닝노트 「N년 결산」 · ?y= 로 들어왔을 때만 · hub.js yearTop) — 다시 그려도 그대로 */
+    var topHtml = function () { try { return (H.ctx.topHtml && H.ctx.topHtml()) || ''; } catch (e) { return ''; } };
     var modeSlot = H.ctx.mode && H.ctx.mode() && H.ctx.mode().both ? '<div id="gmModeSlot" class="gm-mode-slot"></div>' : '';
     /* 20261204f — 온라인(학생 · 학부모 같게): 현강 화면 틀 ① 원형 3개 ② 이번 주 ③ 날짜별 달력 → 겹치는 「완주 현황 · n월 한눈에」 카드는 달력 아래 접어 둠 → ④ 앱 링크 카드
        → ⑤ 레벨 · 연속(프로필) · 배지 · 완주증 · 학습 분석(지문 장악 · 오답정리) · 능력치 — 지우지 않고 아래로 · 현강 학생 화면은 그대로 */
     /* 20261204i — 온라인 첫 화면 간결하게: 학생 카드 → 📊 과제 요약 → 👉 바로가기 4개 · 나머지는 탭(달력 · 기록 · 분석 · 배지)으로 옮김(paintSide) */
     if (lite()) {
-      H.host.innerHTML = '<div class="gm-home gm-home--online gm-home--front gm-home--lite">' + modeSlot + heroHtml() + frontHtml() + shortcutsHtml() + '</div>';
+      H.host.innerHTML = '<div class="gm-home gm-home--online gm-home--front gm-home--lite">' + topHtml() + modeSlot + heroHtml() + frontHtml() + shortcutsHtml() + '</div>';
       if (mbIn) { var sl = document.getElementById('gmModeSlot'); if (sl) sl.appendChild(mb); }
       if (H.ctx.placeMode) H.ctx.placeMode();
       if (H.ctx.afterPaint) H.ctx.afterPaint(H.host);
@@ -408,9 +410,9 @@
       return;
     }
     ['panelAna', 'hubBadgeTop'].forEach(function (id) { var x = document.getElementById(id); if (x && x.innerHTML) x.innerHTML = ''; });   /* 현강으로 바꾸면 옮겨 둔 칸 비움(같은 id 겹침 없게) */
-    if (isOnline() && runOn()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + profileHtml() + modeSlot + runHtml() + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
-    else if (isOnline()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + profileHtml() + modeSlot + badgeHtml() + questHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
-    else H.host.innerHTML = '<div class="gm-home">' + profileHtml() + modeSlot + badgeHtml() + '<div id="gmFinNew"></div>' + questHtml() + '<div id="gmAnaHost"></div><div id="gmAbilityHost"></div><div id="gmFinRow"></div>' + reportCardHtml() + mogoHtml() + videoHtml() + '</div>';
+    if (isOnline() && runOn()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + topHtml() + profileHtml() + modeSlot + runHtml() + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
+    else if (isOnline()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + topHtml() + profileHtml() + modeSlot + badgeHtml() + questHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
+    else H.host.innerHTML = '<div class="gm-home">' + topHtml() + profileHtml() + modeSlot + badgeHtml() + '<div id="gmFinNew"></div>' + questHtml() + '<div id="gmAnaHost"></div><div id="gmAbilityHost"></div><div id="gmFinRow"></div>' + reportCardHtml() + mogoHtml() + videoHtml() + '</div>';
     if (mbIn) { var slot = document.getElementById('gmModeSlot'); if (slot) slot.appendChild(mb); }
     if (H.ctx.placeMode) H.ctx.placeMode();
     if (H.ctx.afterPaint && H.host.querySelector('.gm-home--front')) H.ctx.afterPaint(H.host);

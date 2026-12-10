@@ -1554,8 +1554,34 @@
     if (!m || PV) return;
     var aw = /[?&]a=(\d{4}-\d{2})(?:&|$)/.exec(global.location.search || '');     /* 루틴 우수자 알림톡 ?c=코드&a=2026-10 (077) */
     var mo = /[?&]m=(\d{4}-\d{2})(?:&|$)/.exec(global.location.search || '');      /* 실시간 레포트 알림톡 ?c=코드&m=2026-12 → 달력 탭 그 달 (20261210a) */
+    /* N년 결산 (20261210c · migration-153) — ?c=코드&y=2026&src=kt|sms → 홈 맨 위 「2026 결산」 · src 는 신청 띠에만(kt 는 띠 없음) · 새로고침해도 이 탭에서는 그대로 */
+    var yy = /[?&]y=(20\d{2})(?:&|$)/.exec(global.location.search || ''), sr = /[?&]src=(kt|sms)(?:&|$)/.exec(global.location.search || '');
+    if (yy) { YE.y = +yy[1]; YE.src = sr ? sr[1] : ''; YE.code = m[1]; try { sessionStorage.setItem('hubYe', JSON.stringify({ y: YE.y, src: YE.src, c: m[1] })); } catch (e) { /* 저장 못 해도 이번 화면은 그대로 */ } }
     var to = m[1] + (aw ? '/award/' + aw[1] : mo ? '/run/' + mo[1] : '');
     try { history.replaceState(null, '', global.location.pathname + '#' + to); } catch (e) { global.location.hash = to; }
+  }
+
+  /* ---------- N년 결산 카드 (20261210c) — 앱 기록으로 YearSum.compute(코치룸 결산 알림톡과 같은 함수) · 홈 맨 위(hub-home topHtml) ----------
+     신청 띠(「1월 마라톤으로 이어 달리기」) — src kt(알림톡)는 절대 없음 · sms(광고 문자)면 늘 · src 없이 열면 지금 수강 반이 없을 때만 · 신청 링크는 코치룸 설정(hub_yearend_info) */
+  var YE = { y: 0, src: '', code: '', html: '', p: null };
+  function yeKeep(code) {
+    if (YE.y || PV) return;
+    try { var k = JSON.parse(sessionStorage.getItem('hubYe') || 'null'); if (k && k.c === code && +k.y >= 2020) { YE.y = +k.y; YE.src = k.src === 'kt' || k.src === 'sms' ? k.src : ''; YE.code = code; } } catch (e) { /* 없음 */ }
+  }
+  function yearTop(code) {
+    yeKeep(code);
+    if (!YE.y || !global.YearSum || YE.code !== code) return '';
+    if (!YE.p) {
+      var t = todayISO();
+      YE.p = Promise.all([appData(code).catch(function () { return null; }), YE.src === 'kt' ? null : rpc('hub_yearend_info', { p_code: code }).catch(function () { return null; })]).then(function (x) {
+        var data = x[0] || {}, info = x[1];
+        var sum = YearSum.compute(data, YE.y, t), band = YearSum.bannerOn(YE.src, YearSum.liveClass(data, t), info) ? YearSum.bannerHtml(info, '1월') : '';
+        YE.html = YearSum.cardHtml(sum, { band: band });
+        var host = $('#panelHome'), home = host && (host.querySelector('.gm-home') || host);
+        if (home && !host.querySelector('#yeCard')) home.insertAdjacentHTML('afterbegin', YE.html);
+      });
+    }
+    return YE.html;
   }
 
   function bootMe() {
@@ -2026,6 +2052,7 @@
             if ((!PV && global.AppMode && global.AppMode.on) || !(a && a.linked && a.share_url)) return null;
             return { url: safeUrl(a.share_url), name: nowM() };
           },
+          topHtml: function () { return yearTop(h.code); },                        /* 20261210c — ?y=2026 이면 맨 위 「2026 결산」 */
           afterPaint: function (root) { ringGrad(); animateRings(root); },   /* 학부모 링크는 요약 카드 (20261117c) */   /* 온라인 마라톤 완주 현황 카드 (20261117a) */
           mode: function () { return MODE; },
           placeMode: function () { placeModeBar(); },

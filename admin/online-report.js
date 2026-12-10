@@ -202,6 +202,7 @@
       '<h3 class="orp-th">' + ML + ' (이번 달 · 지난달)</h3><ul class="orp-tlist">' + MKEYS.map(li).join('') + '</ul>' +
       '<div class="orp-some"><label>' + ML + ' 「1~n일 빠짐」의 n <input class="input input--sm" type="number" min="1" max="10" inputmode="numeric" data-orp-msome value="' + mn + '"' + (own ? '' : ' disabled') + '></label>' +
         (own ? '<button type="button" class="btn btn--sm" data-orp-msomesave>저장</button>' : '') + '<small class="muted-note">빠진 날 0일 = 다 완주 · 1~' + mn + '일 · ' + (mn + 1) + '일 이상</small></div>' +
+      (global.YearEnd ? YearEnd.tplListHtml() : '') +   /* 20261210c — 「N년 결산」 칸 4개(admin/yearend.js · migration-153) */
       (S.msg ? '<p class="orp-msg" role="status">' + esc(S.msg) + '</p>' : '') + '</div>' +
       '<div class="modal__foot orp-foot"><button type="button" class="btn btn--sm" data-orp-view="form">◀ 보내기로</button><div class="spacer"></div><button type="button" class="btn" data-orp-close>닫기</button></div>';
   }

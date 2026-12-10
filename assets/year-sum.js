@@ -1,0 +1,192 @@
+/* ============================================================
+   year-sum.js — N년 결산 한 곳 (20261210c · migration-153)
+
+   러닝노트 「N년 결산」 카드 · 코치룸 「🏁 결산 알림톡 · 1월 신청 문자」 창이 같은 함수를 쓴다
+   · 숫자는 이미 받아 둔 앱 기록(지난 반 기록 old + 지금 기록)만 · 러닝노트 규칙 그대로
+       합계 — 낸 날(주중 · 정시 · 늦게 · 그해 · 오늘까지) = NoteStats.doneDays 와 같은 셈
+       연속 — 가장 길게 이어 간 날(NoteStats.streakAll 과 같은 규칙: 토 · 일 · 면제 · 과제 없는 날 건너뜀 · 안 낸 날에서 끊김 · 오늘 아직은 건너뜀)
+       달마다 — 그달 낸 날 · 함께한 달 = 낸 날이 있는 달
+       강점 · 보완 — 능력치(Ability.compute 1년) 주력 스킬 · 성장 포인트 + 정답률 · 하나라도 없으면 둘 다 없음(기본 템플릿)
+   · 대상 규칙(앱 반 · 학년) — classInfo · gradeKind · decide
+   · 문구 — 알림톡 템플릿 4개(등록용 초안 .local/알림톡_결산_템플릿.md 와 같은 글) · 광고 문자 글(SQL _yearend_sms_text 와 같은 글)
+   ============================================================ */
+(function (global) {
+  'use strict';
+
+  var BAN = /(1\s*월|신청|다시|할인|등록)/;          /* 알림톡 변수에 들어가면 안 되는 말(SQL _yearend_bad 와 같음) */
+  var SITE = 'https://marathonstudy.github.io/marathon-hub';
+  var PHONE = '010-2599-9055';
+
+  function valid(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); }
+  function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function kst() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
+  function weekday(d) { var w = new Date(d + 'T00:00:00Z').getUTCDay(); return w !== 0 && w !== 6; }
+  function monthOf(name) { var m = /(?:^|[^0-9])([0-9]{1,2})\s*월/.exec(String(name || '')); var n = m ? +m[1] : 0; return n >= 1 && n <= 12 ? n : 0; }
+
+  /* 결산할 해 — 11 · 12월은 올해 · 1 ~ 10월은 지난해 */
+  function yearOf(today) { today = valid(today) ? today : kst(); var y = +today.slice(0, 4), m = +today.slice(5, 7); return m >= 11 ? y : y - 1; }
+
+  /* ---------- 대상 규칙 ---------- */
+  /* 앱 반 하나 — { take(그해 국어 월별 · 썸머 · 윈터 마라톤), grad(졸업 반: [고3] · [고3·N수] · N수 · 수능 파이널), mixed([예비고3·N수] — 학년으로 예비고3만), jan(다음 1월 반) } */
+  function classInfo(c, year, today) {
+    var t = String((c && c.title) || ''), open = valid(c && c.open) ? c.open : '', close = valid(c && c.close) ? c.close : '';
+    today = valid(today) ? today : kst();
+    var out = { take: false, grad: false, mixed: false, jan: false, why: '' };
+    if (!t) return out;
+    if (/영어|수학|과학|사회|한국사|english|math/i.test(t)) { out.why = 'subject'; return out; }
+    var a = year + '-01-01', z = year + '-12-31', ty = /(20\d{2})/.exec(t);
+    var inYear = open || close ? (!open || open <= z) && (!close || close >= a) : ty ? (+ty[1] === year || (/윈터/.test(t) && +ty[1] === year + 1)) : true;
+    var pre3 = /예비\s*고\s*3/.test(t), rest = t.replace(/예비\s*고\s*3/g, ' ');
+    var g3 = /고\s*3/.test(rest), nsu = /N\s*수|n\s*수|재수/.test(t), fin = /파이널/.test(t);
+    var m = monthOf(t), managed = /마라톤|워밍업/.test(t) && !/약점|체험|수능\s*특강|수능\s*완성|패키지|언어\s*와\s*매체|언매|음운|내신/.test(t) && (!!m || /썸머|윈터/.test(t));
+    /* 다음 1월 반 — 이름 달 1 · 아직 안 끝남(시작일이 그해 12월 이후 · 이름에 다음 해 · 날짜 없으면 끝나지 않은 반) */
+    if (managed && m === 1 && !g3 && !fin) {
+      var upcoming = open ? open >= year + '-12-01' : close ? close >= today : ty ? +ty[1] === year + 1 : !(c && c.ended);
+      if (upcoming) { out.jan = true; out.why = 'jan'; return out; }
+    }
+    if (!inYear) { out.why = 'year'; return out; }
+    if (fin || g3 || (nsu && !pre3)) { out.grad = true; out.why = 'grad'; return out; }
+    if (!managed) { out.why = 'other'; return out; }
+    out.take = true; out.mixed = pre3 && nsu; out.why = out.mixed ? 'mixed' : 'take';
+    return out;
+  }
+  /* 학년 글 — grad(N수 · 재수 · 졸업 · 성인) · g3(고3) · pre3(예비고3) · g2(고2) · ok(그 밖 초 · 중 · 고) · unknown */
+  function gradeKind(g) {
+    var s = String(g || '').replace(/\s+/g, '');
+    if (!s) return 'unknown';
+    if (/N수|n수|재수|삼수|졸업|성인|일반/.test(s)) return 'grad';
+    if (/예비고3/.test(s)) return 'pre3';
+    if (/^고(등|등학교)?3/.test(s)) return 'g3';
+    if (/^고(등|등학교)?2/.test(s)) return 'g2';
+    if (/^(예비)?(초|중|고)(등|등학교)?[1-6]/.test(s)) return 'ok';
+    return 'unknown';
+  }
+  var WHY = { grad: '졸업 반([고3] · [고3·N수] · 수능 파이널)', nsu: '학년 N수 · 재수 · 졸업', g3: '학년 고3(졸업)', nograde: '학년 모름', mixed: '[예비고3·N수] 반 — 예비고3 아님', nohw: '그해 낸 숙제 없음', none: '대상 반 없음' };
+  /* 학생 하나 — { classes:[classInfo], grade } → { ok, why } */
+  function decide(st) {
+    var cs = (st && st.classes) || [];
+    if (!cs.some(function (c) { return c.take; })) return { ok: false, why: 'none' };
+    if (cs.some(function (c) { return c.grad; })) return { ok: false, why: 'grad' };
+    var gk = gradeKind(st.grade);
+    if (gk === 'grad') return { ok: false, why: 'nsu' };
+    if (gk === 'g3') return { ok: false, why: 'g3' };
+    if (gk === 'unknown') return { ok: false, why: 'nograde' };
+    var onlyMixed = cs.filter(function (c) { return c.take; }).every(function (c) { return c.mixed; });
+    if (onlyMixed && gk !== 'pre3' && gk !== 'g2') return { ok: false, why: 'mixed' };
+    return { ok: true, why: '' };
+  }
+
+  /* ---------- 결산 숫자 ---------- */
+  function calBy(data) {
+    var by = {}, o = data && data.old && typeof data.old === 'object' ? data.old : {};
+    var put = function (c) { if (c && typeof c === 'object' && valid(c.date)) by[c.date] = String(c.status || ''); };
+    (Array.isArray(o.calendar) ? o.calendar : []).forEach(put);
+    (Array.isArray(data && data.calendar) ? data.calendar : []).forEach(put);
+    return by;
+  }
+  function areaText(a) { return a && a.name ? a.name + '(정답률 ' + a.rate + '%)' : ''; }
+  function compute(data, year, today) {
+    today = valid(today) ? today : kst();
+    year = +year || yearOf(today);
+    var a = year + '-01-01', z = year + '-12-31', end = today < z ? today : z;
+    var out = { year: year, total: 0, streak: 0, months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], monthsN: 0, onTime: 0, strong: '', weak: '', top: null, low: null, any: false };
+    if (!data || typeof data !== 'object' || end < a) return out;
+    var by = calBy(data), ds = Object.keys(by).filter(function (d) { return d >= a && d <= end; }).sort(), run = 0;
+    ds.forEach(function (d) {
+      var st = by[d];
+      if (!weekday(d) || st === 'exempt') return;
+      if (st === 'onTime' || st === 'late') {
+        out.total++; out.months[+d.slice(5, 7) - 1]++; if (st === 'onTime') out.onTime++;
+        run++; if (run > out.streak) out.streak = run;
+      } else if (d !== today) run = 0;
+    });
+    out.monthsN = out.months.filter(function (n) { return n > 0; }).length;
+    out.any = out.total > 0;
+    var AB = global.Ability;
+    if (AB && AB.compute) {
+      try {
+        var v = AB.compute(data, 'y1', end), ar = v.areas || [];
+        var top = v.top ? ar.filter(function (x) { return x.name === v.top; })[0] : null, low = v.low ? ar.filter(function (x) { return x.name === v.low; })[0] : null;
+        if (top && low && top.enough && low.enough) {
+          out.top = { name: top.name, rate: top.rate }; out.low = { name: low.name, rate: low.rate };
+          out.strong = areaText(out.top); out.weak = areaText(out.low);
+        }
+      } catch (e) { /* 능력치가 없으면 강점 · 보완 없음 */ }
+    }
+    return out;
+  }
+  /* 알림톡 변수에 광고로 보일 말이 있는지(이름 · 강점 · 보완) */
+  function badWords(name, sum) { return [name, sum && sum.strong, sum && sum.weak].some(function (v) { return BAN.test(String(v || '')); }); }
+
+  /* ---------- 문구 ---------- */
+  /* 알림톡 템플릿 4개 — 정보성(광고 문구 없음) · 키 ys_full · yp_full(강점 · 보완 있음) · ys_base · yp_base · 버튼 [레포트 보기] /me/?c=#{코드} */
+  function ktBody(key, year) {
+    var y = year || 2026, stu = key.charAt(1) === 's', full = /_full$/.test(key);
+    return '[마라톤스터디] ' + (stu ? '#{이름} 학생, ' + y + '년 국어 마라톤 결산 레포트가 도착했어요.' : '#{이름} 학생 학부모님, ' + y + '년 국어 마라톤 결산 레포트를 보내 드립니다.') + '\n\n' +
+      '■ 숙제를 낸 날: #{합계}\n■ 가장 길게 이어 간 연속: #{연속}' + (full ? '\n■ 강점 영역: #{강점}\n■ 보완할 영역: #{보완}' : '') + '\n\n' +
+      (stu ? '한 해 동안 쌓은 기록을 아래 [레포트 보기]에서 확인해 보세요.' : '한 해 동안 쌓은 기록은 아래 [레포트 보기]에서 보실 수 있습니다.');
+  }
+  var KT_KEYS = ['ys_full', 'yp_full', 'ys_base', 'yp_base'];
+  var KT_LABEL = { ys_full: '학생 · 강점 · 보완 있음', yp_full: '학부모 · 강점 · 보완 있음', ys_base: '학생 · 기본', yp_base: '학부모 · 기본' };
+  var KT_NAME = { ys_full: '결산_학생', yp_full: '결산_학부모', ys_base: '결산_학생_기본', yp_base: '결산_학부모_기본' };
+  function ktFill(key, name, sum, year) {
+    return ktBody(key, year).split('#{이름}').join(name || '').split('#{합계}').join((sum.total || 0) + '일').split('#{연속}').join(Math.max(1, sum.streak || 0) + '일')
+      .split('#{강점}').join(sum.strong || '').split('#{보완}').join(sum.weak || '');
+  }
+  /* 받침이 있으면 「아」 · 없으면 「야」(SQL _yearend_ya 와 같음) */
+  function ya(name) { var s = String(name || ''), c = s.charCodeAt(s.length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 > 0 ? '아' : '야'; }
+  /* 광고 문자(LMS) — SQL _yearend_sms_text 와 글자까지 같음 */
+  function smsText(target, name, year, total, link, apply, deadline, optout) {
+    return '(광고)[마라톤스터디] ' + (target === 'student' ? name + ya(name) : name + ' 학생 학부모님') + '\n' +
+      year + '년 ' + total + '을 달리며 만든 루틴, 1월 국어 마라톤에서 이어 가 보세요.\n' +
+      '레포트: ' + link + '\n' +
+      '신청: ' + apply + ' · ' + deadline + ' 마감\n' +
+      '문의 ' + PHONE + '\n' +
+      '무료수신거부 ' + optout;
+  }
+  function linkOf(code, year, src) { return SITE + '/me/?c=' + code + '&y=' + year + '&src=' + src; }
+
+  /* ---------- 러닝노트 카드 ---------- */
+  /* 신청 띠 — src kt(알림톡)는 절대 없음 · sms(광고 문자)면 늘 · 없으면 지금 수강 반이 없을 때만 · 신청 링크가 있어야 */
+  function bannerOn(src, live, info) {
+    if (src === 'kt') return false;
+    if (!info || !/^https?:\/\//.test(String(info.apply || ''))) return false;
+    return src === 'sms' ? true : !live;
+  }
+  /* 지금 수강 반 — 앱 기록의 반 중 지금 반(NoteStats.clsLive · 정지 반 뺌)이 있는지 */
+  function liveClass(data, today) {
+    var NS = global.NoteStats, cs = data && Array.isArray(data.classes) ? data.classes : [];
+    return cs.some(function (c) { return c && !c.sus && NS && NS.clsLive && NS.clsLive(c.title, c.openDate, c.closeDate, today); });
+  }
+  function bannerHtml(info, next) {
+    return '<a class="ye-band" href="' + esc(info.apply) + '" target="_blank" rel="noopener">' +
+      '<span class="ye-band__t">🏃 ' + esc(next || '1월') + ' 마라톤으로 이어 달리기</span>' +
+      '<span class="ye-band__s">' + (info.deadline ? esc(info.deadline) + ' 마감 · ' : '') + '지금 만든 루틴을 그대로 이어 가요</span>' +
+      '<span class="ye-band__b">신청하기 ›</span></a>';
+  }
+  function cardHtml(sum, o) {
+    o = o || {};
+    var mx = Math.max.apply(null, sum.months.concat([1]));
+    var bars = sum.months.map(function (n, i) {
+      var h = n ? Math.max(6, Math.round(n / mx * 100)) : 0;
+      return '<li class="ye-bar' + (n ? '' : ' is-zero') + '"><span class="ye-bar__n num">' + (n || '') + '</span><span class="ye-bar__c"><i style="height:' + h + '%"></i></span><span class="ye-bar__m">' + (i + 1) + '월</span></li>';
+    }).join('');
+    var ab = sum.strong && sum.weak
+      ? '<div class="ye-ab"><p class="ye-ab__i ye-ab__i--top"><span>💪 강점</span><b>' + esc(sum.top.name) + '</b><small class="num">정답률 ' + sum.top.rate + '%</small></p>' +
+        '<p class="ye-ab__i ye-ab__i--low"><span>🌱 보완</span><b>' + esc(sum.low.name) + '</b><small class="num">정답률 ' + sum.low.rate + '%</small></p></div>'
+      : '';
+    return '<section class="card ye-card" id="yeCard" aria-label="' + sum.year + '년 결산">' + (o.band || '') +
+      '<h2 class="ye-t">🏁 ' + sum.year + '년 국어 마라톤 결산</h2>' +
+      (sum.any
+        ? '<div class="ye-nums"><p class="ye-n"><b class="num">' + sum.total + '<small>일</small></b><span>달린 날</span></p>' +
+            '<p class="ye-n"><b class="num">' + sum.streak + '<small>일</small></b><span>최장 연속</span></p>' +
+            '<p class="ye-n"><b class="num">' + sum.monthsN + '<small>달</small></b><span>함께한 달</span></p></div>' + ab +
+          '<ol class="ye-bars" aria-label="달마다 낸 날">' + bars + '</ol>'
+        : '<p class="ye-none">' + sum.year + '년 기록을 모으는 중이에요</p>') +
+      '<p class="ye-foot">숙제를 낸 평일만 셌어요 · 아래는 지금 러닝노트예요</p></section>';
+  }
+
+  global.YearSum = { BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords,
+    ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, ya: ya, linkOf: linkOf,
+    bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText };
+})(typeof window !== 'undefined' ? window : globalThis);

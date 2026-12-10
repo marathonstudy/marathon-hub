@@ -25,6 +25,8 @@
 //    kind "online" (migration-129 · 20261126a) — 온라인 반 레포트 알림톡(학생 / 학부모 × 다 완주 · 1~n일 빠짐 · 더 빠짐 = 템플릿 6개)
 //                      템플릿 코드는 설정(app_settings 'online_report' · 원장만) · 줄은 online_report_prepare · 기록 online_report_record
 //                      test = 내 시험 번호로 경우마다 한 통 · 대체 문자는 위 084 와 같은 길(kakao_alt) · 현강 흐름은 그대로
+//    kind "yearend" (migration-153 · 20261210c) — N년 결산 알림톡(channel kt · 정보성 템플릿 4개 · 대체 문자 없음) · 1월 마라톤 신청 광고 문자(channel sms · LMS)
+//                      줄 · 글은 yearend_prepare(밤 9시 ~ 아침 8시 막음 · 같은 번호 학부모 한 통 · 이미 보냄 · 하루 한도 · 변수 광고어 뺌) · 기록 yearend_record
 //  솔라피는 「접수」 결과만 바로 알려 준다 (실제 도착 여부는 솔라피 콘솔의 발송 내역에서 본다).
 //
 //  키 — Supabase 대시보드 → Edge Functions → Secrets 에만 넣는다. 이 파일 · 저장소 · 화면에는 어떤 키도 없다.
@@ -125,6 +127,8 @@ async function handle(req: Request, cors: Record<string, string>) {
   }
   /* 온라인 반 레포트 알림톡 (migration-129 · 20261126a) — 아래 현강 흐름과 따로 (현강 코드는 그대로) */
   if (body.kind === "online") return await onlineReport(auth, apikey, body, action, have, cors);
+  /* N년 결산 알림톡 · 1월 신청 광고 문자 (migration-153 · 20261210c) — 아래 현강 흐름과 따로 */
+  if (body.kind === "yearend") return await yearEnd(auth, apikey, body, action, have, cors);
 
   /* 설정 칸 옆 [시험 발송] — 원장만 · 칸의 코드로 (저장 전에도) · 가장 최근 공개 레포트 */
   let testTpl = "";
@@ -362,6 +366,81 @@ async function onlineReport(auth: string, apikey: string, body: Any, action: str
   return json({
     ok: true, test: action === "test", kind: "online", target, sent, failed: results.length - sent, skipped, alt: altN,
     results: results.map((x) => ({ student_id: x.student_id, case: x.case, ok: x.ok, error: x.error })),
+  }, cors);
+}
+
+/* ------------------------------------------------------------
+   N년 결산 (migration-153 · 20261210c)
+   { kind: "yearend", action: "test" | "send", year, channel: "kt" | "sms", items: [{ id }] }
+   kt  — 알림톡(정보성 · 템플릿 4개 · 변수 #{이름} #{합계} #{연속} #{강점} #{보완} #{코드}) · 대체 문자 없음
+   sms — 광고 문자(LMS · 글은 SQL _yearend_sms_text 하나)
+   번호 · 이름 · 링크 · 글 · 템플릿은 DB 함수 yearend_prepare 가 부른 직원의 로그인으로 찾는다(밤 9시 ~ 아침 8시 막음 · 이미 보냄 · 하루 한도 · 광고어 뺌)
+   ------------------------------------------------------------ */
+const YE_REASON: Record<string, string> = {
+  noname: "이름 없음", nostat: "결산 숫자 없음", nohw: "그해 낸 숙제 없음", jan: "1월 반 이미 등록", word: "변수에 광고로 보일 말",
+  nophone: "번호 없음", nolink: "링크 없음", already: "이미 보냄", notpl: "템플릿 등록 전",
+};
+/* 변수에 1월 · 신청 · 다시 · 할인 · 등록이 들어가면 보내지 않는다(SQL 이 먼저 거르지만 한 번 더 · #{코드} 는 링크라 뺌) */
+const YE_BAN = /(1\s*월|신청|다시|할인|등록)/;
+async function yearEnd(auth: string, apikey: string, body: Any, action: string, have: Record<string, boolean>, cors: Record<string, string>) {
+  if (action !== "send" && action !== "test") return json({ ok: false, reason: "input", message: "알 수 없는 요청입니다." }, cors, 400);
+  const ch = body.channel === "sms" ? "sms" : "kt";
+  const year = Number(body.year);
+  const items = (Array.isArray(body.items) ? body.items : []).map((x: Any) => ({ id: String(x?.id ?? "") })).filter((x: Any) => /^[0-9a-f-]{36}$/i.test(x.id));
+  if (!Number.isInteger(year) || year < 2020 || year > 2100) return json({ ok: false, reason: "input", message: "해를 골라 주세요." }, cors, 400);
+  if (!items.length) return json({ ok: false, reason: "input", message: "보낼 학생을 골라 주세요." }, cors, 400);
+  if (items.length > 100) return json({ ok: false, reason: "max", message: "한 번에 100명까지 보낼 수 있습니다." }, cors, 400);
+  const need = ch === "kt" ? ["SOLAPI_API_KEY", "SOLAPI_API_SECRET", "SOLAPI_PFID", "SOLAPI_SENDER"] : ["SOLAPI_API_KEY", "SOLAPI_API_SECRET", "SOLAPI_SENDER"];
+  const missing = need.filter((k) => !have[k]);
+  if (missing.length) return json({ ok: false, reason: "nokeys", missing, message: "발송 키가 아직 다 들어가지 않았습니다 (" + missing.join(", ") + "). Supabase Secrets 에 넣어 주세요." }, cors, 200);
+  let prep: Any;
+  try {
+    prep = await rpcAs(auth, apikey, "yearend_prepare", { p_year: year, p_channel: ch, p_items: items, p_test: action === "test", p_site: SITE });
+  } catch (e) {
+    const m = String((e as Error).message || e);
+    if (/Could not find the function|schema cache/i.test(m)) return json({ ok: false, reason: "nosql", message: "migration-153 SQL 을 먼저 실행해 주세요(결산)." }, cors, 200);
+    return json({ ok: false, reason: "prepare", message: m }, cors, 200);
+  }
+  const skipped = (prep?.skipped || []).map((s: Any) => ({ id: s.id, name: s.name, reason: s.reason, target: s.target || "", label: YE_REASON[s.reason] || s.reason }));
+  if (!prep?.ok) return json({ ok: false, reason: prep?.reason || "prepare", message: prep?.message || "보낼 수 없습니다.", left: prep?.left, skipped }, cors, 200);
+  let rows: Any[] = prep.rows || [];
+  if (ch === "kt") {
+    const bad = rows.filter((r) => Object.entries(r.vars || {}).some(([k, v]) => k !== "#{코드}" && YE_BAN.test(String(v ?? ""))));
+    bad.forEach((r) => skipped.push({ id: r.student_id, name: r.name, reason: "word", target: r.target, label: YE_REASON.word }));
+    rows = rows.filter((r) => !bad.includes(r));
+    if (bad.length) await rpcAs(auth, apikey, "yearend_record", { p_results: bad.map((r) => ({ log_id: r.log_id, ok: false, error: "word" })) }).catch(() => {});
+  }
+  if (!rows.length) return json({ ok: true, test: action === "test", channel: ch, sent: 0, failed: 0, skipped, results: [] }, cors);
+  const from = env("SOLAPI_SENDER").replace(/\D/g, "");
+  const messages = rows.map((r) => ch === "kt"
+    ? { to: String(r.to), from, kakaoOptions: { pfId: env("SOLAPI_PFID"), templateId: String(r.tpl), variables: r.vars || {}, disableSms: true }, customFields: { log: String(r.log_id) } }
+    : { to: String(r.to), from, type: "LMS", subject: "[마라톤스터디]", text: (action === "test" ? "[테스트] " : "") + String(r.text || ""), customFields: { log: String(r.log_id) } });
+  const results: Any[] = rows.map((r) => ({ log_id: r.log_id, student_id: r.student_id, key: r.key, target: r.target, ok: true, error: "", message_id: "" }));
+  try {
+    const res = await fetch(SOLAPI, {
+      method: "POST",
+      headers: { Authorization: await solapiAuth(env("SOLAPI_API_KEY"), env("SOLAPI_API_SECRET")), "Content-Type": "application/json" },
+      body: JSON.stringify({ messages, allowDuplicates: true, showMessageList: true }),
+    });
+    const out: Any = await res.json().catch(() => null);
+    if (!res.ok) {
+      const why = (out && (out.errorMessage || out.message || out.errorCode)) || `솔라피 오류 (${res.status})`;
+      results.forEach((x) => { x.ok = false; x.error = String(why).slice(0, 200); });
+    } else {
+      const failed = new Map<string, string>();
+      (out?.failedMessageList || []).forEach((f: Any) => { const id = f?.customFields?.log; if (id) failed.set(String(id), `${f.statusCode || ""} ${f.statusMessage || ""}`.trim() || "접수 실패"); });
+      const ids = new Map<string, string>();
+      (out?.messageList || []).forEach((m: Any) => { if (m?.customFields?.log) ids.set(String(m.customFields.log), String(m.messageId || "")); });
+      results.forEach((x) => { if (failed.has(String(x.log_id))) { x.ok = false; x.error = failed.get(String(x.log_id)); } x.message_id = ids.get(String(x.log_id)) || ""; });
+    }
+  } catch {
+    results.forEach((x) => { x.ok = false; x.error = "솔라피에 연결하지 못했습니다."; });
+  }
+  await rpcAs(auth, apikey, "yearend_record", { p_results: results.map(({ log_id, ok, error, message_id }) => ({ log_id, ok, error, message_id })) }).catch(() => {});
+  const sent = results.filter((x) => x.ok).length;
+  return json({
+    ok: true, test: action === "test", kind: "yearend", channel: ch, sent, failed: results.length - sent, skipped,
+    results: results.map((x) => ({ student_id: x.student_id, key: x.key, target: x.target, ok: x.ok, error: x.error })),
   }, cors);
 }
 

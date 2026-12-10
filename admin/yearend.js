@@ -1,0 +1,503 @@
+/* ============================================================
+   yearend.js — 「🏁 N년 결산 알림톡 · 1월 신청 문자」 (20261210c · migration-153 · 함수 kakao-send kind "yearend" · 계산 assets/year-sum.js)
+
+   온라인 탭 반 목록 맨 위 한 줄(11월 ~ 2월만) → 창 하나 · 자동 발송 없음
+     ① 대상 찾기 — 앱 반 목록(app-sync app_classes) → 그해 국어 월별 · 썸머 · 윈터 마라톤 반 · 졸업 반([고3] · [고3·N수] · N수 · 수능 파이널) · 다음 1월 반
+        → 그 반 명단(app_roster · 읽기만 · 명단을 열면 기존처럼 shareFill)을 차례로 → 학생마다 반 · 학년 → YearSum.decide(졸업 반 · N수/재수/졸업 · 고3 · 학년 모름 · 예비고3·N수 반 예비고3 아님)
+     ② 링크 만들기 — 코치룸에 앱 학생번호가 없는 학생만 yearend_link_save(학생 + 링크 + 앱 번호 · 이름 같은 재원생은 후보) → 그 반 명단 다시(공유 토큰 shareFill) → app-sync 새로고침
+     ③ 결산 숫자 — 앱 기록(yearend_records 30명씩) → YearSum.compute(러닝노트와 같은 함수) → yearend_stats_save · 옛 기록을 아직 받는 학생은 「기록 받는 중」(빼 둠)
+     ④ 보내기 — [알림톡(정보성)] · [1월 신청 문자(광고)] · 대상 수 · 학생/학부모 번호 수 · 제외 인원과 이유 · 시험 발송(원장 번호 · 경우별 견본) → 확인 → 발송(100명씩)
+        밤 9시 ~ 아침 8시는 시험 · 발송 모두 막음(서버도) · 하루 한도를 넘으면 오늘 보낼 만큼만 고르고 「나머지는 내일」 · 이미 보낸 받는 사람은 서버가 뺌
+   이름 · 번호는 이 화면에만(번호는 가린 것) · 저장은 학생 id · 숫자 · 짧은 글만
+   ============================================================ */
+(function (global) {
+  'use strict';
+
+  function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function toast(m, k) { if (global.UI && UI.toast) UI.toast(m, k); }
+  function sb() { return global.SB && SB.client; }
+  function errText(e) { return global.ErrKo ? ErrKo.ko(e) : (e && e.message) || String(e || ''); }
+  function needSql(e) { return /Could not find the function|does not exist|schema cache|PGRST202/i.test((e && (e.message || e.code)) || ''); }
+  function today() { return global.DDay && DDay.today ? DDay.today() : new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
+  function hourKst() { return new Date(Date.now() + 9 * 3600000).getUTCHours(); }
+  function hm(ts) { var d = new Date(ts); if (isNaN(d)) return ''; var k = new Date(d.getTime() + 9 * 3600000); return (k.getUTCMonth() + 1) + '/' + k.getUTCDate() + ' ' + String(k.getUTCHours()).padStart(2, '0') + ':' + String(k.getUTCMinutes()).padStart(2, '0'); }
+  function YS() { return global.YearSum; }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  var S = { year: 0, cfg: null, cfgErr: '', scan: null, busy: '', msg: '', ch: 'kt', pick: {}, tested: {}, open: {}, view: 'form', log: null, logErr: '', tplIn: {}, smsIn: null, showWhy: '' };
+  var dlg = null;
+  var CH = { kt: '알림톡(정보성)', sms: '1월 신청 문자(광고)' };
+  var NIGHT_MSG = '밤 9시 ~ 아침 8시에는 시험 · 발송을 하지 않아요';
+  /* 밤 — 서버 설정(night · 서버 시각)이 있으면 그것 · 없으면 이 기기 시각 */
+  function night() { return S.cfg && typeof S.cfg.night === 'boolean' ? S.cfg.night : (hourKst() >= 21 || hourKst() < 8); }
+
+  /* ---------- 앱 함수 ---------- */
+  function appSync(body) {
+    var c = sb();
+    if (!c || !c.functions) return Promise.resolve({ ok: false, reason: 'upstream' });
+    return Promise.resolve(c.functions.invoke('app-sync', { body: body })).then(function (r) { return (r && r.data) || { ok: false, reason: 'upstream' }; }, function () { return { ok: false, reason: 'upstream' }; });
+  }
+  /* 앱이 바쁘면(분당 한도) 기다렸다 한 번 더 */
+  function roster(id) {
+    return appSync({ action: 'app_roster', classId: id }).then(function (r) {
+      if (r && !r.ok && (r.reason === 'busy' || r.status === 429)) return wait(Math.min(60, +r.retry || 20) * 1000).then(function () { return appSync({ action: 'app_roster', classId: id }); });
+      return r;
+    });
+  }
+  function kakao(body) {
+    var c = sb(), fns = c && c.functions;
+    if (!fns || !fns.invoke) return Promise.resolve({ ok: false, message: '알림톡 함수(kakao-send)를 부를 수 없습니다.' });
+    return fns.invoke('kakao-send', { body: body }).then(function (r) {
+      if (!r.error) return r.data;
+      var ctx = r.error.context;
+      if (ctx && typeof ctx.json === 'function') return ctx.json().catch(function () { return null; }).then(function (j) { return j || { ok: false, message: '함수(kakao-send)를 부르지 못했습니다. 배포됐는지 확인해 주세요.' }; });
+      return { ok: false, message: '함수(kakao-send)를 부르지 못했습니다 — ' + (r.error.message || '') };
+    }).catch(function (e) { return { ok: false, message: '함수(kakao-send)를 부르지 못했습니다 — ' + ((e && e.message) || '') }; });
+  }
+  function rpc(name, args) {
+    var c = sb();
+    if (!c) return Promise.reject(new Error('서버에 연결되지 않았어요'));
+    return Promise.resolve(c.rpc(name, args || {})).then(function (r) { if (r && r.error) throw r.error; return r && r.data; });
+  }
+  function loadCfg() {
+    return rpc('yearend_cfg_get').then(function (d) { S.cfg = d || {}; S.cfgErr = ''; if (!S.smsIn) S.smsIn = { apply: S.cfg.apply || '', deadline: S.cfg.deadline || '', optout: S.cfg.optout || '' }; paint(); },
+      function (e) { S.cfgErr = needSql(e) ? 'migration-153 SQL 을 먼저 실행해 주세요(결산)' : '설정을 읽지 못했어요 — ' + errText(e); paint(); });
+  }
+
+  /* ---------- ① 대상 찾기 ---------- */
+  function scan() {
+    if (S.busy) return;
+    var Y = YS(), year = S.year, t = today();
+    S.busy = 'scan'; S.msg = '앱 반 목록을 읽는 중…'; S.scan = null; S.pick = {}; paint();
+    var sc = { classes: [], take: 0, grad: 0, jan: 0, done: 0, err: 0, people: {} };
+    return appSync({ action: 'app_classes' }).then(function (r) {
+      if (!r || !r.ok) throw new Error(r && r.reason === 'noapi' ? '앱에 반 목록 주소가 아직 없어요(앱 업데이트 필요)' : r && r.reason === 'nokey' ? '앱 읽기 열쇠(HUB_READ_KEY)가 아직 없어요' : '앱 반 목록을 읽지 못했어요(' + ((r && r.reason) || '') + ')');
+      (r.classes || []).forEach(function (c) {
+        var info = Y.classInfo(c, year, t);
+        if (!info.take && !info.grad && !info.jan) return;
+        sc.classes.push({ id: c.id, title: c.title, open: c.open || '', close: c.close || '', info: info });
+        if (info.take) sc.take++; else if (info.grad) sc.grad++; else sc.jan++;
+      });
+      sc.classes.sort(function (a, b) { return (b.open || '').localeCompare(a.open || ''); });     /* 최근 반 먼저 — 학년 · 반 고르기에 */
+      var i = 0;
+      var next = function () {
+        if (i >= sc.classes.length) return null;
+        var cl = sc.classes[i++];
+        S.msg = '반 명단 읽는 중 ' + i + ' / ' + sc.classes.length + ' — ' + cl.title; paint();
+        return roster(cl.id).then(function (rr) {
+          if (!rr || !rr.ok) { sc.err++; return next(); }
+          sc.done++;
+          (rr.students || []).forEach(function (s) {
+            var p = sc.people[s.uid] || (sc.people[s.uid] = { uid: s.uid, name: s.name, grade: '', phone: '', parent: '', cls: [], take: [], grad: false, jan: false });
+            if (!p.grade && s.grade) p.grade = s.grade;
+            if (!p.phone && s.phone) p.phone = s.phone;
+            if (!p.parent && s.parent) p.parent = s.parent;
+            p.cls.push(cl.info);
+            if (cl.info.take) p.take.push(cl.id);
+            if (cl.info.grad) p.grad = true;
+            if (cl.info.jan) p.jan = true;
+          });
+          return next();
+        });
+      };
+      return next();
+    }).then(function () {
+      var uids = Object.keys(sc.people).map(Number);
+      uids.forEach(function (u) { var p = sc.people[u]; p.dec = Y.decide({ classes: p.cls, grade: p.grade }); });
+      S.scan = sc;
+      return lookup();
+    }).then(function () { S.busy = ''; S.msg = '대상을 찾았어요 — 링크가 없는 학생은 ② 링크 만들기 · 그다음 ③ 결산 숫자 셈'; paint(); },
+      function (e) { S.busy = ''; S.msg = '대상을 찾지 못했어요 — ' + errText(e); paint(); toast(S.msg, 'bad'); });
+  }
+  function eligible() { var sc = S.scan; return sc ? Object.keys(sc.people).map(function (u) { return sc.people[u]; }).filter(function (p) { return p.dec && p.dec.ok; }) : []; }
+  function lookup() {
+    var list = eligible(), uids = list.map(function (p) { return p.uid; });
+    if (!uids.length) return Promise.resolve();
+    return rpc('yearend_lookup', { p_uids: uids, p_year: S.year }).then(function (rows) {
+      var by = {}; (rows || []).forEach(function (r) { if (!r.archived || !by[r.uid]) by[r.uid] = r; });
+      list.forEach(function (p) { p.hub = by[p.uid] || null; });
+    });
+  }
+
+  /* ---------- ② 링크 만들기 ---------- */
+  function noLink() { return eligible().filter(function (p) { return !p.hub; }); }
+  function makeLinks() {
+    var list = noLink();
+    if (!list.length || S.busy) return;
+    var sc = S.scan;
+    var rows = list.map(function (p) { return { uid: p.uid, name: p.name, grade: p.grade, phone: p.phone, parent: p.parent, cls: p.take.map(String) }; });
+    S.busy = 'link'; S.msg = '링크 만드는 중… (' + rows.length + '명)'; paint();
+    var made = [];
+    rpc('yearend_link_save', { p_rows: rows }).then(function (r) {
+      sc.linked = r || {}; made = (r && r.made) || [];
+      /* 공유 토큰 — 그 학생들이 있는 반 명단을 다시 열면 기존 shareFill 이 채움 */
+      var want = {}; list.forEach(function (p) { if (made.some(function (m) { return +m.uid === +p.uid; })) p.take.forEach(function (c) { want[c] = 1; }); });
+      var cls = Object.keys(want), i = 0;
+      var next = function () {
+        if (i >= cls.length) return null;
+        S.msg = '공유 토큰 채우는 중 ' + (i + 1) + ' / ' + cls.length; paint();
+        return roster(cls[i++]).then(next);
+      };
+      return next();
+    }).then(function () {
+      /* 앱 기록 받기 — 새로 만든 학생만 60명씩(옛 기록은 5분 자동 동기화가 이어서) */
+      var ids = made.map(function (m) { return m.id; }), i = 0;
+      var next = function () {
+        if (i >= ids.length) return null;
+        var part = ids.slice(i, i + 60); i += 60;
+        S.msg = '앱 기록 받는 중 ' + Math.min(i, ids.length) + ' / ' + ids.length; paint();
+        return appSync({ action: 'refresh', students: part }).then(next);
+      };
+      return next();
+    }).then(lookup).then(function () {
+      var L = sc.linked || {};
+      S.busy = ''; S.msg = '링크 ' + (L.created || 0) + '명 만들었어요' + (L.cand ? ' · 이름이 같은 재원생이 있어 후보로 둔 학생 ' + L.cand + '명(학생 카드 「앱 연결」에서 확인)' : '') + (L.err ? ' · 실패 ' + L.err : '') +
+        ' — 지난 기록(1월부터)은 5분 자동 동기화가 이어서 받아요(몇 시간). 다 받은 뒤 ③ 결산 숫자 셈을 다시 눌러 주세요';
+      paint(); toast(S.msg, L.err ? 'bad' : 'good');
+    }, function (e) { S.busy = ''; S.msg = '링크를 만들지 못했어요 — ' + (needSql(e) ? 'migration-153 SQL 을 먼저 실행해 주세요' : errText(e)); paint(); toast(S.msg, 'bad'); });
+  }
+
+  /* ---------- ③ 결산 숫자 ---------- */
+  function count() {
+    var list = eligible().filter(function (p) { return p.hub && p.hub.rec; });
+    if (!list.length || S.busy) return;
+    var Y = YS(), t = today(), i = 0, saved = 0, rows = [];
+    S.busy = 'count'; paint();
+    var by = {}; list.forEach(function (p) { by[p.hub.id] = p; });
+    var ids = Object.keys(by);
+    var next = function () {
+      if (i >= ids.length) return null;
+      var part = ids.slice(i, i + 30); i += 30;
+      S.msg = '결산 숫자 세는 중 ' + Math.min(i, ids.length) + ' / ' + ids.length; paint();
+      return rpc('yearend_records', { p_ids: part }).then(function (recs) {
+        (recs || []).forEach(function (r) {
+          var p = by[r.id]; if (!p) return;
+          var data = r.data || {}; if (r.old) data = Object.assign({}, data, { old: r.old });
+          var s = Y.compute(data, S.year, t);
+          p.sum = s;
+          rows.push({ id: r.id, uid: p.uid, total: s.total, streak: s.streak, months: s.months, strong: s.strong, weak: s.weak, jan: !!p.jan, grade: String(p.grade || '').slice(0, 10) });
+        });
+        return wait(0).then(next);
+      });
+    };
+    Promise.resolve(next()).then(function () {
+      var j = 0;
+      var put = function () {
+        if (j >= rows.length) return null;
+        var part = rows.slice(j, j + 200); j += 200;
+        return rpc('yearend_stats_save', { p_year: S.year, p_rows: part }).then(function (n) { saved += +n || 0; return put(); });
+      };
+      return put();
+    }).then(lookup).then(function () {
+      S.busy = ''; S.msg = '결산 숫자를 셌어요 · ' + saved + '명 저장'; S.pick = {}; defaultPick(); paint(); toast(S.msg, 'good');
+    }, function (e) { S.busy = ''; S.msg = '결산 숫자를 세지 못했어요 — ' + errText(e); paint(); toast(S.msg, 'bad'); });
+  }
+
+  /* ---------- ④ 보내기 ---------- */
+  function tplSet(k) { return !!((S.cfg || {}).tplSet || {})[k]; }
+  function stat(p) { return p.hub && p.hub.stat; }
+  function caseOf(p) { var x = stat(p); return x && x.strong && x.weak ? 'full' : 'base'; }
+  function targets(p) {
+    var h = p.hub, t = [];
+    if ((h.pp || []).length) t.push('parent');
+    if (h.sp && !h.same) t.push('student');
+    return t;
+  }
+  function sentKey(tg) { return S.ch + '_' + tg; }
+  /* 보낼 수 없는 이유(없으면 '') — 서버 yearend_prepare 와 같은 순서 */
+  function whyOf(p) {
+    var h = p.hub;
+    if (!h) return 'nolink';
+    if (!h.rec || !h.ready) return 'wait';
+    var x = stat(p);
+    if (!x) return 'nostat';
+    if (!(x.total > 0)) return 'nohw';
+    if (S.ch === 'sms' && x.jan) return 'jan';
+    if (S.ch === 'kt' && YS().badWords(h.name, x)) return 'word';
+    var tg = targets(p);
+    if (!tg.length) return 'nophone';
+    var open = tg.filter(function (t) { return !(h.sent || {})[sentKey(t)]; });
+    if (!open.length) return 'already';
+    if (S.ch === 'kt' && open.some(function (t) { return !tplSet('y' + t.charAt(0) + '_' + caseOf(p)); })) return 'notpl';
+    return '';
+  }
+  var WHY = { nolink: '러닝노트 링크 없음(② 링크 만들기)', wait: '기록 받는 중', nostat: '결산 숫자 아직(③)', nohw: '그해 낸 숙제 없음', jan: '1월 반 이미 등록', word: '변수에 광고로 보일 말',
+              nophone: '번호 없음', already: '이미 보냄', notpl: '템플릿 등록 전' };
+  function sendable() { return eligible().filter(function (p) { return !whyOf(p); }); }
+  function msgsOf(p) {
+    var h = p.hub, n = 0;
+    targets(p).forEach(function (t) { if (!(h.sent || {})[sentKey(t)]) n += t === 'parent' ? (h.pp || []).length : 1; });
+    return n;
+  }
+  function keysOf(p) {
+    var h = p.hub;
+    return targets(p).filter(function (t) { return !(h.sent || {})[sentKey(t)]; }).map(function (t) { return S.ch === 'kt' ? 'y' + t.charAt(0) + '_' + caseOf(p) : t.charAt(0); });
+  }
+  function leftToday() { var c = S.cfg || {}; return Math.max(0, (+c.dailyMax || 0) - (S.ch === 'kt' ? +c.todayKt || 0 : +c.todaySms || 0)); }
+  /* 고르기 — 보낼 수 있는 학생을 위에서부터 오늘 남은 통수만큼(넘으면 나머지는 내일) */
+  function defaultPick() {
+    S.pick = {}; var left = leftToday(), n = 0;
+    sendable().forEach(function (p) { var m = msgsOf(p); if (n + m <= left) { S.pick[p.hub.id] = true; n += m; } });
+  }
+  function picked() { return sendable().filter(function (p) { return S.pick[p.hub.id]; }); }
+  function keysIn(list) { var o = {}; list.forEach(function (p) { keysOf(p).forEach(function (k) { o[k] = (o[k] || 0) + 1; }); }); return o; }
+  function testKey(k) { return S.year + '|' + S.ch + '|' + k; }
+  function untested(list) { return Object.keys(keysIn(list)).filter(function (k) { return !S.tested[testKey(k)]; }); }
+  function smsReady() { var c = S.cfg || {}; return !!(c.apply && c.deadline && c.optout); }
+  function keyLabel(k) { return S.ch === 'kt' ? YS().KT_LABEL[k] || k : k === 's' ? '학생용' : '학부모용'; }
+
+  function test() {
+    var pk = picked();
+    if (!pk.length || S.busy || night()) return;
+    var need = untested(pk), list = need.length ? pk.filter(function (p) { return keysOf(p).some(function (k) { return need.indexOf(k) >= 0; }); }) : pk;
+    S.busy = 'test'; S.msg = '시험 발송 중…'; paint();
+    var ch = S.ch;
+    kakao({ kind: 'yearend', action: 'test', year: S.year, channel: ch, items: list.slice(0, 100).map(function (p) { return { id: p.hub.id }; }) }).then(function (res) {
+      S.busy = '';
+      if (!res || !res.ok) { S.msg = '시험 발송 실패 — ' + ((res && res.message) || '보내지 못했어요') + skippedText(res); paint(); toast(S.msg, 'bad'); return; }
+      (res.results || []).forEach(function (x) { if (x.ok) S.tested[S.year + '|' + ch + '|' + x.key] = true; });
+      var bad = (res.results || []).filter(function (x) { return !x.ok; });
+      S.msg = (res.sent ? '원장 시험 번호로 ' + res.sent + '통 보냈어요(경우마다 한 통) — 휴대폰에서 글을 확인한 뒤 보내기를 눌러 주세요' : '시험 발송이 접수되지 않았어요') + (bad.length ? ' · 실패 ' + bad.length + ' — ' + (bad[0].error || '') : '') + skippedText(res);
+      paint(); toast(S.msg, res.sent && !bad.length ? 'good' : 'bad');
+    });
+  }
+  function skippedText(res) {
+    var sk = (res && res.skipped) || [], by = {};
+    if (!sk.length) return '';
+    sk.forEach(function (s) { by[s.label || s.reason] = (by[s.label || s.reason] || 0) + 1; });
+    return ' · 건너뜀 ' + Object.keys(by).map(function (k) { return k + ' ' + by[k]; }).join(', ');
+  }
+  function go() {
+    var pk = picked();
+    if (!pk.length || S.busy || untested(pk).length || night() || (S.ch === 'sms' && !smsReady())) return;
+    var n = pk.reduce(function (a, p) { return a + msgsOf(p); }, 0);
+    var text = S.year + '년 결산 ' + CH[S.ch] + '을 학생 ' + pk.length + '명(' + n + '통)에게 보냅니다.\n' + (S.ch === 'kt' ? '정보성 알림톡 · 대체 문자 없음' : '광고 문자 · 1월 반에 이미 등록한 학생은 뺐어요') +
+      (sendable().length > pk.length ? '\n\n남은 ' + (sendable().length - pk.length) + '명은 이번에 고르지 않았어요(하루 한도 · 내일 이어서).' : '');
+    UI.confirmAsk(S.ch === 'kt' ? '결산 알림톡 보내기' : '1월 신청 문자 보내기', text, '보내기').then(function (ok) {
+      if (!ok) return;
+      S.busy = 'send'; paint();
+      var ch = S.ch, i = 0, sum = { sent: 0, failed: 0, skipped: [] }, stop = '';
+      var next = function () {
+        if (i >= pk.length || stop) return null;
+        var part = pk.slice(i, i + 100); i += 100;
+        S.msg = '보내는 중… ' + Math.min(i, pk.length) + ' / ' + pk.length + '명'; paint();
+        return kakao({ kind: 'yearend', action: 'send', year: S.year, channel: ch, items: part.map(function (p) { return { id: p.hub.id }; }) }).then(function (res) {
+          if (!res || !res.ok) { stop = (res && res.message) || '보내지 못했어요'; sum.skipped = sum.skipped.concat((res && res.skipped) || []); return null; }
+          sum.sent += res.sent || 0; sum.failed += res.failed || 0; sum.skipped = sum.skipped.concat(res.skipped || []);
+          return next();
+        });
+      };
+      Promise.resolve(next()).then(function () {
+        S.busy = '';
+        S.msg = (ch === 'kt' ? '알림톡 ' : '문자 ') + sum.sent + '통 접수' + (sum.failed ? ' · 실패 ' + sum.failed + '통' : '') + skippedText(sum) + (stop ? ' · 멈춤 — ' + stop : '');
+        toast(S.msg, sum.failed || stop ? 'bad' : 'good');
+        return Promise.all([loadCfg(), lookup()]).then(function () { defaultPick(); paint(); });
+      });
+    });
+  }
+
+  /* ---------- 그리기 ---------- */
+  function phonesOf(p) {
+    var h = p.hub; if (!h) return '';
+    var a = (h.pp || []).map(function (x) { return '학부모 ' + esc(x); });
+    if (h.sp && !h.same) a.push('학생 ' + esc(h.sp));
+    if (h.sp && h.same) a.push('<small>학생 번호 = 학부모 번호(학부모 한 통)</small>');
+    return a.join(' · ');
+  }
+  function sumLine(p) {
+    var x = stat(p);
+    if (!x) return p.hub && (!p.hub.rec || !p.hub.ready) ? '기록 받는 중' + (p.hub.old ? '(' + esc(p.hub.old) + ')' : '') : '';
+    return '낸 날 ' + x.total + '일 · 최장 연속 ' + Math.max(1, x.streak) + '일' + (x.strong && x.weak ? ' · 강점 ' + esc(x.strong) + ' · 보완 ' + esc(x.weak) : ' · 강점 · 보완 없음(기본 템플릿)');
+  }
+  function textOf(p) {
+    var Y = YS(), x = stat(p), h = p.hub; if (!x) return '';
+    var sum = { total: x.total, streak: x.streak, strong: x.strong, weak: x.weak }, c = S.cfg || {};
+    return targets(p).map(function (t) {
+      if (S.ch === 'kt') return '— ' + (t === 'parent' ? '학부모' : '학생') + ' 알림톡 —\n' + Y.ktFill('y' + t.charAt(0) + '_' + caseOf(p), h.name, sum, S.year) + '\n\n[레포트 보기] 버튼';
+      return '— ' + (t === 'parent' ? '학부모' : '학생') + ' 문자 —\n' + Y.smsText(t, h.name, S.year, x.total + '일', Y.linkOf('(링크코드)', S.year, 'sms'), c.apply || '(신청 링크)', c.deadline || '(마감일)', c.optout || '(080)');
+    }).join('\n\n');
+  }
+  function rowHtml(p) {
+    var why = whyOf(p), id = p.hub ? p.hub.id : 'u' + p.uid, on = !why && !!S.pick[id], h = p.hub || {};
+    var tags = Object.keys(h.sent || {}).filter(function (k) { return h.sent[k] && k.indexOf(S.ch + '_') === 0; }).map(function (k) { return '<span class="orp-tag is-warn">' + (k.slice(-6) === 'parent' ? '학부모' : '학생') + ' 보냄 ' + esc(hm(h.sent[k])) + '</span>'; }).join('');
+    if (why && why !== 'already') tags += '<span class="orp-tag is-bad">' + esc(WHY[why] || why) + '</span>';
+    return '<li class="orp-r' + (on ? ' is-on' : '') + (why ? ' is-off' : '') + '">' +
+      '<label class="orp-chk"><input type="checkbox" data-ye-pick="' + esc(id) + '"' + (on ? ' checked' : '') + (why ? ' disabled' : '') + ' aria-label="' + esc((p.name || '') + ' 보내기') + '"><span class="orp-nm">' + esc(h.name || p.name) + '</span></label>' +
+      '<span class="orp-ph">' + (phonesOf(p) || '<i>번호 없음</i>') + '</span><span class="orp-wk num">' + sumLine(p) + '</span>' +
+      (stat(p) ? '<button type="button" class="btn btn--sm btn--ghost orp-see" data-ye-see="' + esc(id) + '" aria-expanded="' + !!S.open[id] + '">' + (S.open[id] ? '문구 닫기' : '문구 보기') + '</button>' : '') +
+      (tags ? '<span class="orp-tags">' + tags + '</span>' : '') + (S.open[id] ? '<pre class="orp-text" aria-label="나갈 글">' + esc(textOf(p)) + '</pre>' : '') + '</li>';
+  }
+  function groupCount(list, f) { var o = {}; list.forEach(function (p) { var k = f(p); if (k) o[k] = (o[k] || 0) + 1; }); return o; }
+  function scanHtml() {
+    var sc = S.scan;
+    if (!sc) return '<p class="muted-note">아직 대상을 찾지 않았어요 — [① 대상 찾기]를 누르면 앱 반 목록 · 반 명단을 읽어요(읽기만 · 반 수만큼 1~3분)</p>';
+    var all = Object.keys(sc.people).map(function (u) { return sc.people[u]; }), cand = all.filter(function (p) { return p.take.length; });
+    var el = eligible(), out = groupCount(cand, function (p) { return p.dec.ok ? '' : p.dec.why; });
+    var nog = cand.filter(function (p) { return p.dec.why === 'nograde'; });
+    var nl = noLink(), wt = el.filter(function (p) { return p.hub && (!p.hub.rec || !p.hub.ready); }).length, cnt = el.filter(function (p) { return stat(p); }).length;
+    var Y = YS();
+    return '<div class="ye-scan"><p><b>앱 반</b> 대상 반 ' + sc.take + '개 · 졸업 반 ' + sc.grad + '개 · 1월 반 ' + sc.jan + '개 · 명단 읽음 ' + sc.done + (sc.err ? ' · <span class="orp-warn">못 읽음 ' + sc.err + '</span>' : '') + '</p>' +
+      '<p><b>학생</b> 그해 대상 반 학생 ' + cand.length + '명 → <b>대상 ' + el.length + '명</b> · 제외 ' + (cand.length - el.length) + '명' +
+        (Object.keys(out).length ? ' (' + Object.keys(out).map(function (k) { return esc(Y.WHY[k] || k) + ' ' + out[k]; }).join(' · ') + ')' : '') + '</p>' +
+      (nog.length ? '<p><button type="button" class="btn btn--sm btn--ghost" data-ye-why="nograde" aria-expanded="' + (S.showWhy === 'nograde') + '">학년 몰라 뺀 ' + nog.length + '명 보기</button>' +
+        (S.showWhy === 'nograde' ? '<span class="ye-names">' + nog.map(function (p) { return esc(p.name) + (p.grade ? '(' + esc(p.grade) + ')' : ''); }).join(', ') + '</span>' : '') + '</p>' : '') +
+      '<p><b>코치룸</b> 링크 있음 ' + (el.length - nl.length) + '명 · 링크 없음 ' + nl.length + '명' + (sc.linked ? ' · 이번에 만든 링크 ' + (sc.linked.created || 0) + '명' + (sc.linked.cand ? ' · 후보 ' + sc.linked.cand : '') : '') +
+        ' · 기록 받는 중 ' + wt + '명 · 결산 숫자 ' + cnt + '명</p></div>';
+  }
+  function sendHtml() {
+    var el = eligible(); if (!el.length) return '';
+    var c = S.cfg || {}, Y = YS(), pk = picked(), ok = sendable(), nt = night();
+    var why = groupCount(el, function (p) { return whyOf(p); });
+    var people = pk.length, par = pk.reduce(function (a, p) { return a + (keysOf(p).some(function (k) { return S.ch === 'kt' ? k.charAt(1) === 'p' : k === 'p'; }) ? 1 : 0); }, 0), stu = pk.reduce(function (a, p) { return a + (keysOf(p).some(function (k) { return S.ch === 'kt' ? k.charAt(1) === 's' : k === 's'; }) ? 1 : 0); }, 0);
+    var msgs = pk.reduce(function (a, p) { return a + msgsOf(p); }, 0), allMsgs = ok.reduce(function (a, p) { return a + msgsOf(p); }, 0), left = leftToday();
+    var need = untested(pk), testReady = S.ch === 'kt' || smsReady();
+    var tpls = S.ch === 'kt' ? '<div class="orp-tpls">' + Y.KT_KEYS.map(function (k) { return '<span class="orp-tpl ' + (tplSet(k) ? 'is-ok' : 'is-no') + '">' + esc(Y.KT_LABEL[k]) + ' <b>' + (tplSet(k) ? '등록됨' : '템플릿 등록 전') + '</b></span>'; }).join('') + '</div>' : '';
+    var smsBox = S.ch === 'sms' ? '<div class="ye-sms"><label>신청 링크 <input class="input input--sm" data-ye-sms="apply" value="' + esc((S.smsIn || {}).apply) + '" placeholder="https://…"></label>' +
+      '<label>마감일 <input class="input input--sm" data-ye-sms="deadline" value="' + esc((S.smsIn || {}).deadline) + '" placeholder="12/28(월)"></label>' +
+      '<label>무료수신거부 <input class="input input--sm" data-ye-sms="optout" value="' + esc((S.smsIn || {}).optout) + '" placeholder="080-000-0000"></label>' +
+      '<button type="button" class="btn btn--sm" data-ye-smssave>저장</button><small class="muted-note">저장해 두면 다음에도 이 값 · 러닝노트 「1월 마라톤으로 이어 달리기」 띠도 이 신청 링크</small></div>' : '';
+    var testWhy = nt ? NIGHT_MSG : !c.testPhone ? '「문자 발송 → 연결 상태」에서 내 시험 번호를 먼저 넣어 주세요' : !testReady ? '신청 링크 · 마감일 · 080 을 먼저 저장해 주세요' : !pk.length ? '보낼 학생을 골라 주세요' : '';
+    var goWhy = testWhy || (need.length ? '먼저 시험 발송: ' + need.map(keyLabel).join(' · ') : '');
+    return '<div class="orp-seg ye-ch" role="group" aria-label="보낼 것">' + ['kt', 'sms'].map(function (k) { return '<button type="button" class="orp-sg' + (S.ch === k ? ' is-on' : '') + '" aria-pressed="' + (S.ch === k) + '" data-ye-ch="' + k + '">' + CH[k] + '</button>'; }).join('') + '</div>' +
+      (nt ? '<p class="orp-err" role="alert">🌙 ' + NIGHT_MSG + '(서버도 막아요)</p>' : '') + tpls + smsBox +
+      '<p class="muted-note">' + (S.ch === 'kt' ? '정보성 알림톡 — 광고 문구 없음 · 대체 문자 없음 · 변수에 1월 · 신청 · 다시 · 할인 · 등록이 들어가면 그 학생은 뺌 · 링크 끝에 &amp;y=' + S.year + '&amp;src=kt(러닝노트에 신청 띠 없음)'
+        : '광고 문자(LMS) — 1월 반에 이미 등록한 학생은 뺌 · (광고) · 무료수신거부 080 · 링크 끝에 &amp;y=' + S.year + '&amp;src=sms(러닝노트에 신청 띠)') + ' · 같은 번호면 학부모 한 통</p>' +
+      '<div class="orp-sum" aria-live="polite"><b>보낼 수 있음 ' + ok.length + '명(' + allMsgs + '통)</b> · 고름 ' + people + '명 — 학부모 ' + par + '명 · 학생 ' + stu + '명 · <b>' + msgs + '통</b>' +
+        (Object.keys(why).length ? '<br>제외 ' + Object.keys(why).map(function (k) { return esc(WHY[k] || k) + ' ' + why[k]; }).join(' · ') : '') +
+        '<br><small class="muted-note">오늘 남은 ' + (S.ch === 'kt' ? '알림톡' : '문자') + ' ' + left + '통 / 하루 ' + (+c.dailyMax || 0) + '통' + (allMsgs > left ? ' — <b>오늘은 ' + left + '통까지만 골랐어요 · 나머지 ' + (allMsgs - msgs) + '통은 내일 이어서(이미 보낸 학생은 빠짐)</b>' : '') + '</small></div>' +
+      '<div class="orp-all"><button type="button" class="btn btn--sm" data-ye-all>오늘 보낼 만큼 고르기</button><button type="button" class="btn btn--sm btn--ghost" data-ye-none>모두 풀기</button></div>' +
+      '<ul class="orp-list">' + el.map(rowHtml).join('') + '</ul>' +
+      '<div class="orp-go"><button type="button" class="btn" data-ye-test' + (testWhy || S.busy ? ' disabled' : '') + (testWhy ? ' title="' + esc(testWhy) + '"' : '') + '>🧪 원장 번호로 시험 발송' + (c.testPhone ? ' <small>(' + esc(c.testPhone) + ')</small>' : '') + '</button>' +
+        '<button type="button" class="btn btn--primary" data-ye-go' + (goWhy || S.busy ? ' disabled' : '') + (goWhy ? ' title="' + esc(goWhy) + '"' : '') + '>📨 보내기 (' + people + '명)</button></div>' +
+      '<p class="muted-note orp-why">' + esc(goWhy || '시험 발송을 마쳤어요 · 보내기 전에 한 번 더 물어봐요') + '</p>';
+  }
+  function formHtml() {
+    var sc = S.scan, el = eligible();
+    var steps = '<div class="ye-steps"><button type="button" class="btn btn--sm" data-ye-scan' + (S.busy ? ' disabled' : '') + '>① 대상 찾기</button>' +
+      '<button type="button" class="btn btn--sm" data-ye-link' + (S.busy || !sc || !noLink().length ? ' disabled' : '') + '>② 링크 만들기' + (sc ? ' (' + noLink().length + '명)' : '') + '</button>' +
+      '<button type="button" class="btn btn--sm" data-ye-count' + (S.busy || !el.some(function (p) { return p.hub && p.hub.rec; }) ? ' disabled' : '') + '>③ 결산 숫자 셈</button></div>';
+    return '<div class="orp-body">' + (S.cfgErr ? '<p class="orp-err" role="alert">' + esc(S.cfgErr) + '</p>' : '') + steps + scanHtml() +
+      (S.msg ? '<p class="orp-msg" role="status">' + esc(S.msg) + '</p>' : '') + sendHtml() + '</div>' +
+      '<div class="modal__foot orp-foot"><button type="button" class="btn btn--sm" data-ye-view="log">🧾 보낸 기록</button><button type="button" class="btn btn--sm" data-ye-view="tpl">⚙ 템플릿 코드</button><div class="spacer"></div><button type="button" class="btn" data-ye-close>닫기</button></div>';
+  }
+  /* ⚙ 템플릿 코드 — 「N년 결산」 칸 4개(원장만 고침) · 온라인 레포트 ⚙ 화면에도 같은 칸(tplListHtml) */
+  function tplListHtml() {
+    var c = S.cfg || {}, own = !!c.owner, Y = YS();
+    if (!Y) return '';
+    if (!S.cfg && !S.cfgErr && !S.cfgLoading) { S.cfgLoading = true; setTimeout(function () { loadCfg().then(function () { S.cfgLoading = false; repaintTpl(); }); }, 0); }
+    return '<div data-ye-tpls><h3 class="orp-th">' + (S.year || Y.yearOf()) + ' 결산 (알림톡 · 정보성)</h3>' + (S.cfgErr ? '<p class="orp-err">' + esc(S.cfgErr) + '</p>' : '') + '<ul class="orp-tlist">' + Y.KT_KEYS.map(function (k) {
+      var set = !!(c.tplSet || {})[k], v = S.tplIn[k] != null ? S.tplIn[k] : ((c.tpl || {})[k] || ''), lab = (S.year || Y.yearOf()) + Y.KT_NAME[k];
+      return '<li class="orp-ti"><span class="orp-ti__n">' + esc(lab) + ' <small>(' + esc(Y.KT_LABEL[k]) + ')</small></span>' +
+        (own ? '<input class="input input--sm" data-ye-tin="' + k + '" value="' + esc(v) + '" placeholder="솔라피 템플릿 코드 (비우면 등록 전)" aria-label="' + esc(lab + ' 템플릿 코드') + '"><button type="button" class="btn btn--sm" data-ye-tsave="' + k + '">저장</button>' : '') +
+        '<b class="orp-tag ' + (set ? 'is-ok' : 'is-bad') + '">' + (set ? '등록됨' : '등록 전') + '</b></li>';
+    }).join('') + '</ul><p class="muted-note">등록용 초안 코치룸 .local/알림톡_결산_템플릿.md · 버튼 [레포트 보기] 웹링크 https://marathonstudy.github.io/marathon-hub/me/?c=#{코드}' + (own ? '' : ' · 코드는 원장 계정만 바꿀 수 있어요') + '</p></div>';
+  }
+  function tplHtml() {
+    return '<div class="orp-body">' + tplListHtml() + (S.msg ? '<p class="orp-msg" role="status">' + esc(S.msg) + '</p>' : '') + '</div>' +
+      '<div class="modal__foot orp-foot"><button type="button" class="btn btn--sm" data-ye-view="form">◀ 보내기로</button><div class="spacer"></div><button type="button" class="btn" data-ye-close>닫기</button></div>';
+  }
+  function logHtml() {
+    var body = S.logErr ? '<p class="orp-err">' + esc(S.logErr) + '</p>' : !S.log ? '<p class="muted-note">불러오는 중…</p>' : !S.log.length ? '<p class="muted-note">아직 보낸 기록이 없어요</p>'
+      : '<ul class="orp-log">' + S.log.map(function (g) {
+        return '<li class="orp-log__i"><b>' + esc(hm(g.at)) + '</b> · ' + esc(g.by || '') + (g.test ? ' <span class="orp-tag">시험</span>' : '') + '<br>' + g.year + '년 결산 · ' + esc(CH[g.channel] || g.channel) + ' · 학생 ' + g.people + '명(' + g.msgs + '통 — 학부모 ' + g.parent + ' · 학생 ' + g.student + ')<br>' +
+          '<span class="orp-res">접수 ' + g.ok + ' · 실패 ' + g.fail + (g.wait ? ' · 보내는 중 ' + g.wait : '') + '</span></li>';
+      }).join('') + '</ul>';
+    return '<div class="orp-body">' + body + '</div><div class="modal__foot orp-foot"><button type="button" class="btn btn--sm" data-ye-view="form">◀ 보내기로</button><div class="spacer"></div><button type="button" class="btn" data-ye-close>닫기</button></div>';
+  }
+  function paint() {
+    if (!dlg) return;
+    var sc = dlg.querySelector('.orp-body'), top = sc ? sc.scrollTop : 0;
+    var title = S.view === 'log' ? '🧾 결산 보낸 기록' : S.view === 'tpl' ? '⚙ 결산 알림톡 템플릿 코드' : '🏁 ' + S.year + '년 결산 알림톡 · 1월 신청 문자';
+    dlg.innerHTML = '<div class="modal__head"><h2 class="modal__title" id="yeTitle">' + esc(title) + '</h2>' +
+      (S.view === 'form' ? '<p class="modal__desc">자동으로 보내지 않아요 · ① 대상 찾기 → ② 링크 만들기 → ③ 결산 숫자 셈 → 시험 발송 → 확인 → 발송 · 밤 9시 ~ 아침 8시는 막음</p>' : '') + '</div>' +
+      (S.view === 'log' ? logHtml() : S.view === 'tpl' ? tplHtml() : formHtml());
+    var b = dlg.querySelector('.orp-body'); if (b) b.scrollTop = top;
+  }
+
+  /* ---------- 누르기 ---------- */
+  function saveTpl(k) {
+    var v = String(S.tplIn[k] != null ? S.tplIn[k] : (((S.cfg || {}).tpl || {})[k] || '')).trim();
+    rpc('yearend_tpl_set', { p_key: k, p_code: v }).then(function () {
+      var c = S.cfg || (S.cfg = {}); c.tplSet = c.tplSet || {}; c.tpl = c.tpl || {}; c.tplSet[k] = v !== ''; c.tpl[k] = v; delete S.tplIn[k];
+      Object.keys(S.tested).forEach(function (t) { if (t.split('|')[2] === k) delete S.tested[t]; });     /* 코드가 바뀌면 그 경우는 시험을 다시 */
+      S.msg = YS().KT_NAME[k] + ' — ' + (v ? '저장했어요' : '비웠어요(등록 전)'); repaintTpl();
+    }, function (e) { S.msg = '저장하지 못했어요 — ' + (needSql(e) ? 'migration-153 SQL 을 먼저 실행해 주세요' : errText(e)); repaintTpl(); });
+  }
+  function repaintTpl() {
+    if (dlg && dlg.open) paint();
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ye-tpls]'), function (el) { if (!(dlg && dlg.contains(el))) el.outerHTML = tplListHtml(); });
+  }
+  function saveSms() {
+    var v = S.smsIn || {};
+    rpc('yearend_sms_set', { p_apply: v.apply || '', p_deadline: v.deadline || '', p_optout: v.optout || '' }).then(function () {
+      Object.keys(S.tested).forEach(function (t) { if (t.split('|')[1] === 'sms') delete S.tested[t]; });   /* 글이 바뀌면 문자 시험 다시 */
+      S.msg = '신청 링크 · 마감일 · 080 을 저장했어요'; return loadCfg();
+    }, function (e) { S.msg = '저장하지 못했어요 — ' + errText(e); paint(); });
+  }
+  function onClick(e) {
+    var t = e.target, b;
+    if (t.closest('[data-ye-close]')) { hide(); return; }
+    if (t.closest('[data-ye-scan]')) { scan(); return; }
+    if (t.closest('[data-ye-link]')) { makeLinks(); return; }
+    if (t.closest('[data-ye-count]')) { count(); return; }
+    if ((b = t.closest('[data-ye-ch]'))) { S.ch = b.getAttribute('data-ye-ch'); S.msg = ''; defaultPick(); paint(); return; }
+    if ((b = t.closest('[data-ye-why]'))) { var w = b.getAttribute('data-ye-why'); S.showWhy = S.showWhy === w ? '' : w; paint(); return; }
+    if ((b = t.closest('[data-ye-see]'))) { var id = b.getAttribute('data-ye-see'); S.open[id] = !S.open[id]; paint(); return; }
+    if (t.closest('[data-ye-all]')) { defaultPick(); paint(); return; }
+    if (t.closest('[data-ye-none]')) { S.pick = {}; paint(); return; }
+    if (t.closest('[data-ye-test]')) { test(); return; }
+    if (t.closest('[data-ye-go]')) { go(); return; }
+    if (t.closest('[data-ye-smssave]')) { saveSms(); return; }
+    if ((b = t.closest('[data-ye-view]'))) {
+      S.view = b.getAttribute('data-ye-view'); S.msg = '';
+      if (S.view === 'log') { S.log = null; S.logErr = ''; rpc('yearend_log_list', { p_year: S.year, p_limit: 50 }).then(function (d) { S.log = d || []; paint(); }, function (er) { S.logErr = needSql(er) ? 'migration-153 SQL 을 먼저 실행해 주세요' : errText(er); paint(); }); }
+      paint(); return;
+    }
+  }
+  function onChange(e) {
+    var t = e.target;
+    if (t.hasAttribute && t.hasAttribute('data-ye-pick')) { S.pick[t.getAttribute('data-ye-pick')] = t.checked; paint(); }
+  }
+  function onInput(e) {
+    var t = e.target;
+    if (!t.hasAttribute) return;
+    if (t.hasAttribute('data-ye-tin')) S.tplIn[t.getAttribute('data-ye-tin')] = t.value;
+    if (t.hasAttribute('data-ye-sms')) { S.smsIn = S.smsIn || {}; S.smsIn[t.getAttribute('data-ye-sms')] = t.value; }
+  }
+  /* 온라인 레포트 ⚙ 화면에 넣은 칸 — 그 창 안에서도 저장 · 입력 */
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && e.target.closest('[data-ye-tsave]');
+    if (b) { e.preventDefault(); saveTpl(b.getAttribute('data-ye-tsave')); }
+  }, true);
+  document.addEventListener('input', function (e) { if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-ye-tin') && !(dlg && dlg.contains(e.target))) onInput(e); }, true);
+
+  function hide() { if (!dlg) return; if (global.Layer && Layer.hide) Layer.hide(dlg); else if (dlg.close) dlg.close(); }
+  function open() {
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.className = 'modal orp-modal ye-modal'; dlg.id = 'yeModal'; dlg.setAttribute('aria-labelledby', 'yeTitle');
+      document.body.appendChild(dlg);
+      dlg.addEventListener('click', onClick);
+      dlg.addEventListener('change', onChange);
+      dlg.addEventListener('input', onInput);
+    }
+    S.year = YS().yearOf(today()); S.view = 'form'; S.msg = '';
+    paint();
+    if (global.Layer && Layer.show) Layer.show(dlg);
+    loadCfg();
+  }
+  /* 온라인 탭 반 목록 맨 위 한 줄 — 11월 ~ 2월만(결산 · 1월 신청 철) */
+  function lineHtml() {
+    var m = +today().slice(5, 7);
+    if (!(m >= 11 || m <= 2) || !YS()) return '';
+    return '<div class="ye-line"><span class="ye-line__t">🏁 ' + YS().yearOf(today()) + '년 결산 알림톡 · 1월 신청 문자</span><button type="button" class="btn btn--sm" data-ye-open>열기</button></div>';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && e.target.closest('[data-ye-open]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation(); open();
+  }, true);
+
+  global.YearEnd = { open: open, lineHtml: lineHtml, tplListHtml: tplListHtml, state: function () { return S; }, whyOf: whyOf, targets: targets, keysOf: keysOf, msgsOf: msgsOf,
+    eligible: eligible, sendable: sendable, defaultPick: defaultPick, picked: picked, untested: untested, scan: scan, count: count, makeLinks: makeLinks, night: night, paint: paint };
+})(window);

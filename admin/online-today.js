@@ -632,7 +632,7 @@
     if (S.view && classes.some(function (c) { return c.name === S.view; })) { S.tbl.cls = S.view; return tableHtml(); }
     S.view = '';
     /* 20261207b — 🩺 러닝노트 점검 한 줄(note-check-admin.js · 마지막 결과 · 버튼 하나) */
-    return (E ? E.noticeHtml() : '') + (window.NoteCheckAdmin ? NoteCheckAdmin.html() : '') + '<div class="tdc-list-wrap ot-list">' + sp.run.map(function (c) { return cardHtml(c); }).join('') + '</div>' + (E ? E.listHtml(sp.ended) : '');
+    return (E ? E.noticeHtml() : '') + (window.NoteCheckAdmin ? NoteCheckAdmin.html() : '') + (window.YearEnd ? YearEnd.lineHtml() : '') + '<div class="tdc-list-wrap ot-list">' + sp.run.map(function (c) { return cardHtml(c); }).join('') + '</div>' + (E ? E.listHtml(sp.ended) : '');
   }
   /* 반 화면 열기 · 닫기 */
   function openView(n) {
