@@ -27,52 +27,75 @@
   function yearOf(today) { today = valid(today) ? today : kst(); var y = +today.slice(0, 4), m = +today.slice(5, 7); return m >= 11 ? y : y - 1; }
 
   /* ---------- 대상 규칙 ---------- */
-  /* 앱 반 하나 — { take(그해 국어 월별 · 썸머 · 윈터 마라톤), grad(졸업 반: [고3] · [고3·N수] · N수 · 수능 파이널), mixed([예비고3·N수] — 학년으로 예비고3만), jan(다음 1월 반) } */
+  /* 앱 반 하나 — { take(그해 국어 월별 · 썸머 · 윈터 마라톤), grad(올해 고3 반), lvl(반 이름 학년: ok 포함 · mixed 학년 칸으로 · '' 표시 없음), at(반 시작 — 마지막 반 고르기), jan(다음 1월 반) }
+     20261211a — 올해 고3 반: [고3] · [고3 현장] · [고3 정규] · [고3·N수] · N수(예비고3 없이) · 9평 대비 · 수능 파이널 · EBS 수특 · 수완 · 그해 1 ~ 2월 [예비고3(·N수)] 반
+                 반 이름 학년(포함): [중등] · [중등 선행] · 중등 정규 · [PGA중등선행] · [중1~3] · [예비고1] · [고1] · [예비고2] · [고2] · 11 ~ 12월 [예비고3](지금 고2)
+                 학년 칸으로: 그 밖 [예비고3·N수] 반(mixed) · 학년 표시 없는 반([현장] · [국어]PGA · 윈터 워밍업) */
   function classInfo(c, year, today) {
     var t = String((c && c.title) || ''), open = valid(c && c.open) ? c.open : '', close = valid(c && c.close) ? c.close : '';
     today = valid(today) ? today : kst();
-    var out = { take: false, grad: false, mixed: false, jan: false, why: '' };
+    var out = { take: false, grad: false, mixed: false, jan: false, lvl: '', at: '', why: '' };
     if (!t) return out;
     if (/영어|수학|과학|사회|한국사|english|math/i.test(t)) { out.why = 'subject'; return out; }
     var a = year + '-01-01', z = year + '-12-31', ty = /(20\d{2})/.exec(t);
     var inYear = open || close ? (!open || open <= z) && (!close || close >= a) : ty ? (+ty[1] === year || (/윈터/.test(t) && +ty[1] === year + 1)) : true;
     var pre3 = /예비\s*고\s*3/.test(t), rest = t.replace(/예비\s*고\s*3/g, ' ');
     var g3 = /고\s*3/.test(rest), nsu = /N\s*수|n\s*수|재수/.test(t), fin = /파이널/.test(t);
-    var m = monthOf(t), managed = /마라톤|워밍업/.test(t) && !/약점|체험|수능\s*특강|수능\s*완성|패키지|언어\s*와\s*매체|언매|음운|내신/.test(t) && (!!m || /썸머|윈터/.test(t));
+    var exam = /9\s*평|수특|수완|EBS\s*수능|수능\s*특강|수능\s*완성/.test(t);
+    var m = monthOf(t), managed = /마라톤|워밍업/.test(t) && !/약점|체험|수능\s*특강|수능\s*완성|수특|수완|패키지|언어\s*와\s*매체|언매|음운|내신/.test(t) && (!!m || /썸머|윈터/.test(t));
+    out.at = open || (m ? year + '-' + (m < 10 ? '0' : '') + m + '-01' : close || '');
     /* 다음 1월 반 — 이름 달 1 · 아직 안 끝남(시작일이 그해 12월 이후 · 이름에 다음 해 · 날짜 없으면 끝나지 않은 반) */
     if (managed && m === 1 && !g3 && !fin) {
       var upcoming = open ? open >= year + '-12-01' : close ? close >= today : ty ? +ty[1] === year + 1 : !(c && c.ended);
       if (upcoming) { out.jan = true; out.why = 'jan'; return out; }
     }
     if (!inYear) { out.why = 'year'; return out; }
-    if (fin || g3 || (nsu && !pre3)) { out.grad = true; out.why = 'grad'; return out; }
+    /* 그해 1 ~ 2월에 걸친 반 — 날짜가 있으면 날짜로 · 없으면 이름 달 */
+    var janFeb = open || close ? (open || close) <= year + '-02-29' && (close || open) >= a : (m === 1 || m === 2);
+    if (fin || g3 || exam || (nsu && !pre3) || (pre3 && janFeb)) { out.grad = true; out.why = 'grad'; return out; }
     if (!managed) { out.why = 'other'; return out; }
-    out.take = true; out.mixed = pre3 && nsu; out.why = out.mixed ? 'mixed' : 'take';
+    out.take = true; out.mixed = pre3 && nsu;
+    out.lvl = out.mixed ? 'mixed' : pre3 || /중등|중\s*[1-3]|(예비\s*)?고\s*[12]/.test(rest) ? 'ok' : '';
+    out.why = out.mixed ? 'mixed' : 'take';
     return out;
   }
-  /* 학년 글 — grad(N수 · 재수 · 졸업 · 성인) · g3(고3) · pre3(예비고3) · g2(고2) · ok(그 밖 초 · 중 · 고) · unknown */
+  /* 학년 글 — grad(N수 · 재수 · 졸업 · 성인) · g3(고3) · pre3(예비고3) · g2(고2) · ok(그 밖 초 · 중 · 고) · n1 · n2 · n3(숫자만) · unknown
+     글이 섞여도 읽음: 「중학교 2학년」 「신서중3학년」 「한지호(중3)」 「고등학교 2학년」 「2학년」 */
   function gradeKind(g) {
     var s = String(g || '').replace(/\s+/g, '');
     if (!s) return 'unknown';
     if (/N수|n수|재수|삼수|졸업|성인|일반/.test(s)) return 'grad';
-    if (/예비고3/.test(s)) return 'pre3';
-    if (/^고(등|등학교)?3/.test(s)) return 'g3';
-    if (/^고(등|등학교)?2/.test(s)) return 'g2';
-    if (/^(예비)?(초|중|고)(등|등학교)?[1-6]/.test(s)) return 'ok';
+    if (/예비고(등학교|등)?3/.test(s)) return 'pre3';
+    var k = /(초|중|고)(?:등학교|등학생|등|학교|학생)?([1-6])/.exec(s.replace(/예비/g, ''));
+    if (k) return k[1] === '고' ? (k[2] === '3' ? 'g3' : k[2] === '2' ? 'g2' : k[2] <= '3' ? 'ok' : 'unknown') : 'ok';
+    var n = /^([1-6])(학년)?$/.exec(s);
+    if (n) return n[1] <= '3' ? 'n' + n[1] : 'unknown';
     return 'unknown';
   }
-  var WHY = { grad: '졸업 반([고3] · [고3·N수] · 수능 파이널)', nsu: '학년 N수 · 재수 · 졸업', g3: '학년 고3(졸업)', nograde: '학년 모름', mixed: '[예비고3·N수] 반 — 예비고3 아님', nohw: '그해 낸 숙제 없음', none: '대상 반 없음' };
-  /* 학생 하나 — { classes:[classInfo], grade } → { ok, why } */
+  var WHY = { grad: '올해 고3 반', nsu: '학년 N수 · 재수 · 졸업', g3: '학년 고3(졸업)', nograde: '학년 모름', mixed: '[예비고3·N수] 반 — 예비고3 아님', nohw: '그해 낸 숙제 없음', none: '대상 반 없음' };
+  /* 학생 하나 — { classes:[classInfo], grade } → { ok, why }
+     ① 대상 반 없음 → none  ② 올해 고3 반 → grad
+     ③ 학년 표시가 있는 대상 반 중 마지막(시작이 늦은) 반: 포함 학년이면 대상(학년 칸 안 봄)
+        [예비고3·N수] 반이면 학년 칸 — 예비고3 · 고2 · 「2」 대상 · 고3 · 「3」 · N수 · 재수 · 졸업 제외 · 모르면 그 앞 반 이름 학년 · 그래도 없으면 학년 모름
+     ④ 학년 표시 없는 반만 → 학년 칸(숫자 「3」은 중3 · 고3 을 몰라 학년 모름) */
   function decide(st) {
     var cs = (st && st.classes) || [];
-    if (!cs.some(function (c) { return c.take; })) return { ok: false, why: 'none' };
+    var take = cs.filter(function (c) { return c.take; });
+    if (!take.length) return { ok: false, why: 'none' };
     if (cs.some(function (c) { return c.grad; })) return { ok: false, why: 'grad' };
     var gk = gradeKind(st.grade);
+    var lab = take.filter(function (c) { return c.lvl; }).sort(function (x, y) { return String(y.at || '').localeCompare(String(x.at || '')); });
+    if (lab.length && lab[0].lvl === 'ok') return { ok: true, why: '' };
+    if (lab.length) {                                   /* 마지막 반 = [예비고3·N수] */
+      if (gk === 'pre3' || gk === 'g2' || gk === 'n2') return { ok: true, why: '' };
+      if (gk === 'grad') return { ok: false, why: 'nsu' };
+      if (gk === 'g3' || gk === 'n3') return { ok: false, why: 'g3' };
+      if (lab.some(function (c) { return c.lvl === 'ok'; })) return { ok: true, why: '' };      /* 학년 칸이 비었거나 맞지 않으면 그 앞 반 이름 학년 */
+      return { ok: false, why: gk === 'unknown' ? 'nograde' : 'mixed' };
+    }
     if (gk === 'grad') return { ok: false, why: 'nsu' };
     if (gk === 'g3') return { ok: false, why: 'g3' };
-    if (gk === 'unknown') return { ok: false, why: 'nograde' };
-    var onlyMixed = cs.filter(function (c) { return c.take; }).every(function (c) { return c.mixed; });
-    if (onlyMixed && gk !== 'pre3' && gk !== 'g2') return { ok: false, why: 'mixed' };
+    if (gk === 'unknown' || gk === 'n3') return { ok: false, why: 'nograde' };
     return { ok: true, why: '' };
   }
 

@@ -3,7 +3,7 @@
 
    온라인 탭 반 목록 맨 위 한 줄(11월 ~ 2월만) → 창 하나 · 자동 발송 없음
      ① 대상 찾기 — 앱 반 목록(app-sync app_classes) → 그해 국어 월별 · 썸머 · 윈터 마라톤 반 · 졸업 반([고3] · [고3·N수] · N수 · 수능 파이널) · 다음 1월 반
-        → 그 반 명단(app_roster · 읽기만 · 명단을 열면 기존처럼 shareFill)을 차례로 → 학생마다 반 · 학년 → YearSum.decide(졸업 반 · N수/재수/졸업 · 고3 · 학년 모름 · 예비고3·N수 반 예비고3 아님)
+        → 그 반 명단(app_roster · 읽기만 · 명단을 열면 기존처럼 shareFill)을 차례로 → 학생마다 반 · 학년 → YearSum.decide(올해 고3 반 · 반 이름 학년 먼저 · 모를 때만 학년 칸 · 학년 모름)
      ② 링크 만들기 — 코치룸에 앱 학생번호가 없는 학생만 yearend_link_save(학생 + 링크 + 앱 번호 · 이름 같은 재원생은 후보) → 그 반 명단 다시(공유 토큰 shareFill) → app-sync 새로고침
      ③ 결산 숫자 — 앱 기록(yearend_records 30명씩) → YearSum.compute(러닝노트와 같은 함수) → yearend_stats_save · 옛 기록을 아직 받는 학생은 「기록 받는 중」(빼 둠)
      ④ 보내기 — [알림톡(정보성)] · [1월 신청 문자(광고)] · 대상 수 · 학생/학부모 번호 수 · 제외 인원과 이유 · 시험 발송(원장 번호 · 경우별 견본) → 확인 → 발송(100명씩)
@@ -336,7 +336,7 @@
     var nog = cand.filter(function (p) { return p.dec.why === 'nograde'; });
     var nl = noLink(), wt = el.filter(function (p) { return p.hub && (!p.hub.rec || !p.hub.ready); }).length, cnt = el.filter(function (p) { return stat(p); }).length;
     var Y = YS();
-    return '<div class="ye-scan"><p><b>앱 반</b> 대상 반 ' + sc.take + '개 · 졸업 반 ' + sc.grad + '개 · 1월 반 ' + sc.jan + '개 · 명단 읽음 ' + sc.done + (sc.err ? ' · <span class="orp-warn">못 읽음 ' + sc.err + '</span>' : '') + '</p>' +
+    return '<div class="ye-scan"><p><b>앱 반</b> 대상 반 ' + sc.take + '개 · 올해 고3 반 ' + sc.grad + '개 · 1월 반 ' + sc.jan + '개 · 명단 읽음 ' + sc.done + (sc.err ? ' · <span class="orp-warn">못 읽음 ' + sc.err + '</span>' : '') + '</p>' +
       '<p><b>학생</b> 그해 대상 반 학생 ' + cand.length + '명 → <b>대상 ' + el.length + '명</b> · 제외 ' + (cand.length - el.length) + '명' +
         (Object.keys(out).length ? ' (' + Object.keys(out).map(function (k) { return esc(Y.WHY[k] || k) + ' ' + out[k]; }).join(' · ') + ')' : '') + '</p>' +
       (nog.length ? '<p><button type="button" class="btn btn--sm btn--ghost" data-ye-why="nograde" aria-expanded="' + (S.showWhy === 'nograde') + '">학년 몰라 뺀 ' + nog.length + '명 보기</button>' +
