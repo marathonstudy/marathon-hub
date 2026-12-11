@@ -32,6 +32,8 @@
   var pollTimer = null;
   var lastRefresh = 0;
   var timers = {};
+  var HIDE_MS = 5 * 60000;          /* 숨긴 창 — 5분 뒤 실시간 끊기(20261211c · DB 부담) */
+  var paused = false, hideTimer = null;
 
   function emit(name, detail) { window.dispatchEvent(new CustomEvent(name, { detail: detail || {} })); }
 
@@ -123,8 +125,17 @@
 
   document.addEventListener('jt:tab', function () { refresh(false); });
 
+  function pauseRealtime() {
+    if (!channel || document.visibilityState === 'visible') return;
+    paused = true;
+    var ch = channel; channel = null; realtimeOk = false;
+    try { if (SB.client.removeChannel) SB.client.removeChannel(ch); else if (ch.unsubscribe) ch.unsubscribe(); } catch (e) { /* 이미 끊김 */ }
+  }
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') refresh(false).then(function () { emit('jt:remote', { table: '*' }); });
+    clearTimeout(hideTimer);
+    if (document.visibilityState !== 'visible') { if (started) hideTimer = setTimeout(pauseRealtime, HIDE_MS); return; }
+    if (paused) { paused = false; startRealtime(); }
+    refresh(false).then(function () { emit('jt:remote', { table: '*' }); });
   });
   window.addEventListener('focus', function () {
     refresh(false).then(function () { emit('jt:remote', { table: '*' }); });
@@ -156,7 +167,8 @@
   window.Sync = {
     refresh: refresh,
     markSkipped: markSkipped,
-    isLive: function () { return realtimeOk; }
+    isLive: function () { return realtimeOk; },
+    isPaused: function () { return paused; }
   };
 
 })();

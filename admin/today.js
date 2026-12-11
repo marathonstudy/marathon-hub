@@ -56,13 +56,16 @@
     st.loading = true;
     st.last = Date.now();
     if (!st.data) $('#tdBody').innerHTML = '<p class="panel__hint">불러오는 중…</p>';
-    Promise.all([sb().rpc('coach_today'), DB.getSettingRow('dashboard').catch(function () { return null; }), loadRecentSent(), loadCare(), loadFails(), loadAppAdmin(), fetchStore(), loadUserLinks()]).then(function (res) {
+    Promise.all([sb().rpc('coach_today'), DB.getSettingRow('dashboard').catch(function () { return null; }), loadRecentSent(), loadCare(), loadFails(), loadAppAdmin(), null, loadUserLinks()]).then(function (res) {
       var r = res[0];
-      st.loading = false;
       if (r.error) throw new Error(r.error.message);
       st.dash = (res[1] && res[1].value) || {};
       st.data = prepare(r.data);
       st.classes = classList(st.data);
+      /* 저장본은 명단을 받은 뒤 이 화면 학생만 (20261211c · 전체 표를 읽지 않음) */
+      return fetchStore().then(function (rows) { res[6] = rows; return res; });
+    }).then(function (res) {
+      st.loading = false;
       /* 저장본이 있으면 그것만 — 앱 서버에 묻지 않는다 (20261106h) */
       var saved = res[6], firstStore = !STORE.on && !!saved && saved.some(function (x) { return x.lite; });
       if (firstStore) { STORE.on = true; try { localStorage.removeItem(CACHE_KEY); } catch (e0) {} }
@@ -270,15 +273,26 @@
   /* ---------- 저장본 (20261106h) ---------- */
   var STORE = { on: false, since: '', busy: {}, rows: {} };
   var COLS = 'student_id,lite,fetched_at,fail_reason,fail_count,updated_at';
+  /* 저장본 — 필요한 열 · 이 화면 학생만(ids 가 없으면 앱 연결된 학생) · 100명씩 차례로 · 두 번째부터는 바뀐 줄만(updated_at) (20261211c) */
+  var STORE_PART = 100;
   function fetchStore(ids) {
     if (!sb() || !sb().from) return Promise.resolve(null);
-    var q;
-    try {
-      q = sb().from('app_records').select(COLS);
-      if (ids) q = q.in('student_id', ids);
-      else if (STORE.since) q = q.gt('updated_at', STORE.since);
-    } catch (e) { return Promise.resolve(null); }
-    return Promise.resolve(q).then(function (r) { return r && !r.error && Array.isArray(r.data) ? r.data : null; }, function () { return null; });
+    var want = ids || liveList().map(function (s) { return s.id; }), since = ids ? '' : STORE.since, out = [], i = 0;
+    if (!want.length) return Promise.resolve([]);
+    var next = function () {
+      if (i >= want.length) return out;
+      var part = want.slice(i, i + STORE_PART), q; i += STORE_PART;
+      try {
+        q = sb().from('app_records').select(COLS).in('student_id', part);
+        if (since) q = q.gt('updated_at', since);
+      } catch (e) { return null; }
+      return Promise.resolve(q).then(function (r) {
+        if (!r || r.error || !Array.isArray(r.data)) return null;
+        out = out.concat(r.data);
+        return next();
+      }, function () { return null; });
+    };
+    return Promise.resolve(next());
   }
   function storeEntry(r) {
     var why = (r && r.fail_reason) || '', at = r && r.fetched_at ? Date.parse(r.fetched_at) : 0;

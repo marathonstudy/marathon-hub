@@ -140,6 +140,8 @@
      · 실패한 묶음만 잠깐 쉬고 한 번 더 · 그래도 실패면 그 묶음은 건너뛰고 다음 묶음(다시 누르면 남은 학생만)
      · 중복 없음 — 서버가 이미 앱 번호가 있는 학생은 만들지 않음(have) · 시간 초과로 실제로는 저장된 묶음도 다시 보내면 have */
   var LINK_PART = 50;
+  /* 묶음 사이 쉼 — 큰 일괄 작업이 DB 를 혼자 쓰지 않게(20261211c) · 시험은 S.pauseMs = 0 */
+  function pause() { return wait(S.pauseMs != null ? S.pauseMs : 400); }
   function makeLinks() {
     var list = noLink();
     if (!list.length || S.busy) return;
@@ -160,7 +162,7 @@
           if (needSql(e2)) throw e2;
           L.fail += part.length; L.failErr = errText(e2); done += part.length; prog();
         });
-      }).then(step);
+      }).then(function () { return pi < parts.length ? pause() : null; }).then(step);
     };
     var made = [];
     Promise.resolve(step()).then(lookup).then(function () {
@@ -182,7 +184,7 @@
         if (i >= ids.length) return null;
         var part = ids.slice(i, i + 60); i += 60;
         S.msg = '앱 기록 받는 중 ' + Math.min(i, ids.length) + ' / ' + ids.length; paint();
-        return appSync({ action: 'refresh', students: part }).then(next);
+        return appSync({ action: 'refresh', students: part }).then(pause).then(next);
       };
       return next();
     }).then(lookup).then(function () {
@@ -214,7 +216,7 @@
           p.sum = s;
           rows.push({ id: r.id, uid: p.uid, total: s.total, streak: s.streak, months: s.months, strong: s.strong, weak: s.weak, jan: !!p.jan, grade: String(p.grade || '').slice(0, 10) });
         });
-        return wait(0).then(next);
+        return pause().then(next);
       });
     };
     Promise.resolve(next()).then(function () {
@@ -222,7 +224,7 @@
       var put = function () {
         if (j >= rows.length) return null;
         var part = rows.slice(j, j + 200); j += 200;
-        return rpc('yearend_stats_save', { p_year: S.year, p_rows: part }).then(function (n) { saved += +n || 0; return put(); });
+        return rpc('yearend_stats_save', { p_year: S.year, p_rows: part }).then(function (n) { saved += +n || 0; return pause(); }).then(put);
       };
       return put();
     }).then(lookup).then(function () {
