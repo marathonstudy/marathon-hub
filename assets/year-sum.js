@@ -181,14 +181,20 @@
     var NS = global.NoteStats, cs = data && Array.isArray(data.classes) ? data.classes : [];
     return cs.some(function (c) { return c && !c.sus && NS && NS.clsLive && NS.clsLive(c.title, c.openDate, c.closeDate, today); });
   }
-  /* 지금 듣는 반이 있나 — 오늘 듣는 반 또는 다음 달(1월) 반 (20261211e · 결산만 보기) */
-  function nowOrNext(data, today) {
-    if (liveClass(data, today)) return true;
-    var y = +String(today).slice(0, 4), m = +String(today).slice(5, 7);
-    if (!y || !m) return false;
-    var nx = (m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0')) + '-01';
-    return liveClass(data, nx);
+  /* 지금 듣는 반 이름 — 오늘 듣는 반 또는 다음 달(1월) 반 · 없으면 '' (20261211e · 20261211f 결산 보기 이름 카드) */
+  function liveTitle(data, day) {
+    var NS = global.NoteStats, cs = data && Array.isArray(data.classes) ? data.classes : [];
+    var c = cs.filter(function (c) { return c && !c.sus && NS && NS.clsLive && NS.clsLive(c.title, c.openDate, c.closeDate, day); })[0];
+    return c ? String(c.title || '') || '반' : '';
   }
+  function nowOrNextTitle(data, today) {
+    var t = liveTitle(data, today);
+    if (t) return t;
+    var y = +String(today).slice(0, 4), m = +String(today).slice(5, 7);
+    if (!y || !m) return '';
+    return liveTitle(data, (m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0')) + '-01');
+  }
+  function nowOrNext(data, today) { return !!nowOrNextTitle(data, today); }
   function bannerHtml(info, next) {
     return '<a class="ye-band" href="' + esc(info.apply) + '" target="_blank" rel="noopener">' +
       '<span class="ye-band__t">🏃 ' + esc(next || '1월') + ' 마라톤으로 이어 달리기</span>' +
@@ -233,7 +239,7 @@
     return list.some(function (s) { return /^\d+$/.test(s) ? s === uid : !!nm && s === nm; });
   }
 
-  global.YearSum = { nowOrNext: nowOrNext, BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords, skipParse: skipParse, skipHit: skipHit,
+  global.YearSum = { nowOrNext: nowOrNext, nowOrNextTitle: nowOrNextTitle, BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords, skipParse: skipParse, skipHit: skipHit,
     ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, ya: ya, linkOf: linkOf,
     bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText };
 })(typeof window !== 'undefined' ? window : globalThis);

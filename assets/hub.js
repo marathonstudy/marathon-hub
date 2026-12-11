@@ -1584,16 +1584,17 @@
     return YE.html;
   }
 
-  /* 결산만 보기 (20261211e) — ?y= 결산 링크로 들어왔고 지금 듣는 반이 없을 때(앱 반 이번 달 · 다음 달 없음 · 코치룸 현강 반 없음)
-     홈은 결산 카드 + 이름 카드(「2026 마라톤」 · 연속 없음) + 「지금까지의 기록은 아래 [달력] · [기록]」 안내만 · 주간 칸 · 연속 · n/5일 · ✕ 없음
-     '' = 평소 화면 · 'wait' = 아직 판단 전(반 정보 · 앱 기록 받는 중) · 그 밖 = 이름 카드에 쓸 반 이름(「2026 마라톤」) */
+  /* 결산 보기 (20261211e → 20261211f) — ?y= 결산 링크로 들어오면 지금 듣는 반이 있든 없든
+     홈은 결산 카드 + 이름 카드(연속 없음) + 「지금까지의 기록은 아래 [달력] · [기록]」 안내만 · 주간 칸 · 연속 · n/5일 · ✕ · 바로가기 없음
+     이름 카드 반 이름 — 지금 듣는 반(코치룸 현강 반 · 앱 반 이번 달 · 다음 달)이 있으면 그 이름 · 없으면 「2026 마라톤」
+     '' = 평소 화면(y 없음) · 'wait' = 아직 반 정보 · 앱 기록 받는 중 · 그 밖 = 이름 카드에 쓸 반 이름 */
   function yearOnly(code, data, loading) {
     yeKeep(code);
     if (!YE.y || !global.YearSum || YE.code !== code || PV) return '';
     if (!MODE.got || loading) return 'wait';
-    if ((MODE.classes || []).some(function (c) { return c && c.kind !== 'online'; })) return '';   /* 코치룸 현강 반이 있으면 평소대로 */
-    if (!data) return '';                                                                      /* 앱 기록을 못 받으면 평소대로 */
-    return YearSum.nowOrNext(data, todayISO()) ? '' : YE.y + ' 마라톤';
+    var hy = (MODE.classes || []).filter(function (c) { return c && c.kind !== 'online' && c.name; })[0];
+    if (hy) return hy.name;
+    return (data && YearSum.nowOrNextTitle ? YearSum.nowOrNextTitle(data, todayISO()) : '') || YE.y + ' 마라톤';
   }
 
   function bootMe() {
@@ -2223,6 +2224,9 @@
       };
       if (/^(notice|week|this-week|thisweek)$/.test(h.view)) { h.view = ''; h.arg = ''; if (nav.on) history.replaceState(null, '', navHash('week')); }
       if (h.view === 'report' && !h.arg) h.view = '';
+      /* 결산 링크(?y=)는 홈(결산 카드)부터 — 현강 학생도 레포트 탭이 아니라 (20261211f) */
+      yeKeep(h.code);
+      if (!h.view && homeOn && YE.y && YE.code === h.code) h.view = 'home';
       /* 문자 · 알림톡 링크(#코드 · ?c=코드 · #코드/report/주차 …)로 들어오면 그 화면을 바로 열고, 뒤로 가면 홈 (20261110b)
          홈을 아래에 한 칸 깔고(replace) 그 화면을 위에(push). 기억한 기기로 /me 만 열면 홈부터 */
       if (nav.on && homeOn && linked && h.view !== 'home') {

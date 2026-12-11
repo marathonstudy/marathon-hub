@@ -166,7 +166,7 @@
       (global.HubShare && !c.preview ? '<span class="gm-hero__sh">' + HubShare.btnHtml('home') + '</span>' : '') +
     '</section>';
   }
-  /* 결산만 보기 이름 카드 (20261211e) — 반 이름 대신 「2026 마라톤」 · 레벨 · 배지만(연속 · 마라톤 N일째 없음) */
+  /* 결산 보기 이름 카드 (20261211e · f) — 지금 반 이름 또는 「2026 마라톤」 · 레벨 · 배지만(연속 · 마라톤 N일째 없음) */
   function yearHeroHtml(label) {
     var c = H.ctx, st = c.student || {}, lv = H.g ? H.g.level : G().levelOf(0);
     var role = c.role ? (c.role === 'student' ? '학생용' : '학부모용') : '';
@@ -408,7 +408,7 @@
     if (mbIn) mb.parentNode.removeChild(mb);           /* 다시 그릴 때 고르기 줄이 지워지지 않게 잠깐 떼어 둔다 */
     /* 20261210c — 맨 위 칸(러닝노트 「N년 결산」 · ?y= 로 들어왔을 때만 · hub.js yearTop) — 다시 그려도 그대로 */
     var topHtml = function () { try { return (H.ctx.topHtml && H.ctx.topHtml()) || ''; } catch (e) { return ''; } };
-    /* 20261211e — 결산만 보기(?y= · 지금 듣는 반 없음): 결산 카드 + 이름 카드(지난 반이면 「2026 마라톤」 · 연속 없음) + 안내 한 줄 · 주간 칸 · n/5일 · ✕ 없음 · 탭은 그대로 */
+    /* 20261211f — 결산 보기(?y= · 지금 반 있든 없든): 결산 카드 + 이름 카드(지금 반 이름 · 없으면 「2026 마라톤」 · 연속 없음) + 안내 한 줄 · 주간 칸 · n/5일 · ✕ · 바로가기 없음 · 탭은 그대로 */
     var yo = '';
     try { yo = H.ctx.yearOnly ? H.ctx.yearOnly(H.data, H.loading) || '' : ''; } catch (e) { yo = ''; }
     if (yo) {
