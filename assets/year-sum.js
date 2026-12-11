@@ -34,7 +34,7 @@
   function classInfo(c, year, today) {
     var t = String((c && c.title) || ''), open = valid(c && c.open) ? c.open : '', close = valid(c && c.close) ? c.close : '';
     today = valid(today) ? today : kst();
-    var out = { take: false, grad: false, mixed: false, jan: false, lvl: '', at: '', why: '' };
+    var out = { take: false, grad: false, mixed: false, jan: false, now: false, lvl: '', at: '', why: '' };
     if (!t) return out;
     if (/영어|수학|과학|사회|한국사|english|math/i.test(t)) { out.why = 'subject'; return out; }
     var a = year + '-01-01', z = year + '-12-31', ty = /(20\d{2})/.exec(t);
@@ -55,6 +55,10 @@
     if (fin || g3 || exam || (nsu && !pre3) || (pre3 && janFeb)) { out.grad = true; out.why = 'grad'; return out; }
     if (!managed) { out.why = 'other'; return out; }
     out.take = true; out.mixed = pre3 && nsu;
+    /* 지금 수강 중 — 이번 달 월별 마라톤(이름 달 = 이번 달 · 이번 해) · 썸머 · 윈터는 날짜가 이번 달에 걸침 (20261211g · 결산 「지금 수강 중」 제외) */
+    var ms = today.slice(0, 7) + '-01', me = today.slice(0, 7) + '-31', cy = +today.slice(0, 4);
+    var cover = (open || close) ? (!open || open <= me) && (!close || close >= ms) : false;
+    out.now = m ? m === +today.slice(5, 7) && ((open || close) ? cover : ty ? +ty[1] === cy : year === cy) : cover;
     out.lvl = out.mixed ? 'mixed' : pre3 || /중등|중\s*[1-3]|(예비\s*)?고\s*[12]/.test(rest) ? 'ok' : '';
     out.why = out.mixed ? 'mixed' : 'take';
     return out;
