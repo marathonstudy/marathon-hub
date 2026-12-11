@@ -370,6 +370,8 @@
   var fields = Store.getFieldDefs('student');
   var classFields = Store.getFieldDefs('class');
   var collapsed = {};
+  var YE_GROUP = '🏁 결산 전용(지난 수강생)';     /* 결산 링크로 생긴 학생 — 맨 아래 · 접힘 (20261211d) */
+  collapsed[YE_GROUP] = true;
   var filterText = '';
   var filterClass = '';
   var showArchived = false;
@@ -523,7 +525,7 @@
 
   function render() {
     var visible = sortStudents(students).filter(matches);
-    var active = students.filter(function (s) { return !Store.isGone(s); });
+    var active = students.filter(function (s) { return !Store.isGone(s) && !Store.isYearendOnly(s); });
 
     $('#brandCount').textContent = '학생 ' + active.length + '명';
     $('#rosterHint').textContent = (filterText || filterClass) && students.length
@@ -551,13 +553,14 @@
     var groups = [];
     var index = {};
     visible.forEach(function (s) {
-      var key = Store.isGone(s) ? ARCHIVE_GROUP : ((s.className || '').trim() || '(반 없음)');
+      var key = Store.isGone(s) ? ARCHIVE_GROUP : Store.isYearendOnly(s) ? YE_GROUP : ((s.className || '').trim() || '(반 없음)');
       if (!(key in index)) { index[key] = groups.length; groups.push({ name: key, rows: [] }); }
       groups[index[key]].rows.push(s);
     });
     /* 퇴원 묶음은 맨 아래 */
     groups.sort(function (a, b) {
-      return (a.name === ARCHIVE_GROUP) - (b.name === ARCHIVE_GROUP);
+      var w = function (g) { return g.name === ARCHIVE_GROUP ? 2 : g.name === YE_GROUP ? 1 : 0; };
+      return w(a) - w(b);
     });
 
     var frag = document.createDocumentFragment();
@@ -584,7 +587,7 @@
         tag.title = '반 관리에서 보관한 반 — 작성 · 「오늘」 등 반 목록에는 나오지 않습니다';
         head.querySelector('.class-head__name').after(tag);
       }
-      if (g.name !== ARCHIVE_GROUP && g.name !== '(반 없음)' && g.rows.length) {
+      if (g.name !== ARCHIVE_GROUP && g.name !== '(반 없음)' && g.name !== YE_GROUP && g.rows.length) {
         /* 반 이름 옆 [반 전체에 웰컴 안내] (welcome.js · 받는 사람 · 「아직 앱 링크 연결 안 된 학생만」 · 20261101e) */
         var hrow = document.createElement('div');
         hrow.className = 'class-headrow';
@@ -720,6 +723,7 @@
     Store.getClasses().forEach(function (c) { collapsed[c.name] = true; });
     collapsed['(반 없음)'] = true;
     collapsed[ARCHIVE_GROUP] = true;
+    collapsed[YE_GROUP] = true;
   }
 
   function refreshClassOptions() {

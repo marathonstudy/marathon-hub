@@ -65,6 +65,7 @@
       leftOn: (r.left_on !== undefined && (hasLeft = true)) ? String(r.left_on || '').slice(0, 10) : '',
       startOn: (r.start_on !== undefined && (hasStart = true)) ? String(r.start_on || '').slice(0, 10) : '',
       sortOrder: r.sort_order || 0,
+      yearendOnly: !!r.yearend_only,          /* 결산 링크로 생긴 지난 수강생(migration-156) — 현강 화면에서 뺌 */
       createdAt: r.created_at,
       updatedAt: r.updated_at || ''
     };
@@ -293,9 +294,9 @@
       c.from('snippets').select('*').order('sort_order'),
       c.from('field_defs').select('*').order('sort_order'),
       c.from('class_info').select('*'),
-      c.from('student_links').select('*'),
+      c.from('student_links').select('student_id,hub_code,student_code,student_issued_at,app_share_code,hub_issued_at,app_code_updated_at'),   /* fromDbLink 이 쓰는 열만 (20261211d) */
       c.from('published').select('week_start,student_id,visible,published_at'),
-      c.from('sent').select('*'),
+      c.from('sent').select('week_start,student_id,sent_at,via,sent_by'),
       c.from('week_meta').select('*'),
       /* 마지막으로 손댄 주차. 로그인하면 이 주차를 연다. */
       c.from('entries').select('week_start,updated_at').order('updated_at', { ascending: false }).limit(1),

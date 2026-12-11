@@ -130,7 +130,7 @@
     var c = sb();
     if (!c || !c.from) return Promise.resolve();
     var q;
-    /* 칸 이름을 고르지 않고 * 로 — 102 전(app_user_id 없음)에도 오류 없이 빈 값 */
+    /* 칸 이름을 고르지 않고 * 로 — 102 전(app_user_id 없음)에도 오류 없이 빈 값 · 1000줄 넘어도 sb-page.js 가 끝까지 (20261211d) */
     try { q = c.from('student_links').select('*'); } catch (e) { return Promise.resolve(); }
     return Promise.resolve(q).then(function (r) {
       var m = {};

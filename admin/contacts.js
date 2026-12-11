@@ -25,7 +25,7 @@
   function mobile(d) { return /^01[016789]\d{7,8}$/.test(d); }
 
   function parse(text) {
-    var active = Store.getStudents().filter(function (s) { return !s.archived; });
+    var active = Store.getStudents().filter(function (s) { return !s.archived && !Store.isYearendOnly(s); });
     var byName = {};
     active.forEach(function (s) { var k = String(s.name || '').replace(/\s+/g, ''); (byName[k] = byName[k] || []).push(s); });
     var out = { ok: [], same: [], bad: [], none: [], twin: [], full: [] };

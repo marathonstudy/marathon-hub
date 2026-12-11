@@ -882,6 +882,8 @@
     }
     return s.first || nextLessonDate(cls, from);
   }
+  /* 결산 전용(지난 수강생 · migration-156) — 결산 · 러닝노트 링크만 · 현강 화면 목록에서는 뺌 (20261211d) */
+  function isYearendOnly(s) { return !!s && !!s.yearendOnly && !isGone(s); }
   function isGone(s) { return !!s && (!!s.archived || (!!s.leftOn && todayISO() > s.leftOn)); }
   function activeStudents(week) {
     return getStudents().filter(function (s) { return isActiveOn(s, week); });
@@ -1684,6 +1686,7 @@
     isActiveOn: isActiveOn,
     loginBlock: loginBlock, startOf: startOf, joinedOf: joinedOf, kstDay: kstDay, inLesson: inLesson, isNew: isNew, nextLessonDate: nextLessonDate, defaultStartDate: defaultStartDate,
     isGone: isGone,
+    isYearendOnly: isYearendOnly,
     lessonDayOf: lessonDayOf,
     saveStudents: saveStudents,
     upsertStudent: upsertStudent,

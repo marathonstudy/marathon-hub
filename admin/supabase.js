@@ -27,7 +27,9 @@
         autoRefreshToken: true,
         detectSessionInUrl: false,
         storageKey: STORAGE_KEY
-      }
+      },
+      /* 1000줄 넘는 표도 끝까지 — 여러 줄 읽기는 1000줄씩 나눠 받아 합침(sb-page.js · 20261211d) */
+      global: global.SBPage && typeof global.fetch === 'function' ? { fetch: global.SBPage.make(global.fetch.bind(global)) } : {}
     });
     return client;
   }
