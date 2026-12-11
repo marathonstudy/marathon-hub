@@ -166,6 +166,19 @@
       (global.HubShare && !c.preview ? '<span class="gm-hero__sh">' + HubShare.btnHtml('home') + '</span>' : '') +
     '</section>';
   }
+  /* 결산만 보기 이름 카드 (20261211e) — 반 이름 대신 「2026 마라톤」 · 레벨 · 배지만(연속 · 마라톤 N일째 없음) */
+  function yearHeroHtml(label) {
+    var c = H.ctx, st = c.student || {}, lv = H.g ? H.g.level : G().levelOf(0);
+    var role = c.role ? (c.role === 'student' ? '학생용' : '학부모용') : '';
+    return '<section class="gm-hero gm-hero--year" id="gmHero" aria-label="' + esc((st.name || '') + ' 학생 카드') + '">' +
+      '<img class="gm-hero__ava" src="' + esc((c.base || '../assets/chars/') + 'maratoni.png') + '" alt="마라토니" width="84" height="84">' +
+      '<div class="gm-hero__t">' +
+        '<p class="gm-hero__k">' + esc([role, label].filter(Boolean).join(' · ')) + '</p>' +
+        '<b class="gm-hero__n">' + esc(st.name || '') + '</b>' +
+        '<p class="gm-hero__l num">🏆 Lv.' + (lv.i + 1) + ' ' + esc(lv.name) + '</p>' +
+        '<p class="gm-hero__c num"><span id="gmHeroBadge">⭐ 배지 ' + badgeTxt() + '</span></p>' +
+      '</div></section>';
+  }
   function frontHtml() {
     if (H.loading || !H.data) return runHtml();                       /* 불러오는 중 · 실패 · 연결 안 됨 — 예전 안내 그대로 */
     return safe('front', function () { return '<div class="gm-sum" id="gmSum">' + H.ctx.front(H.data) + '</div>'; });
@@ -395,6 +408,18 @@
     if (mbIn) mb.parentNode.removeChild(mb);           /* 다시 그릴 때 고르기 줄이 지워지지 않게 잠깐 떼어 둔다 */
     /* 20261210c — 맨 위 칸(러닝노트 「N년 결산」 · ?y= 로 들어왔을 때만 · hub.js yearTop) — 다시 그려도 그대로 */
     var topHtml = function () { try { return (H.ctx.topHtml && H.ctx.topHtml()) || ''; } catch (e) { return ''; } };
+    /* 20261211e — 결산만 보기(?y= · 지금 듣는 반 없음): 결산 카드 + 이름 카드(지난 반이면 「2026 마라톤」 · 연속 없음) + 안내 한 줄 · 주간 칸 · n/5일 · ✕ 없음 · 탭은 그대로 */
+    var yo = '';
+    try { yo = H.ctx.yearOnly ? H.ctx.yearOnly(H.data, H.loading) || '' : ''; } catch (e) { yo = ''; }
+    if (yo) {
+      ['panelAna', 'hubBadgeTop'].forEach(function (id) { var x = document.getElementById(id); if (x && x.innerHTML) x.innerHTML = ''; });
+      H.host.innerHTML = '<div class="gm-home gm-home--year">' + topHtml() +
+        (yo === 'wait' ? '<p class="gm-ye-wait" id="gmYeWait">불러오는 중…</p>' : yearHeroHtml(yo) +
+          '<p class="gm-ye-more" id="gmYeMore">지금까지의 기록은 아래 <b>[달력]</b> · <b>[기록]</b>에서 볼 수 있어요</p>') + '</div>';
+      var hb0 = document.getElementById('hubBar'); if (hb0) hb0.hidden = true;
+      if (mbIn) { var hd0 = document.getElementById('hubHead'); if (hd0 && hd0.parentNode) hd0.parentNode.insertBefore(mb, hd0.nextSibling); }   /* 고르기 줄은 맨 위로 돌려 둠 */
+      return;
+    }
     var modeSlot = H.ctx.mode && H.ctx.mode() && H.ctx.mode().both ? '<div id="gmModeSlot" class="gm-mode-slot"></div>' : '';
     /* 20261204f — 온라인(학생 · 학부모 같게): 현강 화면 틀 ① 원형 3개 ② 이번 주 ③ 날짜별 달력 → 겹치는 「완주 현황 · n월 한눈에」 카드는 달력 아래 접어 둠 → ④ 앱 링크 카드
        → ⑤ 레벨 · 연속(프로필) · 배지 · 완주증 · 학습 분석(지문 장악 · 오답정리) · 능력치 — 지우지 않고 아래로 · 현강 학생 화면은 그대로 */

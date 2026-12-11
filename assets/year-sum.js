@@ -181,6 +181,14 @@
     var NS = global.NoteStats, cs = data && Array.isArray(data.classes) ? data.classes : [];
     return cs.some(function (c) { return c && !c.sus && NS && NS.clsLive && NS.clsLive(c.title, c.openDate, c.closeDate, today); });
   }
+  /* 지금 듣는 반이 있나 — 오늘 듣는 반 또는 다음 달(1월) 반 (20261211e · 결산만 보기) */
+  function nowOrNext(data, today) {
+    if (liveClass(data, today)) return true;
+    var y = +String(today).slice(0, 4), m = +String(today).slice(5, 7);
+    if (!y || !m) return false;
+    var nx = (m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0')) + '-01';
+    return liveClass(data, nx);
+  }
   function bannerHtml(info, next) {
     return '<a class="ye-band" href="' + esc(info.apply) + '" target="_blank" rel="noopener">' +
       '<span class="ye-band__t">🏃 ' + esc(next || '1월') + ' 마라톤으로 이어 달리기</span>' +
@@ -206,7 +214,7 @@
             '<p class="ye-n"><b class="num">' + sum.monthsN + '<small>달</small></b><span>함께한 달</span></p></div>' + ab +
           '<ol class="ye-bars" aria-label="달마다 낸 날">' + bars + '</ol>'
         : '<p class="ye-none">' + sum.year + '년 기록을 모으는 중이에요</p>') +
-      '<p class="ye-foot">숙제를 낸 평일만 셌어요 · 아래는 지금 러닝노트예요</p></section>';
+      '<p class="ye-foot">숙제를 낸 평일만 셌어요<span class="ye-foot__now"> · 아래는 지금 러닝노트예요</span></p></section>';
   }
 
   /* 보내지 않을 사람(직원 등) — 설정값(서버 app_settings) · 이름 또는 앱 학생번호 · 줄 · 쉼표로 나눔 · 띄어쓰기 무시 · 겹침 없음 · 100개까지 */
@@ -225,7 +233,7 @@
     return list.some(function (s) { return /^\d+$/.test(s) ? s === uid : !!nm && s === nm; });
   }
 
-  global.YearSum = { BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords, skipParse: skipParse, skipHit: skipHit,
+  global.YearSum = { nowOrNext: nowOrNext, BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords, skipParse: skipParse, skipHit: skipHit,
     ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, ya: ya, linkOf: linkOf,
     bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText };
 })(typeof window !== 'undefined' ? window : globalThis);

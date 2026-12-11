@@ -1584,6 +1584,18 @@
     return YE.html;
   }
 
+  /* 결산만 보기 (20261211e) — ?y= 결산 링크로 들어왔고 지금 듣는 반이 없을 때(앱 반 이번 달 · 다음 달 없음 · 코치룸 현강 반 없음)
+     홈은 결산 카드 + 이름 카드(「2026 마라톤」 · 연속 없음) + 「지금까지의 기록은 아래 [달력] · [기록]」 안내만 · 주간 칸 · 연속 · n/5일 · ✕ 없음
+     '' = 평소 화면 · 'wait' = 아직 판단 전(반 정보 · 앱 기록 받는 중) · 그 밖 = 이름 카드에 쓸 반 이름(「2026 마라톤」) */
+  function yearOnly(code, data, loading) {
+    yeKeep(code);
+    if (!YE.y || !global.YearSum || YE.code !== code || PV) return '';
+    if (!MODE.got || loading) return 'wait';
+    if ((MODE.classes || []).some(function (c) { return c && c.kind !== 'online'; })) return '';   /* 코치룸 현강 반이 있으면 평소대로 */
+    if (!data) return '';                                                                      /* 앱 기록을 못 받으면 평소대로 */
+    return YearSum.nowOrNext(data, todayISO()) ? '' : YE.y + ' 마라톤';
+  }
+
   function bootMe() {
     if (PV) { APP.p = null; RN.p = null; RN.list = []; }                  /* 코치룸 미리보기 — 열 때마다 과제 기록 · 고친 값을 새로 (20261031j) */
     fromQuery();
@@ -1659,7 +1671,7 @@
          현강과 온라인을 둘 다 들으면 현강 기준(모든 탭) · 112 전이거나 못 읽으면 예전 그대로 */
       /* 20261118b — 현강 · 온라인 둘 다 다니면 맨 위 [🏫 현강] [💻 온라인] 고르기(기본 = 최근 활동 쪽 · 고른 것은 이 기기에 기억)
          미리보기(코치룸)도 같은 답(migration-120 staff_hub_class_mode — 예전에는 미리보기가 반 종류를 못 받아 늘 현강으로 보였다) */
-      MODE = { online: false, classes: [], both: false, pick: '' };
+      MODE = { online: false, classes: [], both: false, pick: '', got: false };
       var MKEY = 'mh.hub.mode.' + String(h.code || '').slice(-8);
       function modeRecent(m) { var o = String(m.online_last || ''), c = String(m.hyun_last || ''); return o && (!c || o >= c) ? 'online' : 'class'; }
       function modeSaved() { if (PV) return MODE.mem || ''; try { var v = localStorage.getItem(MKEY); return v === 'online' || v === 'class' ? v : ''; } catch (e) { return ''; } }
@@ -1692,12 +1704,15 @@
         drawModeBar();
         if (on) { loadOnst(); applyOnline(); } else if (MODE.applied) unapplyOnline();
       }
+      /* 반 정보를 받으면(못 받아도) 결산 보기 판단 — 홈 다시 그림 (20261211e) */
+      var modeGot = function () { var w = !MODE.got; MODE.got = true; if (w && YE.y && global.HubHome && HubHome.refresh) HubHome.refresh(); };
       rpc('hub_class_mode', { p_code: h.code }).then(function (m) {
-        if (!m || !m.ok) return;
+        if (!m || !m.ok) { modeGot(); return; }
         MODE.classes = m.classes || []; MODE.both = !!m.both;
+        Promise.resolve().then(modeGot);
         /* 서버가 미리 계산해 둔 요약(migration-119 hub_online_stats · 본인 것만 · 앱 기준만) — 홈 카드 인증 일 · 연속은 이 값 (없으면 기록으로 계산) */
         setMode(MODE.both ? (modeSaved() || modeRecent(m)) : (m.online ? 'online' : 'class'), false);
-      }, function () {});
+      }, modeGot);
       $('#hubName').textContent = (st.name || '') + ' 학생의 러닝노트';
       $('#hubMeta').textContent = [st.class_name, st.school, st.grade].filter(Boolean).join(' · ');
       renderDday(d.exam, (st.name || '') + ' 학생');
@@ -2053,6 +2068,12 @@
             return { url: safeUrl(a.share_url), name: nowM() };
           },
           topHtml: function () { return yearTop(h.code); },                        /* 20261210c — ?y=2026 이면 맨 위 「2026 결산」 */
+          yearOnly: function (data, loading) {                                      /* 20261211e — 지금 듣는 반 없는 결산 보기 */
+            var y = yearOnly(h.code, data, loading);
+            var meta = $('#hubMeta');
+            if (meta && y && y !== 'wait') meta.textContent = [y, st.school, st.grade].filter(Boolean).join(' · ');
+            return y;
+          },
           afterPaint: function (root) { ringGrad(); animateRings(root); },   /* 학부모 링크는 요약 카드 (20261117c) */   /* 온라인 마라톤 완주 현황 카드 (20261117a) */
           mode: function () { return MODE; },
           placeMode: function () { placeModeBar(); },
