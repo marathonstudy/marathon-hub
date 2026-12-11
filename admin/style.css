@@ -5526,4 +5526,6 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .ye-sms { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0; font-size: 13px; }
 .ye-sms label { display: flex; align-items: center; gap: 4px; }
 .ye-sms .input { min-width: 0; width: 13em; max-width: 100%; }
+.ye-skip { margin: 14px 0 6px; }
+.ye-skip textarea { display: block; width: 100%; max-width: 24em; margin: 4px 0 6px; font-size: 13px; resize: vertical; }
 .ye-sms small { flex-basis: 100%; }

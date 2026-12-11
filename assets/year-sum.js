@@ -72,7 +72,7 @@
     if (n) return n[1] <= '3' ? 'n' + n[1] : 'unknown';
     return 'unknown';
   }
-  var WHY = { grad: '올해 고3 반', nsu: '학년 N수 · 재수 · 졸업', g3: '학년 고3(졸업)', nograde: '학년 모름', mixed: '[예비고3·N수] 반 — 예비고3 아님', nohw: '그해 낸 숙제 없음', none: '대상 반 없음' };
+  var WHY = { staff: '직원 · 제외 명단', grad: '올해 고3 반', nsu: '학년 N수 · 재수 · 졸업', g3: '학년 고3(졸업)', nograde: '학년 모름', mixed: '[예비고3·N수] 반 — 예비고3 아님', nohw: '그해 낸 숙제 없음', none: '대상 반 없음' };
   /* 학생 하나 — { classes:[classInfo], grade } → { ok, why }
      ① 대상 반 없음 → none  ② 올해 고3 반 → grad
      ③ 학년 표시가 있는 대상 반 중 마지막(시작이 늦은) 반: 포함 학년이면 대상(학년 칸 안 봄)
@@ -209,7 +209,23 @@
       '<p class="ye-foot">숙제를 낸 평일만 셌어요 · 아래는 지금 러닝노트예요</p></section>';
   }
 
-  global.YearSum = { BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords,
+  /* 보내지 않을 사람(직원 등) — 설정값(서버 app_settings) · 이름 또는 앱 학생번호 · 줄 · 쉼표로 나눔 · 띄어쓰기 무시 · 겹침 없음 · 100개까지 */
+  function skipParse(v) {
+    var a = Array.isArray(v) ? v : String(v == null ? '' : v).split(/[\n,;·]+/), seen = {}, out = [];
+    a.forEach(function (x) {
+      var s = String(x == null ? '' : x).replace(/\s+/g, '').replace(/[<>"]/g, '').slice(0, 40);
+      if (s && !seen[s] && out.length < 100) { seen[s] = 1; out.push(s); }
+    });
+    return out;
+  }
+  /* 학생 p { uid, name } 이 명단에 있나 — 숫자만이면 앱 학생번호 · 아니면 이름(띄어쓰기 무시) */
+  function skipHit(p, list) {
+    if (!p || !list || !list.length) return false;
+    var nm = String(p.name || '').replace(/\s+/g, ''), uid = String(p.uid == null ? '' : p.uid);
+    return list.some(function (s) { return /^\d+$/.test(s) ? s === uid : !!nm && s === nm; });
+  }
+
+  global.YearSum = { BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords, skipParse: skipParse, skipHit: skipHit,
     ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, ya: ya, linkOf: linkOf,
     bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText };
 })(typeof window !== 'undefined' ? window : globalThis);
