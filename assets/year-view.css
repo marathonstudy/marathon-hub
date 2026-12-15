@@ -64,6 +64,8 @@
 .yk-b small { display: block; font-size: 11px; color: #8C8C96; margin-bottom: 2px; }
 .yk-b--me { background: #F4F9F6; margin-right: 18px; }
 .yk-b--t { background: #FFF4DB; margin-left: 18px; }
+.yk-b--ai { background: #F1EDFF; }      /* 20261215d — 마라톤 코치(앱 마라토니 코멘트) */
+.yk-b { white-space: pre-line; }
 .yk-more { margin: 10px 0 0; }
 .yk-more summary { cursor: pointer; font-size: 13px; color: #45338A; font-weight: 700; margin-bottom: 8px; }
 

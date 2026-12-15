@@ -256,44 +256,91 @@
     return ' · 기록 받음 ' + F.got + '명' + (F.fail ? ' · 못 받은 ' + F.fail + '명(③을 다시 누르면 남은 학생만 이어서)' : '') +
       (F.slow ? ' · 옛 기록이 필요한 ' + F.slow + '명은 5분 자동 동기화 차례 맨 앞으로' + (F.rushErr ? '(못 함 — ' + F.rushErr + ')' : '') : '') + sh;
   }
+  /* 20261215d — 「선생님과 주고받은 말」 글 다시 받기: 앱 기록에 새 규칙 표시(data.tv 2 · app-sync 20261215d)가 없는 학생만
+       · 지금 수강 중 · 1월 반 · 이미 보냄은 빼고 · 지금 보낼 수 있는 학생 먼저 · [새로고침] 5명씩 · 묶음 사이 0.5초 · 「피드백 다시 받는 중 n / m명」
+       · 첫 묶음 뒤 아무도 표시가 없으면(app-sync 배포 전) 멈춤 · 다 돈 뒤 다시 읽어 셈 · 아직 없는 학생은 ③을 다시 누르면 그 학생만 */
+  function talkNeed(list) {
+    return list.filter(function (p) { return p.hub && p.hub.id && p.hub.rec && p.tv === false && !p.now && !p.jan && !ktSent(p); })
+      .sort(function (a, b) { return (whyOf(a) === '' ? 0 : 1) - (whyOf(b) === '' ? 0 : 1); });
+  }
+  function talkText() {
+    var T = S.talk;
+    if (!T) return '';
+    var s = ' · 선생님과 주고받은 말이 있는 결산 대상 ' + T.send + '명(지금 보낼 수 있는 ' + T.sendAll + '명 중 · 그해 기록 있는 학생 전체로는 ' + T.n + ' / ' + T.all + '명)';
+    if (T.nodeploy) s += ' · 피드백 다시 받기 멈춤(app-sync 함수 새 버전 배포 전)';
+    else if (T.tried) s += ' · 피드백 다시 받음 ' + (T.tried - T.left) + '명' + (T.left ? ' · 못 받은 ' + T.left + '명(③을 다시 누르면 남은 학생만)' : '');
+    return s;
+  }
   function count() {
     if (S.busy || !eligible().some(function (p) { return p.hub; })) return;
-    var Y = YS(), t = today(), i = 0, saved = 0, rows = [], list = [], by = {}, talkN = 0, talkAll = 0;
+    var Y = YS(), t = today(), saved = 0, rows = {}, list = [], by = {};
     S.busy = 'count'; paint();
-    var next = function () {
-      if (i >= ids.length) return null;
-      var part = ids.slice(i, i + 30); i += 30;
-      S.msg = '결산 숫자 세는 중 ' + Math.min(i, ids.length) + ' / ' + ids.length; paint();
-      return rpc('yearend_records', { p_ids: part }).then(function (recs) {
-        (recs || []).forEach(function (r) {
-          var p = by[r.id]; if (!p) return;
-          var data = r.data || {}; if (r.old) data = Object.assign({}, data, { old: r.old });
-          var s = Y.compute(data, S.year, t);
-          p.sum = s;
-          if (s.total > 0) { talkAll++; if (Y.hasTalk && Y.hasTalk(data, S.year, t)) talkN++; }   /* 결산 화면 「선생님과 주고받은 말」이 나오는 학생 (20261215c · 이름 없이 숫자만) */
-          rows.push({ id: r.id, uid: p.uid, total: s.total, streak: s.streak, months: s.months, strong: s.strong, weak: s.weak, jan: !!p.jan, grade: String(p.grade || '').slice(0, 10) });
+    var read = function (ids, label) {
+      var i = 0;
+      var next = function () {
+        if (i >= ids.length) return null;
+        var part = ids.slice(i, i + 30); i += 30;
+        S.msg = label + Math.min(i, ids.length) + ' / ' + ids.length; paint();
+        return rpc('yearend_records', { p_ids: part }).then(function (recs) {
+          (recs || []).forEach(function (r) {
+            var p = by[r.id]; if (!p) return;
+            var data = r.data || {}; if (r.old) data = Object.assign({}, data, { old: r.old });
+            var s = Y.compute(data, S.year, t);
+            p.sum = s;
+            p.tv = +(r.data && r.data.tv) >= 2;
+            p.talk = s.total > 0 && !!(Y.hasTalk && Y.hasTalk(data, S.year, t));   /* 결산 화면 「선생님과 주고받은 말」이 나오는지 (이름 없이 숫자만 셈) */
+            rows[r.id] = { id: r.id, uid: p.uid, total: s.total, streak: s.streak, months: s.months, strong: s.strong, weak: s.weak, jan: !!p.jan, grade: String(p.grade || '').slice(0, 10) };
+          });
+          return pause().then(next);
         });
-        return pause().then(next);
+      };
+      return Promise.resolve(next());
+    };
+    var talkFix = function () {
+      var need = talkNeed(list), T = S.talkRun = { tried: need.length, left: 0, nodeploy: false };
+      if (!need.length) return null;
+      var i = 0, first = true;
+      var step = function () {
+        if (i >= need.length) return null;
+        var part = need.slice(i, i + FETCH_PART); i += FETCH_PART;
+        S.msg = '피드백 다시 받는 중 ' + Math.min(i, need.length) + ' / ' + need.length + '명'; paint();
+        var ids = part.map(function (p) { return p.hub.id; });
+        return appSync({ action: 'refresh', students: ids }).then(function () { return wait(S.fetchPauseMs != null ? S.fetchPauseMs : 500); }).then(function () {
+          if (!first) return step();
+          first = false;
+          return read(ids, '피드백 확인 ').then(function () {
+            if (part.some(function (p) { return p.tv; })) return step();
+            T.nodeploy = true; T.tried = 0; return null;                  /* 새 표시가 하나도 없음 — 함수 배포 전 · 나머지는 건너뜀 */
+          });
+        });
+      };
+      return Promise.resolve(step()).then(function () {
+        if (T.nodeploy) return null;
+        return read(need.map(function (p) { return p.hub.id; }), '피드백 받은 학생 다시 세는 중 ').then(function () {
+          T.left = need.filter(function (p) { return !p.tv; }).length;
+        });
       });
     };
-    var ids = [];
-    S.share = null;
+    S.share = null; S.talk = null; S.talkRun = null;
     fetchRecs().then(function () { return shareFix().catch(function () { /* 토큰 채우기를 못 해도 숫자 셈은 그대로 */ }); }).then(function () {
       list = eligible().filter(function (p) { return p.hub && p.hub.rec; });
       list.forEach(function (p) { by[p.hub.id] = p; });
-      ids = Object.keys(by);
-      return next();
+      return read(Object.keys(by), '결산 숫자 세는 중 ');
     }).then(function () {
-      var j = 0;
+      return Promise.resolve(talkFix()).catch(function () { /* 피드백을 못 받아도 숫자 셈은 그대로 */ });
+    }).then(function () {
+      var all = Object.keys(rows).map(function (k) { return rows[k]; }), j = 0;
       var put = function () {
-        if (j >= rows.length) return null;
-        var part = rows.slice(j, j + 200); j += 200;
+        if (j >= all.length) return null;
+        var part = all.slice(j, j + 200); j += 200;
         return rpc('yearend_stats_save', { p_year: S.year, p_rows: part }).then(function (n) { saved += +n || 0; return pause(); }).then(put);
       };
       return put();
     }).then(lookup).then(function () {
-      S.talk = { n: talkN, all: talkAll };
-      S.busy = ''; S.msg = '결산 숫자를 셌어요 · ' + saved + '명 저장 · 선생님과 주고받은 말이 있는 학생 ' + talkN + '명(그해 기록 있는 ' + talkAll + '명 중)' + fetchText(); S.pick = {}; defaultPick(); paint(); toast(S.msg, S.fetch && S.fetch.fail ? 'bad' : 'good');
+      var has = list.filter(function (p) { return p.sum && p.sum.total > 0; }), send = list.filter(function (p) { return whyOf(p) === ''; });
+      var R = S.talkRun || {};
+      S.talk = { n: has.filter(function (p) { return p.talk; }).length, all: has.length, send: send.filter(function (p) { return p.talk; }).length, sendAll: send.length, tried: R.tried || 0, left: R.left || 0, nodeploy: !!R.nodeploy };
+      S.busy = ''; S.msg = '결산 숫자를 셌어요 · ' + saved + '명 저장' + talkText() + fetchText(); S.pick = {}; defaultPick(); paint(); toast(S.msg, S.fetch && S.fetch.fail ? 'bad' : 'good');
     }, function (e) { S.busy = ''; S.msg = '결산 숫자를 세지 못했어요 — ' + errText(e); paint(); toast(S.msg, 'bad'); });
   }
 

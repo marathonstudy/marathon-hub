@@ -161,7 +161,7 @@
     var day = function (v) { var t = Date.parse(String(v || '')); return isNaN(t) ? '' : new Date(t + 9 * 3600000).toISOString().slice(0, 10); };
     var s = function (v) { return typeof v === 'string' && v.trim() !== ''; };
     var inY = function (d) { return d && d >= a && d <= z; };
-    if ([].concat(o.history || [], data.history || data.recent || []).some(function (h) { return h && (s(h.fb) || s(h.msg)) && inY(day(h.submittedAt)); })) return true;
+    if ([].concat(o.history || [], data.history || data.recent || []).some(function (h) { return h && (s(h.fb) || s(h.ai) || s(h.msg)) && inY(day(h.submittedAt)); })) return true;     /* 20261215d — 마라토니 코멘트(ai)도 */
     return (Array.isArray(data.fb) ? data.fb : []).some(function (x) { return x && s(x.t) && inY(String(x.at || '').slice(0, 10)); });
   }
   /* 알림톡 변수에 광고로 보일 말이 있는지(이름 · 강점 · 보완) */

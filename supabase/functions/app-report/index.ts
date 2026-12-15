@@ -157,13 +157,29 @@ export function susOf(rec: Any): boolean {
 /* 20261121a — 「숙제 한 건」 카드 · 하루 활동 타임라인(러닝노트 · 그 학생 링크로만) — app-sync 와 같은 사본(시험 e2e150 · e2e157)
    wa · tc = 오답정리 · 지문 장악 점수(wrongAnswerScore · textComprehensionScore · 0~100 · 숫자일 때만) · g = 채점 끝(status graded · 점수가 비면 「채점 전」 판단용)
    rj = 지금 반려 상태(status rejected · 반려 사유 글은 받지 않음) · re = 반려됐다 다시 냄(앱이 resubmitted · resubmittedAt · resubmitCount 를 보내 줄 때 · Replit 1회차)
-   fb · fbAt = 사람이 쓴 선생님 피드백(작성자 이름이 있는 teacherFeedback · 500자) · 작성 시각(teacherFeedbackUpdatedAt → gradedAt) — AI 피드백(learningComment · aiFeedback)은 받지 않는다
+   fb · fbAt · ai · msg — 아래 20261215d(그해 1월 1일부터 · 선생님 피드백 · 마라토니 코멘트 · 학생 메시지)
    fc = 첨부 수 · sp · im · qa = 스스로 칭찬해 주고 싶은 점 · 발전하고 싶은 점 · 영상 강의 퀴즈 답변(학생 글 그대로 · 500자 · 앱이 보내 줄 때만 · 지금 공유 리포트는 빼고 보냄)
-   글(sp · im · qa · fb)은 최근 200일 낸 것만(저장 크기) · 점수 · 표시는 전부 */
-const TXT_DAYS = 200;
+   글(sp · im · qa · fb · ai · msg)은 그해 1월 1일부터 낸 것만(저장 크기) · 점수 · 표시는 전부 */
+/* 20261215d — 결산 「선생님과 주고받은 말」: 학생이 앱에서 실제로 받은 글을 그해 1월 1일부터 받는다
+   fb = 선생님 피드백(teacherFeedback · 작성자 이름이 없어도 · 앱 화면도 이름 없으면 「선생님」) · HTML 은 글만(태그 · &amp; 정리) · 500자
+   ai = 마라토니 코멘트(learningComment = 앱 aiFeedback · 학생 앱 「마라토니 코멘트」로 보이는 글) · 400자 — 러닝노트 결산에는 「마라톤 코치」로
+   msg = 학생 메시지(studentMessage = 앱 제출 message · 학생이 선생님께 남긴 말) · 400자
+   글 기간 — 그해 1월 1일부터(오늘에서 45일 전 날짜의 해 · 1 ~ 2월 중순에는 지난해 1월 1일부터) · 점수 · 표시는 전부 그대로 */
+export function txtFrom(nowMs = Date.now()): string {
+  const y = new Date(nowMs + 9 * 3600000 - 45 * 86400000).getUTCFullYear();
+  return `${y}-01-01T00:00:00`;
+}
 const txtOf = (v: unknown, n = 500) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : "");
+/* 앱 피드백은 편집기 HTML — 줄바꿈만 살리고 태그를 뺀 글 */
+export function plainOf(v: unknown, n = 500): string {
+  if (typeof v !== "string" || !v.trim()) return "";
+  const s = v.replace(/<\s*br\s*\/?>/gi, "\n").replace(/<\/\s*(p|div|li|h[1-6])\s*>/gi, "\n").replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
+    .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return s.slice(0, n);
+}
 const scOf = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : null);
-export function hwMore(h: Any): Any {
+export function hwMore(h: Any, from = txtFrom()): Any {
   const o: Any = {};
   const wa = scOf(h?.wrongAnswerScore), tc = scOf(h?.textComprehensionScore);
   if (wa != null) o.wa = wa;
@@ -174,15 +190,17 @@ export function hwMore(h: Any): Any {
   const rc = num(h?.resubmitCount ?? h?.resubmissionCount);
   if (h?.resubmitted === true || h?.isResubmitted === true || rc > 0 || (typeof h?.resubmittedAt === "string" && h.resubmittedAt)) o.re = 1;
   if (Array.isArray(h?.files) && h.files.length) o.fc = Math.min(99, h.files.length);
-  const recent = typeof h?.submittedAt === "string" && h.submittedAt >= new Date(Date.now() - TXT_DAYS * 86400000).toISOString();
+  const recent = typeof h?.submittedAt === "string" && h.submittedAt >= from;
   if (recent) {
-    const human = typeof h?.feedbackAuthorName === "string" && h.feedbackAuthorName.trim();
-    const fb = human ? txtOf(h?.teacherFeedback) : "";
+    const fb = plainOf(h?.teacherFeedback);
     if (fb) {
       o.fb = fb;
       const at = String(h?.teacherFeedbackUpdatedAt ?? h?.feedbackAt ?? h?.gradedAt ?? "");
       if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(at)) o.fbAt = at.slice(0, 25);
     }
+    const ai = plainOf(h?.learningComment ?? h?.marathonyComment, 400), msg = plainOf(h?.studentMessage ?? h?.message, 400);
+    if (ai) o.ai = ai;
+    if (msg) o.msg = msg;
     const sp = txtOf(h?.selfPraise ?? h?.self_praise), im = txtOf(h?.improvement), qa = txtOf(h?.quizAnswer ?? h?.quiz_answer);
     if (sp) o.sp = sp;
     if (im) o.im = im;
@@ -231,13 +249,14 @@ function pick(src: Any) {
 
   /* 선생님 피드백 — 사람(작성자 이름이 있는 것)이 쓴 teacherFeedback 최근 2개만 · 200자까지 · AI 피드백(learningComment · aiFeedback)은 받지 않는다 (20261117c · 온라인 학부모 화면) */
   const fb = hist
-    .filter((h: Any) => typeof h?.teacherFeedback === "string" && h.teacherFeedback.trim() && typeof h?.feedbackAuthorName === "string" && h.feedbackAuthorName.trim())
+    .filter((h: Any) => plainOf(h?.teacherFeedback, 200) !== "")     /* 20261215d — 작성자 이름이 없어도(앱 화면도 「선생님」) · HTML 은 글만 */
     .sort((a: Any, b: Any) => String(b?.gradedAt ?? b?.submittedAt ?? "").localeCompare(String(a?.gradedAt ?? a?.submittedAt ?? "")))
     .slice(0, 2)
-    .map((h: Any) => ({ at: String(h?.gradedAt ?? h?.submittedAt ?? "").slice(0, 10), title: String(h?.title ?? "").slice(0, 60), t: String(h.teacherFeedback).trim().slice(0, 200) }));
+    .map((h: Any) => ({ at: String(h?.gradedAt ?? h?.submittedAt ?? "").slice(0, 10), title: String(h?.title ?? "").slice(0, 60), t: plainOf(h.teacherFeedback, 200) }));
   return {
     classTitle: String(src?.classInfo?.title ?? ""),
     fb,
+    tv: 2,                                     /* 20261215d — 글을 새 규칙(그해 1월 1일부터 · 선생님 피드백 · 마라토니 코멘트 · 학생 메시지)으로 받은 기록 · 코치룸 ③ 피드백 다시 받기는 이 표시가 없는 학생만 */
     classes: (Array.isArray(src?.__classes) ? src.__classes : [classMeta(src?.classInfo, 0, src)]).filter(Boolean),
     /* 20261209d — 앱에서 「클래스 정지」된 반 — classes 에 넣지 않고(요약표 · 구간 · 러닝노트가 반으로 세지 않게) 이름만 따로(같이 듣는 반 · 점검이 코치룸 반과 맞춰 뺌) */
     ...(Array.isArray(src?.__sus) && src.__sus.length ? { susCls: src.__sus } : {}),

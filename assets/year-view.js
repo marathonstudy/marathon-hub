@@ -124,7 +124,7 @@
   /* 선생님과 주고받은 말 — 학생 메시지(msg · 없으면 스스로 칭찬 sp) · 선생님 피드백(fb) · 최근 것부터 */
   function talks(list, a, z, top) {
     var out = talkList(list, a, z), seen = {};
-    out.forEach(function (t) { if (t.fb) seen[t.fb] = 1; });
+    out.forEach(function (t) { if (t.fb) seen[t.fb] = 1; if (t.fb && t.fb.length >= 200) seen[t.fb.slice(0, 200)] = 1; });     /* 요약은 200자에서 잘림 — 같은 글 한 번 */
     /* 20261215c — 앱 기록 맨 위 요약의 선생님 피드백(data.fb · 최근 2개 · 기간 제한 없음) — 과제 칸 글은 최근 200일만 받아서 그보다 오래된 피드백도 나오게 · 같은 글은 한 번 */
     (Array.isArray(top) ? top : []).forEach(function (x) {
       var t = x && txt(x.t), d = x && valid(String(x.at || '').slice(0, 10)) ? String(x.at).slice(0, 10) : '';
@@ -134,13 +134,14 @@
     });
     return out.sort(function (x, y) { return x.sort < y.sort ? 1 : x.sort > y.sort ? -1 : 0; });
   }
+  /* 20261215d — 과제 한 건의 학생 메시지(msg) · 선생님 피드백(fb) · 마라토니 코멘트(ai → 화면 「마라톤 코치」) · 하나라도 있으면 한 줄 */
   function talkList(list, a, z) {
     return list.map(function (h) {
-      var fb = txt(h.fb), me = txt(h.msg) || (fb ? txt(h.sp) : ''), day = kstDay(h.submittedAt), at = kstDay(h.fbAt) || day;
-      if (!fb && !txt(h.msg)) return null;
+      var fb = txt(h.fb), ai = txt(h.ai), msg = txt(h.msg), me = msg || (fb || ai ? txt(h.sp) : ''), day = kstDay(h.submittedAt), at = kstDay(h.fbAt) || day;
+      if (!fb && !ai && !msg) return null;
       if (!day || day < a || day > z) return null;
       var T = global.HwCard && HwCard.titleOf ? HwCard.titleOf(h) : String(h.title || '');
-      return { day: day, at: at, title: T, me: me, meK: txt(h.msg) ? 'msg' : 'sp', fb: fb, sort: String(h.fbAt || h.submittedAt || '') };
+      return { day: day, at: at, title: T, me: me, meK: msg ? 'msg' : 'sp', fb: fb, ai: ai, sort: String(h.fbAt || h.submittedAt || '') };
     }).filter(Boolean).sort(function (x, y) { return x.sort < y.sort ? 1 : x.sort > y.sort ? -1 : 0; });
   }
 
@@ -247,7 +248,8 @@
   function talkOne(t) {
     return '<li class="yk-i"><p class="yk-h num"><b>' + esc(mdK(t.day)) + '</b><span>' + esc(t.title) + '</span></p>' +
       (t.me ? '<p class="yk-b yk-b--me"><small>' + (t.meK === 'msg' ? '학생 메시지' : '스스로 칭찬') + '</small>' + esc(t.me) + '</p>' : '') +
-      (t.fb ? '<p class="yk-b yk-b--t"><small>선생님 피드백</small>' + esc(t.fb) + '</p>' : '') + '</li>';
+      (t.fb ? '<p class="yk-b yk-b--t"><small>선생님 피드백</small>' + esc(t.fb) + '</p>' : '') +
+      (t.ai ? '<p class="yk-b yk-b--t yk-b--ai"><small>마라톤 코치</small>' + esc(t.ai) + '</p>' : '') + '</li>';
   }
   function talkHtml(M) {
     var L = M.talks.slice(0, 60);

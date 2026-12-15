@@ -133,7 +133,7 @@
       (words && txt(h.qa) ? bubble('영상 강의 퀴즈 답변', txt(h.qa), 'hwc-bub--q') : '') +
       (words && txt(h.msg) ? bubble('학생 메시지', txt(h.msg), 'hwc-bub--me') : '') +
       (words && txt(h.fb) ? bubble('선생님 피드백', txt(h.fb), 'hwc-bub--t') : '') +
-      (words && txt(h.ai) ? bubble('마라토니 코멘트', txt(h.ai), 'hwc-bub--t') : '') +
+      (words && txt(h.ai) ? bubble('마라톤 코치', txt(h.ai), 'hwc-bub--t') : '') +     /* 20261215d — 앱 마라토니 코멘트(app-sync ai) · 결산과 같은 이름 */
       (words && txt(h.rr) ? bubble('반려 사유', txt(h.rr), 'hwc-bub--t') : '') +
       (det ? wordSlots(h) : '');
     if (o.fold) return '<details class="hwc hwc--fold"' + (o.open ? ' open' : '') + '><summary>' + head + (bits.length ? '<p class="hwc-s hwc-s--sum num">' + esc(bits.join(' · ')) + '</p>' : '') + '</summary>' + body + '</details>';
