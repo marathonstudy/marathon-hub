@@ -81,50 +81,134 @@
   }
 
   /* ---------- ① 대상 찾기 ---------- */
-  function scan() {
-    if (S.busy) return;
-    var Y = YS(), year = S.year, t = today();
-    S.busy = 'scan'; S.msg = '앱 반 목록을 읽는 중…'; S.scan = null; S.pick = {}; paint();
-    var sc = { classes: [], take: 0, grad: 0, jan: 0, done: 0, err: 0, people: {} };
-    return loadSkip().then(function () { return appSync({ action: 'app_classes' }); }).then(function (r) {
-      if (!r || !r.ok) throw new Error(r && r.reason === 'noapi' ? '앱에 반 목록 주소가 아직 없어요(앱 업데이트 필요)' : r && r.reason === 'nokey' ? '앱 읽기 열쇠(HUB_READ_KEY)가 아직 없어요' : '앱 반 목록을 읽지 못했어요(' + ((r && r.reason) || '') + ')');
-      (r.classes || []).forEach(function (c) {
-        var info = Y.classInfo(c, year, t);
-        if (!info.take && !info.grad && !info.jan) return;
-        sc.classes.push({ id: c.id, title: c.title, open: c.open || '', close: c.close || '', info: info });
-        if (info.take) sc.take++; else if (info.grad) sc.grad++; else sc.jan++;
+  /* 20261216a · migration-161 — ① 대상 찾기 결과 저장(yearend_scan · 해마다 한 줄 · 앱 반마다 명단)
+       · 창을 열면 저장된 결과로 바로(반 정보 now · jan · take 는 오늘 날짜로 다시 계산) · [① 새로 세기] = 반 목록만 다시 받고 이름 · 날짜 · 인원이 바뀐 반 · 새 반만 명단 다시
+       · [처음부터 전부] = 모든 반 명단 다시 · 161 전이면 저장 없이 예전처럼(늘 전부)
+       · 「지금 수강 중」 · 「이미 보냄」은 저장값을 믿지 않음 → 보내기 직전 freshCheck(이번 달 · 다음 달 반 명단 + 보낸 기록 다시) */
+  function rosterRow(s) { return { uid: +s.uid, name: s.name || '', grade: s.grade || '', phone: s.phone || '', parent: s.parent || '' }; }
+  function scanBuild(classes, year, t) {
+    var Y = YS(), sc = { classes: [], take: 0, grad: 0, jan: 0, done: 0, err: 0, people: {}, reread: 0, kept: 0 };
+    classes.forEach(function (c) {
+      var info = Y.classInfo(c, year, t);
+      if (!info.take && !info.grad && !info.jan) return;
+      sc.classes.push({ id: c.id, title: c.title, open: c.open || '', close: c.close || '', count: c.count, info: info, students: c.students || null });
+      if (info.take) sc.take++; else if (info.grad) sc.grad++; else sc.jan++;
+    });
+    sc.classes.sort(function (a, b) { return (b.open || '').localeCompare(a.open || ''); });     /* 최근 반 먼저 — 학년 · 반 고르기에 */
+    return sc;
+  }
+  function scanPeople(sc) {
+    var Y = YS();
+    sc.classes.forEach(function (cl) {
+      if (!cl.students) return;
+      cl.students.forEach(function (s) {
+        var p = sc.people[s.uid] || (sc.people[s.uid] = { uid: s.uid, name: s.name, grade: '', phone: '', parent: '', cls: [], take: [], grad: false, jan: false });
+        if (!p.grade && s.grade) p.grade = s.grade;
+        if (!p.phone && s.phone) p.phone = s.phone;
+        if (!p.parent && s.parent) p.parent = s.parent;
+        p.cls.push(cl.info);
+        if (cl.info.take) p.take.push(cl.id);
+        if (cl.info.grad) p.grad = true;
+        if (cl.info.jan) p.jan = true;
+        if (cl.info.now) p.now = true;                          /* 이번 달 반 (20261211g) */
       });
-      sc.classes.sort(function (a, b) { return (b.open || '').localeCompare(a.open || ''); });     /* 최근 반 먼저 — 학년 · 반 고르기에 */
+    });
+    Object.keys(sc.people).forEach(function (u) { var p = sc.people[u]; p.dec0 = p.dec = Y.decide({ classes: p.cls, grade: p.grade }); });
+  }
+  function scanData(sc) {
+    return { classes: sc.classes.filter(function (c) { return c.students; }).map(function (c) {
+      return { id: c.id, title: c.title, open: c.open, close: c.close, count: c.count, students: c.students };
+    }) };
+  }
+  function sameClass(a, c) {
+    return a && a.students && a.title === c.title && (a.open || '') === (c.open || '') && (a.close || '') === (c.close || '') &&
+      (typeof a.count === 'number' && typeof c.count === 'number' ? a.count === c.count : true);
+  }
+  function stamp(at) {
+    var d = new Date(at); if (isNaN(d)) return '';
+    var k = new Date(d.getTime() + 9 * 3600000);
+    return (k.getUTCMonth() + 1) + '/' + k.getUTCDate() + ' ' + ('0' + k.getUTCHours()).slice(-2) + ':' + ('0' + k.getUTCMinutes()).slice(-2);
+  }
+  /* 창을 열 때 — 저장된 결과가 있으면 바로 */
+  function loadScan() {
+    if (S.scan || S.busy) return Promise.resolve();
+    var year = S.year;
+    return rpc('yearend_scan_get', { p_year: year }).then(function (r) {
+      if (!r || !r.data || !Array.isArray(r.data.classes) || S.scan || S.busy || S.year !== year) { if (!r) S.scanSaved = S.scanSaved || null; return null; }
+      var sc = scanBuild(r.data.classes, year, today());
+      sc.done = sc.classes.filter(function (c) { return c.students; }).length; sc.kept = sc.done;
+      scanPeople(sc);
+      S.scan = sc; S.scanAt = r.at; S.scanBy = r.by || ''; S.scanFresh = false; applySkip();
+      return lookup().then(function () {
+        S.msg = '저장된 대상 찾기 결과예요(' + stamp(r.at) + (r.by ? ' · ' + r.by : '') + ') — 바뀐 반만 다시 세려면 [① 새로 세기] · 보내기 직전에 지금 수강 중 · 보낸 기록은 다시 확인해요';
+        defaultPick(); paint();
+      });
+    }, function () { S.scanNoSql = true; });
+  }
+  function scan(mode) {
+    if (S.busy) return;
+    var year = S.year, t = today(), old = {};
+    if (mode !== 'full' && S.scan) S.scan.classes.forEach(function (c) { if (c.students) old[c.id] = c; });
+    S.busy = 'scan'; S.msg = '앱 반 목록을 읽는 중…'; S.scan = null; S.pick = {}; paint();
+    var sc;
+    return loadSkip().then(function () {
+      if (mode === 'full' || Object.keys(old).length) return null;
+      return rpc('yearend_scan_get', { p_year: year }).then(function (r) {                    /* 저장값으로 비교(창을 새로 열었을 때) */
+        if (r && r.data && Array.isArray(r.data.classes)) r.data.classes.forEach(function (c) { if (c && c.students) old[c.id] = c; });
+      }, function () { return null; });
+    }).then(function () { return appSync({ action: 'app_classes' }); }).then(function (r) {
+      if (!r || !r.ok) throw new Error(r && r.reason === 'noapi' ? '앱에 반 목록 주소가 아직 없어요(앱 업데이트 필요)' : r && r.reason === 'nokey' ? '앱 읽기 열쇠(HUB_READ_KEY)가 아직 없어요' : '앱 반 목록을 읽지 못했어요' + (r && r.reason ? ' (' + r.reason + ')' : ''));
+      sc = scanBuild(r.classes || [], year, t);
       var i = 0;
       var next = function () {
         if (i >= sc.classes.length) return null;
-        var cl = sc.classes[i++];
+        var cl = sc.classes[i++], o = old[cl.id];
+        if (sameClass(o, cl)) { cl.students = o.students; sc.kept++; sc.done++; return next(); }     /* 바뀌지 않은 반 — 저장된 명단 */
         S.msg = '반 명단 읽는 중 ' + i + ' / ' + sc.classes.length + ' — ' + cl.title; paint();
         return roster(cl.id).then(function (rr) {
-          if (!rr || !rr.ok) { sc.err++; return next(); }
-          sc.done++;
-          (rr.students || []).forEach(function (s) {
-            var p = sc.people[s.uid] || (sc.people[s.uid] = { uid: s.uid, name: s.name, grade: '', phone: '', parent: '', cls: [], take: [], grad: false, jan: false });
-            if (!p.grade && s.grade) p.grade = s.grade;
-            if (!p.phone && s.phone) p.phone = s.phone;
-            if (!p.parent && s.parent) p.parent = s.parent;
-            p.cls.push(cl.info);
-            if (cl.info.take) p.take.push(cl.id);
-            if (cl.info.grad) p.grad = true;
-            if (cl.info.jan) p.jan = true;
-            if (cl.info.now) p.now = true;                          /* 이번 달 반 (20261211g) */
-          });
+          if (!rr || !rr.ok) { if (o && o.students) { cl.students = o.students; sc.kept++; } sc.err++; return next(); }   /* 못 읽으면 저장된 명단이라도 */
+          cl.students = (rr.students || []).map(rosterRow); sc.done++; sc.reread++;
           return next();
         });
       };
       return next();
     }).then(function () {
-      var uids = Object.keys(sc.people).map(Number);
-      uids.forEach(function (u) { var p = sc.people[u]; p.dec0 = p.dec = Y.decide({ classes: p.cls, grade: p.grade }); });
-      S.scan = sc; applySkip();
-      return lookup();
-    }).then(function () { S.busy = ''; S.msg = '대상을 찾았어요 — 링크가 없는 학생은 ② 링크 만들기 · 그다음 ③ 결산 숫자 셈'; paint(); },
-      function (e) { S.busy = ''; S.msg = '대상을 찾지 못했어요 — ' + errText(e); paint(); toast(S.msg, 'bad'); });
+      scanPeople(sc);
+      S.scan = sc; S.scanFresh = true; S.scanDone = Date.now(); S.freshAt = 0; applySkip();
+      return rpc('yearend_scan_put', { p_year: year, p_data: scanData(sc) }).then(function (r) { S.scanAt = (r && r.at) || new Date().toISOString(); S.scanSaveErr = ''; },
+        function (e) { S.scanAt = ''; S.scanSaveErr = needSql(e) ? 'migration-161 SQL 전이라 저장하지 않았어요' : '결과를 저장하지 못했어요'; });
+    }).then(lookup).then(function () {
+      S.busy = '';
+      S.msg = '대상을 찾았어요' + (sc.kept ? ' — 명단 다시 읽은 반 ' + sc.reread + '개 · 그대로 쓴 반 ' + sc.kept + '개' : '') + (sc.err ? ' · 못 읽은 반 ' + sc.err + '개' : '') +
+        (S.scanSaveErr ? ' · ' + S.scanSaveErr : '') + ' · 링크가 없는 학생은 ② 링크 만들기 · 그다음 ③ 결산 숫자 셈';
+      paint();
+    }, function (e) { S.busy = ''; S.msg = '대상을 찾지 못했어요 — ' + errText(e); paint(); toast(S.msg, 'bad'); });
+  }
+  /* 보내기 직전 — 지금 수강 중(이번 달 · 다음 달 반)과 보낸 기록을 앱 · 서버에서 다시(저장된 결과 · 오래된 화면을 믿지 않음)
+     · 반 목록을 못 읽으면: 이 창에서 방금(1시간 안) 센 결과면 그대로 · 아니면 보내지 않음 */
+  function freshCheck() {
+    var Y = YS(), year = S.year, t = today(), recent = S.scanFresh && S.scanDone && (Date.now() - S.scanDone < 3600000);
+    var ok = function () { return lookup().then(function () { return { ok: true }; }); };
+    if (S.freshAt && Date.now() - S.freshAt < 600000) return ok();                 /* 10분 안에 이미 반 명단을 다시 봤으면 보낸 기록만 */
+    return appSync({ action: 'app_classes' }).then(function (r) {
+      if (!r || !r.ok) return recent ? ok() : { ok: false };
+      var live = (r.classes || []).map(function (c) { return { c: c, info: Y.classInfo(c, year, t) }; }).filter(function (x) { return x.info.now || x.info.jan; });
+      var i = 0, bad = false;
+      var next = function () {
+        if (i >= live.length) return null;
+        var x = live[i++];
+        return roster(x.c.id).then(function (rr) {
+          if (!rr || !rr.ok) { bad = true; return next(); }
+          (rr.students || []).forEach(function (st) {
+            var p = S.scan && S.scan.people[st.uid]; if (!p) return;
+            if (x.info.now) p.now = true;
+            if (x.info.jan) p.jan = true;
+          });
+          return next();
+        });
+      };
+      return Promise.resolve(next()).then(function () { if (bad && !recent) return { ok: false }; if (!bad) S.freshAt = Date.now(); return ok(); });
+    }, function () { return recent ? ok() : { ok: false }; });
   }
   function eligible() { var sc = S.scan; return sc ? Object.keys(sc.people).map(function (u) { return sc.people[u]; }).filter(function (p) { return p.dec && p.dec.ok; }) : []; }
   function lookup() {
@@ -537,9 +621,18 @@
     var pk = picked();
     if (!pk.length || S.busy || untested(pk).length || night() || (S.ch === 'sms' && !smsReady())) return;
     var n = pk.reduce(function (a, p) { return a + msgsOf(p); }, 0), ch0 = S.ch;
-    S.busy = 'bal'; S.msg = '솔라피 잔액 확인 중…'; paint();
-    balanceOf().then(function (B) {
+    S.busy = 'bal'; S.msg = '지금 수강 중 · 보낸 기록을 다시 확인하는 중…'; paint();
+    freshCheck().then(function (F) {
+      if (!F.ok) return { stop: '지금 수강 중인지 앱에서 다시 확인하지 못했어요 — 잠시 뒤 다시 눌러 주세요(저장된 대상 찾기 결과만으로는 보내지 않아요)' };
+      var pk2 = picked(), gone = pk.length - pk2.length;                 /* 다시 확인해서 빠진 학생(지금 수강 중 · 이미 보냄) */
+      pk = pk2; n = pk.reduce(function (a, p) { return a + msgsOf(p); }, 0);
+      if (!pk.length) return { stop: '다시 확인해 보니 보낼 학생이 없어요' + (gone ? '(빠짐 ' + gone + '명 — 지금 수강 중 · 이미 보냄)' : '') };
+      S.freshGone = gone;
+      S.msg = '솔라피 잔액 확인 중…'; paint();
+      return balanceOf();
+    }).then(function (B) {
       S.busy = ''; S.msg = ''; paint();
+      if (B && B.stop) { S.msg = B.stop; paint(); return null; }
       var price = (B.price || {})[ch0] || (ch0 === 'kt' ? 15 : 50), cost = n * price;
       if (B.ok && B.total < cost) {
         S.msg = '잔액 부족 — 충전 후 보내기 (잔액 ' + won(B.total) + ' · 이번 ' + n + '통 어림 ' + won(cost) + ')'; paint();
@@ -547,6 +640,7 @@
       }
       var text = S.year + '년 결산 ' + CH[ch0] + '을 학생 ' + pk.length + '명(' + n + '통)에게 보냅니다.\n' + (ch0 === 'kt' ? '정보성 알림톡 · 대체 문자 없음' : '광고 문자 · 1월 반에 이미 등록한 학생은 뺐어요') +
         '\n' + (B.ok ? '솔라피 잔액 ' + won(B.total) + ' · 이번 어림 ' + won(cost) + '(1통 ' + won(price) + ')' : '솔라피 잔액을 읽지 못했어요 — 모자라면 그 통만 「잔액 부족 실패」로 남아요') +
+        (S.freshGone ? '\n방금 다시 확인해서 ' + S.freshGone + '명은 뺐어요(지금 수강 중 · 이미 보냄).' : '') +
         (sendable().length > pk.length ? '\n\n남은 ' + (sendable().length - pk.length) + '명은 이번에 고르지 않았어요(하루 한도 · 내일 이어서).' : '');
       return UI.confirmAsk(ch0 === 'kt' ? '결산 알림톡 보내기' : '1월 신청 문자 보내기', text, '보내기').then(function (ok) {
         if (!ok) return null;
@@ -609,8 +703,12 @@
     if (night()) { S.msg = NIGHT_MSG; paint(); return; }
     if (g.resent_today) { S.msg = '이 묶음은 오늘 이미 다시 보냈어요 — 내일 다시 보낼 수 있어요'; paint(); return; }
     if (!S.scan) { S.msg = '먼저 보내기 화면에서 [① 대상 찾기]를 눌러 주세요 — 지금 수강 중 · 보내지 않을 사람을 빼야 해요'; paint(); return; }
-    S.busy = 'resend'; S.msg = '다시 보낼 학생 읽는 중…'; paint();
-    rpc('yearend_batch_students', { p_batch: batch }).then(function (rows) {
+    S.busy = 'resend'; S.msg = '지금 수강 중 · 보낸 기록을 다시 확인하는 중…'; paint();
+    freshCheck().then(function (F) {
+      if (!F.ok) throw new Error('지금 수강 중인지 앱에서 다시 확인하지 못했어요 — 잠시 뒤 다시 눌러 주세요');
+      S.msg = '다시 보낼 학생 읽는 중…'; paint();
+      return rpc('yearend_batch_students', { p_batch: batch });
+    }).then(function (rows) {
       var P = resendPlan(rows || []);
       S.busy = '';
       if (!P.go.length) { S.msg = '다시 보낼 학생이 없어요' + outText(P.out); paint(); return null; }
@@ -724,10 +822,12 @@
   }
   function formHtml() {
     var sc = S.scan, el = eligible();
-    var steps = '<div class="ye-steps"><button type="button" class="btn btn--sm" data-ye-scan' + (S.busy ? ' disabled' : '') + '>① 대상 찾기</button>' +
+    var steps = '<div class="ye-steps"><button type="button" class="btn btn--sm" data-ye-scan' + (S.busy ? ' disabled' : '') + '>' + (S.scan ? '① 새로 세기' : '① 대상 찾기') + '</button>' +
+      (S.scan ? '<button type="button" class="btn btn--sm btn--ghost" data-ye-scanfull' + (S.busy ? ' disabled' : '') + ' title="앱의 모든 반 명단을 처음부터 다시 읽어요(약 8분)">처음부터 전부</button>' : '') +
       '<button type="button" class="btn btn--sm" data-ye-link' + (S.busy || !sc || !noLink().length ? ' disabled' : '') + '>② 링크 만들기' + (sc ? ' (' + noLink().length + '명)' : '') + '</button>' +
       '<button type="button" class="btn btn--sm" data-ye-count' + (S.busy || !el.some(function (p) { return p.hub; }) ? ' disabled' : '') + '>③ 결산 숫자 셈' + (sc && needFetch().length ? ' <small>(기록 먼저 받기 ' + needFetch().length + '명)</small>' : '') + '</button></div>';
     return '<div class="orp-body">' + (S.cfgErr ? '<p class="orp-err" role="alert">' + esc(S.cfgErr) + '</p>' : '') + steps + scanHtml() +
+      (S.scan && S.scanAt && !S.busy ? '<p class="muted-note ye-scanat">① 대상 찾기 — ' + esc(stamp(S.scanAt)) + ' 결과' + (S.scanFresh ? '' : '(저장된 것)') + '</p>' : '') +
       (S.msg ? '<p class="orp-msg" role="status">' + esc(S.msg) + '</p>' : '') + appLinkHtml() + sendHtml() + '</div>' +
       '<div class="modal__foot orp-foot"><button type="button" class="btn btn--sm" data-ye-view="log">🧾 보낸 기록</button><button type="button" class="btn btn--sm" data-ye-view="tpl">⚙ 템플릿 코드 · 최소 낸 날 · 보내지 않을 사람</button><div class="spacer"></div><button type="button" class="btn" data-ye-close>닫기</button></div>';
   }
@@ -849,6 +949,7 @@
   function onClick(e) {
     var t = e.target, b;
     if (t.closest('[data-ye-close]')) { hide(); return; }
+    if (t.closest('[data-ye-scanfull]')) { scan('full'); return; }
     if (t.closest('[data-ye-scan]')) { scan(); return; }
     if (t.closest('[data-ye-link]')) { makeLinks(); return; }
     if (t.closest('[data-ye-count]')) { count(); return; }
@@ -907,7 +1008,7 @@
     S.year = YS().yearOf(today()); S.view = 'form'; S.msg = '';
     paint();
     if (global.Layer && Layer.show) Layer.show(dlg);
-    loadCfg(); loadSkip().then(paint); loadMin().then(function () { defaultPick(); paint(); });
+    loadCfg(); loadSkip().then(paint); loadMin().then(function () { defaultPick(); paint(); }).then(loadScan);     /* 20261216a — 저장된 ① 결과 */
   }
   /* 온라인 탭 반 목록 맨 위 한 줄 — 11월 ~ 2월만(결산 · 1월 신청 철) */
   function lineHtml() {
@@ -922,5 +1023,5 @@
   }, true);
 
   global.YearEnd = { open: open, lineHtml: lineHtml, tplListHtml: tplListHtml, state: function () { return S; }, whyOf: whyOf, targets: targets, keysOf: keysOf, msgsOf: msgsOf,
-    eligible: eligible, sendable: sendable, needFetch: needFetch, fetchRecs: fetchRecs, loadMin: loadMin, saveMin: saveMin, minDays: minDays, FETCH_PART: FETCH_PART, applySkip: applySkip, saveSkip: saveSkip, loadSkip: loadSkip, LINK_PART: LINK_PART, defaultPick: defaultPick, picked: picked, untested: untested, scan: scan, count: count, makeLinks: makeLinks, night: night, paint: paint, resend: resend, resendPlan: resendPlan, appLinkPairs: appLinkPairs, appLinkScript: appLinkScript, shareRe: shareRe, loadLog: loadLog, shareFix: shareFix };
+    eligible: eligible, sendable: sendable, needFetch: needFetch, fetchRecs: fetchRecs, loadMin: loadMin, saveMin: saveMin, minDays: minDays, FETCH_PART: FETCH_PART, applySkip: applySkip, saveSkip: saveSkip, loadSkip: loadSkip, LINK_PART: LINK_PART, defaultPick: defaultPick, picked: picked, untested: untested, scan: scan, count: count, makeLinks: makeLinks, night: night, paint: paint, resend: resend, resendPlan: resendPlan, scan: scan, loadScan: loadScan, freshCheck: freshCheck, go: go, appLinkPairs: appLinkPairs, appLinkScript: appLinkScript, shareRe: shareRe, loadLog: loadLog, shareFix: shareFix };
 })(window);
