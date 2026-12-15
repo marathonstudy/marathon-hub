@@ -72,7 +72,7 @@
     var tops = {};
     its.forEach(function (x) { (tops[x.top] = tops[x.top] || []).push(x); });
     var areas = Object.keys(tops).map(function (k) { return { name: k, rate: wavg(tops[k]), q: qsum(tops[k]), xs: tops[k] }; });
-    var best = areas.filter(function (a) { return a.q >= R.area; }).sort(function (a, b) { return b.rate - a.rate; })[0];
+    var best = areas.filter(function (a) { return a.q >= R.area && !(Ab && Ab.groupOf && Ab.groupOf(a.name, a.name) === '기타'); }).sort(function (a, b) { return b.rate - a.rate; })[0];
     if (best && best.rate >= 85) titles.push({ key: 'master', text: best.name + ' 마스터', score: best.rate - 15 });
 
     var low = its.length + subs.length < R.low * 2 && subs.length < R.low;

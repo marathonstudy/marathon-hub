@@ -315,6 +315,10 @@ body.hub-lite .hub-tabs .hub-tab[aria-selected="true"] { color: #fff; background
 }
 body.hub-lite .hub-tabs .hub-tab[aria-selected="true"][data-i]::before { filter: brightness(0) invert(1); }   /* 선택 탭 — 흰 아이콘 */
 
+/* 20261215a — 결산 링크(?y= · body.hub-ye-only) — 아래 탭 줄 · 현강 · 온라인 고르기 줄 없음 · 탭 줄 자리 여백도 없음 */
+body.hub-ye-only .hub-tabs, body.hub-ye-only #hubMode { display: none !important; }
+body.hub-ye-only, body.hub-ye-only.hub-lite { padding-bottom: env(safe-area-inset-bottom, 0px) !important; }
+
 /* 20261210c — 러닝노트 「N년 결산」 카드(홈 맨 위 · ?y= · assets/year-sum.js) · 신청 띠(src sms · 지금 반 없을 때) */
 .ye-card { margin: 0 0 12px; padding: 14px 14px 10px; background: linear-gradient(160deg, #FFF8E8 0%, #FFFFFF 60%); border: 1px solid #F1E3BD; }
 .ye-t { margin: 0 0 10px; font-size: 17px; font-weight: 800; letter-spacing: -.2px; }

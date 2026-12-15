@@ -292,13 +292,13 @@
       else Object.defineProperty(ar, '_s', { value: x.sum, enumerable: false });
       return ar;
     }));
-    var ok = areas.filter(function (a) { return a.enough; });
+    /* 주력 스킬 · 성장 포인트(결산 강점 · 보완) — 「기타」 · 분류 없음 묶음은 둘 다 빼고 분류된 영역끼리만 (20261215a · 예전엔 보완에 「기타」가 들어감) */
+    var ok = areas.filter(function (a) { return a.enough; }), cl = ok.filter(function (a) { return a.group !== '기타'; });
     var hi = null, lo = null;
-    if (ok.length >= 2) {
-      /* 주력 스킬 — 「기타」 묶음은 빼고 분류된 영역 중 가장 높은 것 (20261115c · 완주증 하이라이트와 같은 규칙) */
-      hi = ok.filter(function (a) { return a.group !== '기타'; }).sort(function (a, b) { return b.rate - a.rate; })[0] || null;
-      lo = ok.slice().sort(function (a, b) { return a.rate - b.rate; })[0];
-      if (hi && (hi.rate === lo.rate || hi === lo)) lo = null;
+    if (ok.length >= 2 && cl.length) {
+      hi = cl.slice().sort(function (a, b) { return b.rate - a.rate; })[0];
+      lo = cl.slice().sort(function (a, b) { return a.rate - b.rate; })[0];
+      if (hi.rate === lo.rate || hi === lo) lo = null;
     }
     var qSum = areas.reduce(function (s, a) { return s + a.q; }, 0);
     return { groups: groupsOf(areas), total: sumOf(areas), kind: src === 'app' ? 'y1' : (kind || 'w4'), auto: src === 'app' && (kind || 'w4') !== 'y1', range: p, areas: areas, detail: detail, src: src,

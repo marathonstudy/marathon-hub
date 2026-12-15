@@ -1676,9 +1676,10 @@
       var MKEY = 'mh.hub.mode.' + String(h.code || '').slice(-8);
       function modeRecent(m) { var o = String(m.online_last || ''), c = String(m.hyun_last || ''); return o && (!c || o >= c) ? 'online' : 'class'; }
       function modeSaved() { if (PV) return MODE.mem || ''; try { var v = localStorage.getItem(MKEY); return v === 'online' || v === 'class' ? v : ''; } catch (e) { return ''; } }
+      var yeView = false;                                                  /* 결산 링크 — 탭 줄 없이 홈만 (20261215a) */
       function drawModeBar() {
         var bar = $('#hubMode');
-        if (!MODE.both) { if (bar) bar.hidden = true; return; }
+        if (!MODE.both || yeView) { if (bar) bar.hidden = true; return; }
         if (!bar) { bar = document.createElement('div'); bar.id = 'hubMode'; bar.className = 'hub-mode'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '현강 · 온라인 고르기'); head.parentNode.insertBefore(bar, head.nextSibling); }
         bar.hidden = false;
         bar.innerHTML = '<button type="button" class="hub-mode__b' + (MODE.online ? '' : ' is-on') + '" aria-pressed="' + !MODE.online + '" data-hub-mode="class">🏫 현강</button>' +
@@ -1710,9 +1711,12 @@
       rpc('hub_class_mode', { p_code: h.code }).then(function (m) {
         if (!m || !m.ok) { modeGot(); return; }
         MODE.classes = m.classes || []; MODE.both = !!m.both;
+        /* 20261215a — 현강 반이 하나도 없으면(온라인만 · 결산 전용 · 지금 듣는 반 없음) 온라인 화면 — 현강 탭(레포트 · 영상·필기 · 모의고사 · 이 수업 과제)은 숨김
+           예전엔 반이 하나도 없으면(m.online = false) 현강 화면이 그대로 나왔다 · 현강 반이 있으면 그대로 */
+        MODE.noHyun = !MODE.classes.some(function (c) { return c && c.kind !== 'online'; });
         Promise.resolve().then(modeGot);
         /* 서버가 미리 계산해 둔 요약(migration-119 hub_online_stats · 본인 것만 · 앱 기준만) — 홈 카드 인증 일 · 연속은 이 값 (없으면 기록으로 계산) */
-        setMode(MODE.both ? (modeSaved() || modeRecent(m)) : (m.online ? 'online' : 'class'), false);
+        setMode(MODE.both ? (modeSaved() || modeRecent(m)) : (m.online || MODE.noHyun ? 'online' : 'class'), false);
       }, modeGot);
       $('#hubName').textContent = (st.name || '') + ' 학생의 러닝노트';
       $('#hubMeta').textContent = [st.class_name, st.school, st.grade].filter(Boolean).join(' · ');
@@ -2102,6 +2106,7 @@
       }
 
       function select(which) {
+        if (yeView) which = 'home';                                       /* 결산 링크 — 홈만 (20261215a) */
         if (which === 'week') which = 'report';
         /* 온라인 — 수업 레포트 · 영상 · 필기 · 모의고사 탭은 숨김 → 예전 주소로 들어와도 홈으로 (20261118b) */
         if (MODE.online && /^(report|video|photo|mogo)$/.test(which)) which = homeOn ? 'home' : 'run';
@@ -2227,6 +2232,8 @@
       /* 결산 링크(?y=)는 홈(결산 카드)부터 — 현강 학생도 레포트 탭이 아니라 (20261211f) */
       yeKeep(h.code);
       if (!h.view && homeOn && YE.y && YE.code === h.code) h.view = 'home';
+      /* 20261215a — 결산 링크(?y=)는 아래 탭 줄 · 현강 · 온라인 고르기 줄 없이 홈(결산 카드 · 이름 카드 · 안내 한 줄)만 · 다른 화면 주소로 와도 홈 · 미리보기는 그대로 */
+      if (homeOn && !PV && YE.y && YE.code === h.code) { yeView = true; h.view = 'home'; h.arg = ''; document.body.classList.add('hub-ye-only'); tabs.hidden = true; var mb = $('#hubMode'); if (mb) mb.hidden = true; }
       /* 문자 · 알림톡 링크(#코드 · ?c=코드 · #코드/report/주차 …)로 들어오면 그 화면을 바로 열고, 뒤로 가면 홈 (20261110b)
          홈을 아래에 한 칸 깔고(replace) 그 화면을 위에(push). 기억한 기기로 /me 만 열면 홈부터 */
       if (nav.on && homeOn && linked && h.view !== 'home') {
@@ -2930,10 +2937,16 @@
     '</div>';
   }
 
-  /* 영역별 정답률 막대 + 자주 틀리는 영역 TOP 3 (정답률이 낮은 순) */
+  /* 영역별 정답률 막대 + 자주 틀리는 영역 TOP 3 (정답률이 낮은 순)
+     20261215a — 「기타」 · 분류 없음 영역은 순위에서 빼고(막대 목록에는 그대로) · 틀린 적 있는 영역(정답률 100% 미만)만 */
+  function catRanked(c) {
+    var n = String((c && c.name) || '').replace(/\s+/g, '');
+    if (!n || /^(기타|분류없음|미분류|없음)$/.test(n)) return false;
+    return !(global.Ability && Ability.groupOf && Ability.groupOf(n, n) === '기타');
+  }
   function apCatsHtml(cats, id) {
     if (!cats.length) return '';
-    var low = cats.filter(function (c) { return c.count == null || c.count > 0; }).slice().sort(function (a, b) { return a.rate - b.rate; }).slice(0, 3);
+    var low = cats.filter(function (c) { return (c.count == null || c.count > 0) && catRanked(c) && +c.rate < 100; }).slice().sort(function (a, b) { return a.rate - b.rate; }).slice(0, 3);
     return '<div class="card ap-cats"' + (id ? ' id="' + id + '"' : '') + '><h2 class="card-title">🎯 영역별 정답률<span class="card-note">전체 기간</span></h2>' +
       (cats.length > 1 && low.length ? '<div class="ap-top"><div class="ap-top__t">자주 틀리는 영역 TOP ' + low.length + '</div><ol class="ap-top__list">' + low.map(function (c) {
         return '<li><b>' + esc(c.name) + '</b> <span class="num">' + c.rate + '%</span>' + (c.count ? ' <span class="ap-muted num">' + c.count + '회</span>' : '') + '</li>';

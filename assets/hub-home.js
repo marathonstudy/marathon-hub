@@ -415,7 +415,7 @@
       ['panelAna', 'hubBadgeTop'].forEach(function (id) { var x = document.getElementById(id); if (x && x.innerHTML) x.innerHTML = ''; });
       H.host.innerHTML = '<div class="gm-home gm-home--year">' + topHtml() +
         (yo === 'wait' ? '<p class="gm-ye-wait" id="gmYeWait">불러오는 중…</p>' : yearHeroHtml(yo) +
-          '<p class="gm-ye-more" id="gmYeMore">지금까지의 기록은 아래 <b>[달력]</b> · <b>[기록]</b>에서 볼 수 있어요</p>') + '</div>';
+          '<p class="gm-ye-more" id="gmYeMore">평소 기록은 러닝노트 링크에서 볼 수 있어요</p>') + '</div>';   /* 20261215a — 결산 링크는 탭 줄이 없어 [달력] · [기록] 안내 대신 */
       var hb0 = document.getElementById('hubBar'); if (hb0) hb0.hidden = true;
       if (mbIn) { var hd0 = document.getElementById('hubHead'); if (hd0 && hd0.parentNode) hd0.parentNode.insertBefore(mb, hd0.nextSibling); }   /* 고르기 줄은 맨 위로 돌려 둠 */
       return;
