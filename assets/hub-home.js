@@ -413,9 +413,25 @@
     try { yo = H.ctx.yearOnly ? H.ctx.yearOnly(H.data, H.loading) || '' : ''; } catch (e) { yo = ''; }
     if (yo) {
       ['panelAna', 'hubBadgeTop'].forEach(function (id) { var x = document.getElementById(id); if (x && x.innerHTML) x.innerHTML = ''; });
-      H.host.innerHTML = '<div class="gm-home gm-home--year">' + topHtml() +
-        (yo === 'wait' ? '<p class="gm-ye-wait" id="gmYeWait">불러오는 중…</p>' : yearHeroHtml(yo) +
-          '<p class="gm-ye-more" id="gmYeMore">평소 기록은 러닝노트 링크에서 볼 수 있어요</p>') + '</div>';   /* 20261215a — 결산 링크는 탭 줄이 없어 [달력] · [기록] 안내 대신 */
+      /* 20261215b — 결산 링크 「1년 이야기」(year-view.js): 첫 장면 → 결산 카드 → 1년 달력 → 풀이 흔적 → 성장 → 숫자 → 강점 · 보완 → 베스트 → 선생님과 주고받은 말 → 명예의 전당 → 이름 카드 → 마지막 장면 → 안내 */
+      var YV = global.YearView, yi = H.ctx.yearInfo ? H.ctx.yearInfo() : null, yp = null;
+      if (yo !== 'wait' && YV && yi && yi.y) {
+        try {
+          if (global.FinishHub && H.data) FinishHub.mount(null, null, H);        /* 완주증 목록만(홈 칸 없음) — 명예의 전당에서 [n월 완주증] */
+          var stY = H.ctx.student || {};
+          var M = YV.model(H.data || {}, { year: yi.y, today: H.ctx.today, name: stY.name || '', parent: isParent(), badges: H.badges, level: H.data && H.g ? H.g.level : null });
+          yp = YV.parts(M, { key: H.ctx.code + '|' + yi.y, base: H.ctx.base || '../assets/chars/', data: H.data || {} });
+        } catch (e) { yp = null; }
+      }
+      var more = '<p class="gm-ye-more" id="gmYeMore">평소 기록은 러닝노트 링크에서 볼 수 있어요</p>';   /* 20261215a — 결산 링크는 탭 줄이 없어 [달력] · [기록] 안내 대신 */
+      H.host.innerHTML = '<div class="gm-home gm-home--year">' +
+        (yo === 'wait' ? topHtml() + '<p class="gm-ye-wait" id="gmYeWait">불러오는 중…</p>'
+          : yp ? yp.hero + topHtml() + yp.body + yearHeroHtml(yo) + yp.end + more
+          : topHtml() + yearHeroHtml(yo) + more) + '</div>';
+      if (yp) {
+        YV.after();
+        if (yi.links && !H.yeLinks) { H.yeLinks = true; var lk = H.ctx.code + '|' + yi.y; Promise.resolve().then(yi.links).then(function (L) { YV.setLinks(lk, L); }, function () { YV.setLinks(lk, []); }); }
+      }
       var hb0 = document.getElementById('hubBar'); if (hb0) hb0.hidden = true;
       if (mbIn) { var hd0 = document.getElementById('hubHead'); if (hd0 && hd0.parentNode) hd0.parentNode.insertBefore(mb, hd0.nextSibling); }   /* 고르기 줄은 맨 위로 돌려 둠 */
       return;

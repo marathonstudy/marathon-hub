@@ -1,0 +1,132 @@
+/* ============================================================
+   year-view.css — 결산 링크 「1년 이야기」 (20261215b · year-view.js)
+   결산 카드(.ye-card)와 같은 금색 · 러닝노트 카드 모양 · 숫자는 .num
+   ============================================================ */
+.yv-card { margin: 0 0 12px; padding: 14px 14px 12px; min-width: 0; overflow-wrap: anywhere; }
+.yv-h { margin: 0 0 8px; font-size: 16px; font-weight: 800; letter-spacing: -.2px; }
+.yv-s { margin: -2px 0 10px; font-size: 12.5px; color: #6B6B76; line-height: 1.5; }
+.yv-s b { color: #C27A00; }
+
+/* ① 첫 장면 */
+.yv-hero { display: flex; gap: 12px; align-items: center; margin: 0 0 12px; padding: 18px 16px; border-radius: 18px;
+  background: linear-gradient(150deg, #2B2350 0%, #45338A 60%, #6A4FC7 100%); color: #fff; box-shadow: 0 6px 18px rgba(69, 51, 138, .22); }
+.yv-hero__m { flex: none; width: 72px; height: 72px; border-radius: 50%; background: rgba(255,255,255,.14); object-fit: contain; }
+.yv-hero__in { min-width: 0; }
+.yv-hero__y { margin: 0; font-size: 14px; opacity: .85; font-weight: 700; }
+.yv-hero__t { margin: 2px 0 0; font-size: 19px; line-height: 1.38; font-weight: 800; letter-spacing: -.3px; word-break: keep-all; overflow-wrap: anywhere; }
+.yv-hero__t b { color: #FFD66B; font-size: 24px; }
+.yv-hero__s { margin: 8px 0 0; font-size: 12.5px; opacity: .9; line-height: 1.5; }
+.yv-hero__s b { color: #FFD66B; }
+
+/* ② 1년 달력 */
+.yc-lg { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: -2px 0 10px; font-size: 11.5px; color: #6B6B76; }
+.yc-lg span { display: inline-flex; align-items: center; gap: 4px; }
+.yc-lg .yc-c { width: 10px; height: 10px; }
+.yc-ms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 6px; }
+.yc-m { display: block; min-width: 0; padding: 6px 5px 7px; border: 1px solid #EFEAF9; border-radius: 10px; background: #fff; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.yc-m.is-zero { opacity: .55; }
+.yc-m.is-open { border-color: #F2B544; box-shadow: 0 0 0 2px rgba(242, 181, 68, .3); }
+.yc-m__h { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 4px; font-size: 12px; }
+.yc-m__h small { font-size: 10.5px; color: #C27A00; font-weight: 700; }
+.yc-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1.5px; }
+.yc-c { display: block; aspect-ratio: 1; border-radius: 2px; background: #F1EFF6; position: relative; }
+.yc-c--pad { background: transparent; }
+.yc-c.is-on { background: #F2B544; }
+.yc-c.is-late { background: #F7D58E; }
+.yc-c.is-late::after { content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -55%); border-left: 2px solid transparent; border-right: 2px solid transparent; border-bottom: 3px solid #A15C00; }
+.yc-c.is-best { box-shadow: inset 0 0 0 1.5px #6A4FC7; }
+.yc-big { margin: 12px 0 0; padding: 10px; border-radius: 12px; background: #FFFBF1; border: 1px solid #F1E3BD; }
+.yc-big__t { margin: 0 0 8px; font-size: 13.5px; display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; }
+.yc-big__t small { flex-basis: 100%; font-size: 11.5px; color: #8C8C96; }
+.yc-dow, .yc-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.yc-dow span { text-align: center; font-size: 11px; color: #8C8C96; }
+.yc-d { position: relative; display: flex; align-items: center; justify-content: center; min-height: 34px; border-radius: 8px; font-size: 13px; color: #B0AEB8; background: transparent; border: 0; padding: 0; font: inherit; }
+.yc-d--pad { visibility: hidden; }
+.yc-d.is-on { background: #F2B544; color: #3B2A00; font-weight: 800; cursor: pointer; }
+.yc-d.is-late { background: #F7D58E; }
+.yc-d i { position: absolute; right: 2px; top: 1px; font-size: 8px; font-style: normal; color: #A15C00; }
+.yc-d.is-best { box-shadow: inset 0 0 0 2px #6A4FC7; }
+.yc-d.is-pick { outline: 2px solid #2B2350; outline-offset: 1px; }
+.yc-day { margin: 10px 0 0; }
+
+/* ③ 풀이 흔적 */
+.yt-l { display: flex; flex-wrap: wrap; gap: 6px; }
+.yt-a { display: inline-flex; align-items: center; padding: 8px 11px; border-radius: 999px; background: #F3F0FF; color: #45338A; font-size: 13px; font-weight: 700; text-decoration: none; }
+
+/* ④ 선생님과 주고받은 말 */
+.yk-l { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.yk-i { padding: 0 0 10px; border-bottom: 1px dashed #ECE8FB; }
+.yk-l > .yk-i:last-child { border-bottom: 0; padding-bottom: 0; }
+.yk-h { margin: 0 0 6px; display: flex; gap: 6px; align-items: baseline; font-size: 12.5px; min-width: 0; }
+.yk-h b { flex: none; }
+.yk-h span { color: #6B6B76; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.yk-b { margin: 4px 0 0; padding: 8px 10px; border-radius: 12px; font-size: 13.5px; line-height: 1.55; white-space: pre-line; }
+.yk-b small { display: block; font-size: 11px; color: #8C8C96; margin-bottom: 2px; }
+.yk-b--me { background: #F4F9F6; margin-right: 18px; }
+.yk-b--t { background: #FFF4DB; margin-left: 18px; }
+.yk-more { margin: 10px 0 0; }
+.yk-more summary { cursor: pointer; font-size: 13px; color: #45338A; font-weight: 700; margin-bottom: 8px; }
+
+/* ⑤ 성장 */
+.yg-svg { display: block; width: 100%; height: auto; margin: 0 0 6px; }
+.yg-grid { stroke: #EFEAF9; stroke-width: 1; }
+.yg-ax { font-size: 9px; fill: #8C8C96; }
+.yg-line { fill: none; stroke: #6A4FC7; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.yg-dot { fill: #fff; stroke: #6A4FC7; stroke-width: 2; }
+.yg-v { font-size: 10px; font-weight: 800; fill: #45338A; }
+.yg-rise { margin: 4px 0 0; padding: 9px 11px; border-radius: 12px; background: #F3F0FF; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; font-size: 13px; }
+.yg-rise span:first-child { flex-basis: 100%; font-size: 11.5px; color: #6B6B76; }
+.yg-rise b { font-size: 15px; }
+
+/* ⑥ 숫자 */
+.ys-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ys-n { margin: 0; padding: 8px 4px; border-radius: 12px; background: #FBFAFF; border: 1px solid #F0ECFB; text-align: center; min-width: 0; }
+.ys-n__i { display: block; font-size: 16px; }
+.ys-n b { display: block; font-size: 19px; line-height: 1.2; color: #45338A; overflow-wrap: anywhere; }
+.ys-n b small { font-size: 11px; margin-left: 1px; color: #6B6B76; }
+.ys-n > span:last-child { display: block; font-size: 11px; color: #6B6B76; line-height: 1.3; }
+
+/* ⑦ 명예의 전당 */
+.yf-r { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; font-size: 14px; }
+.yf-r small { font-size: 11.5px; color: #6B6B76; }
+.yf-k { margin: 10px 0 6px; font-size: 13px; font-weight: 800; }
+.yf-k small { font-weight: 400; color: #8C8C96; font-size: 11.5px; }
+.yf-cs { display: flex; flex-wrap: wrap; gap: 6px; }
+.yf-c { padding: 8px 11px; border-radius: 10px; border: 1px solid #F1E3BD; background: #FFF8E8; color: #8A5A00; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+
+/* ⑧ 베스트 순간 */
+.yb-l { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.yb-l li { display: grid; grid-template-columns: 26px 1fr; gap: 0 6px; align-items: center; padding: 7px 9px; border-radius: 12px; background: #FFFBF1; }
+.yb-l li span { grid-row: 1 / span 2; font-size: 18px; text-align: center; }
+.yb-l li small { font-size: 11.5px; color: #6B6B76; }
+.yb-l li b { font-size: 14px; }
+
+/* ⑨ 강점과 보완 */
+.ya-b { padding: 10px 11px; border-radius: 12px; margin: 0 0 8px; }
+.ya-b--top { background: #FFF4DB; }
+.ya-b--low { background: #F4F9F6; }
+.ya-k { margin: 0 0 2px; font-size: 12px; color: #6B6B76; font-weight: 700; }
+.ya-k--all { margin-top: 10px; }
+.ya-n { margin: 0; display: flex; gap: 8px; align-items: baseline; }
+.ya-n b { font-size: 17px; }
+.ya-n span { font-size: 12.5px; color: #6B6B76; }
+.ya-t { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+.ya-l { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 5px; }
+.ya-l li { display: grid; grid-template-columns: minmax(0, 76px) 1fr 38px; gap: 6px; align-items: center; font-size: 12.5px; }
+.ya-l li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ya-l li i { display: block; height: 8px; border-radius: 4px; background: #F1EFF6; overflow: hidden; }
+.ya-l li em { display: block; height: 100%; border-radius: 4px; background: #F2B544; }
+.ya-l li b { text-align: right; }
+
+/* ⑩ 마지막 장면 */
+.yv-end { margin: 4px 0 8px; padding: 18px 16px; border-radius: 18px; text-align: center; background: linear-gradient(160deg, #FFF8E8 0%, #F3F0FF 100%); border: 1px solid #F1E3BD; }
+.yv-end__m { display: flex; justify-content: center; gap: 6px; margin: 0 0 6px; }
+.yv-end__m img { width: 56px; height: 56px; object-fit: contain; }
+.yv-end__t { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.3px; color: #2B2350; word-break: keep-all; }
+.yv-end__s { margin: 6px 0 0; font-size: 13.5px; line-height: 1.6; color: #45338A; word-break: keep-all; overflow-wrap: anywhere; }
+
+@media (max-width: 370px) {
+  .yv-hero__t { font-size: 17px; } .yv-hero__t b { font-size: 21px; }
+  .ys-n b { font-size: 17px; }
+  .yc-ms { gap: 6px 4px; }
+}

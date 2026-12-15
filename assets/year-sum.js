@@ -111,6 +111,15 @@
     (Array.isArray(data && data.calendar) ? data.calendar : []).forEach(put);
     return by;
   }
+  /* 「기타」 · 분류 없음 영역 이름인지 — 이름 그대로(기타 · 분류 없음 · 미분류) 또는 능력치 묶음이 「기타」 */
+  function etcName(name, top) {
+    var n = String(name || '').replace(/\s+/g, '');
+    if (!n || /^(기타|분류없음|미분류|없음)$/.test(n)) return true;
+    var AB = global.Ability;
+    return !!(AB && AB.groupOf && AB.groupOf(top || n, n) === '기타');
+  }
+  /* 저장된 강점 · 보완 글(「기타(정답률 40%)」)이 「기타」인지 — 코치룸 ④ 보내기 전 확인(③ 다시 셈) */
+  function etcText(s) { var m = /^(.*?)\(정답률/.exec(String(s || '')); return !!String(s || '').trim() && etcName(m ? m[1] : s); }
   function areaText(a) { return a && a.name ? a.name + '(정답률 ' + a.rate + '%)' : ''; }
   function compute(data, year, today) {
     today = valid(today) ? today : kst();
@@ -134,7 +143,8 @@
       try {
         var v = AB.compute(data, 'y1', end), ar = v.areas || [];
         var top = v.top ? ar.filter(function (x) { return x.name === v.top; })[0] : null, low = v.low ? ar.filter(function (x) { return x.name === v.low; })[0] : null;
-        if (top && low && top.enough && low.enough) {
+        /* 20261215b — 「기타」 · 분류 없음 영역은 강점 · 보완에 넣지 않음(남는 영역이 없으면 둘 다 없음 → 기본 템플릿) */
+        if (top && low && top.enough && low.enough && !etcName(top.name, top.top) && !etcName(low.name, low.top) && top.name !== low.name) {
           out.top = { name: top.name, rate: top.rate }; out.low = { name: low.name, rate: low.rate };
           out.strong = areaText(out.top); out.weak = areaText(out.low);
         }
@@ -212,7 +222,7 @@
       var h = n ? Math.max(6, Math.round(n / mx * 100)) : 0;
       return '<li class="ye-bar' + (n ? '' : ' is-zero') + '"><span class="ye-bar__n num">' + (n || '') + '</span><span class="ye-bar__c"><i style="height:' + h + '%"></i></span><span class="ye-bar__m">' + (i + 1) + '월</span></li>';
     }).join('');
-    var ab = sum.strong && sum.weak
+    var ab = !o.noAb && sum.strong && sum.weak
       ? '<div class="ye-ab"><p class="ye-ab__i ye-ab__i--top"><span>💪 강점</span><b>' + esc(sum.top.name) + '</b><small class="num">정답률 ' + sum.top.rate + '%</small></p>' +
         '<p class="ye-ab__i ye-ab__i--low"><span>🌱 보완</span><b>' + esc(sum.low.name) + '</b><small class="num">정답률 ' + sum.low.rate + '%</small></p></div>'
       : '';
@@ -245,5 +255,5 @@
 
   global.YearSum = { nowOrNext: nowOrNext, nowOrNextTitle: nowOrNextTitle, BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords, skipParse: skipParse, skipHit: skipHit,
     ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, ya: ya, linkOf: linkOf,
-    bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText };
+    bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText, etcName: etcName, etcText: etcText };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1576,12 +1576,34 @@
       YE.p = Promise.all([appData(code).catch(function () { return null; }), YE.src === 'kt' ? null : rpc('hub_yearend_info', { p_code: code }).catch(function () { return null; })]).then(function (x) {
         var data = x[0] || {}, info = x[1];
         var sum = YearSum.compute(data, YE.y, t), band = YearSum.bannerOn(YE.src, YearSum.liveClass(data, t), info) ? YearSum.bannerHtml(info, '1월') : '';
-        YE.html = YearSum.cardHtml(sum, { band: band });
-        var host = $('#panelHome'), home = host && (host.querySelector('.gm-home') || host);
-        if (home && !host.querySelector('#yeCard')) home.insertAdjacentHTML('afterbegin', YE.html);
+        YE.html = YearSum.cardHtml(sum, { band: band, noAb: document.body.classList.contains('hub-ye-only') });       /* 결산 링크는 강점 · 보완을 아래 「강점과 보완」 칸에서 크게 (20261215b) */
+        var host = $('#panelHome'), home = host && (host.querySelector('.gm-home') || host), hero = host && host.querySelector('#yeHero');
+        if (home && !host.querySelector('#yeCard')) { if (hero) hero.insertAdjacentHTML('afterend', YE.html); else home.insertAdjacentHTML('afterbegin', YE.html); }   /* 첫 장면 바로 아래 */
       });
     }
     return YE.html;
+  }
+
+  /* 결산 「달마다 풀이 흔적」 (20261215b) — 지금 반 토큰(APP.info.share_url) + 지난 반 토큰(hub_share_past · 최근 12개) → [{ m, name, url }] 달 순서
+     달을 모르는 반(시즌 반)은 짧은 반 이름 · 같은 링크는 한 번 · https 만 · 토큰이 없는 달은 조용히 없음 */
+  function yearLinks(st) {
+    var out = [], seen = {};
+    var add = function (m, name, url) {
+      var u = safeUrl(url);
+      if (!/^https:\/\//.test(u) || seen[u]) return;
+      seen[u] = 1; out.push({ m: m || 0, name: name, url: u });
+    };
+    var a = APP.info, NS = global.NoteStats;
+    if (a && a.linked && a.share_url) {
+      var cm = PAST.m || (NS && NS.monthOf ? NS.monthOf(st.class_name || '') : 0) || 0;
+      add(cm, cm ? cm + '월' : (nowM().trim() || '지금 반'), a.share_url);
+    }
+    (PAST.list || []).forEach(function (x) {
+      if (!x || !x.url) return;
+      var m = +x.m || (NS && NS.monthOf ? NS.monthOf(x.title || x.label || '') : 0) || 0;
+      add(m, pastName(x, PAST.list), x.url);
+    });
+    return out.sort(function (p, q) { return (p.m || 99) - (q.m || 99); });
   }
 
   /* 결산 보기 (20261211e → 20261211f) — ?y= 결산 링크로 들어오면 지금 듣는 반이 있든 없든
@@ -1696,7 +1718,7 @@
         else if (bar.previousSibling !== head) head.parentNode.insertBefore(bar, head.nextSibling);
       }
       /* 지난 반 레포트 (20261204e · migration-142 hub_share_past) — 반마다 다른 앱 공유 레포트 · 그 학생 것만 · 142 전이면 조용히 없음 */
-      if (!PAST.asked) { PAST.asked = true; Promise.resolve().then(function () { return rpc('hub_share_past', { p_code: h.code }); }).then(function (v) { PAST.list = v && Array.isArray(v.past) ? v.past : []; PAST.m = v && +v.m > 0 ? +v.m : null; PAST.name = v && typeof v.name === 'string' ? v.name : ''; PAST.cls = st.class_name || ''; paintPast(); }, function () { PAST.list = []; }); }
+      if (!PAST.asked) { PAST.asked = true; PAST.p = Promise.resolve().then(function () { return rpc('hub_share_past', { p_code: h.code }); }).then(function (v) { PAST.list = v && Array.isArray(v.past) ? v.past : []; PAST.m = v && +v.m > 0 ? +v.m : null; PAST.name = v && typeof v.name === 'string' ? v.name : ''; PAST.cls = st.class_name || ''; paintPast(); }, function () { PAST.list = []; }); }
       function loadOnst() { Promise.resolve().then(function () { return rpc('hub_online_stats', { p_code: h.code }); }).then(function (v) { ONST = v && typeof v === 'object' && v.ym ? v : null; }, function () { ONST = null; }); }
       function setMode(x, save) {
         var on = x === 'online';
@@ -2073,6 +2095,11 @@
             return { url: safeUrl(a.share_url), name: nowM() };
           },
           topHtml: function () { return yearTop(h.code); },                        /* 20261210c — ?y=2026 이면 맨 위 「2026 결산」 */
+          /* 20261215b — 결산 링크 「1년 이야기」(year-view.js) — 해 · 달마다 풀이 흔적 링크(지금 반 토큰 + 지난 반 토큰 hub_share_past · 이미 부른 것 다시 씀 · 앱 서버는 안 부름) */
+          yearInfo: function () {
+            if (!YE.y || YE.code !== h.code || PV) return null;
+            return { y: YE.y, src: YE.src, links: function () { return (PAST.p || Promise.resolve()).then(function () { return yearLinks(st); }); } };
+          },
           yearOnly: function (data, loading) {                                      /* 20261211e — 지금 듣는 반 없는 결산 보기 */
             var y = yearOnly(h.code, data, loading);
             var meta = $('#hubMeta');

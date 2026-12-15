@@ -211,7 +211,7 @@
     var all = needFetch();
     if (!all.length) { S.fetch = null; return Promise.resolve(); }
     var fast = all.filter(function (p) { return p.hub.fast; }), slow = all.filter(function (p) { return !p.hub.fast; });
-    var F = S.fetch = { total: fast.length, done: 0, fail: 0, got: 0, slow: slow.length, rushErr: '' };
+    var F = S.fetch = { total: fast.length, done: 0, fail: 0, got: 0, slow: slow.length, rushErr: '', ids: fast.map(function (p) { return p.hub.id; }) };
     var gap = function () { return wait(S.fetchPauseMs != null ? S.fetchPauseMs : 500); };
     var pass = function (list, label) {
       var i = 0, n = 0;
@@ -234,10 +234,27 @@
       F.got = F.total - F.fail;
     });
   }
+  /* 20261215b — 결산 링크 「달마다 풀이 흔적」: 공유 토큰이 빈 학생만 기존 [새로고침](app-sync refresh — 빈 토큰은 그 학생 앱 반 명단에서 shareFill)으로 채움
+       · 지금 수강 중 · 1월 반 · 이미 보낸 학생 · 방금 기록을 받은 학생은 빼고 · 5명씩 · 지난 반 토큰은 5분 자동 동기화(share_past_due)가 이어서 */
+  function shareFix() {
+    var done = {}; ((S.fetch && S.fetch.ids) || []).forEach(function (id) { done[id] = 1; });
+    var list = eligible().filter(function (p) { return p.hub && p.hub.id && p.hub.rec && !p.hub.share && !p.now && !p.jan && !ktSent(p) && !done[p.hub.id]; });
+    S.share = { n: list.length };
+    if (!list.length) return Promise.resolve();
+    var i = 0;
+    var step = function () {
+      if (i >= list.length) return null;
+      var part = list.slice(i, i + FETCH_PART); i += FETCH_PART;
+      S.msg = '공유 토큰 채우는 중 ' + Math.min(i, list.length) + ' / ' + list.length + '명'; paint();
+      return appSync({ action: 'refresh', students: part.map(function (p) { return p.hub.id; }) }).then(function () { return wait(S.fetchPauseMs != null ? S.fetchPauseMs : 500); }).then(step);
+    };
+    return Promise.resolve(step()).then(lookup).then(function () { S.share.left = list.filter(function (p) { return !(p.hub && p.hub.share); }).length; });
+  }
   function fetchText() {
-    var F = S.fetch; if (!F) return '';
+    var F = S.fetch, sh = S.share && S.share.n ? ' · 공유 토큰 채움 ' + (S.share.n - (S.share.left || 0)) + '명' + (S.share.left ? '(앱 명단에 토큰이 없는 ' + S.share.left + '명은 풀이 흔적 링크 없이)' : '') : '';
+    if (!F) return sh;
     return ' · 기록 받음 ' + F.got + '명' + (F.fail ? ' · 못 받은 ' + F.fail + '명(③을 다시 누르면 남은 학생만 이어서)' : '') +
-      (F.slow ? ' · 옛 기록이 필요한 ' + F.slow + '명은 5분 자동 동기화 차례 맨 앞으로' + (F.rushErr ? '(못 함 — ' + F.rushErr + ')' : '') : '');
+      (F.slow ? ' · 옛 기록이 필요한 ' + F.slow + '명은 5분 자동 동기화 차례 맨 앞으로' + (F.rushErr ? '(못 함 — ' + F.rushErr + ')' : '') : '') + sh;
   }
   function count() {
     if (S.busy || !eligible().some(function (p) { return p.hub; })) return;
@@ -259,7 +276,8 @@
       });
     };
     var ids = [];
-    fetchRecs().then(function () {
+    S.share = null;
+    fetchRecs().then(function () { return shareFix().catch(function () { /* 토큰 채우기를 못 해도 숫자 셈은 그대로 */ }); }).then(function () {
       list = eligible().filter(function (p) { return p.hub && p.hub.rec; });
       list.forEach(function (p) { by[p.hub.id] = p; });
       ids = Object.keys(by);
@@ -298,6 +316,7 @@
     var x = stat(p);
     if (!x) return 'nostat';
     if (!(x.total > 0)) return 'nohw';
+    if (YS().etcText && (YS().etcText(x.strong) || YS().etcText(x.weak))) return 'redo';   /* 20261215b — 예전에 「보완 기타」로 저장된 학생은 ③을 다시 세야 보냄 */
     if (S.ch === 'sms' && x.jan) return 'jan';
     if (x.total < minDays()) return 'few';
     if (S.ch === 'kt' && YS().badWords(h.name, x)) return 'word';
@@ -312,7 +331,7 @@
   function ktSent(p) { var s = (p.hub && p.hub.sent) || {}; return !!(s.kt_parent || s.kt_student); }
   function whyLabel(k) { return k === 'few' ? '낸 날 ' + minDays() + '일 미만' : WHY[k] || k; }
   var WHY = { now: '지금 수강 중', few: '낸 날 n일 미만', nolink: '러닝노트 링크 없음(② 링크 만들기)', wait: '기록 받는 중', nostat: '결산 숫자 아직(③)', nohw: '그해 낸 숙제 없음', jan: '1월 반 이미 등록', word: '변수에 광고로 보일 말',
-              nophone: '번호 없음', already: '이미 보냄', notpl: '템플릿 등록 전' };
+              nophone: '번호 없음', already: '이미 보냄', notpl: '템플릿 등록 전', redo: '강점 · 보완에 「기타」(③ 다시 셈)' };
   function sendable() { return eligible().filter(function (p) { return !whyOf(p); }); }
   function msgsOf(p) {
     var h = p.hub, n = 0;
