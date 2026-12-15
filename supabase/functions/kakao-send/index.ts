@@ -371,14 +371,16 @@ async function onlineReport(auth: string, apikey: string, body: Any, action: str
 
 /* ------------------------------------------------------------
    N년 결산 (migration-153 · 20261210c)
-   { kind: "yearend", action: "test" | "send", year, channel: "kt" | "sms", items: [{ id }] }
+   { kind: "yearend", action: "test" | "send", year, channel: "kt" | "sms", items: [{ id }], resend?: 묶음 번호 }
+   resend(20261215e · migration-159) — 「🧾 보낸 기록」 [다시 보내기]: 그 묶음에서 접수된 사람에게만 같은 결산을 한 번 더 · 이미 보냄 검사만 건너뜀(yearend_prepare_resend)
+     · 보낸 기록에 resend_of(다시 보냄) · 같은 묶음 하루 한 번 · 밤 막음 · 하루 한도 · 번호 없음 · 광고어는 그대로 · 시험 발송은 다시 보내기가 없음(평소 시험 그대로)
    kt  — 알림톡(정보성 · 템플릿 4개 · 변수 #{이름} #{합계} #{연속} #{강점} #{보완} #{코드}) · 대체 문자 없음
    sms — 광고 문자(LMS · 글은 SQL _yearend_sms_text 하나)
    번호 · 이름 · 링크 · 글 · 템플릿은 DB 함수 yearend_prepare 가 부른 직원의 로그인으로 찾는다(밤 9시 ~ 아침 8시 막음 · 이미 보냄 · 하루 한도 · 광고어 뺌)
    ------------------------------------------------------------ */
 const YE_REASON: Record<string, string> = {
   noname: "이름 없음", nostat: "결산 숫자 없음", nohw: "그해 낸 숙제 없음", jan: "1월 반 이미 등록", word: "변수에 광고로 보일 말",
-  nophone: "번호 없음", nolink: "링크 없음", already: "이미 보냄", notpl: "템플릿 등록 전",
+  nophone: "번호 없음", nolink: "링크 없음", already: "이미 보냄", notpl: "템플릿 등록 전", notbatch: "그 묶음에서 받은 사람 아님",
 };
 /* 변수에 1월 · 신청 · 다시 · 할인 · 등록이 들어가면 보내지 않는다(SQL 이 먼저 거르지만 한 번 더 · #{코드} 는 링크라 뺌) */
 const YE_BAN = /(1\s*월|신청|다시|할인|등록)/;
@@ -390,15 +392,19 @@ async function yearEnd(auth: string, apikey: string, body: Any, action: string, 
   if (!Number.isInteger(year) || year < 2020 || year > 2100) return json({ ok: false, reason: "input", message: "해를 골라 주세요." }, cors, 400);
   if (!items.length) return json({ ok: false, reason: "input", message: "보낼 학생을 골라 주세요." }, cors, 400);
   if (items.length > 100) return json({ ok: false, reason: "max", message: "한 번에 100명까지 보낼 수 있습니다." }, cors, 400);
+  const resend = body.resend == null || body.resend === "" ? "" : String(body.resend);
+  if (resend && (!/^[0-9a-f-]{36}$/i.test(resend) || action !== "send")) return json({ ok: false, reason: "input", message: "다시 보낼 묶음이 맞지 않습니다." }, cors, 400);
   const need = ch === "kt" ? ["SOLAPI_API_KEY", "SOLAPI_API_SECRET", "SOLAPI_PFID", "SOLAPI_SENDER"] : ["SOLAPI_API_KEY", "SOLAPI_API_SECRET", "SOLAPI_SENDER"];
   const missing = need.filter((k) => !have[k]);
   if (missing.length) return json({ ok: false, reason: "nokeys", missing, message: "발송 키가 아직 다 들어가지 않았습니다 (" + missing.join(", ") + "). Supabase Secrets 에 넣어 주세요." }, cors, 200);
   let prep: Any;
   try {
-    prep = await rpcAs(auth, apikey, "yearend_prepare", { p_year: year, p_channel: ch, p_items: items, p_test: action === "test", p_site: SITE });
+    prep = resend
+      ? await rpcAs(auth, apikey, "yearend_prepare_resend", { p_year: year, p_channel: ch, p_batch: resend, p_items: items, p_site: SITE })
+      : await rpcAs(auth, apikey, "yearend_prepare", { p_year: year, p_channel: ch, p_items: items, p_test: action === "test", p_site: SITE });
   } catch (e) {
     const m = String((e as Error).message || e);
-    if (/Could not find the function|schema cache/i.test(m)) return json({ ok: false, reason: "nosql", message: "migration-153 SQL 을 먼저 실행해 주세요(결산)." }, cors, 200);
+    if (/Could not find the function|schema cache/i.test(m)) return json({ ok: false, reason: "nosql", message: resend ? "migration-159 SQL 을 먼저 실행해 주세요(다시 보내기)." : "migration-153 SQL 을 먼저 실행해 주세요(결산)." }, cors, 200);
     return json({ ok: false, reason: "prepare", message: m }, cors, 200);
   }
   const skipped = (prep?.skipped || []).map((s: Any) => ({ id: s.id, name: s.name, reason: s.reason, target: s.target || "", label: YE_REASON[s.reason] || s.reason }));
@@ -439,7 +445,7 @@ async function yearEnd(auth: string, apikey: string, body: Any, action: string, 
   await rpcAs(auth, apikey, "yearend_record", { p_results: results.map(({ log_id, ok, error, message_id }) => ({ log_id, ok, error, message_id })) }).catch(() => {});
   const sent = results.filter((x) => x.ok).length;
   return json({
-    ok: true, test: action === "test", kind: "yearend", channel: ch, sent, failed: results.length - sent, skipped,
+    ok: true, test: action === "test", kind: "yearend", channel: ch, sent, failed: results.length - sent, skipped, ...(resend ? { resend } : {}),
     results: results.map((x) => ({ student_id: x.student_id, key: x.key, target: x.target, ok: x.ok, error: x.error })),
   }, cors);
 }

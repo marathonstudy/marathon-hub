@@ -234,24 +234,72 @@
       F.got = F.total - F.fail;
     });
   }
-  /* 20261215b — 결산 링크 「달마다 풀이 흔적」: 공유 토큰이 빈 학생만 기존 [새로고침](app-sync refresh — 빈 토큰은 그 학생 앱 반 명단에서 shareFill)으로 채움
-       · 지금 수강 중 · 1월 반 · 이미 보낸 학생 · 방금 기록을 받은 학생은 빼고 · 5명씩 · 지난 반 토큰은 5분 자동 동기화(share_past_due)가 이어서 */
+  /* 20261215e — 결산 링크 「달마다 풀이 흔적」: 공유 토큰이 빈 학생 채우기 — ③마다 40 ~ 50분 헛돌던 것 고침(migration-159)
+       · 왜 헛돌았나 — 코치룸 앱 열쇠로는 앱 반 명단의 「이미 있는」 토큰만 읽음. 토큰은 앱에서 선생님이 그 학생 레포트를 열거나 「리포트 링크 복사」 · 레포트 문자를 보낼 때만 생김
+         → 한 번도 안 만든 학생은 몇 번 물어도 빈칸인데, 매번 학생마다 [새로고침](1년치 기록 다시 받기)을 5명씩 돌았음
+       · 이제 — 그 학생 앱 반 명단만 읽음(app-sync share_fill · 10명씩 · 0.5초 쉬기 · 기록은 다시 받지 않음) · 채우지 못한 학생은 「만들 수 없음」(yearend_share_try)으로 7일 동안 다시 묻지 않음
+       · 지금 수강 중 · 1월 반은 빼고(다시 보내기 대상이 될 수 있어 이미 보낸 학생은 넣음) · 함수가 옛 버전이면(share_fill 없음) 예전 [새로고침]으로 한 번 · 그래도 표시는 남김 */
+  var SHARE_PART = 10, SHARE_DAYS = 7;
+  function shareTriesGet() {
+    var key = 'mh-ye-share-try';
+    var local = function () { try { var o = JSON.parse(global.localStorage.getItem(key) || '{}'); var cut = Date.now() - SHARE_DAYS * 864e5; Object.keys(o).forEach(function (k) { if (!(Date.parse(o[k]) > cut)) delete o[k]; }); return o; } catch (e) { return {}; } };
+    return rpc('yearend_share_tries').then(function (d) { S.shareSql = true; return d && typeof d === 'object' ? d : {}; }, function () { S.shareSql = false; return local(); });
+  }
+  function shareTriesPut(miss, got) {
+    if (S.shareSql) return rpc('yearend_share_tried', { p_miss: miss, p_got: got }).catch(function () {});
+    try {
+      var key = 'mh-ye-share-try', o = JSON.parse(global.localStorage.getItem(key) || '{}'), now = new Date().toISOString();
+      miss.forEach(function (id) { o[id] = now; }); got.forEach(function (id) { delete o[id]; });
+      global.localStorage.setItem(key, JSON.stringify(o));
+    } catch (e) { /* 표시를 못 남겨도 셈은 그대로 */ }
+    return Promise.resolve();
+  }
   function shareFix() {
-    var done = {}; ((S.fetch && S.fetch.ids) || []).forEach(function (id) { done[id] = 1; });
-    var list = eligible().filter(function (p) { return p.hub && p.hub.id && p.hub.rec && !p.hub.share && !p.now && !p.jan && !ktSent(p) && !done[p.hub.id]; });
-    S.share = { n: list.length };
-    if (!list.length) return Promise.resolve();
-    var i = 0;
-    var step = function () {
-      if (i >= list.length) return null;
-      var part = list.slice(i, i + FETCH_PART); i += FETCH_PART;
-      S.msg = '공유 토큰 채우는 중 ' + Math.min(i, list.length) + ' / ' + list.length + '명'; paint();
-      return appSync({ action: 'refresh', students: part.map(function (p) { return p.hub.id; }) }).then(function () { return wait(S.fetchPauseMs != null ? S.fetchPauseMs : 500); }).then(step);
-    };
-    return Promise.resolve(step()).then(lookup).then(function () { S.share.left = list.filter(function (p) { return !(p.hub && p.hub.share); }).length; });
+    var base = eligible().filter(function (p) { return p.hub && p.hub.id && p.hub.rec && !p.hub.share && !p.now && !p.jan; });
+    S.share = { n: 0, skip: 0, filled: 0, miss: 0, old: false };
+    if (!base.length) return Promise.resolve();
+    return shareTriesGet().then(function (tried) {
+      var list = base.filter(function (p) { return !tried[p.hub.id]; });
+      var Sh = S.share; Sh.n = list.length; Sh.skip = base.length - list.length;
+      if (!list.length) return null;
+      var i = 0, gap = function () { return wait(S.fetchPauseMs != null ? S.fetchPauseMs : 500); };
+      var old = function () {                                              /* app-sync 옛 버전 — 예전 길(학생마다 새로고침 · 5명씩) */
+        Sh.old = true;
+        var step = function () {
+          if (i >= list.length) return null;
+          var part = list.slice(i, i + FETCH_PART); i += FETCH_PART;
+          S.msg = '공유 토큰 채우는 중 ' + Math.min(i, list.length) + ' / ' + list.length + '명'; paint();
+          return appSync({ action: 'refresh', students: part.map(function (p) { return p.hub.id; }) }).then(gap).then(step);
+        };
+        return Promise.resolve(step());
+      };
+      var step = function () {
+        if (i >= list.length) return null;
+        var part = list.slice(i, i + SHARE_PART);
+        S.msg = '공유 토큰 채우는 중 ' + Math.min(i + part.length, list.length) + ' / ' + list.length + '명'; paint();
+        var rows = part.filter(function (p) { return p.cls && p.cls.length; }).map(function (p) { return { uid: p.uid, cls: p.cls }; });
+        if (!rows.length) { i += part.length; return step(); }
+        return appSync({ action: 'share_fill', rows: rows }).then(function (r) {
+          if (r && !r.ok && (r.reason === 'input' || r.reason === 'upstream') && i === 0) return old();   /* 첫 묶음부터 모르는 요청 — 함수 배포 전 */
+          i += part.length;
+          return gap().then(step);
+        });
+      };
+      return Promise.resolve(step()).then(lookup).then(function () {
+        var got = list.filter(function (p) { return p.hub && p.hub.share; }), miss = list.filter(function (p) { return !(p.hub && p.hub.share); });
+        Sh.filled = got.length; Sh.miss = miss.length;
+        return shareTriesPut(miss.map(function (p) { return p.hub.id; }), got.map(function (p) { return p.hub.id; }));
+      });
+    });
+  }
+  function shareText() {
+    var Sh = S.share;
+    if (!Sh || !(Sh.n || Sh.skip)) return '';
+    return ' · 풀이 흔적 링크 채움 ' + (Sh.filled || 0) + '명' + (Sh.miss ? ' · 앱에 링크가 아직 없어 만들 수 없음 ' + Sh.miss + '명(앱에서 그 학생 「리포트 링크」를 한 번 열면 다음 ③에서 채워짐 · 7일 뒤 한 번 더)' : '') +
+      (Sh.skip ? ' · 최근 7일 안에 못 채운 ' + Sh.skip + '명은 건너뜀' : '') + (Sh.old ? ' · app-sync 새 버전 배포 전(예전 방식으로 한 번)' : '');
   }
   function fetchText() {
-    var F = S.fetch, sh = S.share && S.share.n ? ' · 공유 토큰 채움 ' + (S.share.n - (S.share.left || 0)) + '명' + (S.share.left ? '(앱 명단에 토큰이 없는 ' + S.share.left + '명은 풀이 흔적 링크 없이)' : '') : '';
+    var F = S.fetch, sh = shareText();
     if (!F) return sh;
     return ' · 기록 받음 ' + F.got + '명' + (F.fail ? ' · 못 받은 ' + F.fail + '명(③을 다시 누르면 남은 학생만 이어서)' : '') +
       (F.slow ? ' · 옛 기록이 필요한 ' + F.slow + '명은 5분 자동 동기화 차례 맨 앞으로' + (F.rushErr ? '(못 함 — ' + F.rushErr + ')' : '') : '') + sh;
@@ -259,6 +307,12 @@
   /* 20261215d — 「선생님과 주고받은 말」 글 다시 받기: 앱 기록에 새 규칙 표시(data.tv 2 · app-sync 20261215d)가 없는 학생만
        · 지금 수강 중 · 1월 반 · 이미 보냄은 빼고 · 지금 보낼 수 있는 학생 먼저 · [새로고침] 5명씩 · 묶음 사이 0.5초 · 「피드백 다시 받는 중 n / m명」
        · 첫 묶음 뒤 아무도 표시가 없으면(app-sync 배포 전) 멈춤 · 다 돈 뒤 다시 읽어 셈 · 아직 없는 학생은 ③을 다시 누르면 그 학생만 */
+  function clsOf(d) {
+    var cur = String((d && d.classTitle) || '');
+    return ((d && Array.isArray(d.classes)) ? d.classes : []).filter(function (c) { return c && +c.id > 0 && !c.sus; })
+      .sort(function (a, b) { return ((b.title === cur) - (a.title === cur)) || ((+b.off || 0) - (+a.off || 0)); })
+      .map(function (c) { return +c.id; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, 3);
+  }
   function talkNeed(list) {
     return list.filter(function (p) { return p.hub && p.hub.id && p.hub.rec && p.tv === false && !p.now && !p.jan && !ktSent(p); })
       .sort(function (a, b) { return (whyOf(a) === '' ? 0 : 1) - (whyOf(b) === '' ? 0 : 1); });
@@ -288,6 +342,7 @@
             var s = Y.compute(data, S.year, t);
             p.sum = s;
             p.tv = +(r.data && r.data.tv) >= 2;
+            p.cls = clsOf(r.data);                                              /* 20261215e — 풀이 흔적 링크 채우기에 쓸 앱 반 번호(지금 반 먼저 · 정지 반 빼고 · 3개까지) */
             p.talk = s.total > 0 && !!(Y.hasTalk && Y.hasTalk(data, S.year, t));   /* 결산 화면 「선생님과 주고받은 말」이 나오는지 (이름 없이 숫자만 셈) */
             rows[r.id] = { id: r.id, uid: p.uid, total: s.total, streak: s.streak, months: s.months, strong: s.strong, weak: s.weak, jan: !!p.jan, grade: String(p.grade || '').slice(0, 10) };
           });
@@ -322,10 +377,12 @@
       });
     };
     S.share = null; S.talk = null; S.talkRun = null;
-    fetchRecs().then(function () { return shareFix().catch(function () { /* 토큰 채우기를 못 해도 숫자 셈은 그대로 */ }); }).then(function () {
+    fetchRecs().then(function () {
       list = eligible().filter(function (p) { return p.hub && p.hub.rec; });
       list.forEach(function (p) { by[p.hub.id] = p; });
       return read(Object.keys(by), '결산 숫자 세는 중 ');
+    }).then(function () {
+      return shareFix().catch(function () { /* 토큰 채우기를 못 해도 숫자 셈은 그대로 */ });
     }).then(function () {
       return Promise.resolve(talkFix()).catch(function () { /* 피드백을 못 받아도 숫자 셈은 그대로 */ });
     }).then(function () {
@@ -452,6 +509,71 @@
         return Promise.all([loadCfg(), lookup()]).then(function () { defaultPick(); paint(); });
       });
     });
+  }
+
+  /* ---------- 🧾 보낸 기록 → [다시 보내기] (20261215e · migration-159 · kakao-send resend) ----------
+     그 묶음에서 접수된 학생에게만 같은 결산 알림톡을 한 번 더(결산 화면이 바뀐 뒤 새 화면 알림)
+     · 빼는 사람: 지금 수강 중(이번 달 · 1월 반) · 보내지 않을 사람(직원) · 번호 없음 · ① 대상 찾기에 없는 학생(지금 반 · 직원 여부를 알 수 없음) — 확인 창에 이유별 인원
+     · 서버가 한 번 더: 그 묶음에서 접수된 사람(학생 · 학부모)만 · 같은 묶음 하루 한 번 · 밤 막음 · 하루 한도 · 광고어 · 템플릿 */
+  var RS_WHY = { now: '지금 수강 중', staff: '직원 · 제외 명단', nophone: '번호 없음', noscan: '① 대상 찾기에 없음' };
+  function resendWhy(p) {
+    if (!p) return 'noscan';
+    if (p.dec && p.dec.why === 'staff') return 'staff';
+    if (p.now || p.jan) return 'now';
+    if (!p.hub || !targets(p).length) return 'nophone';
+    return '';
+  }
+  function resendPlan(rows) {
+    var byId = {}, byUid = {};
+    if (S.scan) Object.keys(S.scan.people).forEach(function (u) { var p = S.scan.people[u]; byUid[String(p.uid)] = p; if (p.hub && p.hub.id) byId[p.hub.id] = p; });
+    var go = [], out = {};
+    (rows || []).forEach(function (r) {
+      var p = byId[r.id] || (r.uid != null ? byUid[String(r.uid)] : null), w = resendWhy(p);
+      if (w) out[w] = (out[w] || 0) + 1; else go.push(r.id);
+    });
+    return { go: go, out: out, all: (rows || []).length };
+  }
+  function resend(batch) {
+    var g = (S.log || []).filter(function (x) { return x.batch === batch; })[0];
+    if (!g || S.busy) return;
+    if (night()) { S.msg = NIGHT_MSG; paint(); return; }
+    if (g.resent_today) { S.msg = '이 묶음은 오늘 이미 다시 보냈어요 — 내일 다시 보낼 수 있어요'; paint(); return; }
+    if (!S.scan) { S.msg = '먼저 보내기 화면에서 [① 대상 찾기]를 눌러 주세요 — 지금 수강 중 · 보내지 않을 사람을 빼야 해요'; paint(); return; }
+    S.busy = 'resend'; S.msg = '다시 보낼 학생 읽는 중…'; paint();
+    rpc('yearend_batch_students', { p_batch: batch }).then(function (rows) {
+      var P = resendPlan(rows || []);
+      S.busy = '';
+      if (!P.go.length) { S.msg = '다시 보낼 학생이 없어요' + outText(P.out); paint(); return null; }
+      var text = hm(g.at) + ' 묶음(학생 ' + P.all + '명)에 ' + S.year + '년 결산 ' + CH[g.channel] + '을 한 번 더 보냅니다.\n보낼 학생 ' + P.go.length + '명 · 받는 사람은 그 묶음에서 받은 학생 · 학부모 그대로' +
+        (Object.keys(P.out).length ? '\n\n빠지는 학생 ' + (P.all - P.go.length) + '명 — ' + Object.keys(P.out).map(function (k) { return RS_WHY[k] + ' ' + P.out[k] + '명'; }).join(' · ') : '') +
+        '\n\n보낸 기록에는 「다시 보냄」으로 남고, 같은 묶음은 오늘 다시 보낼 수 없어요.';
+      return UI.confirmAsk('결산 알림톡 다시 보내기', text, '다시 보내기').then(function (ok) {
+        if (!ok) { paint(); return null; }
+        S.busy = 'resend'; paint();
+        var i = 0, sum = { sent: 0, failed: 0, skipped: [] }, stop = '';
+        var next = function () {
+          if (i >= P.go.length || stop) return null;
+          var part = P.go.slice(i, i + 100); i += 100;
+          S.msg = '다시 보내는 중… ' + Math.min(i, P.go.length) + ' / ' + P.go.length + '명'; paint();
+          return kakao({ kind: 'yearend', action: 'send', year: g.year || S.year, channel: g.channel, resend: batch, items: part.map(function (id) { return { id: id }; }) }).then(function (res) {
+            if (!res || !res.ok) { stop = (res && res.message) || '보내지 못했어요'; sum.skipped = sum.skipped.concat((res && res.skipped) || []); return null; }
+            sum.sent += res.sent || 0; sum.failed += res.failed || 0; sum.skipped = sum.skipped.concat(res.skipped || []);
+            return next();
+          });
+        };
+        return Promise.resolve(next()).then(function () {
+          S.busy = '';
+          S.msg = '다시 보냄 — ' + (g.channel === 'kt' ? '알림톡 ' : '문자 ') + sum.sent + '통 접수' + (sum.failed ? ' · 실패 ' + sum.failed + '통' : '') + outText(P.out) + skippedText(sum) + (stop ? ' · 멈춤 — ' + stop : '');
+          toast(S.msg, sum.failed || stop ? 'bad' : 'good');
+          return Promise.all([loadCfg(), loadLog()]).then(paint);
+        });
+      });
+    }).catch(function (e) { S.busy = ''; S.msg = '다시 보내지 못했어요 — ' + (needSql(e) ? 'migration-159 SQL 을 먼저 실행해 주세요' : errText(e)); paint(); toast(S.msg, 'bad'); });
+  }
+  function outText(o) { var k = Object.keys(o || {}); return k.length ? ' · 뺌 ' + k.map(function (x) { return RS_WHY[x] + ' ' + o[x]; }).join(', ') : ''; }
+  function loadLog() {
+    S.log = null; S.logErr = '';
+    return rpc('yearend_log_list', { p_year: S.year, p_limit: 50 }).then(function (d) { S.log = d || []; }, function (er) { S.logErr = needSql(er) ? 'migration-153 SQL 을 먼저 실행해 주세요' : errText(er); });
   }
 
   /* ---------- 그리기 ---------- */
@@ -585,10 +707,12 @@
   function logHtml() {
     var body = S.logErr ? '<p class="orp-err">' + esc(S.logErr) + '</p>' : !S.log ? '<p class="muted-note">불러오는 중…</p>' : !S.log.length ? '<p class="muted-note">아직 보낸 기록이 없어요</p>'
       : '<ul class="orp-log">' + S.log.map(function (g) {
-        return '<li class="orp-log__i"><b>' + esc(hm(g.at)) + '</b> · ' + esc(g.by || '') + (g.test ? ' <span class="orp-tag">시험</span>' : '') + '<br>' + g.year + '년 결산 · ' + esc(CH[g.channel] || g.channel) + ' · 학생 ' + g.people + '명(' + g.msgs + '통 — 학부모 ' + g.parent + ' · 학생 ' + g.student + ')<br>' +
-          '<span class="orp-res">접수 ' + g.ok + ' · 실패 ' + g.fail + (g.wait ? ' · 보내는 중 ' + g.wait : '') + '</span></li>';
+        var canRe = !g.test && g.channel === 'kt' && +g.ok > 0;
+        return '<li class="orp-log__i"><b>' + esc(hm(g.at)) + '</b> · ' + esc(g.by || '') + (g.test ? ' <span class="orp-tag">시험</span>' : '') + (g.resend_of ? ' <span class="orp-tag">다시 보냄</span>' : '') +
+          (canRe ? ' <button type="button" class="btn btn--sm btn--ghost ye-re" data-ye-resend="' + esc(g.batch) + '"' + (g.resent_today || S.busy ? ' disabled' : '') + '>' + (g.resent_today ? '오늘 다시 보냄' : '다시 보내기') + '</button>' : '') + '<br>' + g.year + '년 결산 · ' + esc(CH[g.channel] || g.channel) + ' · 학생 ' + g.people + '명(' + g.msgs + '통 — 학부모 ' + g.parent + ' · 학생 ' + g.student + ')<br>' +
+          '<span class="orp-res">접수 ' + g.ok + ' · 실패 ' + g.fail + (g.wait ? ' · 보내는 중 ' + g.wait : '') + (g.resent_at ? ' · 마지막으로 다시 보낸 때 ' + esc(hm(g.resent_at)) : '') + '</span></li>';
       }).join('') + '</ul>';
-    return '<div class="orp-body">' + body + '</div><div class="modal__foot orp-foot"><button type="button" class="btn btn--sm" data-ye-view="form">◀ 보내기로</button><div class="spacer"></div><button type="button" class="btn" data-ye-close>닫기</button></div>';
+    return '<div class="orp-body">' + body + (S.msg ? '<p class="orp-msg" role="status">' + esc(S.msg) + '</p>' : '') + '</div><div class="modal__foot orp-foot"><button type="button" class="btn btn--sm" data-ye-view="form">◀ 보내기로</button><div class="spacer"></div><button type="button" class="btn" data-ye-close>닫기</button></div>';
   }
   function paint() {
     if (!dlg) return;
@@ -641,12 +765,13 @@
     if (t.closest('[data-ye-none]')) { S.pick = {}; paint(); return; }
     if (t.closest('[data-ye-test]')) { test(); return; }
     if (t.closest('[data-ye-go]')) { go(); return; }
+    if ((b = t.closest('[data-ye-resend]'))) { resend(b.getAttribute('data-ye-resend')); return; }
     if (t.closest('[data-ye-smssave]')) { saveSms(); return; }
     if (t.closest('[data-ye-skipsave]')) { saveSkip(); return; }
     if (t.closest('[data-ye-minsave]')) { saveMin(); return; }
     if ((b = t.closest('[data-ye-view]'))) {
       S.view = b.getAttribute('data-ye-view'); S.msg = '';
-      if (S.view === 'log') { S.log = null; S.logErr = ''; rpc('yearend_log_list', { p_year: S.year, p_limit: 50 }).then(function (d) { S.log = d || []; paint(); }, function (er) { S.logErr = needSql(er) ? 'migration-153 SQL 을 먼저 실행해 주세요' : errText(er); paint(); }); }
+      if (S.view === 'log') loadLog().then(paint);
       paint(); return;
     }
   }
@@ -697,5 +822,5 @@
   }, true);
 
   global.YearEnd = { open: open, lineHtml: lineHtml, tplListHtml: tplListHtml, state: function () { return S; }, whyOf: whyOf, targets: targets, keysOf: keysOf, msgsOf: msgsOf,
-    eligible: eligible, sendable: sendable, needFetch: needFetch, fetchRecs: fetchRecs, loadMin: loadMin, saveMin: saveMin, minDays: minDays, FETCH_PART: FETCH_PART, applySkip: applySkip, saveSkip: saveSkip, loadSkip: loadSkip, LINK_PART: LINK_PART, defaultPick: defaultPick, picked: picked, untested: untested, scan: scan, count: count, makeLinks: makeLinks, night: night, paint: paint };
+    eligible: eligible, sendable: sendable, needFetch: needFetch, fetchRecs: fetchRecs, loadMin: loadMin, saveMin: saveMin, minDays: minDays, FETCH_PART: FETCH_PART, applySkip: applySkip, saveSkip: saveSkip, loadSkip: loadSkip, LINK_PART: LINK_PART, defaultPick: defaultPick, picked: picked, untested: untested, scan: scan, count: count, makeLinks: makeLinks, night: night, paint: paint, resend: resend, resendPlan: resendPlan, loadLog: loadLog, shareFix: shareFix };
 })(window);

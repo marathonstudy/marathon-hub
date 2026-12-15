@@ -1002,26 +1002,27 @@ export function shareClassIds(data: Any): number[] {
 }
 /* 20261209f — 코치룸 [새로고침]: 공유 토큰이 빈 학생만, 그 학생 앱 반 명단을 읽어 그 학생 줄만 shareFill(밤 명단 맞추기 · 명단 열기와 같은 저장 · 비어 있거나 명단에서 채운 것만 바꿈)
    반 4개까지 · 앱 학생번호 · 토큰만 넘김(이름 · 번호 없음) */
-export async function fillMissingShare(miss: Any[]): Promise<Any> {
+export async function fillMissingShare(miss: Any[], maxCls = 4): Promise<Any> {
   const by = new Map<number, Set<number>>();
   for (const m of Array.isArray(miss) ? miss : []) for (const c of (m?.cls || [])) {
     if (!(num(m.uid) > 0) || !(num(c) > 0)) continue;
     if (!by.has(num(c))) by.set(num(c), new Set());
     by.get(num(c))!.add(num(m.uid));
   }
-  const out = { want: 0, classes: 0, filled: 0, err: 0 };
+  const out = { want: 0, classes: 0, filled: 0, err: 0, got: [] as number[] };
   out.want = new Set((Array.isArray(miss) ? miss : []).map((m: Any) => num(m?.uid))).size;
   if (!by.size || !hubKey()) return out;
   const left = new Set<number>((Array.isArray(miss) ? miss : []).map((m: Any) => num(m?.uid)));
-  for (const [c, uids] of [...by].slice(0, 4)) {
+  for (const [c, uids] of [...by].slice(0, maxCls)) {
     if (![...uids].some((u) => left.has(u))) continue;                 /* 앞 반에서 이미 채운 학생만 남았으면 건너뜀 */
     const r = await appRoster(c);
     if (!r || !r.ok) { out.err++; continue; }
     out.classes++;
     const rows = (r.students || []).filter((s: Any) => s && uids.has(num(s.uid)) && left.has(num(s.uid)) && s.share);
     if (!rows.length) continue;
-    out.filled += await shareFill(rows, c);
-    rows.forEach((s: Any) => left.delete(num(s.uid)));
+    const n = await shareFill(rows, c);
+    out.filled += n;
+    if (n > 0) rows.forEach((s: Any) => { left.delete(num(s.uid)); out.got.push(num(s.uid)); });
   }
   return out;
 }
@@ -1236,7 +1237,7 @@ async function handle(req: Request, cors: Record<string, string>) {
   }
 
   /* 2) 코치룸 [새로고침] — 로그인한 운영진 */
-  if (body.action !== "refresh" && body.action !== "link" && body.action !== "app_classes" && body.action !== "app_roster") return json({ ok: false, reason: "input" }, cors, 400);
+  if (body.action !== "refresh" && body.action !== "link" && body.action !== "app_classes" && body.action !== "app_roster" && body.action !== "share_fill") return json({ ok: false, reason: "input" }, cors, 400);
   const auth = req.headers.get("authorization") ?? "";
   const apikey = req.headers.get("apikey") ?? "";
   if (!/^Bearer\s+\S+/.test(auth) || !apikey) return json({ ok: false, reason: "login", message: "코치룸에 다시 로그인해 주세요." }, cors, 401);
@@ -1257,6 +1258,17 @@ async function handle(req: Request, cors: Record<string, string>) {
     }
     await flushCalls();
     return json(r, cors);
+  }
+  /* 20261215e — 결산 ③ 풀이 흔적 링크: 공유 토큰이 빈 학생의 앱 반 명단만 읽어 채움(기록은 다시 받지 않음 · 예전엔 학생마다 [새로고침] 1년치)
+     { action: "share_fill", rows: [{ uid, cls: [앱 반 번호] }] } · 20명 · 반 12개까지 · 앱 학생번호 · 반 번호만(이름 · 번호 없음) · 돌려줌 = 숫자 + 채운 앱 학생번호 */
+  if (body.action === "share_fill") {
+    if (!hubKey()) return json({ ok: false, reason: "nokey", message: "앱 읽기 열쇠(HUB_READ_KEY)가 아직 없습니다." }, cors);
+    const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 20).map((x: Any) => ({ uid: num(x?.uid), cls: (Array.isArray(x?.cls) ? x.cls : []).map(num).filter((c: number) => c > 0).slice(0, 3) }))
+      .filter((x: Any) => x.uid > 0 && x.cls.length);
+    if (!rows.length) return json({ ok: false, reason: "input" }, cors, 400);
+    const r = await fillMissingShare(rows, 12).catch((e) => ({ err: short(e) }));
+    await flushCalls();
+    return json({ ok: true, ...r }, cors);
   }
   /* 학생 카드 [다시 찾기] — 그 학생만 앱에서 찾기 (20261110m) */
   if (body.action === "link") {
