@@ -254,11 +254,12 @@
     } catch (e) { /* 표시를 못 남겨도 셈은 그대로 */ }
     return Promise.resolve();
   }
-  function shareFix() {
-    var base = eligible().filter(function (p) { return p.hub && p.hub.id && p.hub.rec && !p.hub.share && !p.now && !p.jan; });
+  function shareBase() { return eligible().filter(function (p) { return p.hub && p.hub.id && p.hub.rec && !p.hub.share && !p.now && !p.jan; }); }
+  function shareFix(force) {
+    var base = shareBase();
     S.share = { n: 0, skip: 0, filled: 0, miss: 0, old: false };
     if (!base.length) return Promise.resolve();
-    return shareTriesGet().then(function (tried) {
+    return (force ? Promise.resolve({}) : shareTriesGet()).then(function (tried) {     /* force — 앱에서 링크를 만든 뒤 [링크 다시 읽기] · 7일 쉬기 무시 */
       var list = base.filter(function (p) { return !tried[p.hub.id]; });
       var Sh = S.share; Sh.n = list.length; Sh.skip = base.length - list.length;
       if (!list.length) return null;
@@ -292,10 +293,56 @@
       });
     });
   }
+  /* ---------- 20261215g · 앱에서 리포트 링크 한꺼번에 만들기 ----------
+     공유 토큰은 앱에서 선생님 로그인으로 「리포트 링크」(GET /api/teacher/classes/:반/students/:학생/report-link)를 부를 때만 생김(앱 코드 읽기만 확인)
+     · 코치룸(다른 주소)에서는 앱 로그인 쿠키가 안 실려 부를 수 없음 → 원장이 앱(marathonstudy.com)에 로그인한 창에서 이 스크립트를 한 번 붙여 넣어 실행
+     · 앱이 이미 쓰는 그 단추와 같은 요청만(새 토큰은 앱이 만듦 · 이미 있으면 그대로) · 0.3초에 한 명 · 학생 이름 · 번호 없음(앱 반 번호 · 앱 학생 번호만)
+     · 끝나면 코치룸 [링크 다시 읽기] → 7일 쉬기 무시하고 반 명단에서 다시 채움 */
+  function appLinkPairs() {
+    var seen = {};
+    return shareBase().filter(function (p) { return p.cls && p.cls.length && +p.uid > 0; }).map(function (p) { return [+p.cls[0], +p.uid]; })
+      .filter(function (x) { var k = x.join('/'); if (seen[k]) return false; seen[k] = true; return true; });
+  }
+  function appLinkScript(pairs) {
+    return "(async()=>{const P=" + JSON.stringify(pairs) + ";" +
+      "if(!/(^|\\.)marathonstudy\\.com$/.test(location.hostname)){alert('marathonstudy.com 에 원장 계정으로 로그인한 창에서 실행해 주세요');return}" +
+      "const b=document.createElement('div');b.style.cssText='position:fixed;z-index:2147483647;right:12px;bottom:12px;max-width:340px;background:#1f2937;color:#fff;padding:12px 14px;border-radius:10px;font:14px/1.5 sans-serif';document.body.appendChild(b);" +
+      "let ok=0,no=0;for(let i=0;i<P.length;i++){let st=0;try{const r=await fetch('/api/teacher/classes/'+P[i][0]+'/students/'+P[i][1]+'/report-link',{credentials:'include'});st=r.status}catch(e){st=0}" +
+      "if(st===401){b.textContent='앱 로그인이 풀렸어요 — 원장 계정으로 로그인한 뒤 다시 붙여 넣어 주세요 (만듦 '+ok+'명)';return}" +
+      "if(st>=200&&st<300)ok++;else no++;b.textContent='리포트 링크 만드는 중 '+(i+1)+' / '+P.length+' · 만듦 '+ok+(no?' · 못 만듦 '+no:'');await new Promise(r=>setTimeout(r,300))}" +
+      "b.textContent='끝 — 리포트 링크 '+ok+'명'+(no?' · 못 만듦 '+no+'명(그 반 권한 · 수강 정보 없음)':'')+' · 코치룸 결산 창에서 [링크 다시 읽기]를 눌러 주세요'})();";
+  }
+  function appLinkHtml() {
+    var base = shareBase(); if (!base.length || !S.share || !(S.share.n || S.share.skip)) return '';
+    var pairs = appLinkPairs(), nocls = base.length - pairs.length;
+    if (!S.appLinkOpen) return '<p class="ye-applink"><button type="button" class="btn btn--sm" data-ye-applink>🔗 풀이 흔적 링크 없는 ' + base.length + '명 — 앱에서 한꺼번에 만들기</button></p>';
+    return '<div class="ye-applink"><h3 class="orp-th">앱에서 리포트 링크 한꺼번에 만들기 (' + pairs.length + '명)</h3>' +
+      '<ol class="muted-note"><li>아래 [스크립트 복사]를 누릅니다.</li><li>새 창에서 marathonstudy.com 에 <b>원장(관리자) 계정</b>으로 로그인합니다.</li>' +
+      '<li>그 창에서 F12 → Console(콘솔)을 열고 붙여 넣은 뒤 Enter (처음이면 크롬이 「allow pasting」을 쳐 달라고 해요).</li>' +
+      '<li>오른쪽 아래 「끝」이 뜨면 여기로 돌아와 [링크 다시 읽기]를 누릅니다.</li></ol>' +
+      '<p class="muted-note">앱의 「리포트 링크 복사」 단추와 같은 요청만 보내요(0.3초에 한 명 · 약 ' + Math.max(1, Math.ceil(pairs.length * 0.4 / 60)) + '분) · 이미 링크가 있으면 그대로 · 문자는 보내지 않아요 · 스크립트에 이름 · 번호는 없어요(앱 반 · 학생 번호만)' +
+      (nocls ? ' · 앱 반 정보가 없는 ' + nocls + '명은 빠져요(③을 다시 누르면 채워져요)' : '') + '</p>' +
+      '<p><button type="button" class="btn btn--sm" data-ye-applinkcopy' + (pairs.length ? '' : ' disabled') + '>스크립트 복사</button> ' +
+      '<button type="button" class="btn btn--sm btn--primary" data-ye-sharere>링크 다시 읽기</button> <button type="button" class="btn btn--sm btn--ghost" data-ye-applink>닫기</button></p></div>';
+  }
+  function appLinkCopy() {
+    var pairs = appLinkPairs(); if (!pairs.length) return Promise.resolve();
+    var txt = appLinkScript(pairs);
+    var done = function () { S.msg = '스크립트를 복사했어요 — marathonstudy.com(원장 계정) 콘솔에 붙여 넣어 주세요 · ' + pairs.length + '명'; paint(); };
+    return (window.UI && UI.copyText ? Promise.resolve(UI.copyText(txt)) : navigator.clipboard.writeText(txt)).then(done, function () { S.msg = '복사하지 못했어요 — 다시 눌러 주세요'; paint(); });
+  }
+  function shareRe() {
+    if (S.busy) return Promise.resolve();
+    S.busy = 'share'; paint();
+    return shareFix(true).then(function () {
+      S.busy = ''; var Sh = S.share || {};
+      S.msg = '풀이 흔적 링크 다시 읽음 — 채움 ' + (Sh.filled || 0) + '명' + (Sh.miss ? ' · 아직 없음 ' + Sh.miss + '명' : ''); paint();
+    }, function (e) { S.busy = ''; S.msg = '다시 읽지 못했어요 — ' + errText(e); paint(); });
+  }
   function shareText() {
     var Sh = S.share;
     if (!Sh || !(Sh.n || Sh.skip)) return '';
-    return ' · 풀이 흔적 링크 채움 ' + (Sh.filled || 0) + '명' + (Sh.miss ? ' · 앱에 링크가 아직 없어 만들 수 없음 ' + Sh.miss + '명(앱에서 그 학생 「리포트 링크」를 한 번 열면 다음 ③에서 채워짐 · 7일 뒤 한 번 더)' : '') +
+    return ' · 풀이 흔적 링크 채움 ' + (Sh.filled || 0) + '명' + (Sh.miss ? ' · 앱에 링크가 아직 없어 만들 수 없음 ' + Sh.miss + '명(아래 「앱에서 한꺼번에 만들기」로 만든 뒤 [링크 다시 읽기] · 안 하면 7일 뒤 한 번 더)' : '') +
       (Sh.skip ? ' · 최근 7일 안에 못 채운 ' + Sh.skip + '명은 건너뜀' : '') + (Sh.old ? ' · app-sync 새 버전 배포 전(예전 방식으로 한 번)' : '');
   }
   function fetchText() {
@@ -681,7 +728,7 @@
       '<button type="button" class="btn btn--sm" data-ye-link' + (S.busy || !sc || !noLink().length ? ' disabled' : '') + '>② 링크 만들기' + (sc ? ' (' + noLink().length + '명)' : '') + '</button>' +
       '<button type="button" class="btn btn--sm" data-ye-count' + (S.busy || !el.some(function (p) { return p.hub; }) ? ' disabled' : '') + '>③ 결산 숫자 셈' + (sc && needFetch().length ? ' <small>(기록 먼저 받기 ' + needFetch().length + '명)</small>' : '') + '</button></div>';
     return '<div class="orp-body">' + (S.cfgErr ? '<p class="orp-err" role="alert">' + esc(S.cfgErr) + '</p>' : '') + steps + scanHtml() +
-      (S.msg ? '<p class="orp-msg" role="status">' + esc(S.msg) + '</p>' : '') + sendHtml() + '</div>' +
+      (S.msg ? '<p class="orp-msg" role="status">' + esc(S.msg) + '</p>' : '') + appLinkHtml() + sendHtml() + '</div>' +
       '<div class="modal__foot orp-foot"><button type="button" class="btn btn--sm" data-ye-view="log">🧾 보낸 기록</button><button type="button" class="btn btn--sm" data-ye-view="tpl">⚙ 템플릿 코드 · 최소 낸 날 · 보내지 않을 사람</button><div class="spacer"></div><button type="button" class="btn" data-ye-close>닫기</button></div>';
   }
   /* ⚙ 템플릿 코드 — 「N년 결산」 칸 4개(원장만 고침) · 온라인 레포트 ⚙ 화면에도 같은 칸(tplListHtml) */
@@ -805,6 +852,9 @@
     if (t.closest('[data-ye-scan]')) { scan(); return; }
     if (t.closest('[data-ye-link]')) { makeLinks(); return; }
     if (t.closest('[data-ye-count]')) { count(); return; }
+    if (t.closest('[data-ye-applinkcopy]')) { appLinkCopy(); return; }
+    if (t.closest('[data-ye-applink]')) { S.appLinkOpen = !S.appLinkOpen; paint(); return; }
+    if (t.closest('[data-ye-sharere]')) { shareRe(); return; }
     if ((b = t.closest('[data-ye-ch]'))) { S.ch = b.getAttribute('data-ye-ch'); S.msg = ''; defaultPick(); paint(); return; }
     if ((b = t.closest('[data-ye-why]'))) { var w = b.getAttribute('data-ye-why'); S.showWhy = S.showWhy === w ? '' : w; paint(); return; }
     if ((b = t.closest('[data-ye-see]'))) { var id = b.getAttribute('data-ye-see'); S.open[id] = !S.open[id]; paint(); return; }
@@ -872,5 +922,5 @@
   }, true);
 
   global.YearEnd = { open: open, lineHtml: lineHtml, tplListHtml: tplListHtml, state: function () { return S; }, whyOf: whyOf, targets: targets, keysOf: keysOf, msgsOf: msgsOf,
-    eligible: eligible, sendable: sendable, needFetch: needFetch, fetchRecs: fetchRecs, loadMin: loadMin, saveMin: saveMin, minDays: minDays, FETCH_PART: FETCH_PART, applySkip: applySkip, saveSkip: saveSkip, loadSkip: loadSkip, LINK_PART: LINK_PART, defaultPick: defaultPick, picked: picked, untested: untested, scan: scan, count: count, makeLinks: makeLinks, night: night, paint: paint, resend: resend, resendPlan: resendPlan, loadLog: loadLog, shareFix: shareFix };
+    eligible: eligible, sendable: sendable, needFetch: needFetch, fetchRecs: fetchRecs, loadMin: loadMin, saveMin: saveMin, minDays: minDays, FETCH_PART: FETCH_PART, applySkip: applySkip, saveSkip: saveSkip, loadSkip: loadSkip, LINK_PART: LINK_PART, defaultPick: defaultPick, picked: picked, untested: untested, scan: scan, count: count, makeLinks: makeLinks, night: night, paint: paint, resend: resend, resendPlan: resendPlan, appLinkPairs: appLinkPairs, appLinkScript: appLinkScript, shareRe: shareRe, loadLog: loadLog, shareFix: shareFix };
 })(window);
