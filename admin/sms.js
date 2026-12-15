@@ -325,6 +325,26 @@
     if (opt.ad) txt = '(광고)' + cfg().adName + '\n' + txt + '\n무료수신거부 ' + cfg().optout;
     return txt;
   }
+  /* 20261216b — 받는 사람이 「둘 다」(한 학생 창은 학생 + 학부모 체크)일 때 학생용 · 학부모용 문구를 따로(#smsBodyP)
+     · 학부모 칸이 비었거나 체크를 끄면 지금처럼 한 문구 · 따로 쓰면 보낼 때 sms-send 를 두 번(학생 줄 · 학부모 줄 · 같은 함수 · 같은 검사)
+     · 카톡 알림톡 · 바뀐 내용 알림 · {밀린날짜} 글은 따로 쓰기 안 됨(보내기 전에 막음) */
+  function splitAllowed() { return oneStu() ? !!(st.pick.student && (st.pick.parent1 || st.pick.parent2)) : st.to === 'both'; }
+  function parentBody() { var e = $('#smsBodyP'); return e ? e.value : ''; }
+  function splitOn() { var c = $('#smsSplit'); return !!(c && c.checked && splitAllowed() && parentBody().trim()); }
+  function bodyFor(body, t) { return t !== 'student' && splitOn() ? parentBody() : body; }
+  function splitWhy(body, kk) {
+    if (!splitOn()) return '';
+    if (st.notify) return '바뀐 내용 알림은 학생 · 학부모 문구를 따로 쓸 수 없어요 — 「따로 쓰기」를 꺼 주세요';
+    if (kk) return '카톡 알림톡으로 보낼 때는 학부모에게 알림톡 템플릿이 나가요 — 「따로 쓰기」를 끄거나 문자로 보내 주세요';
+    if (hasMiss(body) || hasMiss(parentBody())) return '{밀린날짜} 글은 학생 · 학부모 문구를 따로 쓸 수 없어요 — 「따로 쓰기」를 꺼 주세요';
+    return '';
+  }
+  function splitPaint() {
+    var a = splitAllowed(), c = $('#smsSplit'), on = !!(a && c && c.checked);
+    if ($('#smsSplitRow')) $('#smsSplitRow').hidden = !a;
+    if ($('#smsSplitBox')) $('#smsSplitBox').hidden = !on;
+    if ($('#smsBodyWho')) $('#smsBodyWho').hidden = !on;
+  }
   function textFor(body, s, t, lessons) { return render(body, s, t, lessons, { ad: $('#smsAd').checked }); }
 
   /* 받는 줄 만들기 — 함수(sms_prepare)와 같은 규칙. list = [{ s, t }] (학생 순서 · 보낼 곳 순서) */
@@ -338,11 +358,12 @@
       if (!mobile(d)) return;
       var mine = mineBy[s.id] = mineBy[s.id] || {};
       if (mine[d]) return;                                   /* 같은 학생 · 같은 번호(학부모 1 = 2) — 한 번만 */
-      if (hasLink(body) && !linkFor(s, t)) { out.noLink.push(x); return; }
+      var bb = bodyFor(body, t);
+      if (hasLink(bb) && !linkFor(s, t)) { out.noLink.push(x); return; }
       var sib = !!seen[d] && seen[d] !== s.id;
       if (sib) { out.sib.push(x); if (!siblings) return; }
-      if (hasCode(body) && !entryOf(s)) { out.noCode.push(x); return; }
-      var txt = textFor(body, s, t, lessons);
+      if (hasCode(bb) && !entryOf(s)) { out.noCode.push(x); return; }
+      var txt = textFor(bb, s, t, lessons);
       var lf = leftOf(txt);
       if (lf.length) { out.left.push({ s: s, t: t, left: lf }); return; }     /* 바뀌지 않은 칸 — 보내지 않음 (20261101m) */
       var b = bytes(txt);
@@ -521,7 +542,7 @@
 
   /* 보낼 수 없는 까닭 — 광고 문자 규칙 · 앱 설치 링크 */
   function adBlock() {
-    var body = $('#smsBody').value;
+    var body = $('#smsBody').value + (splitOn() ? '\n' + parentBody() : '');
     if (hasApp(body) && !appLinks()) return '문자 발송 → 연결 상태에서 앱 설치 링크를 먼저 넣어 주세요.';
     if (!$('#smsAd').checked) return '';
     if (!String(cfg().optout || '').trim()) return '무료수신거부 번호가 [설정]에 없어 광고 문자를 보낼 수 없습니다. 「문자 발송」 → 연결 상태에서 넣어 주세요.';
@@ -565,6 +586,7 @@
   /* ③ 보내기 — 요약 한 줄 · 경고 · 맨 아래 미리보기 1건(첫 번째 받는 사람) · 「n명에게 보내기」 */
   function renderPreview() {
     var body = $('#smsBody').value;
+    splitPaint();
     var sibOn = !!($('#smsSib') && $('#smsSib').checked);
     renderEntry();
     plan = build(listFromPicks(), body, sibOn);
@@ -598,8 +620,11 @@
     if (plan.left.length) html += leftWarn(plan.left, body);
     host.innerHTML = html;
     /* 미리보기 1건 — 첫 번째 받는 사람 */
-    pv.innerHTML = body.trim() && ex
-      ? '<div class="sms-pv sms-pv--ex"><div class="sms-pv__head">미리보기 <span class="muted-note">' + esc(ex.s.name) + ' · ' + esc(labelOf(ex.s, ex.t)) + '</span></div><pre class="sms-pv__text">' + esc(ex.text) + '</pre></div>'
+    var pvOne = function (e, who) { return '<div class="sms-pv sms-pv--ex"><div class="sms-pv__head">미리보기' + (who ? ' · ' + who : '') + ' <span class="muted-note">' + esc(e.s.name) + ' · ' + esc(labelOf(e.s, e.t)) + '</span></div><pre class="sms-pv__text">' + esc(e.text) + '</pre></div>'; };
+    var exS = plan.items.filter(function (y) { return y.t === 'student'; })[0], exP = plan.items.filter(function (y) { return y.t !== 'student'; })[0];
+    pv.innerHTML = body.trim() && ex && splitOn() ? (exS ? pvOne(exS, '학생에게') : '') + (exP ? pvOne(exP, '학부모에게') : '')
+      : body.trim() && ex
+      ? pvOne(ex, '')
       : body.trim() ? '<p class="sms-foot__none">보낼 번호가 없습니다</p>' : '';
     updateButtons();
   }
@@ -1037,6 +1062,8 @@
     $('#smsTitle').textContent = st.notify ? '바뀐 내용 알리기' : st.purpose === 'app' ? '앱 안내 문자' : '문자 보내기';
     $('#smsVarChange').hidden = !st.notify;
     $('#smsBody').value = opts.body || '';
+    if ($('#smsBodyP')) $('#smsBodyP').value = '';
+    if ($('#smsSplit')) $('#smsSplit').checked = false;
     $('#smsEntry').value = opts.entry || '';
     $('#smsAsk').value = '';
     $('#smsTplSaveRow').hidden = true;
@@ -1094,8 +1121,8 @@
 
   /* ---------- 보내기 ---------- */
 
-  function varsFor(items) {
-    var body = $('#smsBody').value, v = {};
+  function varsFor(items, body0) {
+    var body = body0 != null ? body0 : $('#smsBody').value, v = {};
     var code = hasCode(body), first = body.indexOf('{첫수업일}') !== -1;
     if (!code && !first) return v;
     items.forEach(function (x) {
@@ -1106,8 +1133,8 @@
     });
     return v;
   }
-  function payload(items) {
-    var body = $('#smsBody').value;
+  function payload(items, body0) {
+    var body = body0 != null ? body0 : $('#smsBody').value;
     return {
       items: items.map(function (x) { return { student_id: x.s.id, to: x.t }; }),
       body: body,
@@ -1117,7 +1144,7 @@
       markWeek: !$('#smsMarkLine').hidden && $('#smsMark').checked ? st.week : '',
       label: (st.label || '').slice(0, 60),
       purpose: st.notify ? 'notify' : st.purpose || (isReportBody() ? 'report' : ''),
-      vars: varsFor(items)
+      vars: varsFor(items, body)
     };
   }
 
@@ -1159,6 +1186,8 @@
     if (!p.items.length) { toast('보낼 수 있는 번호가 없습니다', 'bad'); return; }
     if (p.items.length > cfg().perSend) { toast('한 번에 ' + cfg().perSend + '건까지 보낼 수 있습니다. 반을 나눠 보내 주세요', 'bad'); return; }
     var kk = !retryList && viaKakao();
+    var spw = splitWhy(body, kk);
+    if (spw) { toast(spw, 'bad'); return; }
     var prevN = p.items.filter(function (x) { return st.prev[x.s.id]; }).map(function (x) { return x.s.id; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).length;
     var kkN = kk ? p.items.filter(function (x) { return x.t !== 'student'; }).map(function (x) { return x.s.id; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).length : 0;
     var copy = !retryList && p.people > 1 && copyOn();
@@ -1203,7 +1232,7 @@
       st.busy = true; updateButtons();
       var pl = payload(p.items);
       if (retryList) pl.siblings = true;           /* 다시 보내기는 실패한 줄 그대로 */
-      var go = st.notify ? sendNotify(pl, p.items) : kk ? sendKakao(pl, p.items) : hasMiss(pl.body) ? sendMiss(pl, p.items) : invoke(Object.assign({ action: 'send' }, pl));
+      var go = st.notify ? sendNotify(pl, p.items) : kk ? sendKakao(pl, p.items) : hasMiss(pl.body) ? sendMiss(pl, p.items) : splitOn() ? sendSplit(pl, p.items, 'send') : invoke(Object.assign({ action: 'send' }, pl));
       go.then(function (res) {
         st.busy = false;
         /* 바뀌지 않은 칸이 남아 보내지 않은 사람 — 실패로 (20261101m) */
@@ -1260,12 +1289,35 @@
   function testRun(p, kk) {
     var par = p.items.filter(function (x) { return x.t !== 'student'; })[0];
     if (kk && par && st.week) return invoke({ action: 'test', week: st.week, students: [par.s.id] }, KFN);
+    if (splitOn() && !kk && !st.notify) {
+      var tS = p.items.filter(function (y) { return y.t === 'student'; })[0], tP = p.items.filter(function (y) { return y.t !== 'student'; })[0];
+      return sendSplit(payload([]), [tS, tP].filter(Boolean), 'test');
+    }
     var x0 = p.items[0], pl = payload([x0]), b = pl.body;
     if (hasMiss(b)) b = b.split('{밀린날짜}').join(missFor(x0.s));
     if (st.notify) b = b.split('#{바뀐 내용}').join(String(st.notify[x0.s.id] || '내용'));
     return invoke(Object.assign({ action: 'test' }, pl, { body: b, markWeek: '' }));
   }
 
+  /* 20261216b — 학생 · 학부모 문구 따로: 학생 줄은 학생 글 · 학부모 줄은 학부모 글로 sms-send 를 차례로(같은 함수 · 같은 검사) · 결과는 한 모양으로 */
+  function sendSplit(pl, items, action) {
+    var parts = [{ items: items.filter(function (x) { return x.t === 'student'; }), body: $('#smsBody').value },
+                 { items: items.filter(function (x) { return x.t !== 'student'; }), body: parentBody() }].filter(function (g) { return g.items.length; });
+    var all = { ok: true, sent: 0, failed: 0, results: [], skipped: [] };
+    return parts.reduce(function (pr, g) {
+      return pr.then(function () {
+        if (!all.ok) return null;
+        var q = Object.assign({}, pl, payload(g.items, g.body), { action: action, siblings: pl.siblings, markWeek: pl.markWeek, label: pl.label, purpose: pl.purpose });
+        if (action === 'test') q.markWeek = '';
+        return invoke(q).then(function (r) {
+          if (!r || !r.ok) { all = Object.assign({}, r || { ok: false, message: '문자를 보내지 못했습니다.' }, { results: all.results.concat((r && r.results) || []), skipped: all.skipped.concat((r && r.skipped) || []), sent: all.sent + ((r && r.sent) || 0) }); return; }
+          all.sent += r.sent || 0; all.failed += r.failed || 0;
+          all.results = all.results.concat(r.results || []); all.skipped = all.skipped.concat(r.skipped || []);
+          if (r.at) all.at = r.at; if (r.by) all.by = r.by;
+        });
+      });
+    }, Promise.resolve()).then(function () { return all; });
+  }
   /* 카톡 — 학부모는 kakao-send(레포트 템플릿 · 안 받으면 문자로) · 학생 본인 번호는 문자로. 결과는 한 모양으로 모은다 */
   function sendKakao(pl, items) {
     var par = items.filter(function (x) { return x.t !== 'student'; });
@@ -1925,12 +1977,12 @@
       if (e.target.id === 'smsAskUndo') { askUndo(); return; }
       var v = e.target.closest('[data-var], [data-tvar]');
       if (v) {
-        var ta = v.dataset.var ? $('#smsBody') : $('#tplBody'), word = v.dataset.var || v.dataset.tvar;
+        var ta = v.dataset.var ? (st.lastBody === 'p' && splitOn() || (st.lastBody === 'p' && $('#smsSplit') && $('#smsSplit').checked && splitAllowed()) ? $('#smsBodyP') : $('#smsBody')) : $('#tplBody'), word = v.dataset.var || v.dataset.tvar;
         var s0 = ta.selectionStart || ta.value.length, s1 = ta.selectionEnd || s0;
         ta.value = ta.value.slice(0, s0) + word + ta.value.slice(s1);
         ta.focus();
         try { ta.setSelectionRange(s0 + word.length, s0 + word.length); } catch (er) {}
-        if (ta.id === 'smsBody') renderPreview(); else renderTplPreview();
+        if (ta.id === 'smsBody' || ta.id === 'smsBodyP') renderPreview(); else renderTplPreview();
         return;
       }
       if (e.target.id === 'smsRetry') retry();
@@ -1977,6 +2029,12 @@
     var tm = null;
     $('#smsBody').addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(renderPreview, 150); if (st.tplOn) { var tt = tplById(st.tplOn); if (!tt || (tt.body || '') !== $('#smsBody').value) { st.tplOn = ''; renderTemplates(); } } });
     $('#smsEntry').addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(renderPreview, 150); });
+    if ($('#smsBodyP')) {
+      $('#smsBodyP').addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(renderPreview, 150); });
+      $('#smsBodyP').addEventListener('focus', function () { st.lastBody = 'p'; });
+      $('#smsBody').addEventListener('focus', function () { st.lastBody = ''; });
+      $('#smsSplit').addEventListener('change', function () { renderPreview(); if ($('#smsSplit').checked && $('#smsBodyP').focus) { try { $('#smsBodyP').focus(); } catch (er) {} } });
+    }
     $('#tplBody').addEventListener('input', renderTplPreview);
     $('#smsFind').addEventListener('input', function () { st.find = $('#smsFind').value; renderPick(); });
     /* AI에게 부탁하기 — [써 줘] · 칸에서 Ctrl/⌘ + Enter */
