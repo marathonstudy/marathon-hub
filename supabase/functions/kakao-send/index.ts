@@ -384,7 +384,22 @@ const YE_REASON: Record<string, string> = {
 };
 /* 변수에 1월 · 신청 · 다시 · 할인 · 등록이 들어가면 보내지 않는다(SQL 이 먼저 거르지만 한 번 더 · #{코드} 는 링크라 뺌) */
 const YE_BAN = /(1\s*월|신청|다시|할인|등록)/;
+/* 20261215f — 잔액 확인(보내기 전 · 창이 통수 × 단가와 비교) · 단가는 어림(부가세 포함 · 솔라피 기본 요금 기준 · 바뀌면 여기만) */
+const YE_PRICE = { kt: 15, sms: 50 };
+const SOLAPI_BALANCE = "https://api.solapi.com/cash/v1/balance";
+/* 잔액 부족으로 실패한 통 — 솔라피 오류 글 · 코드로 가림(창이 「잔액 부족 실패 n통」 · 다시 누르면 그 학생만) */
+export const BAL_RE = /잔액|balance|NotEnough|insufficient|충전/i;
 async function yearEnd(auth: string, apikey: string, body: Any, action: string, have: Record<string, boolean>, cors: Record<string, string>) {
+  if (action === "balance") {
+    if (!have.SOLAPI_API_KEY || !have.SOLAPI_API_SECRET) return json({ ok: false, reason: "nokeys", message: "발송 키가 아직 없습니다." }, cors, 200);
+    try {
+      const r = await fetch(SOLAPI_BALANCE, { method: "GET", headers: { Authorization: await solapiAuth(env("SOLAPI_API_KEY"), env("SOLAPI_API_SECRET")) } });
+      const j: Any = await r.json().catch(() => null);
+      if (!r.ok || !j) return json({ ok: false, reason: "balance", message: "잔액을 읽지 못했습니다 (" + r.status + ")", price: YE_PRICE }, cors, 200);
+      const bal = Number(j.balance) || 0, pt = Number(j.point) || 0;
+      return json({ ok: true, balance: bal, point: pt, total: bal + pt, price: YE_PRICE }, cors);
+    } catch { return json({ ok: false, reason: "balance", message: "솔라피에 연결하지 못했습니다.", price: YE_PRICE }, cors, 200); }
+  }
   if (action !== "send" && action !== "test") return json({ ok: false, reason: "input", message: "알 수 없는 요청입니다." }, cors, 400);
   const ch = body.channel === "sms" ? "sms" : "kt";
   const year = Number(body.year);
@@ -430,7 +445,7 @@ async function yearEnd(auth: string, apikey: string, body: Any, action: string, 
     });
     const out: Any = await res.json().catch(() => null);
     if (!res.ok) {
-      const why = (out && (out.errorMessage || out.message || out.errorCode)) || `솔라피 오류 (${res.status})`;
+      const why = (out && [out.errorCode, out.errorMessage || out.message].filter(Boolean).join(" ")) || `솔라피 오류 (${res.status})`;
       results.forEach((x) => { x.ok = false; x.error = String(why).slice(0, 200); });
     } else {
       const failed = new Map<string, string>();
@@ -442,11 +457,13 @@ async function yearEnd(auth: string, apikey: string, body: Any, action: string, 
   } catch {
     results.forEach((x) => { x.ok = false; x.error = "솔라피에 연결하지 못했습니다."; });
   }
+  results.forEach((x) => { if (!x.ok && BAL_RE.test(String(x.error || ""))) x.bal = true; });     /* 20261215f — 잔액 부족 실패 */
   await rpcAs(auth, apikey, "yearend_record", { p_results: results.map(({ log_id, ok, error, message_id }) => ({ log_id, ok, error, message_id })) }).catch(() => {});
   const sent = results.filter((x) => x.ok).length;
   return json({
     ok: true, test: action === "test", kind: "yearend", channel: ch, sent, failed: results.length - sent, skipped, ...(resend ? { resend } : {}),
-    results: results.map((x) => ({ student_id: x.student_id, key: x.key, target: x.target, ok: x.ok, error: x.error })),
+    balFail: results.filter((x) => x.bal).length,
+    results: results.map((x) => ({ student_id: x.student_id, key: x.key, target: x.target, ok: x.ok, error: x.error, ...(x.bal ? { bal: true } : {}) })),
   }, cors);
 }
 

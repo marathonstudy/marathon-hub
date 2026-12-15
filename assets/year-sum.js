@@ -185,13 +185,18 @@
   /* 받침이 있으면 「아」 · 없으면 「야」(SQL _yearend_ya 와 같음) */
   function ya(name) { var s = String(name || ''), c = s.charCodeAt(s.length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 > 0 ? '아' : '야'; }
   /* 광고 문자(LMS) — SQL _yearend_sms_text 와 글자까지 같음 */
-  function smsText(target, name, year, total, link, apply, deadline, optout) {
-    return '(광고)[마라톤스터디] ' + (target === 'student' ? name + ya(name) : name + ' 학생 학부모님') + '\n' +
-      year + '년 ' + total + '을 달리며 만든 루틴, 1월 국어 마라톤에서 이어 가 보세요.\n' +
-      '레포트: ' + link + '\n' +
-      '신청: ' + apply + ' · ' + deadline + ' 마감\n' +
-      '문의 ' + PHONE + '\n' +
-      '무료수신거부 ' + optout;
+  /* 20261215f · migration-160 — 1월 신청 문자(광고) 문구: ⚙ 에서 고침(설정 smsTpl) · 비었거나 규칙에 안 맞으면 처음 값 · 서버 _yearend_sms_text 와 같은 규칙
+     학생 「이름 학습자님」 · 학부모 「이름 학생 학부모님,」 · 변수 {이름} {날수} {레포트링크} {신청링크} {마감일} {수신거부} · (광고)로 시작 · 「무료수신거부 {수신거부}」는 빼지 못함 */
+  var SMS_DEFAULT = {
+    student: '(광고)[마라톤국어] 1월 윈터 마라톤 신청이 열렸습니다.\n{이름} 학습자님은 2026년 {날수}일을 달렸습니다. 올해 기록은 아래 레포트에서 볼 수 있습니다.\n레포트: {레포트링크}\n{마감일}까지 신청하면 국어 정밀 진단과 1:1 분석 리포트를 드립니다.\n신청하기: {신청링크}\n무료수신거부 {수신거부}',
+    parent: '(광고)[마라톤국어] 1월 윈터 마라톤 신청이 열렸습니다.\n{이름} 학생 학부모님, {이름} 학생은 2026년 {날수}일을 달렸습니다. 올해 기록은 아래 레포트에서 보실 수 있습니다.\n레포트: {레포트링크}\n{마감일}까지 신청하시면 국어 정밀 진단과 1:1 분석 리포트를 드립니다.\n신청하기: {신청링크}\n무료수신거부 {수신거부}'
+  };
+  var SMS_VARS = ['{이름}', '{날수}', '{레포트링크}', '{신청링크}', '{마감일}', '{수신거부}'];
+  function smsOk(t) { t = String(t == null ? '' : t); return /^\(광고\)/.test(t) && t.indexOf('무료수신거부 {수신거부}') >= 0 && t.length <= 1000 && !/[<>]/.test(t); }
+  function smsTplOf(target, tpl) { var k = target === 'student' ? 'student' : 'parent', t = tpl && typeof tpl === 'object' ? String(tpl[k] || '').replace(/\r/g, '').trim() : ''; return smsOk(t) ? t : SMS_DEFAULT[k]; }
+  function smsText(target, name, year, total, link, apply, deadline, optout, tpl) {
+    var v = { '{이름}': name || '', '{날수}': String(total == null ? '' : total).replace(/일$/, ''), '{레포트링크}': link || '', '{신청링크}': apply || '', '{마감일}': deadline || '', '{수신거부}': optout || '' };
+    return SMS_VARS.reduce(function (t, k) { return t.split(k).join(v[k]); }, smsTplOf(target, tpl));
   }
   function linkOf(code, year, src) { return SITE + '/me/?c=' + code + '&y=' + year + '&src=' + src; }
 
@@ -266,6 +271,6 @@
   }
 
   global.YearSum = { nowOrNext: nowOrNext, nowOrNextTitle: nowOrNextTitle, BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords, skipParse: skipParse, skipHit: skipHit,
-    ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, ya: ya, linkOf: linkOf,
+    ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, smsOk: smsOk, smsTplOf: smsTplOf, SMS_DEFAULT: SMS_DEFAULT, SMS_VARS: SMS_VARS, ya: ya, linkOf: linkOf,
     bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText, etcName: etcName, etcText: etcText, hasTalk: hasTalk };
 })(typeof window !== 'undefined' ? window : globalThis);
