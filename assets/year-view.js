@@ -99,15 +99,17 @@
       var m = it.date.slice(0, 7);
       ((area[key] = area[key] || {})[m] = area[key][m] || []).push(it);
     });
-    var rise = null;
+    var rises = [];
     Object.keys(area).forEach(function (k) {
       var ms = Object.keys(area[k]).sort().map(function (m) { var w = wavg(area[k][m]); return w && w.q >= 4 ? { m: m, r: w.r } : null; }).filter(Boolean);
       if (ms.length < 2) return;
       var f = ms[0], l = ms[ms.length - 1], d = l.r - f.r;
-      if (d >= 5 && (!rise || d > rise.d)) rise = { name: k, from: f, to: l, d: d };
+      if (d >= 5) rises.push({ name: k, from: f, to: l, d: d });
     });
+    rises.sort(function (x, y) { return y.d - x.d || (x.name < y.name ? -1 : 1); });      /* 많이 오른 순 · 3개까지 (20261215c) */
+    rises = rises.slice(0, 3);
     var all = wavg(items);
-    return { months: months, rise: rise, avg: all ? all.r : null };
+    return { months: months, rise: rises[0] || null, rises: rises, avg: all ? all.r : null };
   }
   /* 강점 · 보완 — Ability.compute 1년(주력 스킬 · 성장 포인트) · 영역 목록(「기타」 · 분류 없음 뺌 · 문제 5개 이상) */
   function areasOf(data, end) {
@@ -120,7 +122,19 @@
     } catch (e) { return { list: [], top: null, low: null }; }
   }
   /* 선생님과 주고받은 말 — 학생 메시지(msg · 없으면 스스로 칭찬 sp) · 선생님 피드백(fb) · 최근 것부터 */
-  function talks(list, a, z) {
+  function talks(list, a, z, top) {
+    var out = talkList(list, a, z), seen = {};
+    out.forEach(function (t) { if (t.fb) seen[t.fb] = 1; });
+    /* 20261215c — 앱 기록 맨 위 요약의 선생님 피드백(data.fb · 최근 2개 · 기간 제한 없음) — 과제 칸 글은 최근 200일만 받아서 그보다 오래된 피드백도 나오게 · 같은 글은 한 번 */
+    (Array.isArray(top) ? top : []).forEach(function (x) {
+      var t = x && txt(x.t), d = x && valid(String(x.at || '').slice(0, 10)) ? String(x.at).slice(0, 10) : '';
+      if (!t || seen[t] || !d || d < a || d > z) return;
+      seen[t] = 1;
+      out.push({ day: d, at: d, title: global.OnlineRun && OnlineRun.cleanTitle ? OnlineRun.cleanTitle(x.title) || '과제' : String(x.title || '과제'), me: '', meK: '', fb: t, sort: d + 'T23:59' });
+    });
+    return out.sort(function (x, y) { return x.sort < y.sort ? 1 : x.sort > y.sort ? -1 : 0; });
+  }
+  function talkList(list, a, z) {
     return list.map(function (h) {
       var fb = txt(h.fb), me = txt(h.msg) || (fb ? txt(h.sp) : ''), day = kstDay(h.submittedAt), at = kstDay(h.fbAt) || day;
       if (!fb && !txt(h.msg)) return null;
@@ -166,7 +180,7 @@
       sum: sum, any: !!sum.any, cal: cal, run: run, first: done[0] || '', last: done[done.length - 1] || '',
       passages: hs.length, questions: qn, onTimeRate: sum.total ? Math.round(sum.onTime * 100 / sum.total) : null,
       videos: videos(data, a, end), growth: g, topDay: topDay, bestMonth: bestM >= 0 ? { m: bestM + 1, n: sum.months[bestM] } : null,
-      areas: areasOf(data, end), talks: talks(hist(data), a, end),
+      areas: areasOf(data, end), talks: talks(hist(data), a, end, data.fb),
       level: o.level || null, weekBadges: wk, monthBadges: mons, kings: (b && b.kings) || {}
     };
   }
@@ -264,7 +278,12 @@
   function growHtml(M) {
     var g = M.growth, n = g.months.filter(Boolean).length;
     if (!n) return '';
-    var rise = g.rise ? '<p class="yg-rise"><span>🚀 가장 많이 오른 영역</span><b>' + esc(g.rise.name) + '</b><span class="num">' + (+g.rise.from.m.slice(5, 7)) + '월 ' + g.rise.from.r + '% → ' + (+g.rise.to.m.slice(5, 7)) + '월 ' + g.rise.to.r + '%</span></p>' : '';
+    /* 20261215c — 가장 많이 오른 영역은 그래프 아래 큰 칸으로(1등은 한가운데 크게 · 2 · 3등은 아래 줄) · 없으면 칸 없음 */
+    var mo = function (x) { return (+x.m.slice(5, 7)) + '월 ' + x.r + '%'; };
+    var R = g.rises || [];
+    var rise = R.length ? '<div class="yg-rise" id="yeRise"><p class="yg-rise__k">🚀 가장 많이 오른 영역</p>' +
+      '<p class="yg-rise__n">' + esc(R[0].name) + '</p><p class="yg-rise__f num">' + esc(mo(R[0].from)) + ' → ' + esc(mo(R[0].to)) + '</p><p class="yg-rise__d num">+' + R[0].d + '%p</p>' +
+      (R.length > 1 ? '<ul class="yg-rise__l">' + R.slice(1).map(function (x) { return '<li><b>' + esc(x.name) + '</b><span class="num">' + esc(mo(x.from)) + ' → ' + esc(mo(x.to)) + '</span><em class="num">+' + x.d + '%p</em></li>'; }).join('') + '</ul>' : '') + '</div>' : '';
     return card('yeGrow', '📈 정답률 성장', (g.avg != null ? '<p class="yv-s num">1년 평균 정답률 <b>' + g.avg + '%</b></p>' : '') + (n >= 2 ? lineSvg(g.months) : '') + rise);
   }
   /* ⑥ 숫자 카드 */
@@ -274,23 +293,29 @@
     if (M.passages > 0) c.push(['📖', M.passages + '<small>개</small>', '낸 과제(지문)']);
     if (M.onTimeRate != null) c.push(['⏰', M.onTimeRate + '<small>%</small>', '정시 제출률']);
     if (M.videos > 0) c.push(['🎬', M.videos + '<small>개</small>', '본 강의 영상']);
-    if (M.monthBadges.length) c.push(['🏅', M.monthBadges.length + '<small>달</small>', '완주한 달(월간 배지)']);
+    /* 20261215c — 「완주한 달」은 완주증 기준 하나로(아래 명예의 전당 완주증 장 수와 같음 · 월간 배지는 명예의 전당에서 따로) */
+    var cn = certList(M.year).filter(function (x) { return x.key.indexOf('m:') === 0; }).length;
+    if (cn) c.push(['🏁', cn + '<small>장</small>', '완주증(과제를 낸 달)']);
     if (M.level) c.push(['🏆', 'Lv.' + (M.level.i + 1), esc(M.level.name || '레벨')]);
     if (!c.length) return '';
     return card('yeStats', '🔢 숫자로 본 1년', '<div class="ys-g">' + c.map(function (x) { return '<p class="ys-n"><span class="ys-n__i" aria-hidden="true">' + x[0] + '</span><b class="num">' + x[1] + '</b><span>' + x[2] + '</span></p>'; }).join('') + '</div>');
   }
   /* ⑦ 명예의 전당 — 레벨 · 배지 · 완주증(FinishHub 목록 중 그해) */
-  function fameHtml(M) {
+  /* 그해 완주증 — FinishHub 목록(과제를 낸 달마다 한 장 · 지난달까지 · 공개된 1년 완주증) */
+  function certList(year) {
     var fh = global.FinishHub && FinishHub._state ? FinishHub._state().list || [] : [];
-    var certs = fh.filter(function (x) { return x && (x.key.indexOf('m:' + M.year + '-') === 0 || (x.key.indexOf('y:') === 0 && String(x.label).indexOf(String(M.year)) === 0)); })
+    return fh.filter(function (x) { return x && (x.key.indexOf('m:' + year + '-') === 0 || (x.key.indexOf('y:') === 0 && String(x.label).indexOf(String(year)) === 0)); })
       .sort(function (p, q) { return p.sort < q.sort ? -1 : 1; });
+  }
+  function fameHtml(M) {
+    var certs = certList(M.year), cm = certs.filter(function (x) { return x.key.indexOf('m:') === 0; }).length;
     var k = M.kings || {}, rows = [];
     if (M.level) rows.push('<p class="yf-r"><span aria-hidden="true">🏆</span><b class="num">Lv.' + (M.level.i + 1) + ' ' + esc(M.level.name || '') + '</b></p>');
     if (M.weekBadges) rows.push('<p class="yf-r"><span aria-hidden="true">⭐</span><b class="num">주간 배지 ' + M.weekBadges + '개</b><small>한 주 과제를 모두 낸 주</small></p>');
-    if (M.monthBadges.length) rows.push('<p class="yf-r"><span aria-hidden="true">🏅</span><b class="num">월간 배지 ' + M.monthBadges.length + '개</b><small class="num">' + M.monthBadges.map(function (m) { return (+m.slice(5, 7)) + '월'; }).join(' · ') + '</small></p>');
+    if (M.monthBadges.length) rows.push('<p class="yf-r"><span aria-hidden="true">🏅</span><b class="num">월간 배지 ' + M.monthBadges.length + '개</b><small class="num">제출률이 특히 높았던 달 · ' + M.monthBadges.map(function (m) { return (+m.slice(5, 7)) + '월'; }).join(' · ') + '</small></p>');
     if (+k.wrong > 0) rows.push('<p class="yf-r"><span aria-hidden="true">📝</span><b class="num">오답정리 왕 ' + (+k.wrong) + '번</b></p>');
     if (+k.text > 0) rows.push('<p class="yf-r"><span aria-hidden="true">🔍</span><b class="num">지문 장악 왕 ' + (+k.text) + '번</b></p>');
-    var cs = certs.length ? '<p class="yf-k">🏁 완주증 <small>누르면 크게</small></p><div class="yf-cs">' + certs.map(function (x) { return '<button type="button" class="yf-c" data-fh-open="' + esc(x.key) + '">' + esc(x.label) + '</button>'; }).join('') + '</div>' : '';
+    var cs = certs.length ? '<p class="yf-k">🏁 완주증' + (cm ? ' ' + cm + '장' : '') + ' <small>과제를 낸 달마다 한 장 · 누르면 크게</small></p><div class="yf-cs">' + certs.map(function (x) { return '<button type="button" class="yf-c" data-fh-open="' + esc(x.key) + '">' + esc(x.label) + '</button>'; }).join('') + '</div>' : '';
     if (!rows.length && !cs) return '';
     return card('yeFame', '🏛️ 명예의 전당', rows.join('') + cs);
   }
@@ -313,7 +338,7 @@
       (P ? '1년 동안 가장 단단하게 다져진 영역입니다. 이 감각이 다른 영역의 바탕이 됩니다.' : '1년 동안 가장 단단하게 다진 영역이야. 이 감각이 다른 영역의 바탕이 돼!') + '</p></div>';
     if (low) out += '<div class="ya-b ya-b--low"><p class="ya-k">🌱 보완</p><p class="ya-n"><b>' + esc(low.name) + '</b><span class="num">정답률 ' + low.rate + '%</span></p><p class="ya-t">' +
       (P ? '이 영역만 채우면 됩니다. 조금씩 올리면 전체 점수가 함께 올라갑니다.' : '이것만 채우면 돼! 조금씩 올리면 전체 점수가 같이 올라가.') + '</p></div>';
-    var bars = '<ul class="ya-l">' + A.list.slice(0, 8).map(function (a) { return '<li><span>' + esc(a.name) + '</span><i><em style="width:' + Math.max(4, Math.min(100, a.rate)) + '%"></em></i><b class="num">' + a.rate + '%</b></li>'; }).join('') + '</ul>';
+    var bars = '<ul class="ya-l">' + A.list.map(function (a) { return '<li' + (top && a.name === top.name ? ' class="is-top"' : low && a.name === low.name ? ' class="is-low"' : '') + '><span>' + esc(a.name) + '</span><i><em style="width:' + Math.max(4, Math.min(100, a.rate)) + '%"></em></i><b class="num">' + a.rate + '%</b></li>'; }).join('') + '</ul>';
     return card('yeAB', '🧭 강점과 보완', out + '<p class="ya-k ya-k--all">영역별 정답률</p>' + bars);
   }
   /* ⑩ 마지막 장면 */

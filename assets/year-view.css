@@ -74,9 +74,17 @@
 .yg-line { fill: none; stroke: #6A4FC7; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
 .yg-dot { fill: #fff; stroke: #6A4FC7; stroke-width: 2; }
 .yg-v { font-size: 10px; font-weight: 800; fill: #45338A; }
-.yg-rise { margin: 4px 0 0; padding: 9px 11px; border-radius: 12px; background: #F3F0FF; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; font-size: 13px; }
-.yg-rise span:first-child { flex-basis: 100%; font-size: 11.5px; color: #6B6B76; }
-.yg-rise b { font-size: 15px; }
+/* 20261215c — 가장 많이 오른 영역: 한가운데 크게 · 2 · 3등은 아래 줄 */
+.yg-rise { margin: 8px 0 0; padding: 14px 12px 12px; border-radius: 16px; text-align: center; background: linear-gradient(160deg, #F3F0FF 0%, #FFF8E8 100%); border: 1px solid #E4DCFB; }
+.yg-rise__k { margin: 0; font-size: 12.5px; font-weight: 700; color: #6B6B76; }
+.yg-rise__n { margin: 4px 0 0; font-size: 24px; font-weight: 800; letter-spacing: -.4px; color: #2B2350; overflow-wrap: anywhere; }
+.yg-rise__f { margin: 2px 0 0; font-size: 14px; color: #45338A; }
+.yg-rise__d { margin: 2px 0 0; font-size: 30px; line-height: 1.15; font-weight: 900; color: #C27A00; }
+.yg-rise__l { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px dashed #E4DCFB; display: grid; gap: 4px; text-align: left; }
+.yg-rise__l li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; font-size: 13px; }
+.yg-rise__l li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yg-rise__l li span { color: #6B6B76; font-size: 12px; }
+.yg-rise__l li em { font-style: normal; font-weight: 800; color: #C27A00; }
 
 /* ⑥ 숫자 */
 .ys-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -117,6 +125,10 @@
 .ya-l li i { display: block; height: 8px; border-radius: 4px; background: #F1EFF6; overflow: hidden; }
 .ya-l li em { display: block; height: 100%; border-radius: 4px; background: #F2B544; }
 .ya-l li b { text-align: right; }
+.ya-l li.is-top span, .ya-l li.is-low span { font-weight: 800; }
+.ya-l li.is-top span::before { content: '💪 '; }
+.ya-l li.is-low span::before { content: '🌱 '; }
+.ya-l li.is-low em { background: #8BC9A3; }
 
 /* ⑩ 마지막 장면 */
 .yv-end { margin: 4px 0 8px; padding: 18px 16px; border-radius: 18px; text-align: center; background: linear-gradient(160deg, #FFF8E8 0%, #F3F0FF 100%); border: 1px solid #F1E3BD; }

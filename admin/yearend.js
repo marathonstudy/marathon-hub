@@ -258,7 +258,7 @@
   }
   function count() {
     if (S.busy || !eligible().some(function (p) { return p.hub; })) return;
-    var Y = YS(), t = today(), i = 0, saved = 0, rows = [], list = [], by = {};
+    var Y = YS(), t = today(), i = 0, saved = 0, rows = [], list = [], by = {}, talkN = 0, talkAll = 0;
     S.busy = 'count'; paint();
     var next = function () {
       if (i >= ids.length) return null;
@@ -270,6 +270,7 @@
           var data = r.data || {}; if (r.old) data = Object.assign({}, data, { old: r.old });
           var s = Y.compute(data, S.year, t);
           p.sum = s;
+          if (s.total > 0) { talkAll++; if (Y.hasTalk && Y.hasTalk(data, S.year, t)) talkN++; }   /* 결산 화면 「선생님과 주고받은 말」이 나오는 학생 (20261215c · 이름 없이 숫자만) */
           rows.push({ id: r.id, uid: p.uid, total: s.total, streak: s.streak, months: s.months, strong: s.strong, weak: s.weak, jan: !!p.jan, grade: String(p.grade || '').slice(0, 10) });
         });
         return pause().then(next);
@@ -291,7 +292,8 @@
       };
       return put();
     }).then(lookup).then(function () {
-      S.busy = ''; S.msg = '결산 숫자를 셌어요 · ' + saved + '명 저장' + fetchText(); S.pick = {}; defaultPick(); paint(); toast(S.msg, S.fetch && S.fetch.fail ? 'bad' : 'good');
+      S.talk = { n: talkN, all: talkAll };
+      S.busy = ''; S.msg = '결산 숫자를 셌어요 · ' + saved + '명 저장 · 선생님과 주고받은 말이 있는 학생 ' + talkN + '명(그해 기록 있는 ' + talkAll + '명 중)' + fetchText(); S.pick = {}; defaultPick(); paint(); toast(S.msg, S.fetch && S.fetch.fail ? 'bad' : 'good');
     }, function (e) { S.busy = ''; S.msg = '결산 숫자를 세지 못했어요 — ' + errText(e); paint(); toast(S.msg, 'bad'); });
   }
 

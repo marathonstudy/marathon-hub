@@ -152,6 +152,18 @@
     }
     return out;
   }
+  /* 결산 화면 「선생님과 주고받은 말」이 나오는지 (20261215c · year-view.js 와 같은 규칙) — 그해 낸 과제의 선생님 피드백(fb) · 학생 메시지(msg) · 요약 피드백(data.fb 최근 2개) */
+  function hasTalk(data, year, today) {
+    if (!data || typeof data !== 'object') return false;
+    today = valid(today) ? today : kst();
+    year = +year || yearOf(today);
+    var a = year + '-01-01', z = year + '-12-31', o = data.old && typeof data.old === 'object' ? data.old : {};
+    var day = function (v) { var t = Date.parse(String(v || '')); return isNaN(t) ? '' : new Date(t + 9 * 3600000).toISOString().slice(0, 10); };
+    var s = function (v) { return typeof v === 'string' && v.trim() !== ''; };
+    var inY = function (d) { return d && d >= a && d <= z; };
+    if ([].concat(o.history || [], data.history || data.recent || []).some(function (h) { return h && (s(h.fb) || s(h.msg)) && inY(day(h.submittedAt)); })) return true;
+    return (Array.isArray(data.fb) ? data.fb : []).some(function (x) { return x && s(x.t) && inY(String(x.at || '').slice(0, 10)); });
+  }
   /* 알림톡 변수에 광고로 보일 말이 있는지(이름 · 강점 · 보완) */
   function badWords(name, sum) { return [name, sum && sum.strong, sum && sum.weak].some(function (v) { return BAN.test(String(v || '')); }); }
 
@@ -255,5 +267,5 @@
 
   global.YearSum = { nowOrNext: nowOrNext, nowOrNextTitle: nowOrNextTitle, BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords, skipParse: skipParse, skipHit: skipHit,
     ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, ya: ya, linkOf: linkOf,
-    bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText, etcName: etcName, etcText: etcText };
+    bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText, etcName: etcName, etcText: etcText, hasTalk: hasTalk };
 })(typeof window !== 'undefined' ? window : globalThis);
