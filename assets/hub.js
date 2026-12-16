@@ -698,6 +698,30 @@
     }
     return APP.p.then(withStart).then(function (v) { return END && v && global.EndedClass ? EndedClass.clip(v, END) : v; });
   }
+  /* 빈 기록 문구 세 가지 (20261217a) — 개인 링크 · 앱 상자 같은 문구 · 이미 있는 값으로만 가른다
+     nolink — 앱 기록이 없고(hub_app_record 없음 · 앱 「nolink」 · 링크 만료) 연결 표시도 없음
+     wait   — 연결은 확실한데(앱 공유 코드 app.linked · 앱 상자 ?app= 서명 = 앱 학생번호로 연결된 학생) 아직 받아 온 기록이 없음
+     none   — 받아 왔는데 제출 0건(history 0 · 달력 정시 · 지각 0)
+     fail   — 불러오기 실패(시간 초과 · 서버) → 예전 「잠시 후 다시 시도해 주세요 [다시 시도]」
+     한계: 앱 학생번호로만 연결된 학생을 개인 링크로 열면 아직 못 받아 온 것과 연결 안 된 것을 가를 값이 없어 nolink (서버가 둘 다 null) */
+  var EMPTY_TEXT = {
+    nolink: '아직 앱 기록과 연결되지 않았습니다. 궁금한 점은 카카오톡 채널 jh국어연구소로 문의해 주세요.',
+    wait: '앱 기록을 불러오고 있어요. 잠시 뒤 다시 확인해 주세요.',
+    none: '아직 제출한 과제가 없습니다. 오늘 과제부터 시작해 보세요.'
+  };
+  function subCount(data) {
+    if (!data) return 0;
+    var n = (data.history || data.recent || []).filter(Boolean).length;
+    (data.calendar || []).forEach(function (c) { if (c && (c.status === 'onTime' || c.status === 'late')) n++; });
+    return n;
+  }
+  function emptyKind(data) {
+    if (data) return subCount(data) ? '' : 'none';
+    if (APP.fail) return 'fail';
+    var linked = APP.why !== 'expired' && !!((APP.info && APP.info.linked) || (global.AppHome && global.AppHome.on));
+    return linked ? 'wait' : 'nolink';
+  }
+  function emptyHtml(kind) { return EMPTY_TEXT[kind] ? '<div class="empty" data-empty="' + kind + '">' + esc(EMPTY_TEXT[kind]) + '</div>' : ''; }
   /* 불러오는 동안 — 빙글빙글 「과제 불러오는 중」 (10초가 넘으면 「조금 오래 걸리고 있습니다」) · 실패 — 「과제 기록 못 불러옴 · 다시 시도」 */
   function appWaitHtml() {
     return '<div class="card app-wait" data-app-wait><p class="tw-loading"><i class="spin" aria-hidden="true"></i> <span data-app-wait-t>과제 불러오는 중</span></p></div>';
@@ -1917,7 +1941,7 @@
           if (b) b.onclick = function (e) { e.stopPropagation(); APP.p = null; APP.fail = false; host.innerHTML = ''; again(); };
           return;
         }
-        host.innerHTML = '<div class="empty">과제 기록이 아직 연결되지 않았습니다.<br>' + OnlineRun.KAKAO + '</div>';
+        host.innerHTML = emptyHtml(emptyKind(null));   /* 20261217a — 연결 없음 · 불러오는 중 나눔 */
       }
       /* 20261120d — 지문 제목 누르면 전체(한 줄 말줄임 풀기) · [다시 받기](직원 미리보기만 · 코치룸이 그 학생만 앱에서 새로 받음 → 다시 그림) */
       function ornTap(e, again) {
@@ -1988,7 +2012,7 @@
           var data = x[0];
           if (!data) { noData(host, openRecord); return; }
           /* 맨 위 「앱에서 자세히 보기 ↗」 — 현강 과제 탭과 같은 부품(appMoreHtml) · 공유 링크 없는 학생은 아무것도 안 그림 (20261201a) */
-          host.innerHTML = asofHtml() + appMoreHtml(APP.info) + OnlineRun.recordHtml(data, runOf(data), { scores: Array.isArray(x[1]) ? x[1] : [], parent: d.role !== 'student', staff: !!PV, ended: endSum(data) }) +
+          host.innerHTML = asofHtml() + appMoreHtml(APP.info) + emptyHtml(emptyKind(data)) + OnlineRun.recordHtml(data, runOf(data), { scores: Array.isArray(x[1]) ? x[1] : [], parent: d.role !== 'student', staff: !!PV, ended: endSum(data) }) +
             '<div id="apDetail">' + apDetailHtml(data) + '</div>';
           host.onclick = function (e) {
             if (ornTap(e, openRecord)) return;
@@ -2123,6 +2147,7 @@
           /* 루틴 「상위 N%」 꼬리표 (20261206b · migration-147 hub_routine_pct) — 그 학생 퍼센트만 · 온라인 화면만 씀 · 147 전이면 조용히 없음 */
           routine: rpc('hub_routine_pct', { p_code: h.code }).catch(function () { return null; }),
           appFail: function () { return !!APP.fail; }, appRetry: function () { APP.p = null; APP.fail = false; },
+          emptyKind: emptyKind, emptyText: function (k) { return EMPTY_TEXT[k] || ''; },   /* 빈 기록 문구 (20261217a) */
           run: function () { return global.OnlineRun && MODE.online ? { compute: function (data) { return runOf(data); }, parent: d.role !== 'student' } : null; },
           /* 온라인 첫 화면 (20261204f) — ① 원형 3개 ② 이번 주 ③ 날짜별 달력(현강 틀) → 겹치는 문장형 카드(접음) → ④ 앱 링크 카드 · 현강은 쓰지 않음 */
           front: function (data) { return END ? endFrontHtml(data) : weekFrontHtml(data, function (ym) { return runOf(data, ym); }); },   /* 끝난 반 — 「이번 주」 대신 기간 전체 요약 (20261216c) */   /* 20261210a — 홈은 「이번 주」 칸만(◀ 지난주) · 월 요약은 달력 탭으로 */
@@ -3138,7 +3163,6 @@
     /* 20261117a — 예전에는 app.linked(앱 「공유 코드」가 있나)만 보고 「연결 안 됨」을 띄웠다.
        온라인 반 가져오기 학생처럼 공유 코드 없이 「앱 학생 번호」로만 연결된 학생은 홈(저장해 둔 앱 기록)에는 과제가 보이는데 이 탭만 비었음.
        이제 저장해 둔 앱 기록(hub_app_record)부터 읽고, 기록이 없을 때만 「연결 안 됨」 */
-    var NOLINK = '<div class="empty">과제 기록이 아직 연결되지 않았습니다.<br>선생님께 문의해 주세요.</div>';
 
     host.innerHTML = appMoreHtml(app) + appWaitHtml();
     appWaitSlow(host);
@@ -3146,7 +3170,7 @@
 
     appData(code).then(function (dd) {
       var res = dd ? { ok: true, data: dd } : { ok: false, reason: APP.why || '' };
-      if (!res.ok && !app.linked) { host.innerHTML = NOLINK; return; }
+      if (!res.ok && !app.linked) { host.innerHTML = emptyHtml(emptyKind(null)) || appFailHtml('detail'); return; }
       if (!res || !res.ok) {
         /* Edge Function 이 아직 없거나 앱 서버가 응답하지 않을 때.
            맨 위 「앱에서 자세히 보기 ↗」로 원래 화면을 볼 수 있게 남겨 둔다. */
@@ -3168,7 +3192,7 @@
       var top = !lp ? appBlockHtml(d, null, { title: '이 수업 과제', noTotal: true, noCal: true })
         : appBlockHtml(d, lp.w, { title: '이 수업 과제 (' + Lesson.md(lp.from, false) + '~' + Lesson.md(lp.to, false) + ')', sub: esc(Lesson.md(L, false)) + ' 수업 레포트와 같은 기간',
                                   first: lp.first, newStudent: !!lp.newStudent, range: { from: lp.from, to: lp.to }, noTotal: true, noCal: true });
-      host.innerHTML = appMoreHtml(app) + top +
+      host.innerHTML = appMoreHtml(app) + emptyHtml(emptyKind(res.data)) + top +
         (np ? progressHtml(nw, np) : '') +
         '<div id="apDetail">' + apDetailHtml(d) + '</div>' +
         apCatsHtml(d.categories || []) +

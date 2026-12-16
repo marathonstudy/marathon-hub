@@ -60,7 +60,7 @@
     done = true; AH.state = 'fail';
     var root = $('hubRoot');
     if (root) root.innerHTML = '<div class="empty ah-stop" data-ah-stop>앱에서 다시 열어 주세요.</div>';
-    global.document.documentElement.classList.remove('hub-compact');
+    global.document.documentElement.classList.remove('hub-compact', 'hub-fold');
     var hd = $('hubHead'), tb = $('hubTabs');
     if (hd) hd.hidden = true;
     if (tb) tb.hidden = true;
@@ -121,6 +121,8 @@
   var OPEN = false;
   function sumHtml() {
     var i = info() || {}, cells = weekCells() || [], today = cells.filter(function (c) { return c.k === 'today'; })[0];
+    /* 빈 기록 문구(hub.js emptyKind · 20261217a) — 홈에 그려진 것을 그대로 읽는다(같은 문구) */
+    var em = global.document.querySelector('#panelHome [data-empty]'), emT = em ? (em.textContent || '').trim() : '';
     var cell = function (c, j) {
       var sym = SYM[c.k] || (c.k === 'we' ? '·' : ''), tap = c.k === 'today' || c.k === 'miss';
       var lab = WD[j] + ' ' + (+c.date.slice(5, 7)) + '/' + (+c.date.slice(8)) + (c.k === 'today' ? ' 오늘 과제 하러 가기' : c.k === 'miss' ? ' 아직 안 냄 · 과제 하러 가기' : '');
@@ -132,7 +134,8 @@
         '<span class="ah-sum__meta num">' + (i.level ? 'Lv.' + i.level.n : '') + (i.streak != null ? ' · 🔥' + i.streak : '') + '</span></div>' +
       (cells.length ? '<div class="ah-sum__wk" role="group" aria-label="이번 주">' + cells.map(cell).join('') + '</div>' : '') +
       (today ? '<button type="button" class="ah-sum__go" data-ah-go="' + today.date + '">오늘 과제 →</button>' : '') +
-      '<button type="button" class="ah-sum__fold" data-ah-fold aria-expanded="' + OPEN + '">' + (OPEN ? '접기 ▴' : '펼치기 ▾') + '</button>';
+      '<button type="button" class="ah-sum__fold" data-ah-fold aria-expanded="' + OPEN + '">' + (OPEN ? '접기 ▴' : '펼치기 ▾') + '</button>' +
+      (emT ? '<p class="ah-sum__empty">' + esc(emT) + '</p>' : '');
   }
   var lastSum = '';
   function paintSum() {
@@ -173,7 +176,7 @@
       if (t.closest('[data-ah-fold]')) setOpen(!OPEN);
     }, true);
     if (!AH.compact) return;
-    global.document.documentElement.classList.add('hub-compact');
+    global.document.documentElement.classList.add('hub-compact', 'hub-fold');
     /* 홈이 다시 그려지면(배지 · 레벨 늦게 옴) 요약도 · 접힌 동안 창은 잠시 닫음 */
     var tm = 0;
     try {
