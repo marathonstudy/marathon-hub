@@ -687,7 +687,13 @@
         APP.fail = !!(r && !r.ok && APP.why && APP.why !== 'nolink' && APP.why !== 'expired');
         /* 끊긴 연결(앱에서 계정을 못 찾음 · migration-134 stale) — 값은 그대로 두고 「n월 n일 기준」만 붙인다 (20261203a) */
         APP.asof = r && r.ok && r.stale && r.at ? String(r.at) : '';
-        if (!(r && r.ok)) return null;
+        /* 받은 기록이 없으면 상태만 따로(hub_app_state · migration-166 · 20261217c) — 연결 없음 · 아직 안 받아 봄 · 받아 봤는데 없음 · 166 전이면 예전 판정 */
+        if (!(r && r.ok)) {
+          APP.st = null;
+          if (PV || APP.fail) return null;
+          return Promise.resolve().then(function () { return rpc('hub_app_state', { p_code: code }); })
+            .then(function (st) { APP.st = st && typeof st === 'object' && st.state ? st : null; return null; }, function () { return null; });
+        }
         /* 앱 옛 기록(수강 시작일 앞 · 104) — data.old 로 붙여 두면 능력치 · 학습 분석 · 배지 칸만 합친다(경험치 · 퀘스트 · 과제 칸은 안 씀) */
         var base = r.data || {};
         if (r.old && typeof r.old === 'object' && Array.isArray(r.old.history)) base = Object.assign({}, base, { old: r.old });
@@ -698,17 +704,18 @@
     }
     return APP.p.then(withStart).then(function (v) { return END && v && global.EndedClass ? EndedClass.clip(v, END) : v; });
   }
-  /* 빈 기록 문구 세 가지 (20261217a) — 개인 링크 · 앱 상자 같은 문구 · 이미 있는 값으로만 가른다
-     nolink — 앱 기록이 없고(hub_app_record 없음 · 앱 「nolink」 · 링크 만료) 연결 표시도 없음
-     wait   — 연결은 확실한데(앱 공유 코드 app.linked · 앱 상자 ?app= 서명 = 앱 학생번호로 연결된 학생) 아직 받아 온 기록이 없음
-     none   — 받아 왔는데 제출 0건(history 0 · 달력 정시 · 지각 0)
-     fail   — 불러오기 실패(시간 초과 · 서버) → 예전 「잠시 후 다시 시도해 주세요 [다시 시도]」
-     한계: 앱 학생번호로만 연결된 학생을 개인 링크로 열면 아직 못 받아 온 것과 연결 안 된 것을 가를 값이 없어 nolink (서버가 둘 다 null) */
+  /* 빈 기록 문구 세 가지 (20261217a · 20261217c 서버 상태값) — 개인 링크 · 앱 상자 같은 규칙 · 같은 문구
+     none    — 연결 없음(hub_app_state 'none')
+     pending — 연결됐고 아직 한 번도 못 받아 옴('pending') · 연결 뒤 10분이 지나면 empty 와 같게(「불러오는 중」에 갇히지 않게)
+     empty   — 받아 봤는데 앱에 기록 없음('empty') · 또는 받아 왔는데 제출 0건(history 0 · 달력 정시 · 지각 0)
+     fail    — 불러오기 실패(시간 초과 · 서버) → 예전 「잠시 후 다시 시도해 주세요 [다시 시도]」
+     상태 함수가 없으면(166 전) 예전 판정: 연결 표시(app.linked · 앱 상자 서명) 있으면 pending · 없으면 none */
   var EMPTY_TEXT = {
-    nolink: '아직 앱 기록과 연결되지 않았습니다. 궁금한 점은 카카오톡 채널 jh국어연구소로 문의해 주세요.',
-    wait: '앱 기록을 불러오고 있어요. 잠시 뒤 다시 확인해 주세요.',
-    none: '아직 제출한 과제가 없습니다. 오늘 과제부터 시작해 보세요.'
+    none: '아직 앱 기록과 연결되지 않았습니다. 궁금한 점은 카카오톡 채널 jh국어연구소로 문의해 주세요.',
+    pending: '앱 기록을 불러오고 있어요. 잠시 뒤 다시 확인해 주세요.',
+    empty: '아직 받아 온 과제 기록이 없습니다.'
   };
+  var PENDING_MAX = 10 * 60 * 1000;
   function subCount(data) {
     if (!data) return 0;
     var n = (data.history || data.recent || []).filter(Boolean).length;
@@ -716,10 +723,16 @@
     return n;
   }
   function emptyKind(data) {
-    if (data) return subCount(data) ? '' : 'none';
+    if (data) return subCount(data) ? '' : 'empty';
     if (APP.fail) return 'fail';
+    var st = APP.st && APP.st.state;
+    if (st === 'none' || st === 'empty') return st;
+    if (st === 'pending') {
+      var t = Date.parse(APP.st.since || '');
+      return isFinite(t) && Date.now() - t < PENDING_MAX ? 'pending' : 'empty';
+    }
     var linked = APP.why !== 'expired' && !!((APP.info && APP.info.linked) || (global.AppHome && global.AppHome.on));
-    return linked ? 'wait' : 'nolink';
+    return linked ? 'pending' : 'none';
   }
   function emptyHtml(kind) { return EMPTY_TEXT[kind] ? '<div class="empty" data-empty="' + kind + '">' + esc(EMPTY_TEXT[kind]) + '</div>' : ''; }
   /* 불러오는 동안 — 빙글빙글 「과제 불러오는 중」 (10초가 넘으면 「조금 오래 걸리고 있습니다」) · 실패 — 「과제 기록 못 불러옴 · 다시 시도」 */

@@ -70,3 +70,13 @@ html.hub-embed .ah-sum__empty { flex: none; }
 /* 펼침 — 접힘 묶음(카드 · 칸 · 오늘 과제)은 숨기고 「접기 ▴」만 (펼친 홈 탭의 카드와 두 번 안 나오게) */
 html.hub-embed.hub-fold:not(.hub-compact) .ah-sum > :not(.ah-sum__row), html.hub-embed.hub-fold:not(.hub-compact) .ah-sum__go { display: none !important; }
 html.hub-embed.hub-fold:not(.hub-compact) .ah-sum__row { justify-content: flex-end; }
+
+/* ---------- 20261217c — 「펼치기 ▾」 카드 안 오른쪽 아래 알약 · 카드 누르면 펼침 · 빈 기록 문구는 카드 바로 아래 작은 회색 한 줄 ---------- */
+html.hub-embed .ah-sum__hero [data-ah-card], html.hub-embed .ah-sum__hero .gm-hero { cursor: pointer; }
+html.hub-embed .ah-sum__hero .gm-hero__c { align-items: center; }
+html.hub-embed .ah-sum__hero .gm-hero__c .ah-pill { margin-left: auto; }
+html.hub-embed .ah-pill { appearance: none; border: 0; font: inherit; font-size: 11.5px; font-weight: 800; color: #fff; padding: 3px 10px; border-radius: 999px; white-space: nowrap; cursor: pointer;
+  background: rgba(255, 255, 255, .24); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); position: relative; z-index: 1; }
+html.hub-embed .ah-sum__hero .gm-hero > .ah-pill { position: absolute; right: 10px; bottom: 10px; }
+html.hub-embed.hub-compact .ah-sum__row .ah-sum__fold, html.hub-embed.hub-compact .ah-sum__row--nogo { display: none !important; }
+html.hub-embed .ah-sum__empty { margin: -6px 2px 0; font-size: 12px; line-height: 1.4; color: #8A8A99; }

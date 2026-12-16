@@ -70,10 +70,13 @@
     if (done) return;
     done = true; AH.state = 'ready';
     if (AH.compact) { paintSum(); hold(); }
-    var last = heightNow();
-    post({ type: 'hub-home-ready', height: last });
-    var send = function () { var h = heightNow(); if (Math.abs(h - last) > 2) { last = h; post({ type: 'hub-home-height', height: h }); } };
-    try { new global.ResizeObserver(send).observe(global.document.body); } catch (e) { global.setInterval(send, 800); }
+    var go = function () {
+      var last = heightNow();
+      post({ type: 'hub-home-ready', height: last });
+      var send = function () { var h = heightNow(); if (Math.abs(h - last) > 2) { last = h; post({ type: 'hub-home-height', height: h }); } };
+      try { new global.ResizeObserver(send).observe(global.document.body); } catch (e) { global.setInterval(send, 800); }
+    };
+    go();
   }
   /* 다 떴는지 — 탭 줄이 보이고 홈 칸에 내용이 있으면 · 러닝노트가 멈춤 화면(링크 못 찾음 등)을 그리면 실패 */
   function watch() {
@@ -135,10 +138,14 @@
     try { hero = global.HubHome && global.HubHome.heroHtml ? global.HubHome.heroHtml() || '' : ''; } catch (e) { hero = ''; }
     hero = hero.replace(/\sid="[^"]*"/g, '');
     if (!hero) hero = '<div class="ah-sum__who"><b class="ah-sum__nm">' + esc(i.name || '내 러닝노트') + '</b></div>';
-    return '<div class="ah-sum__hero">' + hero + '</div>' +
-      (cells.length ? '<div class="ah-sum__wk" role="group" aria-label="이번 주">' + cells.map(cell).join('') + '</div>' : '') +
+    /* 20261217c — 「펼치기 ▾」는 카드 안 오른쪽 아래 작은 알약(배지 알약 줄 오른쪽 끝) · 카드 아무 곳이나 눌러도 펼침 */
+    var pill = '<button type="button" class="ah-pill" data-ah-fold aria-expanded="false">펼치기 ▾</button>';
+    var hero2 = hero.replace(/(<p class="gm-hero__c[^"]*">[\s\S]*?)(<\/p>)/, '$1' + pill + '$2');
+    if (hero2 === hero) hero2 = hero.replace(/(<\/section>)\s*$/, pill + '$1');
+    return '<div class="ah-sum__hero" data-ah-card>' + hero2 + '</div>' +
       (emT ? '<p class="ah-sum__empty">' + esc(emT) + '</p>' : '') +
-      '<div class="ah-sum__row">' +
+      (cells.length ? '<div class="ah-sum__wk" role="group" aria-label="이번 주">' + cells.map(cell).join('') + '</div>' : '') +
+      '<div class="ah-sum__row' + (today ? '' : ' ah-sum__row--nogo') + '">' +
         (today ? '<button type="button" class="ah-sum__go" data-ah-go="' + today.date + '">오늘 과제 →</button>' : '') +
         '<button type="button" class="ah-sum__fold" data-ah-fold aria-expanded="' + OPEN + '">' + (OPEN ? '접기 ▴' : '펼치기 ▾') + '</button>' +
       '</div>';
@@ -179,7 +186,8 @@
       if (c && /\bocx--(today|miss)\b/.test(c.className || '')) { e.preventDefault(); e.stopPropagation(); go(c.getAttribute('data-ocw-day')); return; }
       var g = t.closest('[data-ah-go]');
       if (g) { e.preventDefault(); go(g.getAttribute('data-ah-go')); return; }
-      if (t.closest('[data-ah-fold]')) setOpen(!OPEN);
+      if (t.closest('[data-ah-fold]')) { setOpen(!OPEN); return; }
+      if (!OPEN && AH.compact && t.closest('#ahSum [data-ah-card]')) setOpen(true);   /* 카드 아무 곳이나 → 펼침 (20261217c) */
     }, true);
     if (!AH.compact) return;
     global.document.documentElement.classList.add('hub-compact', 'hub-fold');
