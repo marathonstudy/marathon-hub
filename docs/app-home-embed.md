@@ -10,7 +10,7 @@
  → 앱 서버가 {앱 학생번호, 만료 5분}에 서명(APP_HOME_LINK_SECRET)
  → 앱 홈: 맨 위 「오늘 과제」(지금 그대로) → 그 아래 iframe(러닝노트 상자 · 접힘 요약)
      https://marathonstudy.github.io/marathon-hub/me/?app=<서명값>&embed=app&compact=1
- → 러닝노트가 서명을 확인받고 한 줄 요약(이름 · Lv. · 🔥연속 · 이번 주 칸 · 오늘 과제 → · 펼치기)을 그린다
+ → 러닝노트가 서명을 확인받고 접힌 상태(보라 캐릭터 카드 · 이번 주 칸 · 오늘 과제 → · 펼치기)를 그린다
  → 다 뜨면 postMessage { type: 'hub-home-ready', height }  → 앱이 상자를 보여 주고 높이를 맞춘다
  → 펼치기 · 접기 · 탭 바꿈으로 높이가 바뀌면 { type: 'hub-home-height', height }
  → 「오늘」 · ✕(안 낸 날) 칸이나 「오늘 과제 →」를 누르면 { type: 'hub-home-go', to: 'homework', date } → 앱이 과제 화면으로 이동
@@ -88,7 +88,7 @@ module.exports = { hubHomeUrl };
 - `sandbox` 를 쓰면 `allow-scripts allow-same-origin allow-popups` 가 필요합니다(안 쓰는 것을 권장).
 - `referrerpolicy` 는 `no-referrer` 로 하지 마세요(허브가 부모 주소를 확인하는 데 씁니다).
 - **자리: 홈의 기존 「오늘 과제」 부분은 맨 위 그대로 두고, 러닝노트 상자는 그 바로 아래**에 `compact=1` 로 넣습니다. 그 아래가 나머지 기존 홈(오늘의 문장 · 진도 · 정답률)입니다.
-- 접힌 요약은 높이가 작습니다(약 60~110px). 학생이 「펼치기」를 누르면 러닝노트 전체(탭 포함)로 커지고 `hub-home-height` 가 옵니다.
+- 접힌 상태는 러닝노트 보라 캐릭터 카드 · 이번 주 7칸 · 「오늘 과제 →」 + 「펼치기」입니다(폰에서 높이 약 200~250px). 학생이 「펼치기」를 누르면 러닝노트 전체(탭 포함)로 커지고 `hub-home-height` 가 옵니다.
 
 ## 4. postMessage (러닝노트 → 앱)
 

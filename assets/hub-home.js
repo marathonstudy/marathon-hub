@@ -729,6 +729,6 @@
     if (g) { var tmp = document.createElement('div'); tmp.innerHTML = shortcutsHtml(); var nb = tmp.querySelector('#gmGoBdg'); if (nb) g.parentNode.replaceChild(nb, g); }
     dot();
   });
-  global.HubHome = { render: render, refresh: refresh, markSeen: markSeen, openPicker: openPicker, shareData: shareData, paintSide: function () { if (H) paintSide(); }, seenBadge: seenBadge, _state: function () { return H; },
+  global.HubHome = { render: render, refresh: refresh, markSeen: markSeen, heroHtml: function () { return H && !H.loading && H.g ? heroHtml() : ""; },   /* 앱 상자 접힘 카드 (app-home-link.js · 20261217b) */ openPicker: openPicker, shareData: shareData, paintSide: function () { if (H) paintSide(); }, seenBadge: seenBadge, _state: function () { return H; },
                      _keep: { firstRec: function () { return firstRec(); }, todayOpen: function () { return todayOpen(); } } };
 })(window);

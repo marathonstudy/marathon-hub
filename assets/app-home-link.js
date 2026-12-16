@@ -117,7 +117,7 @@
     return CELLS;
   }
   function info() { return global.HubHome && global.HubHome.shareData ? global.HubHome.shareData() : null; }
-  function sumReady() { var i = info(); return !!(i && i.ready); }
+  function sumReady() { var i = info(); return !!(i && i.ready) && !!(global.HubHome && global.HubHome.heroHtml && global.HubHome.heroHtml()); }
   var OPEN = false;
   function sumHtml() {
     var i = info() || {}, cells = weekCells() || [], today = cells.filter(function (c) { return c.k === 'today'; })[0];
@@ -130,12 +130,18 @@
       return tap ? '<button type="button" class="ah-c ah-c--' + c.k + '" data-ah-go="' + c.date + '" aria-label="' + esc(lab) + '">' + inner + '</button>'
                  : '<span class="ah-c ah-c--' + c.k + '" aria-label="' + esc(lab) + '">' + inner + '</span>';
     };
-    return '<div class="ah-sum__who"><b class="ah-sum__nm">' + esc(i.name || '내 러닝노트') + '</b>' +
-        '<span class="ah-sum__meta num">' + (i.level ? 'Lv.' + i.level.n : '') + (i.streak != null ? ' · 🔥' + i.streak : '') + '</span></div>' +
+    /* 20261217b 3안 — 맨 위 러닝노트 홈 보라 캐릭터 카드(hub-home.js heroHtml 그대로 · id 는 빼서 홈 카드와 안 겹치게) → 이번 주 7칸 → 「오늘 과제 →」 + 「펼치기 ▾」 */
+    var hero = '';
+    try { hero = global.HubHome && global.HubHome.heroHtml ? global.HubHome.heroHtml() || '' : ''; } catch (e) { hero = ''; }
+    hero = hero.replace(/\sid="[^"]*"/g, '');
+    if (!hero) hero = '<div class="ah-sum__who"><b class="ah-sum__nm">' + esc(i.name || '내 러닝노트') + '</b></div>';
+    return '<div class="ah-sum__hero">' + hero + '</div>' +
       (cells.length ? '<div class="ah-sum__wk" role="group" aria-label="이번 주">' + cells.map(cell).join('') + '</div>' : '') +
-      (today ? '<button type="button" class="ah-sum__go" data-ah-go="' + today.date + '">오늘 과제 →</button>' : '') +
-      '<button type="button" class="ah-sum__fold" data-ah-fold aria-expanded="' + OPEN + '">' + (OPEN ? '접기 ▴' : '펼치기 ▾') + '</button>' +
-      (emT ? '<p class="ah-sum__empty">' + esc(emT) + '</p>' : '');
+      (emT ? '<p class="ah-sum__empty">' + esc(emT) + '</p>' : '') +
+      '<div class="ah-sum__row">' +
+        (today ? '<button type="button" class="ah-sum__go" data-ah-go="' + today.date + '">오늘 과제 →</button>' : '') +
+        '<button type="button" class="ah-sum__fold" data-ah-fold aria-expanded="' + OPEN + '">' + (OPEN ? '접기 ▴' : '펼치기 ▾') + '</button>' +
+      '</div>';
   }
   var lastSum = '';
   function paintSum() {
