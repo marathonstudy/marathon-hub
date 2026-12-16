@@ -26,7 +26,8 @@
   function YS() { return global.YearSum; }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-  var S = { minDays: 20, minIn: null, minErr: '', fetch: null, year: 0, cfg: null, cfgErr: '', scan: null, busy: '', msg: '', ch: 'kt', pick: {}, tested: {}, open: {}, view: 'form', log: null, logErr: '', tplIn: {}, smsIn: null, showWhy: '', skip: null, skipErr: '', skipIn: null };
+  var S = { minDays: 20, minIn: null, minErr: '', fetch: null, year: 0, cfg: null, cfgErr: '', scan: null, busy: '', msg: '', ch: 'kt', pick: {}, tested: {}, open: {}, view: 'form', log: null, logErr: '', tplIn: {}, smsIn: null, showWhy: '', skip: null, skipErr: '', skipIn: null,
+            pickNow: {}, nowOpen: false, nowQ: '', nowGood: false, good: { days: 20, on: 60 }, goodIn: null, goodErr: '', rateErr: '', pickLog: null };   /* 20261216d — 지금 수강 중 직접 선택 */
   var dlg = null;
   var CH = { kt: '알림톡(정보성)', sms: '1월 신청 문자(광고)' };
   var NIGHT_MSG = '밤 9시 ~ 아침 8시에는 시험 · 발송을 하지 않아요';
@@ -217,6 +218,12 @@
     return rpc('yearend_lookup', { p_uids: uids, p_year: S.year }).then(function (rows) {
       var by = {}; (rows || []).forEach(function (r) { if (!r.archived || !by[r.uid]) by[r.uid] = r; });
       list.forEach(function (p) { p.hub = by[p.uid] || null; });
+    }).then(function () {                                                      /* 20261216d — ③ 때 저장한 정시 제출률 · 정답률(migration-163 · 없으면 이 창에서 방금 센 값) */
+      var ids = list.filter(function (p) { return p.hub && p.hub.id; }).map(function (p) { return p.hub.id; });
+      if (!ids.length) return null;
+      return rpc('yearend_rate_get', { p_year: S.year, p_ids: ids }).then(function (m) {
+        S.rateSql = true; list.forEach(function (p) { if (p.hub) p.hub.rate = (m && m[p.hub.id]) || null; });
+      }, function () { S.rateSql = false; });
     });
   }
 
@@ -289,7 +296,9 @@
        · 그 밖(수강 시작이 그해 중간 · 옛 기록 필요) → 옛 기록 차례 맨 앞(yearend_old_rush · 5분 자동 동기화가 이어서)
        · 받은 뒤 이어서 결산 숫자 셈 */
   var FETCH_PART = 5;
-  function needFetch() { return eligible().filter(function (p) { return p.hub && p.hub.id && (!p.hub.rec || !p.hub.ready) && !p.now && !p.jan && !ktSent(p); }); }
+  function needFetch() { return eligible().filter(function (p) { return p.hub && p.hub.id && (!p.hub.rec || !p.hub.ready) && !nowBlock(p) && !ktSent(p); }); }
+  /* 20261216d — 지금 수강 중(이번 달 · 다음 달 반)은 기록 받기 · 풀이 흔적 · 피드백 받기에서 빼되, 「지금 수강 중 학생 보기」에서 직접 체크한 학생은 똑같이 */
+  function nowBlock(p) { return !!(p.now || p.jan) && !(p.hub && S.pickNow[p.hub.id]); }
   function gotRec(p) { return p.hub && p.hub.rec && p.hub.ready; }
   function fetchRecs() {
     var all = needFetch();
@@ -338,7 +347,7 @@
     } catch (e) { /* 표시를 못 남겨도 셈은 그대로 */ }
     return Promise.resolve();
   }
-  function shareBase() { return eligible().filter(function (p) { return p.hub && p.hub.id && p.hub.rec && !p.hub.share && !p.now && !p.jan; }); }
+  function shareBase() { return eligible().filter(function (p) { return p.hub && p.hub.id && p.hub.rec && !p.hub.share && !nowBlock(p); }); }
   function shareFix(force) {
     var base = shareBase();
     S.share = { n: 0, skip: 0, filled: 0, miss: 0, old: false };
@@ -445,7 +454,7 @@
       .map(function (c) { return +c.id; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, 3);
   }
   function talkNeed(list) {
-    return list.filter(function (p) { return p.hub && p.hub.id && p.hub.rec && p.tv === false && !p.now && !p.jan && !ktSent(p); })
+    return list.filter(function (p) { return p.hub && p.hub.id && p.hub.rec && p.tv === false && !nowBlock(p) && !ktSent(p); })
       .sort(function (a, b) { return (whyOf(a) === '' ? 0 : 1) - (whyOf(b) === '' ? 0 : 1); });
   }
   function talkText() {
@@ -458,7 +467,7 @@
   }
   function count() {
     if (S.busy || !eligible().some(function (p) { return p.hub; })) return;
-    var Y = YS(), t = today(), saved = 0, rows = {}, list = [], by = {};
+    var Y = YS(), t = today(), saved = 0, rows = {}, rates = {}, list = [], by = {};
     S.busy = 'count'; paint();
     var read = function (ids, label) {
       var i = 0;
@@ -475,6 +484,7 @@
             p.tv = +(r.data && r.data.tv) >= 2;
             p.cls = clsOf(r.data);                                              /* 20261215e — 풀이 흔적 링크 채우기에 쓸 앱 반 번호(지금 반 먼저 · 정지 반 빼고 · 3개까지) */
             p.talk = s.total > 0 && !!(Y.hasTalk && Y.hasTalk(data, S.year, t));   /* 결산 화면 「선생님과 주고받은 말」이 나오는지 (이름 없이 숫자만 셈) */
+            p.rateNow = rateRow(data, S.year, t); rates[r.id] = { id: r.id, on: p.rateNow.on, due: p.rateNow.due, rate: p.rateNow.rate };
             rows[r.id] = { id: r.id, uid: p.uid, total: s.total, streak: s.streak, months: s.months, strong: s.strong, weak: s.weak, jan: !!p.jan, grade: String(p.grade || '').slice(0, 10) };
           });
           return pause().then(next);
@@ -524,12 +534,38 @@
         return rpc('yearend_stats_save', { p_year: S.year, p_rows: part }).then(function (n) { saved += +n || 0; return pause(); }).then(put);
       };
       return put();
+    }).then(function () {                                                      /* 20261216d — 정시 제출률 · 정답률(migration-163 · 못 해도 숫자 셈은 그대로) */
+      var all = Object.keys(rates).map(function (k) { return rates[k]; }), j = 0;
+      S.rateErr = '';
+      var put = function () {
+        if (j >= all.length) return null;
+        var part = all.slice(j, j + 200); j += 200;
+        return rpc('yearend_rate_save', { p_year: S.year, p_rows: part }).then(pause).then(put);
+      };
+      return Promise.resolve(put()).catch(function (e) { S.rateErr = needSql(e) ? 'migration-163 SQL 전이라 정시 제출률 · 정답률을 저장하지 못했어요(이 창에서만 보여요)' : '정시 제출률 · 정답률을 저장하지 못했어요'; });
     }).then(lookup).then(function () {
       var has = list.filter(function (p) { return p.sum && p.sum.total > 0; }), send = list.filter(function (p) { return whyOf(p) === ''; });
       var R = S.talkRun || {};
       S.talk = { n: has.filter(function (p) { return p.talk; }).length, all: has.length, send: send.filter(function (p) { return p.talk; }).length, sendAll: send.length, tried: R.tried || 0, left: R.left || 0, nodeploy: !!R.nodeploy };
       S.busy = ''; S.msg = '결산 숫자를 셌어요 · ' + saved + '명 저장' + talkText() + fetchText(); S.pick = {}; defaultPick(); paint(); toast(S.msg, S.fetch && S.fetch.fail ? 'bad' : 'good');
     }, function (e) { S.busy = ''; S.msg = '결산 숫자를 세지 못했어요 — ' + errText(e); paint(); toast(S.msg, 'bad'); });
+  }
+
+  /* 20261216d — 정시 제출률(정시로 낸 평일 ÷ 숙제가 있던 평일 · 면제 · 오늘 안 낸 날 빼고) · 정답률(그해 · NoteStats.rateIn) */
+  function rateRow(data, year, t) {
+    var a = year + '-01-01', z = year + '-12-31', end = t < z ? t : z, by = {}, o = data && data.old && typeof data.old === 'object' ? data.old : {};
+    [].concat(Array.isArray(o.calendar) ? o.calendar : [], Array.isArray(data && data.calendar) ? data.calendar : []).forEach(function (c) {
+      if (c && /^\d{4}-\d{2}-\d{2}$/.test(String(c.date || ''))) by[c.date] = String(c.status || '');
+    });
+    var on = 0, due = 0;
+    Object.keys(by).forEach(function (d) {
+      if (d < a || d > end) return;
+      var w = new Date(d + 'T00:00:00Z').getUTCDay(); if (w === 0 || w === 6) return;
+      var st = by[d];
+      if (st === 'onTime') { on++; due++; } else if (st === 'late') due++; else if (st === 'none' && d !== t) due++;
+    });
+    var r = global.NoteStats && NoteStats.rateIn ? NoteStats.rateIn(data || {}, a, end) : null;
+    return { on: on, due: due, rate: typeof r === 'number' && isFinite(r) ? Math.max(0, Math.min(100, Math.round(r))) : null };
   }
 
   /* ---------- ④ 보내기 ---------- */
@@ -544,9 +580,10 @@
   }
   function sentKey(tg) { return S.ch + '_' + tg; }
   /* 보낼 수 없는 이유(없으면 '') — 서버 yearend_prepare 와 같은 순서 */
-  function whyOf(p) {
+  /* ign — 「지금 수강 중 학생 보기」: 지금 수강 중 검사만 건너뜀(나머지 규칙은 그대로) */
+  function whyOf(p, ign) {
     var h = p.hub;
-    if (p.now || p.jan) return 'now';                                  /* 20261211g — 이번 달 · 다음 달(1월) 반에 있음 */
+    if ((p.now || p.jan) && !ign) return 'now';                                  /* 20261211g — 이번 달 · 다음 달(1월) 반에 있음 */
     if (!h) return 'nolink';
     if (S.ch === 'kt' && ktSent(p)) return 'already';                  /* 결산 알림톡을 한 번이라도 받았으면 다시 고르지 않음 */
     if (!h.rec || !h.ready) return 'wait';
@@ -585,7 +622,61 @@
     S.pick = {}; var left = leftToday(), n = 0;
     sendable().forEach(function (p) { var m = msgsOf(p); if (n + m <= left) { S.pick[p.hub.id] = true; n += m; } });
   }
-  function picked() { return sendable().filter(function (p) { return S.pick[p.hub.id]; }); }
+  /* 고른 학생 — 보통 학생(S.pick) + 「지금 수강 중 학생 보기」에서 원장이 직접 체크한 학생(S.pickNow · 결산 알림톡만 · 저절로 고르지 않음) */
+  function picked() {
+    return eligible().filter(function (p) {
+      if (!p.hub) return false;
+      var id = p.hub.id;
+      if (S.pick[id] && whyOf(p) === '') return true;
+      return S.ch === 'kt' && !!S.pickNow[id] && whyOf(p, true) === '';
+    });
+  }
+  /* ---------- 지금 수강 중 학생 보기 (20261216d · migration-163) ---------- */
+  function isNow(p) { return !!(p.now || p.jan); }
+  function nowAll() { return S.ch === 'kt' ? eligible().filter(isNow) : []; }
+  function nowPicked() { return S.ch === 'kt' ? eligible().filter(function (p) { return isNow(p) && p.hub && S.pickNow[p.hub.id] && whyOf(p, true) === ''; }) : []; }
+  function rateOf(p) { return (p.hub && p.hub.rate) || p.rateNow || null; }
+  function onPct(p) { var r = rateOf(p); return r && +r.due > 0 ? Math.round(+r.on * 100 / +r.due) : null; }
+  function goodDays() { return Math.max(0, +(S.good || {}).days || 0); }
+  function goodOn() { return Math.max(0, +(S.good || {}).on || 0); }
+  function good(p) { var x = stat(p), o = onPct(p); return !!x && x.total >= goodDays() && o != null && o >= goodOn(); }
+  function nowShown() {
+    var q = String(S.nowQ || '').replace(/\s+/g, '');
+    return nowAll().filter(function (p) {
+      var n = String((p.hub && p.hub.name) || p.name || '').replace(/\s+/g, '');
+      return (!q || n.indexOf(q) >= 0) && (!S.nowGood || good(p));
+    });
+  }
+  /* [모두 체크] — 지금 보이는(검색 · 기록 좋은 학생만) 학생 가운데 보낼 수 있는 학생만 · 누르기 전에는 아무도 체크하지 않음 */
+  function nowCheckAll() { nowShown().forEach(function (p) { if (p.hub && whyOf(p, true) === '') S.pickNow[p.hub.id] = true; }); }
+  function nowRowHtml(p) {
+    var h = p.hub || {}, id = h.id || '', why = p.hub ? whyOf(p, true) : 'nolink', on = !why && !!S.pickNow[id], x = stat(p), o = onPct(p), r = rateOf(p);
+    var nums = x ? '낸 날 ' + x.total + '일 · 정시 ' + (o != null ? o + '%' : '—') + ' · 정답률 ' + (r && r.rate != null ? r.rate + '%' : '—')
+      : p.hub && (!h.rec || !h.ready) ? '기록 받는 중' : '결산 숫자 아직(③)';
+    var tags = (why ? '<span class="orp-tag is-bad">' + esc(whyLabel(why)) + '</span>' : '') + (good(p) ? '<span class="orp-tag is-ok">기록 좋음</span>' : '');
+    return '<li class="orp-r' + (on ? ' is-on' : '') + (why ? ' is-off' : '') + '">' +
+      '<label class="orp-chk"><input type="checkbox" data-ye-picknow="' + esc(id) + '"' + (on ? ' checked' : '') + (why || !id ? ' disabled' : '') + ' aria-label="' + esc((h.name || p.name || '') + ' 수강 중이지만 보내기') + '"><span class="orp-nm">' + esc(h.name || p.name) + '</span></label>' +
+      '<span class="orp-ph">' + (phonesOf(p) || '<i>번호 없음</i>') + '</span><span class="orp-wk num">' + nums + '</span>' + (tags ? '<span class="orp-tags">' + tags + '</span>' : '') + '</li>';
+  }
+  function nowListHtml() {
+    var list = nowShown();
+    if (!list.length) return '<li class="muted-note">' + (S.nowQ || S.nowGood ? '조건에 맞는 학생이 없어요' : '지금 수강 중인 대상 학생이 없어요') + '</li>';
+    return list.map(nowRowHtml).join('');
+  }
+  function nowBoxHtml() {
+    if (S.ch !== 'kt') return '';                                       /* 1월 신청 문자(광고)는 지금처럼 수강 중 학생을 뺌 */
+    var all = nowAll(); if (!all.length) return '';
+    var np = nowPicked().length;
+    var head = '<button type="button" class="btn btn--sm btn--ghost ye-now__t" data-ye-nowopen aria-expanded="' + !!S.nowOpen + '">' + (S.nowOpen ? '▾' : '▸') + ' 지금 수강 중 학생 보기 (' + all.length + '명' + (np ? ' · 체크 ' + np + '명' : '') + ')</button>';
+    if (!S.nowOpen) return '<div class="ye-now">' + head + '</div>';
+    return '<div class="ye-now">' + head +
+      '<p class="muted-note">이번 달 · 다음 달(1월) 반에 있어 기본으로 빠진 학생이에요 · <b>체크한 학생만 보내요(저절로 고르지 않아요)</b> · 이미 받음 · 번호 없음 · 숙제 기록 없음 · 템플릿 · 밤 · 하루 한도 · 잔액 확인은 그대로' +
+        (S.rateSql === false ? ' · 정시 · 정답률은 migration-163 SQL 뒤 ③을 누르면 저장돼요' : '') + '</p>' +
+      '<div class="ye-now__bar"><input type="search" class="input input--sm" data-ye-nowq value="' + esc(S.nowQ) + '" placeholder="이름 검색" aria-label="지금 수강 중 학생 이름 검색">' +
+        '<label class="ye-now__good"><input type="checkbox" data-ye-nowgood' + (S.nowGood ? ' checked' : '') + '> 기록 좋은 학생만 보기 <small>(낸 날 ' + goodDays() + '일 · 정시 ' + goodOn() + '% 이상)</small></label>' +
+        '<button type="button" class="btn btn--sm" data-ye-nowall>모두 체크</button><button type="button" class="btn btn--sm btn--ghost" data-ye-nownone>체크 풀기</button></div>' +
+      '<ul class="orp-list ye-now__list" data-ye-nowlist>' + nowListHtml() + '</ul></div>';
+  }
   function keysIn(list) { var o = {}; list.forEach(function (p) { keysOf(p).forEach(function (k) { o[k] = (o[k] || 0) + 1; }); }); return o; }
   function testKey(k) { return S.year + '|' + S.ch + '|' + k; }
   function untested(list) { return Object.keys(keysIn(list)).filter(function (k) { return !S.tested[testKey(k)]; }); }
@@ -617,6 +708,11 @@
        보낸 뒤 잔액 부족으로 실패한 통은 「잔액 부족 실패 n통」 · 그 학생만 골라 둠(실패한 통은 보낸 것으로 세지 않아 다시 누르면 그 학생만) */
   function balanceOf() { return kakao({ kind: 'yearend', action: 'balance' }).then(function (r) { return r || { ok: false }; }, function () { return { ok: false }; }); }
   function won(n) { return String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원'; }
+  function pickPut(list) {
+    if (!list || !list.length) return Promise.resolve('');
+    return rpc('yearend_pick_put', { p_year: S.year, p_ids: list.map(function (p) { return p.hub.id; }) }).then(function () { return ''; },
+      function (e) { return '수강 중 직접 선택 기록을 남기지 못해 보내지 않았어요 — ' + (needSql(e) ? 'migration-163 SQL 을 먼저 실행해 주세요' : errText(e)); });
+  }
   function go() {
     var pk = picked();
     if (!pk.length || S.busy || untested(pk).length || night() || (S.ch === 'sms' && !smsReady())) return;
@@ -638,15 +734,18 @@
         S.msg = '잔액 부족 — 충전 후 보내기 (잔액 ' + won(B.total) + ' · 이번 ' + n + '통 어림 ' + won(cost) + ')'; paint();
         return UI.confirmAsk('잔액 부족 — 충전 후 보내기', '솔라피 잔액 ' + won(B.total) + '로는 이번 ' + n + '통(1통 ' + won(price) + ' 어림 · ' + won(cost) + ')을 보낼 수 없어요.\n솔라피에서 충전한 뒤 다시 눌러 주세요.', '확인').then(function () { return null; });
       }
+      var nowIn = ch0 === 'kt' ? pk.filter(isNow) : [];
       var text = S.year + '년 결산 ' + CH[ch0] + '을 학생 ' + pk.length + '명(' + n + '통)에게 보냅니다.\n' + (ch0 === 'kt' ? '정보성 알림톡 · 대체 문자 없음' : '광고 문자 · 1월 반에 이미 등록한 학생은 뺐어요') +
         '\n' + (B.ok ? '솔라피 잔액 ' + won(B.total) + ' · 이번 어림 ' + won(cost) + '(1통 ' + won(price) + ')' : '솔라피 잔액을 읽지 못했어요 — 모자라면 그 통만 「잔액 부족 실패」로 남아요') +
         (S.freshGone ? '\n방금 다시 확인해서 ' + S.freshGone + '명은 뺐어요(지금 수강 중 · 이미 보냄).' : '') +
+        (nowIn.length ? '\n\n수강 중 학생 ' + nowIn.length + '명 포함(직접 선택 · 보낸 기록에 「수강 중 직접 선택」): ' + nowIn.map(function (p) { return (p.hub && p.hub.name) || p.name || ''; }).join(', ') : '') +
         (sendable().length > pk.length ? '\n\n남은 ' + (sendable().length - pk.length) + '명은 이번에 고르지 않았어요(하루 한도 · 내일 이어서).' : '');
       return UI.confirmAsk(ch0 === 'kt' ? '결산 알림톡 보내기' : '1월 신청 문자 보내기', text, '보내기').then(function (ok) {
         if (!ok) return null;
         S.busy = 'send'; paint();
-        var ch = ch0, i = 0, sum = { sent: 0, failed: 0, bal: 0, balIds: {}, skipped: [] }, stop = '';
+        var ch = ch0, i = 0, sum = { sent: 0, failed: 0, bal: 0, balIds: {}, skipped: [] }, stop = '', gate = null;
         var next = function () {
+          if (gate === null) return pickPut(nowIn).then(function (bad) { gate = bad || ''; if (bad) stop = bad; return next(); });     /* 20261216d — 「수강 중 직접 선택」 기록을 먼저 · 못 남기면 한 통도 안 보냄 */
           if (i >= pk.length || stop) return null;
           var part = pk.slice(i, i + 100); i += 100;
           S.msg = '보내는 중… ' + Math.min(i, pk.length) + ' / ' + pk.length + '명'; paint();
@@ -664,9 +763,12 @@
           S.msg = (ch === 'kt' ? '알림톡 ' : '문자 ') + sum.sent + '통 접수' + (sum.failed - sum.bal > 0 ? ' · 실패 ' + (sum.failed - sum.bal) + '통' : '') + balTxt + skippedText(sum) + (stop ? ' · 멈춤 — ' + stop : '');
           toast(S.msg, sum.failed || stop ? 'bad' : 'good');
           return Promise.all([loadCfg(), lookup()]).then(function () {
-            defaultPick();
+            defaultPick(); S.pickNow = {};
             var ids = Object.keys(sum.balIds);
-            if (ids.length) { S.pick = {}; sendable().forEach(function (p) { if (sum.balIds[p.hub.id]) S.pick[p.hub.id] = true; }); S.balRetry = ids.length; }
+            if (ids.length) {
+              S.pick = {}; sendable().forEach(function (p) { if (sum.balIds[p.hub.id]) S.pick[p.hub.id] = true; }); S.balRetry = ids.length;
+              eligible().forEach(function (p) { if (p.hub && sum.balIds[p.hub.id] && isNow(p)) S.pickNow[p.hub.id] = true; });     /* 잔액 부족으로 못 간 수강 중 직접 선택 학생은 그대로 체크 */
+            }
             else S.balRetry = 0;
             paint();
           });
@@ -680,19 +782,20 @@
      · 빼는 사람: 지금 수강 중(이번 달 · 1월 반) · 보내지 않을 사람(직원) · 번호 없음 · ① 대상 찾기에 없는 학생(지금 반 · 직원 여부를 알 수 없음) — 확인 창에 이유별 인원
      · 서버가 한 번 더: 그 묶음에서 접수된 사람(학생 · 학부모)만 · 같은 묶음 하루 한 번 · 밤 막음 · 하루 한도 · 광고어 · 템플릿 */
   var RS_WHY = { now: '지금 수강 중', staff: '직원 · 제외 명단', nophone: '번호 없음', noscan: '① 대상 찾기에 없음' };
-  function resendWhy(p) {
+  function resendWhy(p, picked) {
     if (!p) return 'noscan';
     if (p.dec && p.dec.why === 'staff') return 'staff';
-    if (p.now || p.jan) return 'now';
+    if ((p.now || p.jan) && !picked) return 'now';                     /* 20261216d — 그 묶음에서 「수강 중 직접 선택」으로 받은 학생은 그대로 */
     if (!p.hub || !targets(p).length) return 'nophone';
     return '';
   }
-  function resendPlan(rows) {
+  function resendPlan(rows, batch) {
+    var pl = (batch && S.pickLog && S.pickLog[batch]) || [];
     var byId = {}, byUid = {};
     if (S.scan) Object.keys(S.scan.people).forEach(function (u) { var p = S.scan.people[u]; byUid[String(p.uid)] = p; if (p.hub && p.hub.id) byId[p.hub.id] = p; });
     var go = [], out = {};
     (rows || []).forEach(function (r) {
-      var p = byId[r.id] || (r.uid != null ? byUid[String(r.uid)] : null), w = resendWhy(p);
+      var p = byId[r.id] || (r.uid != null ? byUid[String(r.uid)] : null), w = resendWhy(p, pl.indexOf(r.id) >= 0);
       if (w) out[w] = (out[w] || 0) + 1; else go.push(r.id);
     });
     return { go: go, out: out, all: (rows || []).length };
@@ -709,7 +812,7 @@
       S.msg = '다시 보낼 학생 읽는 중…'; paint();
       return rpc('yearend_batch_students', { p_batch: batch });
     }).then(function (rows) {
-      var P = resendPlan(rows || []);
+      var P = resendPlan(rows || [], batch);
       S.busy = '';
       if (!P.go.length) { S.msg = '다시 보낼 학생이 없어요' + outText(P.out); paint(); return null; }
       var text = hm(g.at) + ' 묶음(학생 ' + P.all + '명)에 ' + S.year + '년 결산 ' + CH[g.channel] + '을 한 번 더 보냅니다.\n보낼 학생 ' + P.go.length + '명 · 받는 사람은 그 묶음에서 받은 학생 · 학부모 그대로' +
@@ -741,7 +844,8 @@
   function outText(o) { var k = Object.keys(o || {}); return k.length ? ' · 뺌 ' + k.map(function (x) { return RS_WHY[x] + ' ' + o[x]; }).join(', ') : ''; }
   function loadLog() {
     S.log = null; S.logErr = '';
-    return rpc('yearend_log_list', { p_year: S.year, p_limit: 50 }).then(function (d) { S.log = d || []; }, function (er) { S.logErr = needSql(er) ? 'migration-153 SQL 을 먼저 실행해 주세요' : errText(er); });
+    var pl = rpc('yearend_pick_batches', { p_year: S.year }).then(function (m) { S.pickLog = m && typeof m === 'object' ? m : {}; }, function () { S.pickLog = {}; });     /* 20261216d · migration-163 */
+    return Promise.all([pl, rpc('yearend_log_list', { p_year: S.year, p_limit: 50 }).then(function (d) { S.log = d || []; }, function (er) { S.logErr = needSql(er) ? 'migration-153 SQL 을 먼저 실행해 주세요' : errText(er); })]);
   }
 
   /* ---------- 그리기 ---------- */
@@ -768,7 +872,8 @@
   function rowHtml(p) {
     var why = whyOf(p), id = p.hub ? p.hub.id : 'u' + p.uid, on = !why && !!S.pick[id], h = p.hub || {};
     var tags = Object.keys(h.sent || {}).filter(function (k) { return h.sent[k] && k.indexOf(S.ch + '_') === 0; }).map(function (k) { return '<span class="orp-tag is-warn">' + (k.slice(-6) === 'parent' ? '학부모' : '학생') + ' 보냄 ' + esc(hm(h.sent[k])) + '</span>'; }).join('');
-    if (why && why !== 'already') tags += '<span class="orp-tag is-bad">' + esc(whyLabel(why)) + '</span>';
+    if (why === 'now' && S.ch === 'kt' && p.hub && S.pickNow[id] && whyOf(p, true) === '') tags += '<span class="orp-tag is-ok">수강 중 직접 선택</span>';
+    else if (why && why !== 'already') tags += '<span class="orp-tag is-bad">' + esc(whyLabel(why)) + '</span>';
     else if (why === 'already' && !tags) tags += '<span class="orp-tag is-warn">이미 보냄</span>';
     return '<li class="orp-r' + (on ? ' is-on' : '') + (why ? ' is-off' : '') + '">' +
       '<label class="orp-chk"><input type="checkbox" data-ye-pick="' + esc(id) + '"' + (on ? ' checked' : '') + (why ? ' disabled' : '') + ' aria-label="' + esc((p.name || '') + ' 보내기') + '"><span class="orp-nm">' + esc(h.name || p.name) + '</span></label>' +
@@ -812,10 +917,11 @@
       '<p class="muted-note">' + (S.ch === 'kt' ? '정보성 알림톡 — 광고 문구 없음 · 대체 문자 없음 · 변수에 1월 · 신청 · 다시 · 할인 · 등록이 들어가면 그 학생은 뺌 · 링크 끝에 &amp;y=' + S.year + '&amp;src=kt(러닝노트에 신청 띠 없음)'
         : '광고 문자(LMS) — 1월 반에 이미 등록한 학생은 뺌 · (광고) · 무료수신거부 080 · 링크 끝에 &amp;y=' + S.year + '&amp;src=sms(러닝노트에 신청 띠)') + ' · 같은 번호면 학부모 한 통</p>' +
       '<div class="orp-sum" aria-live="polite"><b>보낼 수 있음 ' + ok.length + '명(' + allMsgs + '통)</b> · 고름 ' + people + '명 — 학부모 ' + par + '명 · 학생 ' + stu + '명 · <b>' + msgs + '통</b>' +
+        (nowPicked().length ? '<br><b>수강 중 학생 ' + nowPicked().length + '명 포함(직접 선택)</b>' : '') +
         (Object.keys(why).length ? '<br>제외 ' + Object.keys(why).map(function (k) { return esc(whyLabel(k)) + ' ' + why[k] + '명'; }).join(' · ') : '') +
         '<br><small class="muted-note">오늘 남은 ' + (S.ch === 'kt' ? '알림톡' : '문자') + ' ' + left + '통 / 하루 ' + (+c.dailyMax || 0) + '통' + (allMsgs > left ? ' — <b>오늘은 ' + left + '통까지만 골랐어요 · 나머지 ' + (allMsgs - msgs) + '통은 내일 이어서(이미 보낸 학생은 빠짐)</b>' : '') + '</small></div>' +
       '<div class="orp-all"><button type="button" class="btn btn--sm" data-ye-all>오늘 보낼 만큼 고르기</button><button type="button" class="btn btn--sm btn--ghost" data-ye-none>모두 풀기</button></div>' +
-      '<ul class="orp-list">' + el.map(rowHtml).join('') + '</ul>' +
+      '<ul class="orp-list">' + el.map(rowHtml).join('') + '</ul>' + nowBoxHtml() +
       '<div class="orp-go"><button type="button" class="btn" data-ye-test' + (testWhy || S.busy ? ' disabled' : '') + (testWhy ? ' title="' + esc(testWhy) + '"' : '') + '>🧪 원장 번호로 시험 발송' + (c.testPhone ? ' <small>(' + esc(c.testPhone) + ')</small>' : '') + '</button>' +
         '<button type="button" class="btn btn--primary" data-ye-go' + (goWhy || S.busy ? ' disabled' : '') + (goWhy ? ' title="' + esc(goWhy) + '"' : '') + '>📨 보내기 (' + people + '명)</button></div>' +
       '<p class="muted-note orp-why">' + esc(goWhy || '시험 발송을 마쳤어요 · 보내기 전에 한 번 더 물어봐요') + '</p>';
@@ -894,8 +1000,27 @@
       defaultPick(); paint();
     }, function (e) { S.msg = '저장하지 못했어요 — ' + (needSql(e) ? 'migration-157 SQL 을 먼저 실행해 주세요' : errText(e)); paint(); });
   }
+  /* ⚙ 기록 좋은 학생 기준 (20261216d · migration-163 yearend_good_get / set) — 「지금 수강 중 학생 보기」의 「기록 좋은 학생만 보기」 */
+  function goodHtml() {
+    var g = S.goodIn || {}, d = g.days != null ? g.days : String(goodDays()), o = g.on != null ? g.on : String(goodOn());
+    return '<div class="ye-good"><h3 class="orp-th">기록 좋은 학생 기준 <small>(지금 수강 중 학생 보기)</small></h3>' + (S.goodErr ? '<p class="orp-err">' + esc(S.goodErr) + '</p>' : '') +
+      '<label>낸 날 <input class="input input--sm" type="number" min="0" max="250" inputmode="numeric" data-ye-goodd value="' + esc(d) + '" aria-label="기록 좋은 학생 — 낸 날(일) 이상" style="width:5em"> 일 이상</label> · ' +
+      '<label>정시 제출률 <input class="input input--sm" type="number" min="0" max="100" inputmode="numeric" data-ye-goodo value="' + esc(o) + '" aria-label="기록 좋은 학생 — 정시 제출률(%) 이상" style="width:5em"> % 이상</label> ' +
+      '<button type="button" class="btn btn--sm" data-ye-goodsave>저장</button>' +
+      '<p class="muted-note">처음 값 낸 날 20일 · 정시 제출률 60% · 걸러 보기만 해요(체크는 원장이 직접) · 정시 제출률 = 정시로 낸 평일 ÷ 숙제가 있던 평일</p></div>';
+  }
+  function loadGood() {
+    return rpc('yearend_good_get').then(function (g) { S.good = { days: g && g.days != null ? +g.days : 20, on: g && g.on != null ? +g.on : 60 }; S.goodErr = ''; },
+      function (e) { S.good = { days: 20, on: 60 }; S.goodErr = needSql(e) ? 'migration-163 SQL 을 먼저 실행해 주세요(지금은 낸 날 20일 · 정시 60%로 걸러요)' : '기준을 읽지 못했어요(20일 · 60%) — ' + errText(e); });
+  }
+  function saveGood() {
+    var g = S.goodIn || {}, d = Math.max(0, Math.min(250, Math.round(+(g.days != null ? g.days : goodDays()) || 0))), o = Math.max(0, Math.min(100, Math.round(+(g.on != null ? g.on : goodOn()) || 0)));
+    return rpc('yearend_good_set', { p_days: d, p_on: o }).then(function (v) {
+      S.good = { days: v && v.days != null ? +v.days : d, on: v && v.on != null ? +v.on : o }; S.goodIn = null; S.goodErr = ''; S.msg = '기록 좋은 학생 기준 — 낸 날 ' + S.good.days + '일 · 정시 ' + S.good.on + '% 이상으로 저장했어요'; paint();
+    }, function (e) { S.msg = '저장하지 못했어요 — ' + (needSql(e) ? 'migration-163 SQL 을 먼저 실행해 주세요' : errText(e)); paint(); });
+  }
   function tplHtml() {
-    return '<div class="orp-body">' + tplListHtml() + smsTplHtml() + minHtml() + skipHtml() + (S.msg ? '<p class="orp-msg" role="status">' + esc(S.msg) + '</p>' : '') + '</div>' +
+    return '<div class="orp-body">' + tplListHtml() + smsTplHtml() + minHtml() + goodHtml() + skipHtml() + (S.msg ? '<p class="orp-msg" role="status">' + esc(S.msg) + '</p>' : '') + '</div>' +
       '<div class="modal__foot orp-foot"><button type="button" class="btn btn--sm" data-ye-view="form">◀ 보내기로</button><div class="spacer"></div><button type="button" class="btn" data-ye-close>닫기</button></div>';
   }
   function logHtml() {
@@ -903,6 +1028,7 @@
       : '<ul class="orp-log">' + S.log.map(function (g) {
         var canRe = !g.test && g.channel === 'kt' && !g.resend_of && +g.ok > 0;     /* 20261215f — 다시 보낸 줄 · 신청 문자(광고) 줄은 단추 없음 */
         return '<li class="orp-log__i"><b>' + esc(hm(g.at)) + '</b> · ' + esc(g.by || '') + (g.test ? ' <span class="orp-tag">시험</span>' : '') + (g.resend_of ? ' <span class="orp-tag">다시 보냄</span>' : '') +
+          (S.pickLog && (S.pickLog[g.batch] || []).length ? ' <span class="orp-tag is-warn">수강 중 직접 선택 ' + S.pickLog[g.batch].length + '명</span>' : '') +
           (canRe ? ' <button type="button" class="btn btn--sm btn--ghost ye-re" data-ye-resend="' + esc(g.batch) + '"' + (g.resent_today || S.busy ? ' disabled' : '') + '>' + (g.resent_today ? '오늘 다시 보냄' : '다시 보내기') + '</button>' : '') + '<br>' + g.year + '년 결산 · ' + esc(CH[g.channel] || g.channel) + ' · 학생 ' + g.people + '명(' + g.msgs + '통 — 학부모 ' + g.parent + ' · 학생 ' + g.student + ')<br>' +
           '<span class="orp-res">접수 ' + g.ok + ' · 실패 ' + g.fail + (g.wait ? ' · 보내는 중 ' + g.wait : '') + (g.resent_at ? ' · 마지막으로 다시 보낸 때 ' + esc(hm(g.resent_at)) : '') + '</span></li>';
       }).join('') + '</ul>';
@@ -960,7 +1086,11 @@
     if ((b = t.closest('[data-ye-why]'))) { var w = b.getAttribute('data-ye-why'); S.showWhy = S.showWhy === w ? '' : w; paint(); return; }
     if ((b = t.closest('[data-ye-see]'))) { var id = b.getAttribute('data-ye-see'); S.open[id] = !S.open[id]; paint(); return; }
     if (t.closest('[data-ye-all]')) { defaultPick(); paint(); return; }
-    if (t.closest('[data-ye-none]')) { S.pick = {}; paint(); return; }
+    if (t.closest('[data-ye-none]')) { S.pick = {}; S.pickNow = {}; paint(); return; }
+    if (t.closest('[data-ye-nowopen]')) { S.nowOpen = !S.nowOpen; paint(); return; }
+    if (t.closest('[data-ye-nowall]')) { nowCheckAll(); paint(); return; }
+    if (t.closest('[data-ye-nownone]')) { S.pickNow = {}; paint(); return; }
+    if (t.closest('[data-ye-goodsave]')) { saveGood(); return; }
     if (t.closest('[data-ye-test]')) { test(); return; }
     if (t.closest('[data-ye-go]')) { go(); return; }
     if ((b = t.closest('[data-ye-resend]'))) { resend(b.getAttribute('data-ye-resend')); return; }
@@ -978,6 +1108,8 @@
   function onChange(e) {
     var t = e.target;
     if (t.hasAttribute && t.hasAttribute('data-ye-pick')) { S.pick[t.getAttribute('data-ye-pick')] = t.checked; paint(); }
+    if (t.hasAttribute && t.hasAttribute('data-ye-picknow')) { var nid = t.getAttribute('data-ye-picknow'); if (t.checked) S.pickNow[nid] = true; else delete S.pickNow[nid]; paint(); }
+    if (t.hasAttribute && t.hasAttribute('data-ye-nowgood')) { S.nowGood = t.checked; paint(); }
   }
   function onInput(e) {
     var t = e.target;
@@ -985,6 +1117,9 @@
     if (t.hasAttribute('data-ye-tin')) S.tplIn[t.getAttribute('data-ye-tin')] = t.value;
     if (t.hasAttribute('data-ye-skipin')) S.skipIn = t.value;
     if (t.hasAttribute('data-ye-minin')) S.minIn = t.value;
+    if (t.hasAttribute('data-ye-goodd')) { S.goodIn = S.goodIn || {}; S.goodIn.days = t.value; }
+    if (t.hasAttribute('data-ye-goodo')) { S.goodIn = S.goodIn || {}; S.goodIn.on = t.value; }
+    if (t.hasAttribute('data-ye-nowq')) { S.nowQ = t.value; var nl = dlg && dlg.querySelector('[data-ye-nowlist]'); if (nl) nl.innerHTML = nowListHtml(); }     /* 검색 — 목록만 다시(입력 칸 그대로) */
     if (t.hasAttribute('data-ye-smst')) { S.smsTplIn = S.smsTplIn || {}; S.smsTplIn[t.getAttribute('data-ye-smst')] = t.value; }
     if (t.hasAttribute('data-ye-sms')) { S.smsIn = S.smsIn || {}; S.smsIn[t.getAttribute('data-ye-sms')] = t.value; }
   }
@@ -1008,7 +1143,7 @@
     S.year = YS().yearOf(today()); S.view = 'form'; S.msg = '';
     paint();
     if (global.Layer && Layer.show) Layer.show(dlg);
-    loadCfg(); loadSkip().then(paint); loadMin().then(function () { defaultPick(); paint(); }).then(loadScan);     /* 20261216a — 저장된 ① 결과 */
+    loadCfg(); loadSkip().then(paint); loadGood().then(paint); loadMin().then(function () { defaultPick(); paint(); }).then(loadScan);     /* 20261216a — 저장된 ① 결과 */
   }
   /* 온라인 탭 반 목록 맨 위 한 줄 — 11월 ~ 2월만(결산 · 1월 신청 철) */
   function lineHtml() {
@@ -1023,5 +1158,6 @@
   }, true);
 
   global.YearEnd = { open: open, lineHtml: lineHtml, tplListHtml: tplListHtml, state: function () { return S; }, whyOf: whyOf, targets: targets, keysOf: keysOf, msgsOf: msgsOf,
-    eligible: eligible, sendable: sendable, needFetch: needFetch, fetchRecs: fetchRecs, loadMin: loadMin, saveMin: saveMin, minDays: minDays, FETCH_PART: FETCH_PART, applySkip: applySkip, saveSkip: saveSkip, loadSkip: loadSkip, LINK_PART: LINK_PART, defaultPick: defaultPick, picked: picked, untested: untested, scan: scan, count: count, makeLinks: makeLinks, night: night, paint: paint, resend: resend, resendPlan: resendPlan, scan: scan, loadScan: loadScan, freshCheck: freshCheck, go: go, appLinkPairs: appLinkPairs, appLinkScript: appLinkScript, shareRe: shareRe, loadLog: loadLog, shareFix: shareFix };
+    eligible: eligible, sendable: sendable, needFetch: needFetch, fetchRecs: fetchRecs, loadMin: loadMin, saveMin: saveMin, minDays: minDays, FETCH_PART: FETCH_PART, applySkip: applySkip, saveSkip: saveSkip, loadSkip: loadSkip, LINK_PART: LINK_PART, defaultPick: defaultPick, picked: picked, untested: untested, scan: scan, count: count, makeLinks: makeLinks, night: night, paint: paint, resend: resend, resendPlan: resendPlan, scan: scan, loadScan: loadScan, freshCheck: freshCheck, go: go, appLinkPairs: appLinkPairs, appLinkScript: appLinkScript, shareRe: shareRe, loadLog: loadLog, shareFix: shareFix,
+    nowAll: nowAll, nowShown: nowShown, nowPicked: nowPicked, nowCheckAll: nowCheckAll, nowBoxHtml: nowBoxHtml, good: good, onPct: onPct, rateRow: rateRow, loadGood: loadGood, saveGood: saveGood, isNow: isNow };
 })(window);

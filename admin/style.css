@@ -5529,3 +5529,11 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .ye-skip { margin: 14px 0 6px; }
 .ye-skip textarea { display: block; width: 100%; max-width: 24em; margin: 4px 0 6px; font-size: 13px; resize: vertical; }
 .ye-sms small { flex-basis: 100%; }
+/* 20261216d — 결산 「지금 수강 중 학생 보기」 · ⚙ 기록 좋은 학생 기준 */
+.ye-now { margin: 10px 0 6px; padding: 8px 10px; border: 1px dashed var(--line, #d6d9e0); border-radius: 10px; }
+.ye-now__t { font-weight: 700; }
+.ye-now__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0; font-size: 13px; }
+.ye-now__bar .input { min-width: 0; width: 11em; max-width: 100%; }
+.ye-now__good { display: flex; align-items: center; gap: 4px; }
+.ye-now__list { margin-top: 4px; }
+.ye-good { margin: 14px 0 6px; font-size: 13px; }
