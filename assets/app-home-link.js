@@ -11,6 +11,12 @@
    3) 다 뜨면 부모 창(앱)에 postMessage { type: 'hub-home-ready', height } · 그 뒤 높이가 바뀌면 { type: 'hub-home-height', height }
       실패 · 15초 안에 안 뜨면 { type: 'hub-home-fail' }
       받는 곳(origin)은 https://marathonstudy.com · https://www.marathonstudy.com · https://*.replit.dev 만 — 그 밖이면 보내지 않는다
+   4) 과제로 이끌기 (20261216f)
+      · 홈 「이번 주」 칸에서 「오늘」 · ✕(아직 안 낸 날)을 누르면 그날 활동 대신 앱에 { type: 'hub-home-go', to: 'homework', date: 'YYYY-MM-DD' }
+        (개인 링크(?app= 없음)는 이 파일이 아무것도 안 하므로 예전처럼 그날 활동)
+      · ?embed=app&compact=1 — 처음엔 한 줄 요약(이름 · Lv. · 🔥연속 · 이번 주 칸 ● ▲ ✕ 오늘 · 「오늘 과제 →」 · 「펼치기」)만 (html.hub-compact)
+        「펼치기」 → 지금의 러닝노트 전체(탭 포함) · 「접기」 → 다시 요약 · 높이가 바뀔 때마다 hub-home-height · ready 는 똑같이
+        접힌 동안 뜬 창(레벨 업 등)은 잠시 닫아 두었다가 펼칠 때 다시 연다
    ============================================================ */
 (function (global) {
   'use strict';
@@ -19,10 +25,11 @@
   var HAS = /[?&]app=/.test(SEARCH);
   var TOKEN_RE = /[?&]app=(h1\.[0-9]{1,18}\.[0-9]{9,11}\.[A-Za-z0-9_-]{40,90})(?:&|$)/;
   var EMBED = /[?&]embed=app(?:&|$)/.test(SEARCH);
+  var COMPACT = EMBED && /[?&]compact=1(?:&|$)/.test(SEARCH);
   var ORIGINS = ['https://marathonstudy.com', 'https://www.marathonstudy.com'];
   var REPLIT = /^https:\/\/([a-z0-9-]+\.)+replit\.dev$/i;
   var OPEN_TIMEOUT = 8000, READY_LIMIT = 15000;
-  var AH = { on: HAS, embed: HAS && EMBED, state: '' };
+  var AH = { on: HAS, embed: HAS && EMBED, compact: HAS && COMPACT, state: '' };
 
   function allowed(o) { return ORIGINS.indexOf(o) > -1 || REPLIT.test(o); }
   /* 부모 창 주소 — ancestorOrigins(크롬 · 사파리) → 없으면 referrer */
@@ -53,6 +60,7 @@
     done = true; AH.state = 'fail';
     var root = $('hubRoot');
     if (root) root.innerHTML = '<div class="empty ah-stop" data-ah-stop>앱에서 다시 열어 주세요.</div>';
+    global.document.documentElement.classList.remove('hub-compact');
     var hd = $('hubHead'), tb = $('hubTabs');
     if (hd) hd.hidden = true;
     if (tb) tb.hidden = true;
@@ -61,6 +69,7 @@
   function ready() {
     if (done) return;
     done = true; AH.state = 'ready';
+    if (AH.compact) { paintSum(); hold(); }
     var last = heightNow();
     post({ type: 'hub-home-ready', height: last });
     var send = function () { var h = heightNow(); if (Math.abs(h - last) > 2) { last = h; post({ type: 'hub-home-height', height: h }); } };
@@ -74,7 +83,7 @@
       var root = $('hubRoot'), tabs = $('hubTabs'), home = $('panelHome');
       var stop = root && root.firstElementChild && root.firstElementChild.classList.contains('empty') && !/불러오는/.test(root.textContent || '');
       if (stop) { fail(); return; }
-      if (tabs && !tabs.hidden && home && !home.hidden && home.querySelector('.gm-home > *')) { global.setTimeout(ready, 250); return; }
+      if (tabs && !tabs.hidden && home && !home.hidden && home.querySelector('.gm-home > *') && (!AH.compact || sumReady())) { global.setTimeout(ready, 250); return; }
       if (Date.now() - t0 > READY_LIMIT) { fail(); return; }
       global.setTimeout(tick, 150);
     })();
@@ -91,6 +100,90 @@
     ]).catch(function () { return { ok: false }; });
   }
 
+  /* ---------- 4) 과제로 이끌기 ---------- */
+  function go(date) { if (/^\d{4}-\d{2}-\d{2}$/.test(date || '')) post({ type: 'hub-home-go', to: 'homework', date: date }); }
+  function plusDay(iso, n) { var d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  /* 이번 주 칸 — 홈 「이번 주」 표(#ocw · online-run.js cellHtml)를 그대로 읽는다(같은 판정 · 같은 기호) · 지난주를 보는 중이면 앞서 읽은 것 */
+  var KIND = /\bocx--(ok|late|miss|today|we|off|future|golden|excused|pad)\b/, SYM = { ok: '●', late: '▲', miss: '✕', today: '오늘', golden: '●', excused: '●' };
+  var WD = ['월', '화', '수', '목', '금', '토', '일'], CELLS = null;
+  function weekCells() {
+    var t = global.document.querySelector('#ocw .ocw-t'), g = global.document.querySelector('#ocw .ocx-grid--wk');
+    if (!t || !g || !/이번 주/.test(t.textContent || '')) return CELLS;
+    var els = [].slice.call(g.querySelectorAll('.ocx')).slice(0, 7), mon = '';
+    els.forEach(function (el, j) { var d = el.getAttribute('data-ocw-day'); if (!mon && d) mon = plusDay(d, -j); });
+    if (!mon) return CELLS;
+    CELLS = els.map(function (el, j) { var m = KIND.exec(el.className || ''); return { date: plusDay(mon, j), k: m ? m[1] : 'off' }; });
+    return CELLS;
+  }
+  function info() { return global.HubHome && global.HubHome.shareData ? global.HubHome.shareData() : null; }
+  function sumReady() { var i = info(); return !!(i && i.ready); }
+  var OPEN = false;
+  function sumHtml() {
+    var i = info() || {}, cells = weekCells() || [], today = cells.filter(function (c) { return c.k === 'today'; })[0];
+    var cell = function (c, j) {
+      var sym = SYM[c.k] || (c.k === 'we' ? '·' : ''), tap = c.k === 'today' || c.k === 'miss';
+      var lab = WD[j] + ' ' + (+c.date.slice(5, 7)) + '/' + (+c.date.slice(8)) + (c.k === 'today' ? ' 오늘 과제 하러 가기' : c.k === 'miss' ? ' 아직 안 냄 · 과제 하러 가기' : '');
+      var inner = '<i>' + WD[j] + '</i><b>' + sym + '</b>';
+      return tap ? '<button type="button" class="ah-c ah-c--' + c.k + '" data-ah-go="' + c.date + '" aria-label="' + esc(lab) + '">' + inner + '</button>'
+                 : '<span class="ah-c ah-c--' + c.k + '" aria-label="' + esc(lab) + '">' + inner + '</span>';
+    };
+    return '<div class="ah-sum__who"><b class="ah-sum__nm">' + esc(i.name || '내 러닝노트') + '</b>' +
+        '<span class="ah-sum__meta num">' + (i.level ? 'Lv.' + i.level.n : '') + (i.streak != null ? ' · 🔥' + i.streak : '') + '</span></div>' +
+      (cells.length ? '<div class="ah-sum__wk" role="group" aria-label="이번 주">' + cells.map(cell).join('') + '</div>' : '') +
+      (today ? '<button type="button" class="ah-sum__go" data-ah-go="' + today.date + '">오늘 과제 →</button>' : '') +
+      '<button type="button" class="ah-sum__fold" data-ah-fold aria-expanded="' + OPEN + '">' + (OPEN ? '접기 ▴' : '펼치기 ▾') + '</button>';
+  }
+  var lastSum = '';
+  function paintSum() {
+    var c = global.document.querySelector('.container');
+    if (!c) return;
+    var box = $('ahSum');
+    if (!box) { box = global.document.createElement('section'); box.id = 'ahSum'; box.className = 'ah-sum'; box.setAttribute('aria-label', '내 러닝노트 요약'); c.insertBefore(box, c.firstChild); }
+    var h = sumHtml();
+    if (h !== lastSum) { box.innerHTML = h; lastSum = h; }
+  }
+  /* 접힌 동안 뜬 창(레벨 업 · 주간 배지 등) — 작은 상자에선 못 보니 닫아 두었다가 펼칠 때 다시 */
+  var HELD = [];
+  function hold() {
+    if (!AH.compact || OPEN) return;
+    [].forEach.call(global.document.querySelectorAll('dialog[open]'), function (d) {
+      try { if (global.Layer) global.Layer.hide(d); else d.close(); } catch (e) {}
+      if (HELD.indexOf(d) < 0) HELD.push(d);
+    });
+  }
+  function setOpen(v) {
+    OPEN = !!v;
+    global.document.documentElement.classList.toggle('hub-compact', !OPEN);
+    paintSum();
+    if (OPEN && HELD.length) {
+      var list = HELD; HELD = [];
+      list.forEach(function (d) { try { if (!d.parentNode) global.document.body.appendChild(d); if (global.Layer) global.Layer.show(d, { full: true, remove: true }); else d.showModal(); } catch (e) {} });
+    }
+  }
+  function hooks() {
+    /* 칸 누르기 — 그날 활동(hub.js) 보다 먼저(캡처) · 「오늘」 · ✕ 만 앱으로 */
+    global.document.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target : null;
+      if (!t) return;
+      var c = t.closest('#ocw [data-ocw-day]');
+      if (c && /\bocx--(today|miss)\b/.test(c.className || '')) { e.preventDefault(); e.stopPropagation(); go(c.getAttribute('data-ocw-day')); return; }
+      var g = t.closest('[data-ah-go]');
+      if (g) { e.preventDefault(); go(g.getAttribute('data-ah-go')); return; }
+      if (t.closest('[data-ah-fold]')) setOpen(!OPEN);
+    }, true);
+    if (!AH.compact) return;
+    global.document.documentElement.classList.add('hub-compact');
+    /* 홈이 다시 그려지면(배지 · 레벨 늦게 옴) 요약도 · 접힌 동안 창은 잠시 닫음 */
+    var tm = 0;
+    try {
+      new global.MutationObserver(function () {
+        if (tm) return;
+        tm = global.setTimeout(function () { tm = 0; if (AH.state === 'ready') paintSum(); hold(); }, 120);
+      }).observe(global.document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'class'] });
+    } catch (e) {}
+  }
+
   /* boot = Hub.bootMe · ?app= 이 없으면 false(부른 쪽이 예전 길로) */
   function start(boot) {
     if (!HAS) return false;
@@ -98,11 +191,12 @@
     if (EMBED) global.document.documentElement.classList.add('hub-embed');
     if (global.AppMode) global.AppMode.on = true;               /* 앱 안 규칙 — 기억하기 · 나가기 · 공유 · 새 창 막기 (모습은 바꾸지 않음) */
     /* 주소창에서 서명 지우기 — 홈부터(#/home · 코드 없음) */
-    try { global.history.replaceState(null, '', global.location.pathname + (EMBED ? '?embed=app' : '') + '#/home'); } catch (e) {}
+    try { global.history.replaceState(null, '', global.location.pathname + (EMBED ? '?embed=app' + (COMPACT ? '&compact=1' : '') : '') + '#/home'); } catch (e) {}
     if (!m) { fail(); return true; }
     open(m[1]).then(function (r) {
       var code = r && r.ok && typeof r.code === 'string' && /^[A-Za-z0-9]{20,64}$/.test(r.code) ? r.code : '';
       if (!code) { fail(); return; }
+      hooks();
       watch();
       boot({ code: code });
     });
@@ -120,6 +214,7 @@
 
   AH.start = start;
   AH.key = key;
+  AH.setOpen = setOpen;
   AH.allowed = allowed;
   global.AppHome = AH;
 })(typeof window !== 'undefined' ? window : globalThis);

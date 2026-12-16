@@ -1,6 +1,6 @@
 # 마라톤 앱 학생 홈 — 「내 러닝노트」 상자 붙이기 (앱 쪽 명세 · Replit Agent용)
 
-> 허브(러닝노트) 쪽은 준비가 끝났습니다(20261216e · 함수 `app-home-link` · migration-164).
+> 허브(러닝노트) 쪽은 준비가 끝났습니다(20261216e · 함수 `app-home-link` · migration-164 · 20261216f 접힘 요약 · 과제로 가기).
 > 이 문서는 **앱(marathonstudy.com · Replit) 쪽에서 할 일**만 적습니다. 허브 코드 · Supabase는 고치지 않습니다.
 
 ## 0. 한눈에
@@ -8,10 +8,12 @@
 ```
 학생이 앱 홈을 연다
  → 앱 서버가 {앱 학생번호, 만료 5분}에 서명(APP_HOME_LINK_SECRET)
- → 앱 화면이 홈 맨 위에 iframe 을 연다
-     https://marathonstudy.github.io/marathon-hub/me/?app=<서명값>&embed=app
- → 러닝노트가 서명을 확인받고 그 학생의 러닝노트 홈을 그린다
+ → 앱 홈: 맨 위 「오늘 과제」(지금 그대로) → 그 아래 iframe(러닝노트 상자 · 접힘 요약)
+     https://marathonstudy.github.io/marathon-hub/me/?app=<서명값>&embed=app&compact=1
+ → 러닝노트가 서명을 확인받고 한 줄 요약(이름 · Lv. · 🔥연속 · 이번 주 칸 · 오늘 과제 → · 펼치기)을 그린다
  → 다 뜨면 postMessage { type: 'hub-home-ready', height }  → 앱이 상자를 보여 주고 높이를 맞춘다
+ → 펼치기 · 접기 · 탭 바꿈으로 높이가 바뀌면 { type: 'hub-home-height', height }
+ → 「오늘」 · ✕(안 낸 날) 칸이나 「오늘 과제 →」를 누르면 { type: 'hub-home-go', to: 'homework', date } → 앱이 과제 화면으로 이동
  → 실패면 { type: 'hub-home-fail' } · 3초 안에 ready 가 없으면 앱이 상자를 숨긴다
 ```
 
@@ -38,7 +40,7 @@
 | 서명 | HMAC-SHA256(키 = `APP_HOME_LINK_SECRET` 글자 그대로 UTF-8, 내용 = 위 글자) |
 | 인코딩 | base64url (`+`→`-`, `/`→`_`, 끝의 `=` 없음) · 43자 |
 | 최종 값 t | `h1.<uid>.<exp>.<서명>` |
-| 주소 | `https://marathonstudy.github.io/marathon-hub/me/?app=<t>&embed=app` |
+| 주소 | `https://marathonstudy.github.io/marathon-hub/me/?app=<t>&embed=app&compact=1` (`compact=1` = 처음엔 접힌 한 줄 요약 · 빼면 처음부터 전체) |
 
 t 에는 `.` `-` `_` 영문 · 숫자만 있어 그대로 주소에 넣어도 됩니다(encodeURIComponent 해도 같음).
 
@@ -58,7 +60,7 @@ function hubHomeUrl(appUserId) {
   const exp = Math.floor(Date.now() / 1000) + 300;             // 5분
   const body = `h1.${uid}.${exp}`;
   const sig = crypto.createHmac('sha256', secret).update(body, 'utf8').digest('base64url');
-  return `${HUB_ME}?app=${body}.${sig}&embed=app`;
+  return `${HUB_ME}?app=${body}.${sig}&embed=app&compact=1`;
 }
 
 // 예: 로그인한 학생만 · 캐시하지 않음
@@ -85,7 +87,8 @@ module.exports = { hubHomeUrl };
 - 처음에는 **숨긴 채(높이 0 또는 display:none 아닌 visibility 숨김)** 엽니다. ready 를 받으면 보여 줍니다.
 - `sandbox` 를 쓰면 `allow-scripts allow-same-origin allow-popups` 가 필요합니다(안 쓰는 것을 권장).
 - `referrerpolicy` 는 `no-referrer` 로 하지 마세요(허브가 부모 주소를 확인하는 데 씁니다).
-- 상자는 홈 맨 위, 기존 홈(오늘의 문장 · 진도 · 정답률) 위에 둡니다.
+- **자리: 홈의 기존 「오늘 과제」 부분은 맨 위 그대로 두고, 러닝노트 상자는 그 바로 아래**에 `compact=1` 로 넣습니다. 그 아래가 나머지 기존 홈(오늘의 문장 · 진도 · 정답률)입니다.
+- 접힌 요약은 높이가 작습니다(약 60~110px). 학생이 「펼치기」를 누르면 러닝노트 전체(탭 포함)로 커지고 `hub-home-height` 가 옵니다.
 
 ## 4. postMessage (러닝노트 → 앱)
 
@@ -94,6 +97,7 @@ module.exports = { hubHomeUrl };
 | `hub-home-ready` | 러닝노트 홈이 다 떴을 때 1번 | `{ type, height }` height = 내용 높이(px, 정수) |
 | `hub-home-height` | 그 뒤 높이가 바뀔 때마다(탭 바꿈 등) | `{ type, height }` |
 | `hub-home-fail` | 서명 틀림 · 만료 · 이미 쓴 주소 · 연결된 학생 없음 · 15초 안에 못 뜸 | `{ type }` (다른 값 없음) |
+| `hub-home-go` | 학생이 이번 주 칸의 「오늘」 · ✕(아직 안 낸 날)이나 「오늘 과제 →」를 누름 | `{ type, to: 'homework', date: 'YYYY-MM-DD' }` |
 
 - 러닝노트는 메시지를 **https://marathonstudy.com · https://www.marathonstudy.com · https://*.replit.dev** 에만 보냅니다. 다른 주소에 올리면 아무것도 오지 않습니다.
 - 앱은 받을 때 반드시 보낸 곳을 확인합니다.
@@ -111,6 +115,8 @@ function mountHubHome(iframe, box) {
       if (h > 0) { iframe.style.height = h + 'px'; box.hidden = false; ready = true; }
     } else if (d.type === 'hub-home-fail') {
       box.hidden = true; window.removeEventListener('message', onMsg);
+    } else if (d.type === 'hub-home-go' && d.to === 'homework' && /^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) {
+      goHomework(d.date);                                   // 아래 「과제로 가기」 규칙
     }
   };
   window.addEventListener('message', onMsg);
@@ -125,6 +131,21 @@ function mountHubHome(iframe, box) {
 3. 3초 안에 안 오거나 `hub-home-fail` 이 오면 상자를 숨기고 끝냅니다. 다시 시도하지 않습니다(다음에 홈을 다시 열 때 새 주소로).
 4. 3초가 지난 뒤 늦게 온 ready 는 무시합니다.
 5. 상자가 실패해도 앱 홈의 다른 부분은 영향이 없어야 합니다.
+
+### 과제로 가기 (`hub-home-go`) 규칙
+1. `date` 가 오늘이면 앱의 **오늘 과제 화면**으로, 지난 날짜면 **그 날짜 과제 화면**으로 이동합니다(그 반 · 그 학생 기준).
+2. 이동할 화면을 못 찾으면(그날 과제 없음 · 화면 경로 모름 · 날짜 모양이 이상함) 하단 **「숙제」 탭**으로 보냅니다.
+3. `to` 는 지금은 `'homework'` 하나뿐입니다. 모르는 `to` 는 무시합니다.
+4. 메시지는 위와 같이 보낸 곳(`https://marathonstudy.github.io`) · 그 iframe 인지 확인한 뒤에만 따릅니다.
+5. 러닝노트는 이 메시지를 앱 상자 안(서명된 주소)에서만 보냅니다. 학생 개인 링크로 연 러닝노트는 예전처럼 그날 활동을 보여 줍니다.
+
+```js
+function goHomework(date) {
+  const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);   // 한국 날짜
+  const path = date === today ? findTodayHomeworkPath() : findHomeworkPathByDate(date);   // 앱에 맞게
+  navigate(path || '/homework');                                                 // 못 찾으면 하단 「숙제」 탭
+}
+```
 
 ## 5. 앱 쪽 끄기 스위치 (제안 · 스키마 변경 없음)
 
@@ -149,7 +170,7 @@ function mountHubHome(iframe, box) {
 
 1. 원장이 Supabase · Replit 에 같은 `APP_HOME_LINK_SECRET` 을 넣는다.
 2. `hub_home_embed` = `{"mode":"test","testUserIds":[시험 계정 번호]}`.
-3. 시험 계정으로 앱 홈 → 상자가 뜨고 탭(홈 · 달력 · 기록 · 분석 · 배지)이 눌리는지 · 앱 아래 메뉴와 안 겹치는지.
+3. 시험 계정으로 앱 홈 → 맨 위 「오늘 과제」 아래에 접힌 요약이 뜨는지 · 「오늘」 · ✕ · 「오늘 과제 →」가 과제 화면(못 찾으면 숙제 탭)으로 가는지 · 「펼치기」로 탭(홈 · 달력 · 기록 · 분석 · 배지)이 눌리는지 · 앱 아래 메뉴와 안 겹치는지.
 4. 앱 주소를 그대로 새로고침 → 새 주소가 만들어져야 정상(같은 주소 재사용이면 fail → 상자 숨김).
 5. 이상 없으면 `classes` → `all`.
 

@@ -13,3 +13,28 @@ html.hub-embed .a2hs, html.hub-embed .a2hs-how, html.hub-embed .a2hs-kakao, html
 html.hub-embed .sh-open, html.hub-embed [data-sv-ext], html.hub-embed .yt-app, html.hub-embed .ap-more { display: none !important; }
 
 html.hub-embed .ah-stop { margin-top: 24px; font-size: 14px; }
+
+/* ---------- 접힘 요약 (?embed=app&compact=1 · 20261216f) — 이름 · Lv. · 🔥 · 이번 주 칸 · 오늘 과제 → · 펼치기 ---------- */
+html.hub-embed.hub-compact .container > :not(#ahSum) { display: none !important; }
+html.hub-embed.hub-compact .container { padding: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; }
+html.hub-embed.hub-compact, html.hub-embed.hub-compact body { background: transparent !important; }
+html.hub-embed .ah-sum {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 10px; padding: 10px 12px;
+  border-radius: 16px; background: #fff; box-shadow: 0 2px 10px rgba(54, 64, 127, .12); color: #212121;
+}
+html.hub-embed.hub-compact .ah-sum { margin: 0; }
+html.hub-embed .ah-sum__who { display: flex; flex-direction: column; min-width: 0; flex: 1 1 84px; line-height: 1.25; }
+html.hub-embed .ah-sum__nm { font-size: 15px; font-weight: 800; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.hub-embed .ah-sum__meta { font-size: 12.5px; font-weight: 700; color: #6446E8; white-space: nowrap; }
+html.hub-embed .ah-sum__wk { display: flex; gap: 3px; flex: none; }
+html.hub-embed .ah-c { appearance: none; border: 0; margin: 0; padding: 2px 0 3px; width: 27px; border-radius: 8px; background: #F4F3F9; display: flex; flex-direction: column; align-items: center; font: inherit; color: #999; }
+html.hub-embed .ah-c i { font-style: normal; font-size: 10px; line-height: 1.2; }
+html.hub-embed .ah-c b { font-size: 13px; line-height: 1.2; min-height: 16px; }
+html.hub-embed button.ah-c { cursor: pointer; }
+html.hub-embed .ah-c--ok b { color: #1E9E5A; }
+html.hub-embed .ah-c--late b { color: #D98200; }
+html.hub-embed .ah-c--miss { background: #FFEDED; } html.hub-embed .ah-c--miss b { color: #E04848; }
+html.hub-embed .ah-c--today { background: #fff; box-shadow: inset 0 0 0 2px #7858FE; } html.hub-embed .ah-c--today i, html.hub-embed .ah-c--today b { color: #7858FE; } html.hub-embed .ah-c--today b { font-size: 10.5px; font-weight: 800; }
+html.hub-embed .ah-c--we { background: none; box-shadow: inset 0 0 0 1px #E2E0EA; }
+html.hub-embed .ah-sum__go { appearance: none; border: 0; border-radius: 12px; background: #7858FE; color: #fff; font: inherit; font-size: 13px; font-weight: 700; padding: 8px 11px; min-height: 36px; white-space: nowrap; cursor: pointer; }
+html.hub-embed .ah-sum__fold { appearance: none; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 600; color: #7858FE; padding: 6px 2px; min-height: 32px; white-space: nowrap; cursor: pointer; margin-left: auto; }
