@@ -289,10 +289,12 @@
     var extra = {}; (o.extra || []).forEach(function (d) { if (valid(d)) extra[d] = 1; });
     var join = Object.keys(ix.cal).filter(function (d) { return +ix.cal[d].order > 0; }).sort()[0] || '';
     var app0 = appOf(data, ym, today), rOpen = app0 && valid(app0.open) ? app0.open : '', rClose = app0 && valid(app0.close) ? app0.close : '';
+    /* 20261216c — 끝난 현강 반(ended-class.js) 「완주 기록」: o.range 기간 안 날짜만 셈 · 기간 밖은 빈칸 · 기본 구간 없음 */
+    var rg = o.range && valid(o.range.from) && valid(o.range.to) ? o.range : null;
     var days = all.map(function (d) {
       var c = ix.cal[d] || null, order = c ? +c.order || 0 : 0, h = order ? ix.hist[String(order)] : null, l = order ? ix.lec[String(order)] : null;
       /* 20261206b · 서버 147 — 주중(월~금)만 센다 · 토 · 일은 앱에 내면 ✓ 만(제출 수 · 구간 · 제출률 · 연속에 넣지 않음 · 기호 설명 · 환급 기준과 같음) */
-      var counted0 = !isWeekend(d) && (!rOpen || d >= rOpen) && (!rClose || d <= rClose);
+      var counted0 = !isWeekend(d) && (!rOpen || d >= rOpen) && (!rClose || d <= rClose) && (!rg || (d >= rg.from && d <= rg.to));
       var counted = counted0 && (!join || d >= join);
       var x = { date: d, dow: dowOf(d), counted: counted, order: order, day: (h && +h.day > 0 ? +h.day : order ? (ix.rank[String(order)] || order % 1000) : 0), title: h ? String(h.title || '') : '',
                 pre: counted0 && !counted,                                         /* 합류 전 (지문 목록 「합류 전」 · 20261120d) */
@@ -329,7 +331,7 @@
     /* 앱 기준 구간 · 달력의 구간 경계(회차 → 날짜) */
     var app = app0;
     /* 앱 반 정보가 없으면 기본 구간(그 달 1일 ~ 말일 · o.noDefault 면 예전처럼 「앱 기록 확인 전」) · 구간 반이 아니라고 앱이 알려 주면(nosec) 그대로 */
-    if (!o.noDefault && (!app || app.status === 'unknown')) {
+    if (!o.noDefault && !rg && (!app || app.status === 'unknown')) {
       app = defaultApp(ym, today, days, o.th);
       days.forEach(function (x) { if (x.counted) { var dn = +x.date.slice(8, 10); app.secs.forEach(function (s) { if (dn >= s.s && dn <= s.e) x.seg = s.no; }); } });
       app.secs.forEach(function (s) { if (s.no > 1) { var f = days.filter(function (x) { return x.seg === s.no; })[0]; if (f) f.segStart = s.no; } });
@@ -356,7 +358,7 @@
     return { ym: ym, today: today, days: days, app: app, hub: hub, golden: golden, streak: streak, n: n, empty: empty, staff: staff,
              todayDay: days.filter(function (x) { return x.date === today; })[0] || null,
              okN: cd.filter(function (x) { return x.kind === 'ok'; }).length, hubOkN: cd.filter(function (x) { return OKISH[x.kind]; }).length,
-             exN: days.filter(function (x) { return x.kind === 'excused'; }).length, current: ym === ymOf(today), sk: !!data.sk };
+             exN: days.filter(function (x) { return x.kind === 'excused'; }).length, current: ym === ymOf(today) && !rg, sk: !!data.sk, ended: !!rg };
   }
 
   /* ---------- 화면 조각 ---------- */
@@ -637,7 +639,7 @@
     var body = p.k === 'we'
       ? '<span class="ocx__b ocx__b--we">주중<br>복습' + (p.done ? '<b> ✓</b>' : '') + '</span>'
       : '<span class="ocx__b"><span class="ocx__h ocx__h--' + p.k + (p.hw === '오늘' ? ' ocx__h--txt' : '') + '">' + p.hw + '</span><span class="ocx__v">' + p.v + '</span></span>';
-    var cls = 'ocx ocx--' + p.k + (x.date === today ? ' is-today' : '') + (o.open === x.date ? ' is-open' : '') + (x.pre ? ' is-pre' : '') + (x.segStart && o.seg ? ' is-segstart' : '');
+    var cls = 'ocx ocx--' + p.k + (x.date === today && !o.noToday ? ' is-today' : '') + (o.open === x.date ? ' is-open' : '') + (x.pre ? ' is-pre' : '') + (x.segStart && o.seg ? ' is-segstart' : '');
     var inner = (x.segStart && o.seg ? '<span class="ocx__sg">' + x.segStart + '구간</span>' : '') + '<b class="ocx__d num">' + d + '</b>' + body;
     return tap && o.attr
       ? '<button type="button" class="' + cls + '" ' + o.attr + '="' + x.date + '" aria-label="' + esc(lab) + '"' + (o.open === x.date ? ' aria-pressed="true"' : '') + '>' + inner + '</button>'
@@ -680,7 +682,7 @@
     var first = r.days[0] ? (r.days[0].dow + 6) % 7 : 0, cells = [];
     for (var k = 0; k < first; k++) cells.push('<span class="ocx ocx--pad" aria-hidden="true"></span>');
     /* 20261210a — 날짜 칸 모양 하나(cellHtml · 홈 「이번 주」와 같음) · 누르면 그날 활동은 예전 그대로(data-orn-day) */
-    r.days.forEach(function (x) { cells.push(cellHtml(x, r.today, { attr: 'data-orn-day', open: o.open, seg: true })); });
+    r.days.forEach(function (x) { cells.push(cellHtml(x, r.today, { attr: 'data-orn-day', open: o.open, seg: true, noToday: !!r.ended })); });
     var open = o.open ? r.days.filter(function (x) { return x.date === o.open; })[0] : null;
     /* o.head — 달력 탭 맨 위 「N월 과제 요약」(◀ ▶ 달 넘기기를 그 제목에 하나로 · 20261210a) · 없으면 예전처럼 달력 위 ◀ ▶ */
     var nav = o.head ? '' : '<div class="orn-mnav"><button type="button" class="orn-mnav__b" data-orn-m="' + esc(prev) + '"' + (prev ? '' : ' disabled') + ' aria-label="지난 달">◀</button>' +
@@ -691,7 +693,7 @@
       '<div class="ocx-grid orn-cal" role="group" aria-label="날짜별 과제 · 영상">' + WK_MON.map(function (d, j) { return '<span class="ocx-w' + (j >= 5 ? ' is-we' : '') + '">' + d + '</span>'; }).join('') + cells.join('') + '</div>' +
       cellLegendHtml() +
       (open ? dayHtml(open, o.data, o.more) : '') +
-      '<div class="orn-calbox__segs">' + appSegsHtml(r.app) + '</div>' +
+      (r.ended ? '' : '<div class="orn-calbox__segs">' + appSegsHtml(r.app) + '</div>') +   /* 끝난 반 완주 기록 — 구간 없음 (20261216c) */
     '</section>' + (o.mid || '') + listHtml(r, { staff: o.staff, hideStale: !o.staff && o.hideStale === true, tap: !!(o.data && global.HwCard) });
   }
   /* 20261209c — 앱 숙제 기록 없이 달력에만 낸 날(NoteStats.hwItems norec) — 하루 활동에도 같은 카드(「늦게 제출」 · 「앱 기록 없음」) */
@@ -774,11 +776,17 @@
     var w = avg('wrong'), t = avg('text');
     var app = r.app, doneN = app && app.status === 'ok' ? app.secs.filter(function (s) { return s.state === 'done'; }).length : null;
     /* 맨 위 — 이번 달 활동 한눈에 · 오답정리 · 지문 장악 평균 · 날짜별 추이 · 숙제 카드(최신순) (20261121a · hw-card.js) */
-    var html = (global.HwCard ? HwCard.monthHtml(data, r.ym, r.today) : '') +
+    /* 20261216c — 끝난 현강 반(o.ended = { title, months, done, days, on, rate }): 그 기간 달마다 숙제 목록 + 기간 숫자(낸 날 · 정시 · 정답률) · 완주 구간 · 이번 달 연속 없음 */
+    var E = o.ended;
+    var html = (global.HwCard ? (E && E.months && E.months.length ? E.months : [r.ym]).map(function (ym) { return HwCard.monthHtml(data, ym, r.today); }).join('') : '') +
+      (E ? '<section class="card orn-rec orn-rec--end"><h2 class="card-title">📒 ' + esc(E.title) + '</h2>' +
+        '<div class="orn-kpis"><div><b class="num">' + E.done + '/' + E.days + '일</b><span>과제 낸 날</span></div>' +
+        '<div><b class="num">' + E.on + '일</b><span>정시 제출</span></div>' +
+        '<div><b class="num">' + (E.rate == null ? '–' : E.rate + '%') + '</b><span>정답률</span></div></div></section>' :
       '<section class="card orn-rec"><h2 class="card-title">📒 ' + esc(monthName(r.ym)) + ' 기록</h2>' +
       '<div class="orn-kpis"><div><b class="num">' + r.okN + '회</b><span>정시 인증 (' + r.n + '회차 중)</span></div>' +
       '<div><b class="num">' + (doneN == null ? '확인 전' : doneN + '/3') + '</b><span>완주 구간</span></div>' +
-      '<div><b class="num">' + r.streak + '일</b><span>이번 달 연속 인증</span></div></div></section>';
+      '<div><b class="num">' + r.streak + '일</b><span>이번 달 연속 인증</span></div></div></section>');
     html += lecVidsHtml(data, r);
     html += '<section class="card orn-rec"><h2 class="card-title">🎯 파트별 정답률 <span class="card-note">지금까지 누적</span></h2>' +
       (list.length ? '<ul class="orn-parts">' + list.map(function (p) {

@@ -230,9 +230,10 @@
     return best;
   }
   /* 한 칸의 상태 — got ⭐ · miss 회색 빈 도장 · rest 쉼(과제 0개) · now 이번 주 진행 중 · none 기록 없음 · future 아직 */
-  function weekState(w, k, cur) {
+  /* ended — 끝난 현강 반 완주 기록(ended-class.js clipBadges · 20261216c): 마지막 주도 지난 주 · 「이번 주 진행 중」 없음 */
+  function weekState(w, k, cur, ended) {
     if (w && w.perfect) return 'got';
-    if (k === cur) return 'now';
+    if (k === cur && !ended) return 'now';
     if (k > cur) return 'future';
     if (!w) return 'none';
     return num(w.total) ? 'miss' : 'rest';
@@ -260,7 +261,7 @@
         var span = 1;
         /* 달 이름 — 그달 칸이 하나라도 시작 주 뒤에 있을 때만 */
         if (c.m !== lastM) { for (var j = i + 1; j < row.length && row[j].m === c.m; j++) span++; if (row[i + span - 1].k >= st) labels += '<span class="bdg-ml" style="grid-column:' + (i + 1) + ' / span ' + span + '">' + c.m + '월</span>'; lastM = c.m; }
-        var w = map[c.k], s = weekState(w, c.k, cur);
+        var w = map[c.k], s = weekState(w, c.k, cur, v.ended);
         if (c.k < st || s === 'none') { cells += '<span class="bdg-w is-pad" aria-hidden="true"></span>'; return; }
         cells += '<button type="button" class="bdg-w is-' + s + (c.k === cur && s !== 'now' ? ' is-now' : '') + (w && w.filled ? ' is-fill' : '') + '" data-bdg-k="' + c.k + '" aria-label="' + esc(weekInfo(c.k, w, s)) + '">' +
           (s === 'got' ? '⭐' : s === 'rest' ? '쉼' : '') + '</button>';
@@ -280,7 +281,7 @@
     for (var m = 1; m <= 12; m++) {
       var ym = y + '-' + String(m).padStart(2, '0');
       if (ym < stM) continue;
-      var on = !!got[ym], fut = ym >= today;
+      var on = !!got[ym], fut = v.ended ? ym > today : ym >= today;
       var cls = on ? 'is-got' + (runs.run[ym] >= 3 ? ' is-streak' : '') : fut ? 'is-future' : 'is-miss';
       /* 옛 기록으로 다시 센 달 (20261113d · migration-108 mfill) — 받은 달과 똑같이 금색 · 누르면 아래에 「채움 · 제출 n/n」(그달 화면은 원장이 보낸 달만) */
       if (on && fill[ym]) { cells += '<button type="button" class="bdg-m ' + cls + ' is-fill" data-bdg-mf="' + ym + '" aria-label="' + esc(monthFillInfo(ym, fill[ym])) + '"><span aria-hidden="true">🏅</span><small>' + m + '월</small></button>'; continue; }
@@ -302,7 +303,7 @@
     if (!v) return '';
     var Y = yearsOf(v), y = Math.max(Y.first, Math.min(Y.last, year || Y.last));
     var cur = curMon(v), cw = weekMap(v)[cur];
-    var nowOn = cur >= monOf(startOf(v)) && !(cw && cw.perfect);          /* 이번 주 아직 배지 전 — 「이번 주 진행 중」 */
+    var nowOn = !v.ended && cur >= monOf(startOf(v)) && !(cw && cw.perfect);          /* 이번 주 아직 배지 전 — 「이번 주 진행 중」 */
     var best = bestRun(v), mc = monthCellsHtml(v, y), nm = (v.months || []).length, nf = Object.keys(fillMap(v)).length;
     var none = !num(v.perfect) && !nm;
     return '<div class="card bdg" data-bdg-year="' + y + '">' +
@@ -361,7 +362,7 @@
       var sb = e.target.closest('[data-bdg-k]');
       if (sb) {
         var k = sb.dataset.bdgK, w = weekMap(v)[k], cur = monOf(v.today) || monOf(isoOf(new Date())), info = host.querySelector('[data-bdg-info]');
-        if (info) { info.hidden = false; info.textContent = weekInfo(k, w, weekState(w, k, cur)); }
+        if (info) { info.hidden = false; info.textContent = weekInfo(k, w, weekState(w, k, cur, v.ended)); }
         Array.prototype.forEach.call(host.querySelectorAll('[data-bdg-k]'), function (b) { b.classList.toggle('is-pick', b === sb); });
       }
     };
@@ -390,7 +391,7 @@
   function homeSave(on) { try { global.localStorage.setItem(HOME_KEY, on ? '1' : '0'); } catch (e) { /* 기억 못 해도 그대로 */ } }
   function compactHtml(v, open) {
     var cur = curMon(v), st = gridStart(v), map = weekMap(v), cw = map[cur], fill = fillMap(v);
-    var nowOn = cur >= monOf(startOf(v)) && !(cw && cw.perfect);
+    var nowOn = !v.ended && cur >= monOf(startOf(v)) && !(cw && cw.perfect);
     var nm = (v.months || []).length, best = bestRun(v), k = v.kings || {};
     var sum = '⭐ 주간 <b class="num">' + num(v.perfect) + '</b> · 🏅 월간 <b class="num">' + nm + '</b> · 최장 연속 <b class="num">' + best + '주</b>' +
       (num(k.wrong) ? ' · 📝 <b class="num">' + num(k.wrong) + '</b>' : '') + (num(k.text) ? ' · 🔍 <b class="num">' + num(k.text) + '</b>' : '');
@@ -403,7 +404,7 @@
     for (var i = 11; i >= 0; i--) {
       var ym = ymAdd(today, -i), mo = +ym.slice(5, 7);
       if (ym < stM) { mh += '<span class="bdg-m bdg-m--s is-pad" aria-hidden="true"><small>' + mo + '월</small></span>'; continue; }
-      var on = !!got[ym], fut = ym >= today, cls = on ? 'is-got' + (runs.run[ym] >= 3 ? ' is-streak' : '') : fut ? 'is-future' : 'is-miss';
+      var on = !!got[ym], fut = v.ended ? ym > today : ym >= today, cls = on ? 'is-got' + (runs.run[ym] >= 3 ? ' is-streak' : '') : fut ? 'is-future' : 'is-miss';
       if (on && fill[ym]) mh += '<button type="button" class="bdg-m bdg-m--s ' + cls + ' is-fill" data-bdg-mf="' + ym + '" aria-label="' + esc(monthFillInfo(ym, fill[ym])) + '"><span aria-hidden="true">🏅</span><small>' + mo + '월</small></button>';
       else if (on) mh += '<button type="button" class="bdg-m bdg-m--s ' + cls + '" data-bdg-m="' + ym + '" aria-label="' + esc(mo + '월 월간 배지 — 누르면 그달 화면') + '"><span aria-hidden="true">🏅</span><small>' + mo + '월</small></button>';
       else mh += '<span class="bdg-m bdg-m--s ' + cls + '" aria-label="' + esc(mo + '월' + (fut ? ' (아직)' : '')) + '"><span aria-hidden="true">🏅</span><small>' + mo + '월</small></span>';
@@ -411,7 +412,7 @@
     /* 주간 — 최근 8주 */
     var wh = '';
     for (var j = 7; j >= 0; j--) {
-      var wk = addDays(cur, -7 * j), w = map[wk], s = weekState(w, wk, cur);
+      var wk = addDays(cur, -7 * j), w = map[wk], s = weekState(w, wk, cur, v.ended);
       if (wk < st || s === 'none') { wh += '<span class="bdg-w is-pad" aria-hidden="true"></span>'; continue; }
       wh += '<button type="button" class="bdg-w is-' + s + (w && w.filled ? ' is-fill' : '') + '" data-bdg-k="' + wk + '" aria-label="' + esc(weekInfo(wk, w, s)) + '">' + (s === 'got' ? '⭐' : s === 'rest' ? '쉼' : '') + '</button>';
     }
@@ -443,7 +444,7 @@
       var mb = e.target.closest('[data-bdg-m]');
       if (mb && onMonth) { onMonth(mb.dataset.bdgM); return; }
       var sb = e.target.closest('[data-bdg-k]');
-      if (sb) { var k = sb.dataset.bdgK, w = weekMap(v)[k]; if (info) { info.hidden = false; info.textContent = weekInfo(k, w, weekState(w, k, curMon(v))); } pick(sb); }
+      if (sb) { var k = sb.dataset.bdgK, w = weekMap(v)[k]; if (info) { info.hidden = false; info.textContent = weekInfo(k, w, weekState(w, k, curMon(v), v.ended)); } pick(sb); }
     };
     function pick(b) { Array.prototype.forEach.call(host.querySelectorAll('.bdg-home [data-bdg-k], .bdg-home [data-bdg-mf]'), function (x) { x.classList.toggle('is-pick', x === b); }); }
   }

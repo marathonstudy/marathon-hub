@@ -365,7 +365,11 @@
     if (AB() && AB().view) return AB().view(ctx.data || {}, st, ctx.today).kind;
     return st.kind || 'w4';
   }
-  function analyze(ctx) { return build(ctx.data, { today: ctx.today, kind: effKind(ctx), badges: ctx.badges, scores: ctx.scores, streak: ctx.streak, named: !!ctx.named, routine: ctx.routine || null }); }
+  function analyze(ctx) {
+    var a = build(ctx.data, { today: ctx.today, kind: effKind(ctx), badges: ctx.badges, scores: ctx.scores, streak: ctx.streak, named: !!ctx.named, routine: ctx.routine || null });
+    if (ctx.ended && a) { a.glance = ''; a.recap = []; }                          /* 끝난 현강 반 완주 기록 — 「이번 주 한눈에」 · 지난주 리캡 없음 (20261216c) */
+    return a;
+  }
   /* 맨 위 첫 숫자 카드 — 홈 「학습 분석」 바로가기가 같은 값 · 같은 이름을 쓴다 (20261205a) */
   function first(ctx) { var a = analyze(ctx); return a.cards[0] || null; }
   function titleOf(ctx) { return ctx.parent ? '📊 ' + (ctx.name || '') + ' 학생의 학습 분석' : '📊 내 학습 분석'; }

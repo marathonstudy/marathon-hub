@@ -657,6 +657,9 @@
      앱 기록 — 한 번만 불러와 레포트 · 과제 상세 탭 · 누적 추이가 같이 쓴다 (app-week.js)
      ============================================================ */
   var APP = { code: '', p: null, info: null, asof: '' };
+  /* 끝난(종강 · 보관) 현강 반 「완주 기록」 (20261216c · ended-class.js · migration-162) — 지금 듣는 반이 하나도 없을 때만 { name, line, from, to, next }
+     켜지면 앱 기록은 그 기간만(appData) · 화면의 「오늘」은 기간 다음 날(todayISO) — 기간 뒤 ✕ · 아직 안 온 날 · 달리는 중 · 0일 연속 없음 */
+  var END = null;
   /* 「11월 28일 기준」 — 앱에서 계정을 찾지 못해 예전 값을 보여 줄 때만 (20261203a) */
   function asofText() {
     var t = APP.asof ? new Date(APP.asof) : null;
@@ -693,7 +696,7 @@
       /* 실패는 남기지 않는다 — [다시 시도]는 새로 부른다 */
       APP.p.then(function (d) { if (!d && APP.code === code) APP.p = null; });
     }
-    return APP.p.then(withStart);
+    return APP.p.then(withStart).then(function (v) { return END && v && global.EndedClass ? EndedClass.clip(v, END) : v; });
   }
   /* 불러오는 동안 — 빙글빙글 「과제 불러오는 중」 (10초가 넘으면 「조금 오래 걸리고 있습니다」) · 실패 — 「과제 기록 못 불러옴 · 다시 시도」 */
   function appWaitHtml() {
@@ -715,7 +718,8 @@
     APP.p = null;
     APP_RETRY[b.dataset.appRetry]();
   });
-  function todayISO() { return (global.DDay && DDay.today) ? DDay.today() : new Date().toISOString().slice(0, 10); }
+  function todayISO() { if (END) return END.next; return realToday(); }
+  function realToday() { return (global.DDay && DDay.today) ? DDay.today() : new Date().toISOString().slice(0, 10); }
   function mondayOf(iso) {
     var s = String(iso).slice(0, 10);
     return plusDays(s, -((new Date(s + 'T00:00:00Z').getUTCDay() + 6) % 7));
@@ -907,6 +911,19 @@
     var c = e.target.closest && e.target.closest('[data-ocw-day]');
     if (c) { var dd = c.getAttribute('data-ocw-day'); OCW.open = OCW.open === dd ? '' : dd; weekRepaint(); }
   });
+  /* 끝난 현강 반 「완주 기록」 (20261216c) — 그 기간 전체 숫자(낸 날 · 정시 · 영상 · 정답률) · 홈 첫 칸 · 기록 탭 · 바로가기 카드가 같은 값 */
+  function endSum(d) {
+    if (!END || !d || !global.AppWeek) return null;
+    var w = spanW(d, END.from, END.to, todayISO());
+    return { title: global.EndedClass ? EndedClass.title(END) : END.name, months: global.EndedClass ? EndedClass.months(END) : [], w: w,
+             done: w ? w.hwDone : 0, days: w ? w.hwDays : 0, on: w ? w.hwOnTime : 0, rate: global.NoteStats ? NoteStats.rateIn(d, END.from, END.to) : null };
+  }
+  function endFrontHtml(d) {
+    var e = endSum(d);
+    if (!e) return '';
+    var sub = '수업이 끝난 반이에요 · 이 기간 기록만 보여요' + (e.rate != null ? ' · 정답률 ' + e.rate + '%' : '');
+    return '<div class="end-sum" id="endSum">' + appBlockHtml(d, e.w, { icon: '🏁', title: e.title, sub: esc(sub), month: END.to.slice(0, 7), noTotal: true, noCal: true, tableW: null, range: { from: END.from, to: END.to } }) + '</div>';
+  }
   /* 달력 탭 맨 위 「📊 N월 과제 요약 (1일~말일)」 — 홈에서 옮겨 옴 · 원형 3개(과제 제출 · 정시 제출 · 영상 시청) · 제목 양옆 ◀ ▶(달 넘기기 하나) */
   function monthSumHtml(d, ym, ms) {
     if (!d || !global.AppWeek || !global.OnlineRun) return '';
@@ -1620,6 +1637,7 @@
   }
 
   function bootMe() {
+    END = null;                                                            /* 끝난 반 완주 기록 — 코치룸 미리보기가 다른 학생으로 다시 열 때 앞 학생 기간이 남지 않게 (20261216c) */
     if (PV) { APP.p = null; RN.p = null; RN.list = []; }                  /* 코치룸 미리보기 — 열 때마다 과제 기록 · 고친 값을 새로 (20261031j) */
     fromQuery();
     var root = $('#hubRoot');
@@ -1736,10 +1754,25 @@
         /* 20261215a — 현강 반이 하나도 없으면(온라인만 · 결산 전용 · 지금 듣는 반 없음) 온라인 화면 — 현강 탭(레포트 · 영상·필기 · 모의고사 · 이 수업 과제)은 숨김
            예전엔 반이 하나도 없으면(m.online = false) 현강 화면이 그대로 나왔다 · 현강 반이 있으면 그대로 */
         MODE.noHyun = !MODE.classes.some(function (c) { return c && c.kind !== 'online'; });
+        /* 20261216c — 지금 듣는 반이 하나도 없고 끝난(보관한) 현강 반만 있으면 그 반 「완주 기록」(결산 ?y= 화면은 그대로) */
+        yeKeep(h.code);
+        var yeOn = !!(YE.y && YE.code === h.code && !PV && global.YearSum);
+        var end0 = !yeOn && global.EndedClass ? EndedClass.pick(m, realToday()) : null;
+        if (end0) { END = end0; MODE.end = end0; APP_END_REDRAW = true; }
         Promise.resolve().then(modeGot);
         /* 서버가 미리 계산해 둔 요약(migration-119 hub_online_stats · 본인 것만 · 앱 기준만) — 홈 카드 인증 일 · 연속은 이 값 (없으면 기록으로 계산) */
         setMode(MODE.both ? (modeSaved() || modeRecent(m)) : (m.online || MODE.noHyun ? 'online' : 'class'), false);
+        if (APP_END_REDRAW) { APP_END_REDRAW = false; endRedraw(); }
       }, modeGot);
+      var APP_END_REDRAW = false;
+      /* 끝난 반 — 홈을 그 기간 기록 · 그 기간 「오늘」로 다시 그림(처음 그린 홈은 반 정보를 받기 전 값) · 열려 있는 탭도 */
+      function endRedraw() {
+        var meta = $('#hubMeta'); if (meta && END) meta.textContent = [END.line, st.school, st.grade].filter(Boolean).join(' · ');
+        if (homeOn && homeDrawn) drawHome();
+        if ($('#panelRun') && !$('#panelRun').hidden) openRun();
+        if ($('#panelApp') && !$('#panelApp').hidden) { appLoaded = null; openApp(); }
+        if ($('#panelBest') && !$('#panelBest').hidden) openBest();
+      }
       $('#hubName').textContent = (st.name || '') + ' 학생의 러닝노트';
       $('#hubMeta').textContent = [st.class_name, st.school, st.grade].filter(Boolean).join(' · ');
       renderDday(d.exam, (st.name || '') + ' 학생');
@@ -1858,6 +1891,7 @@
       var RUN = { ym: '', open: '', want: false };
       function runOf(data, ym) {
         /* 반 환급 기준(허브 · 서버 요약 th · 없으면 70) — 앱 반 정보가 없을 때 기본 구간 (20261118c · 학생 · 학부모 화면엔 「기본」 표시 없음) */
+        if (END) return OnlineRun.compute(data || {}, ym || OnlineRun.ymOf(END.to), { today: todayISO(), range: { from: END.from, to: END.to } });   /* 끝난 반 — 그 기간만 · 서버 요약 안 씀 (20261216c) */
         var r = OnlineRun.compute(data || {}, ym || OnlineRun.ymOf(todayISO()), { today: todayISO(), th: ONST && ONST.th != null ? ONST.th : null, extra: (ONST && ONST.extra) || [] });   /* 반 달력 주말 숙제 날 (20261118d) */
         /* 요약표 값이 오늘 · 같은 달이면 그대로 읽는다(서버 · 코치룸과 같은 숫자 · 20261118a) */
         if (ONST && ONST.ym === r.ym && ONST.day === todayISO()) { if (ONST.ok != null) r.okN = +ONST.ok || 0; r.fromStats = true; }   /* 연속은 읽지 않음 — 요약표 연속은 반 넘어 이어 센 값(146) · 여기 r.streak 는 「이번 달 연속」 (20261206a) */
@@ -1867,7 +1901,7 @@
       if (INAPP) global.AppMode.runPreview = function () {
         return appData(h.code).then(function (data) {
           if (!data || !MODE.online || !global.OnlineRun) return '';
-          var ms = OnlineRun.months(data, todayISO());
+          var ms = END && global.EndedClass ? EndedClass.months(END) : OnlineRun.months(data, todayISO());
           return OnlineRun.calHtml(runOf(data, ms[0]), { months: ms, staff: false, hideStale: FLAGS.stale === true, data: data });
         }, function () { return ''; });
       };
@@ -1905,7 +1939,7 @@
         host.innerHTML = OnlineBest.html(undefined);
         Promise.all([Promise.resolve().then(function () { return rpc('hub_best', { p_code: h.code }); }).then(function (v) { return v && typeof v === 'object' ? v : { __fail: true }; }, function () { return { __fail: true }; }),
                      appData(h.code)]).then(function (x) {
-          host.innerHTML = OnlineBest.html(x[0], x[1], { today: todayISO(), preview: !!PV });
+          host.innerHTML = OnlineBest.html(x[0], x[1], { today: todayISO(), preview: !!PV, ended: !!END });
           /* 사진 — 함수 online-best(앱 서명 주소 · 20261120d) · 미리보기는 코치룸이 직원 권한으로 · 직원(미리보기)에만 「앱 사진 연결 준비 중」 */
           OnlineBest.mountPhotos(host, PV ? '' : h.code, PV ? { staff: true, staffFiles: PV.bestFiles, subFetch: PV.bestSubs } : {});   /* 20261201a — 먼저 sub-view 작은 미리보기(DAY 상세와 같은 길) */
           host.onclick = function (e) {
@@ -1921,12 +1955,12 @@
         if (!host.innerHTML) host.innerHTML = appWaitHtml();
         Promise.all([appData(h.code), noteFlags()]).then(function (x) { return x[0]; }).then(function (data) {
           if (!data) { noData(host, openRun); return; }
-          var ms = OnlineRun.months(data, todayISO());
+          var ms = END && global.EndedClass ? EndedClass.months(END) : OnlineRun.months(data, todayISO());   /* 끝난 반 — 그 기간 달만 (20261216c) */
           if (!RUN.ym || ms.indexOf(RUN.ym) < 0) RUN.ym = ms[0];
           var rr = runOf(data, RUN.ym);
           /* 20261204i — 홈에서 옮겨 온 「🏁 n월 완주 현황」(구간 · 오늘의 지문 · 연속) 카드를 달력 위에 (이번 달 · 학부모는 한눈에 요약) */
           var top = '';
-          try { top = OnlineRun.cardHtml(runOf(data), { parent: d.role !== 'student', base: '../assets/chars/', noSegs: true }); } catch (e) { top = ''; }   /* 구간은 달력 위 하나만 (20261205a) */
+          try { top = END ? '' : OnlineRun.cardHtml(runOf(data), { parent: d.role !== 'student', base: '../assets/chars/', noSegs: true }); } catch (e) { top = ''; }   /* 구간은 달력 위 하나만 (20261205a) */
           /* 스위치 stale (20261203b) — 학생 · 학부모 화면은 「기록 다시 받는 중」 글자 없이 날짜와 「제출 · 미제출」만 · 직원 미리보기는 그대로 [다시 받기] */
           /* 20261210a — 맨 위 「📊 N월 과제 요약」(홈에서 옮김 · 제목 양옆 ◀ ▶ 가 달 넘기기 하나) → 날짜 칸 달력 → 구간 막대 → 완주 현황 → 지문 목록 */
           var head = ''; try { head = monthSumHtml(data, RUN.ym, ms); } catch (e) { head = ''; }
@@ -1950,7 +1984,7 @@
           var data = x[0];
           if (!data) { noData(host, openRecord); return; }
           /* 맨 위 「앱에서 자세히 보기 ↗」 — 현강 과제 탭과 같은 부품(appMoreHtml) · 공유 링크 없는 학생은 아무것도 안 그림 (20261201a) */
-          host.innerHTML = asofHtml() + appMoreHtml(APP.info) + OnlineRun.recordHtml(data, runOf(data), { scores: Array.isArray(x[1]) ? x[1] : [], parent: d.role !== 'student', staff: !!PV }) +
+          host.innerHTML = asofHtml() + appMoreHtml(APP.info) + OnlineRun.recordHtml(data, runOf(data), { scores: Array.isArray(x[1]) ? x[1] : [], parent: d.role !== 'student', staff: !!PV, ended: endSum(data) }) +
             '<div id="apDetail">' + apDetailHtml(data) + '</div>';
           host.onclick = function (e) {
             if (ornTap(e, openRecord)) return;
@@ -2001,6 +2035,7 @@
         var curN = global.NoteStats ? NoteStats.className(st, MODE, todayISO()) : '';
         var onL = MODE.classes.filter(function (c) { return c.kind === 'online'; });
         var line = (onL.filter(function (c) { return curN && c.name === curN; })[0] || {}).line || onL.map(function (c) { return c.line; }).filter(Boolean)[0];
+        if (END) line = END.line;                                                      /* 끝난 반 — 그 반 이름 줄 (20261216c) */
         if (line) $('#hubMeta').textContent = [line, st.school, st.grade].filter(Boolean).join(' · ');
         if (global.OnlineRun) {
           /* 20261204i — 아래 탭 다섯: 홈 · 달력 · 기록 · 분석 · 배지 (내 정보는 홈 맨 아래 작은 줄로 · 지우지 않음) */
@@ -2079,16 +2114,17 @@
           latestReport: function () { var r = RP.list[RP.latest]; return r ? { week_start: r.week_start, label: reportLabel(r) } : null; },
           mogo: function () { return MOGO && !MOGO.failed ? MOGO : null; },
           latestVideo: function () { var x = videoWeeks()[0]; return x ? { label: weekName(x.w.week_start) } : null; },
-          badges: rpc('hub_badges', { p_code: h.code }).catch(function () { return null; }),
+          badges: rpc('hub_badges', { p_code: h.code }).then(function (b) { return END && global.EndedClass ? EndedClass.clipBadges(b, END) : b; }).catch(function () { return null; }),
+          ended: function () { return END; },                                       /* 끝난 반 완주 기록 (20261216c) — 학생 카드 · 쌓은 것 · 연속 */
           /* 루틴 「상위 N%」 꼬리표 (20261206b · migration-147 hub_routine_pct) — 그 학생 퍼센트만 · 온라인 화면만 씀 · 147 전이면 조용히 없음 */
           routine: rpc('hub_routine_pct', { p_code: h.code }).catch(function () { return null; }),
           appFail: function () { return !!APP.fail; }, appRetry: function () { APP.p = null; APP.fail = false; },
           run: function () { return global.OnlineRun && MODE.online ? { compute: function (data) { return runOf(data); }, parent: d.role !== 'student' } : null; },
           /* 온라인 첫 화면 (20261204f) — ① 원형 3개 ② 이번 주 ③ 날짜별 달력(현강 틀) → 겹치는 문장형 카드(접음) → ④ 앱 링크 카드 · 현강은 쓰지 않음 */
-          front: function (data) { return weekFrontHtml(data, function (ym) { return runOf(data, ym); }); },   /* 20261210a — 홈은 「이번 주」 칸만(◀ 지난주) · 월 요약은 달력 탭으로 */
+          front: function (data) { return END ? endFrontHtml(data) : weekFrontHtml(data, function (ym) { return runOf(data, ym); }); },   /* 끝난 반 — 「이번 주」 대신 기간 전체 요약 (20261216c) */   /* 20261210a — 홈은 「이번 주」 칸만(◀ 지난주) · 월 요약은 달력 탭으로 */
           /* 홈 바로가기 카드 (20261204i) — 달력 숫자 · 구간 한 줄 · 풀이 흔적 링크(지금 반 앱 공유 링크 · 앱 안 모드면 없음) */
           infoOn: function () { return infoOn; },                                   /* 온라인 홈 맨 아래 「👤 내 정보」 작은 줄 (탭 다섯에서 빠짐 · 20261204i) */
-          frontSum: function (data) { var s = onlineFrontSum(data); if (s && global.OnlineRun && OnlineRun.secLine) { try { s.sec = OnlineRun.secLine(runOf(data).app); } catch (e) { s.sec = ''; } } return s; },
+          frontSum: function (data) { if (END) { var es = endSum(data); return es ? { m: END.name, done: es.done, days: es.days, sec: '' } : null; } var s = onlineFrontSum(data); if (s && global.OnlineRun && OnlineRun.secLine) { try { s.sec = OnlineRun.secLine(runOf(data).app); } catch (e) { s.sec = ''; } } return s; },
           appLink: function () {
             var a = APP.info;
             if ((!PV && global.AppMode && global.AppMode.on) || !(a && a.linked && a.share_url)) return null;
@@ -3070,6 +3106,7 @@
   var APP_MORE = '학생이 직접 푼 과제를 앱 화면 그대로 볼 수 있어요';   /* 20261204i — 이름 「풀이 흔적」으로 통일 */
   /* 카드 달 이름 — 월별 반 「12월 」 · 시즌 반 「파이널 VOL.1 」(짧은 반 이름) · 모르면 '' (월별 마라톤 기간 규칙 · 20261204f) */
   function nowM() {
+    if (END) return END.name + ' ';                                       /* 끝난 반 완주 기록 — 「반 이름 풀이 흔적」 (20261216c) */
     if (PAST.m) return PAST.m + '월 ';
     var sn = PAST.name && global.OnlineRun && OnlineRun.shortName ? OnlineRun.shortName(PAST.name, null) : '';
     return sn ? sn + ' ' : '';

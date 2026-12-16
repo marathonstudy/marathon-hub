@@ -104,7 +104,8 @@
     var top = fail ? '<div class="empty errko" role="alert"><p>잠시 후 다시 시도해 주세요</p><button type="button" class="btn-ghost" data-ob-retry>다시 시도</button></div>'
       : listHtml('우수 오답정리', '🏅', best.wrong, 'wrong', best.scores ? '아직 선생님 점수가 매겨진 오답정리가 없어요' : '선생님 점수는 ' + WAIT, data) +
         listHtml('우수 지문 장악', '🔍', best.text, 'text', best.scores ? '아직 선생님 점수가 매겨진 지문 장악이 없어요' : '선생님 점수는 ' + WAIT, data) + qHtml(best.q);
-    return '<div class="ob">' + '<p class="ob-lead">선생님이 높게 본 내 제출물 · 질문 · 이번 주 공부</p>' + top + weekHtml(data, today) + '</div>';
+    /* o.ended — 끝난 현강 반 완주 기록(20261216c): 「이번 주 공부한 지문」 없음(기간 뒤 「오늘 진행 중」 · 「아직」이 생기지 않게) */
+    return '<div class="ob">' + '<p class="ob-lead">선생님이 높게 본 내 제출물 · 질문' + (o.ended ? '' : ' · 이번 주 공부') + '</p>' + top + (o.ended ? '' : weekHtml(data, today)) + '</div>';
   }
   /* 사진 (20261120d) — 함수 online-best(앱 /api/hub/submission-file 서명 주소 · 서버에서만 · 그 학생 것만 · 숨긴 사진 빼고)
      o.code — 러닝노트 링크 · o.staffFiles(items) — 코치룸 미리보기 · 학생 카드(직원 권한)

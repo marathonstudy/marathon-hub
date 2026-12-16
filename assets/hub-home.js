@@ -82,7 +82,11 @@
   function NS() { return global.NoteStats; }
   function streakV() { return NS() ? NS().streak(H.data, H.ctx.today, H.g) : H.g ? H.g.streak : null; }
   function badgeTxt() { var b = badgeN(); return NS() ? NS().show(b, !!H.bdgWait) : String(b == null ? 0 : b); }
+  /* 끝난(종강 · 보관) 현강 반 「완주 기록」 (20261216c · hub.js ctx.ended) — { name, from, to, next } · 아니면 null */
+  function endOf() { try { return H && H.ctx && H.ctx.ended ? H.ctx.ended() || null : null; } catch (e) { return null; } }
+  function endBest() { return H && H.g && +H.g.best > 0 ? +H.g.best : 0; }
   function startHtml() {
+    if (endOf()) return '';                                                           /* 끝난 반 — 「시작 N일째」 없음 */
     var f = firstRec(), t = H.ctx.today;
     if (!f || !isoOk(t)) return '';
     return '<span class="gm-start num" id="gmStart">🏁 마라톤 시작 <b>' + dayN(f, t) + '일째</b> · 첫 기록 ' + esc(dotDate(f)) + '</span>';
@@ -123,7 +127,13 @@
   function keepHtml() {
     var g = H.g;
     if (!g || H.loading || !H.data) return '';
-    var have = [], f = firstRec(), b = badgeN(), lv = g.level, next = [];
+    var have = [], f = firstRec(), b = badgeN(), lv = g.level, next = [], E = endOf();
+    if (E) {                                                                           /* 끝난 반 — 그 기간 숫자만 · 오늘 · 다음 한 걸음 없음 (20261216c) */
+      have.push('이 반에서 낸 날 ' + doneV() + '일');
+      if (endBest()) have.push('최장 연속 ' + endBest() + '일');
+      if (b != null) have.push('배지 ' + b + '개');
+      return '<div class="gm-keep" id="gmKeep"><p class="gm-keep__h">' + esc(E.name) + '에서 쌓은 것</p><p class="gm-keep__s num">' + esc(have.join(' · ')) + '</p></div>';
+    }
     if (f && isoOk(H.ctx.today)) have.push('시작 ' + dayN(f, H.ctx.today) + '일째');
     have.push(lite() ? NS().LABEL.done + ' ' + doneV() + '일' : '총 제출 ' + g.total + '개');
     have.push('최장 연속 ' + (lite() ? Math.max(g.best, streakV() || 0) : g.best) + '일');      /* 온라인 — 반 넘어 이어 센 연속이 더 길면 그 값 (20261206a) */
@@ -144,10 +154,12 @@
   /* 지금 반 이름 — 한 곳(NoteStats.className) · 반 목록 첫 칸(이름순이라 지난 반)이 아니라 학생 기록의 지금 반 (20261205a) */
   function clsName() {
     var st = H.ctx.student || {}, m = H.ctx.mode ? H.ctx.mode() : null;
+    if (endOf()) return endOf().name;
     return NS() ? NS().className(st, m, H.ctx.today) : st.class_name || '';
   }
   /* 루틴 「상위 N%」 꼬리표 (20261206b) — 온라인 홈 학생 카드 꼬리표 줄에 가장 좋은 항목 하나만 · 상위 30% 밖 · 받기 전 · 현강은 아무것도 없음 */
   function heroTag() {
+    if (endOf()) return '';
     var t = lite() && NS() && NS().routineBest ? NS().routineBest(H.rpct) : null;
     return t ? '<span id="gmHeroTag" class="gm-hero__tag">🏅 ' + esc(t.text) + '</span>' : '';
   }
@@ -155,6 +167,17 @@
     var c = H.ctx, st = c.student || {}, g = H.g, lv = g ? g.level : G().levelOf(0), f = firstRec(), b = badgeN();
     var base = (c.base || '../assets/chars/');
     var role = c.role ? (c.role === 'student' ? '학생용' : '학부모용') : '';
+    var E = endOf();
+    if (E) return '<section class="gm-hero gm-hero--end" id="gmHero" aria-label="' + esc((st.name || '') + ' 학생 카드') + '">' +       /* 끝난 반 — 「🏁 반 완주 기록 · 기간」 · 낸 날 · 배지 (마라톤 N일째 · 연속 없음 · 20261216c) */
+      '<img class="gm-hero__ava" src="' + esc(base + 'maratoni.png') + '" alt="마라토니" width="84" height="84">' +
+      '<div class="gm-hero__t">' +
+        '<p class="gm-hero__k">' + esc([role, E.name].filter(Boolean).join(' · ')) + '</p>' +
+        '<b class="gm-hero__n">' + esc(st.name || '') + '</b>' +
+        '<p class="gm-hero__l num" id="gmHeroEnd">🏁 완주 기록 · ' + esc(md(E.from) + '~' + md(E.to)) + ' · 🏆 Lv.' + (lv.i + 1) + ' ' + esc(lv.name) + '</p>' +
+        '<p class="gm-hero__c num"><span id="gmHeroDone">✅ 낸 날 ' + (H.loading && NS() ? NS().WAIT : H.data ? doneV() : 0) + '일</span><span id="gmHeroBadge">⭐ 배지 ' + badgeTxt() + '</span></p>' +
+      '</div>' +
+      (global.HubShare && !c.preview ? '<span class="gm-hero__sh">' + HubShare.btnHtml('home') + '</span>' : '') +
+    '</section>';
     return '<section class="gm-hero" id="gmHero" aria-label="' + esc((st.name || '') + ' 학생 카드') + '">' +
       '<img class="gm-hero__ava" src="' + esc(base + 'maratoni.png') + '" alt="마라토니" width="84" height="84">' +
       '<div class="gm-hero__t">' +
@@ -245,7 +268,8 @@
   /* 온라인 배지 탭 숫자 셋 (20261205a) — 연속은 완주 달력과 같은 값 · 주간 배지는 서버 배지 목록(받는 중 「…」) · 「이번 반 낸 날」(분석 탭 「누적 제출」과 기준이 달라 이름도 다르게) */
   function liteStats(g) {
     var sk = H.data ? streakV() : null, bx = NS().badges(H.badges), wk = bx ? bx.weekly : H.bdgWait ? null : g ? g.perfect : null;
-    return (sk > 0 ? statTile('🔥', sk + '일', NS().LABEL.streak) : sk === 0 ? zeroTile('streak') : statTile('🔥', H.loading ? NS().WAIT : '–', NS().LABEL.streak)) +
+    if (endOf()) sk = null;                                                            /* 끝난 반 — 지금 연속 대신 최장 연속 (20261216c) */
+    return (endOf() ? statTile('🔥', H.data && endBest() ? endBest() + '일' : '–', '최장 연속') : sk > 0 ? statTile('🔥', sk + '일', NS().LABEL.streak) : sk === 0 ? zeroTile('streak') : statTile('🔥', H.loading ? NS().WAIT : '–', NS().LABEL.streak)) +
       (wk > 0 ? statTile('⭐', wk + '개', '주간 배지') : wk === 0 ? zeroTile('perfect') : statTile('⭐', H.bdgWait ? NS().WAIT : '–', '주간 배지')) +
       statTile('', g && H.data ? (lite() ? doneV() : g.total) + '일' : H.loading ? NS().WAIT : '–', NS().LABEL.done);
   }
@@ -383,7 +407,7 @@
   /* 「📊 내 학습 분석」 — 능력치 바로 아래 요약 카드 · [자세히 보기] · [▶ 지난주 리캡] (analysis.js · 20261110l) */
   function anaCtx() {
     var c = H.ctx, nm = (c.student || {}).name || '';
-    return { data: H.data || {}, today: c.today, state: H.per, badges: H.badges, scores: H.scores || [], streak: H.g ? (lite() ? streakV() : H.g.streak) : null, named: lite(), routine: lite() ? H.rpct || null : null,
+    return { data: H.data || {}, today: c.today, state: H.per, badges: H.badges, scores: H.scores || [], streak: endOf() ? 0 : H.g ? (lite() ? streakV() : H.g.streak) : null, named: lite(), routine: lite() && !endOf() ? H.rpct || null : null, ended: !!endOf(),
       parent: isParent(), name: nm,
       onKind: function () { paintAbility(); paintAnalysis(); },
       openSubs: global.SubView && !c.preview ? function (from, to, host) { if (host) SubView.mountHub(host, c.code, from, to); } : null,
@@ -666,7 +690,7 @@
       H.empty = !H.g || !H.g.total;
       if (!H.g) H.g = G().compute({ calendar: [] }, { today: ctx.today });
       paint();
-      if (!ctx.preview) celebrate();
+      if (!ctx.preview && !(ctx.ended && ctx.ended())) celebrate();          /* 끝난 반 완주 기록 — 그 기간만 센 레벨이라 레벨 업 연출 없음 (20261216c) */
     }, function () { if (H !== mine) return; H.loading = false; H.data = null; H.g = G().compute({ calendar: [] }, { today: ctx.today }); H.empty = true; paint(); });
   }
   function refresh() { paint(); }
