@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>시뮬 — 마라톤 앱 홈 + 러닝노트</title>
+<!-- 시뮬 페이지(proto) — 마라톤 앱 학생 홈에 러닝노트를 붙인 모습 · 가짜 학생 「예시 학생」만 · 서버 연결 없음 · 실제 앱 · 러닝노트와 상관없음 -->
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#7858FE">
+<link rel="stylesheet" as="style" crossorigin
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="app-home.css?v=1">
+</head>
+<body>
+
+<div class="pf" id="pf">
+  <div class="sim" role="group" aria-label="시안 고르기">
+    <span class="sim__tag">시뮬</span>
+    <div class="seg">
+      <button type="button" class="seg__b" data-v="A" aria-pressed="false">A안 · 끼워 넣기</button>
+      <button type="button" class="seg__b" data-v="B" aria-pressed="false">B안 · 새로 만들기</button>
+    </div>
+  </div>
+
+  <header class="top">
+    <button type="button" class="top__cls" id="clsBtn"><span class="top__cn">[예비고2] 1월 국어 마라톤</span><span class="top__caret" aria-hidden="true">▾</span></button>
+    <button type="button" class="top__bell" id="bellBtn" aria-label="알림"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.5A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.5L18 12.6V9a6 6 0 0 0-6-6Zm-2.4 15.5a2.5 2.5 0 0 0 4.8 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><i class="top__dot"></i></button>
+  </header>
+
+  <main class="scr" id="scr">
+    <section id="viewHome">
+      <div id="homeA" hidden>
+        <div class="a-lead"><b>내 러닝노트</b><small>러닝노트(/me) 화면 그대로 · 아래 탭도 눌러져요</small></div>
+        <div class="a-box"><iframe id="meFrame" title="내 러닝노트" scrolling="no"></iframe></div>
+      </div>
+      <div id="homeB" hidden></div>
+      <div class="old" id="oldHome"></div>
+    </section>
+    <section id="viewOther" hidden></section>
+  </main>
+
+  <nav class="nav" id="nav" aria-label="앱 메뉴">
+    <button type="button" class="nav__b is-on" data-tab="home"><svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1Z"/></svg><span>홈</span></button>
+    <button type="button" class="nav__b" data-tab="class"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="12" rx="2"/><path d="m10.5 9 4 2-4 2Z"/><path d="M8 20h8"/></svg><span>클래스</span></button>
+    <button type="button" class="nav__b" data-tab="hw"><svg viewBox="0 0 24 24"><rect x="4.5" y="4" width="15" height="16" rx="2"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>숙제</span></button>
+    <button type="button" class="nav__b" data-tab="files"><svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/></svg><span>자료</span></button>
+    <button type="button" class="nav__b" data-tab="qna"><svg viewBox="0 0 24 24"><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5Z"/></svg><span>Q&amp;A</span></button>
+  </nav>
+
+  <div class="page" id="page" hidden></div>
+  <div class="toast" id="toast" role="status" hidden></div>
+</div>
+
+<!-- 러닝노트 레벨 규칙 · 캐릭터 — 읽어서 그대로 쓰기만 (B안 레벨 숫자가 A안과 같게) -->
+<script src="../assets/app-week.js"></script>
+<script src="../assets/game.js"></script>
+<script src="fake-student.js?v=1"></script>
+<script src="app-home.js?v=1"></script>
+</body>
+</html>
