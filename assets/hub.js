@@ -1540,9 +1540,12 @@
      개인 페이지 /me/
      ============================================================ */
 
+  /* 앱 연결 통로(?app= · app-home-link.js · 20261216e) — 학생 코드는 이 창 메모리에만 · 주소는 #/보기 만(코드 없이) · 그 밖에는 MEM 이 비어 예전 그대로 */
+  var MEM = '';
   function parseHash() {
     var h = decodeURIComponent(String(location.hash || '').replace(/^#/, ''));
     var parts = h.split('/');
+    if (MEM) return { code: MEM, view: parts[1] || '', arg: parts[2] || '' };
     return { code: parts[0] || '', view: parts[1] || '', arg: parts[2] || '' };
   }
 
@@ -1555,7 +1558,7 @@
      ============================================================ */
   var nav = { on: false, code: '', ignore: 0, apply: null };
   function navHash(v, arg) {
-    return '#' + nav.code + (v && v !== 'notice' && v !== 'week' ? '/' + v + (arg ? '/' + arg : '') : '');
+    return '#' + (MEM ? '' : nav.code) + (v && v !== 'notice' && v !== 'week' ? '/' + v + (arg ? '/' + arg : '') : '');
   }
   function navPush(v, arg) {
     if (!nav.on) return;
@@ -1636,8 +1639,9 @@
     return (data && YearSum.nowOrNextTitle ? YearSum.nowOrNextTitle(data, todayISO()) : '') || YE.y + ' 마라톤';
   }
 
-  function bootMe() {
+  function bootMe(o) {
     END = null;                                                            /* 끝난 반 완주 기록 — 코치룸 미리보기가 다른 학생으로 다시 열 때 앞 학생 기간이 남지 않게 (20261216c) */
+    if (o && /^[A-Za-z0-9]{20,64}$/.test(o.code || '') && !PV) MEM = o.code;   /* 앱 연결 통로만 — 주소에 남기지 않는다 */
     if (PV) { APP.p = null; RN.p = null; RN.list = []; }                  /* 코치룸 미리보기 — 열 때마다 과제 기록 · 고친 값을 새로 (20261031j) */
     fromQuery();
     var root = $('#hubRoot');
@@ -1646,7 +1650,7 @@
     var h = parseHash();
 
     /* 학생 입구(/s/)에서 로그인해 둔 기기 — 주소에 코드가 없으면 남겨 둔 학생 링크로 (migration-024) */
-    var EL = PV ? null : global.EntryLogin;
+    var EL = PV || MEM ? null : global.EntryLogin;
     /* 링크로 들어왔나(주소에 코드) · 이 기기에 기억한 것으로 들어왔나 (20261110b — 기억한 것이면 홈부터)
        개인 링크(?c= · #코드)로 한 번 들어오면 이 기기에 기억(EntryLogin.last) — 다음부터 /me 만 열어도 내 홈 */
     var linked = /^[A-Za-z0-9]{20,64}$/.test(h.code);
@@ -1713,7 +1717,7 @@
       /* 20261118b — 현강 · 온라인 둘 다 다니면 맨 위 [🏫 현강] [💻 온라인] 고르기(기본 = 최근 활동 쪽 · 고른 것은 이 기기에 기억)
          미리보기(코치룸)도 같은 답(migration-120 staff_hub_class_mode — 예전에는 미리보기가 반 종류를 못 받아 늘 현강으로 보였다) */
       MODE = { online: false, classes: [], both: false, pick: '', got: false };
-      var MKEY = 'mh.hub.mode.' + String(h.code || '').slice(-8);
+      var MKEY = 'mh.hub.mode.' + String(MEM && global.AppHome && AppHome.key ? AppHome.key(h.code) : h.code || '').slice(-8);   /* 앱 홈 상자 — 코드 조각도 남기지 않게 */
       function modeRecent(m) { var o = String(m.online_last || ''), c = String(m.hyun_last || ''); return o && (!c || o >= c) ? 'online' : 'class'; }
       function modeSaved() { if (PV) return MODE.mem || ''; try { var v = localStorage.getItem(MKEY); return v === 'online' || v === 'class' ? v : ''; } catch (e) { return ''; } }
       var yeView = false;                                                  /* 결산 링크 — 탭 줄 없이 홈만 (20261215a) */

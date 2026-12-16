@@ -11,7 +11,7 @@
   'use strict';
   var D = global.document;
   function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function store(k, v) { try { if (v === undefined) return global.localStorage.getItem(k); global.localStorage.setItem(k, v); } catch (e) { /* 기억 못 해도 그대로 */ } return null; }
+  function store(k, v) { if (global.AppHome && global.AppHome.on && global.AppHome.key) k = global.AppHome.key(k); try { if (v === undefined) return global.localStorage.getItem(k); global.localStorage.setItem(k, v); } catch (e) { /* 기억 못 해도 그대로 */ } return null; }
   function kst(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? '' : new Date(t + 9 * 3600000).toISOString().slice(0, 7); }
   function monthEnd(ym) { return new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).toISOString().slice(0, 10); }
   function prevYm(ym) { var d = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 2, 1)); return d.toISOString().slice(0, 7); }

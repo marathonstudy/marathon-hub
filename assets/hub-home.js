@@ -18,6 +18,7 @@
   function md(iso) { return (+iso.slice(5, 7)) + '/' + (+iso.slice(8, 10)); }
   function mdw(iso) { return md(iso) + '(' + DOWK[new Date(iso + 'T00:00:00Z').getUTCDay()] + ')'; }
   function store(k, v) {
+    if (global.AppHome && global.AppHome.on && global.AppHome.key) k = global.AppHome.key(k);   /* 앱 홈 상자 — 저장 이름에 학생 코드 대신 짧은 해시 (20261216e) */
     try { if (v === undefined) return global.localStorage.getItem(k); if (v === null) global.localStorage.removeItem(k); else global.localStorage.setItem(k, v); } catch (e) {}
     return null;
   }

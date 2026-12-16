@@ -1,0 +1,15 @@
+/* ============================================================
+   app-home-link.css — 마라톤 앱 홈 안 「내 러닝노트」 상자 (?app=…&embed=app · app-home-link.js · 20261216e)
+   html.hub-embed 일 때만 — 개인 링크 · 앱 모드(?e=) · 코치룸 미리보기 · 결산 화면은 그대로
+   ============================================================ */
+
+/* 러닝노트 아래 고정 탭 → 머리 밑 제자리(앱 아래 메뉴와 겹치지 않게 · 시뮬 proto 와 같은 방식) */
+html.hub-embed .hub-tabs { position: static !important; border-radius: 16px !important; margin: 10px 0 !important; box-shadow: 0 2px 10px rgba(54, 64, 127, .12) !important; }
+html.hub-embed body { padding-bottom: 0 !important; min-height: 0 !important; }
+
+/* 앱 안에서는 필요 없는 것 — 나가기 · 링크 없이 바로 열기(기억하기) · 로그아웃 · 홈 화면에 추가 · 공유 · 카톡 바깥 열기 · 바닥 글 */
+html.hub-embed .hub-exit, html.hub-embed .hub-mem, html.hub-embed .hub-logout, html.hub-embed .footer,
+html.hub-embed .a2hs, html.hub-embed .a2hs-how, html.hub-embed .a2hs-kakao, html.hub-embed .a2hs-band,
+html.hub-embed .sh-open, html.hub-embed [data-sv-ext], html.hub-embed .yt-app, html.hub-embed .ap-more { display: none !important; }
+
+html.hub-embed .ah-stop { margin-top: 24px; font-size: 14px; }
