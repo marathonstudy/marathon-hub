@@ -428,8 +428,8 @@
   }
   /* 학생 · 학부모 — 앱 기준 (기준 % · 금액 없음) */
   function appLine(s) {
-    /* 20261217g — 짧게: 「완주」 · 「~12/20」 · 「12/21 시작」 (이모지 없음) */
-    if (s.state === 'done') return '완주';
+    /* 20261217g — 짧게: 완주는 꼬리표 「완주」만 · 「~12/20」 · 「12/21 시작」 (이모지 없음) */
+    if (s.state === 'done') return '';                 /* 완주 — 오른쪽 보라 「완주」 꼬리표 하나만(아래 글 없음 · 같은 말 두 번 안 나오게) */
     if (s.state === 'missed') return s.no < 3 ? '이 구간은 아쉽게 놓쳤어요 · 다음 구간에서 다시 시작할 수 있어요' : '이 구간은 아쉽게 놓쳤어요 · 다음 클래스에서 다시 시작할 수 있어요';
     if (s.state === 'run') return '~' + md(s.to);
     return md(s.from) + ' 시작';
@@ -448,7 +448,7 @@
         (s.state === 'done' ? '<span class="orn-seg__done">완주</span>' : '') +
         (o.staff && s.state === 'run' ? '<span class="orn-seg__run">' + (s.pass ? '지금 기준 넘음' : '지금 기준 아래') + '</span>' : '') + '</div>' +
         '<div class="orn-bar" role="img" aria-label="' + s.no + '구간 정시 제출 ' + s.on + '/' + s.n + '"><i style="width:' + pct + '%"></i></div>' +
-        '<p class="orn-seg__t">' + esc(o.staff ? (s.state === 'done' ? '환급 가능' : s.state === 'missed' ? '환급 기준 아래로 끝남' : s.state === 'run' ? '진행 중 · ' + md(s.to) + '까지' : md(s.from) + '부터') : appLine(s)) + '</p></li>';
+        (function () { var tx = o.staff ? (s.state === 'done' ? '환급 가능' : s.state === 'missed' ? '환급 기준 아래로 끝남' : s.state === 'run' ? '진행 중 · ' + md(s.to) + '까지' : md(s.from) + '부터') : appLine(s); return tx ? '<p class="orn-seg__t">' + esc(tx) + '</p>' : ''; })() + '</li>';
     }).join('') + '</ol>';
   }
   function todayHtml(r) {

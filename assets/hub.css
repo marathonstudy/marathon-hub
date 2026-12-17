@@ -1071,6 +1071,10 @@ label.hub-btn { cursor: pointer; text-align: center; }
 .app-tag--none { background: #F0F0F5; color: #6B7086; }
 .ap-lecs > summary { cursor: pointer; list-style: none; }
 .ap-lecs > summary::-webkit-details-marker { display: none; }
+/* 20261217g — 「n차시 · 눌러서 펼치기」 글 대신 오른쪽 작은 ▾(펼치면 ▴) */
+.ap-lecs > summary { display: flex; align-items: center; }
+.ap-lecs > summary::after { content: '▾'; margin-left: auto; font-size: 12px; color: var(--ink-light, #7A7F99); }
+.ap-lecs[open] > summary::after { content: '▴'; }
 .ap-table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 13.5px; }
 .ap-table th { text-align: left; font-size: 12px; font-weight: 800; color: var(--ink-light); padding: 4px 6px; border-bottom: 1px solid #EEEDF7; }
 .ap-table td { padding: 7px 6px; border-bottom: 1px solid #F3F2FA; color: var(--ink-deep); vertical-align: top; }
