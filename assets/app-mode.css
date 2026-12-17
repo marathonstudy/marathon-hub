@@ -88,10 +88,11 @@ html.in-app .card-title { font-size: 16px; font-weight: 600; color: #111; }
 /* 프로필 카드 — 보라 그라데이션 · 빛 · 캐릭터 · 노란 XP 막대는 그대로, 모서리 · 여백만 */
 html.in-app .gm-profile { border-radius: 18px; padding: 16px; }
 html.in-app .an { background: linear-gradient(160deg, #7858FE 0%, #6446E8 100%); border-radius: 18px; box-shadow: 0 6px 16px rgba(120, 88, 254, .22); }
-html.in-app .orn-seg--done .orn-bar i, html.in-app .gm-quest.is-perfect .gm-bar i { background: var(--app-orange); box-shadow: none; }
-html.in-app .orn-seg__done { background: var(--app-orange); }
+/* 20261217g — 완주 꼬리표 · 막대 · 배지 주황 → 보라 */
+html.in-app .orn-seg--done .orn-bar i, html.in-app .gm-quest.is-perfect .gm-bar i { background: #7858FE; box-shadow: none; }
+html.in-app .orn-seg__done { background: #7858FE; }
 html.in-app .orn-today.is-done { background: var(--app-primary-tint); }
-html.in-app .orn-badge { background: #FFF4E0; color: #B86E00; }
+html.in-app .orn-badge { background: #EFEAFF; color: #5B3FD9; }
 
 /* ---------- 버튼 — 앱 버튼(높이 44 · 모서리 14 · 주 색) ---------- */
 html.in-app .hub-btn, html.in-app .gm-btn, html.in-app .fh-btn--main {

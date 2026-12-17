@@ -876,7 +876,8 @@
           (w.lecDays ? ring(pctOf(w.lecDone, w.lecDays), V2 ? '영상 시청' : '영상 열어 봄') : dashRing(V2 ? '영상 시청' : '영상 열어 봄')) +   /* 20261130a — 앱 강의 영상(열기만 해도 기록) · 계산 그대로 · 20261203c 스위치 vid2 면 「시청」 */
         '</div>' +
         /* 20261217e — 원형 아래 「과제 n/n일 · 영상 n/n일 시청 · 정시 n일」은 opt.slim(레포트 「지난주 과제」)이면 없음(원형과 같은 숫자) */
-        (opt.slim ? '' : V2 ? '<p class="app-counts num"><span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + esc(AppWeek.sumText(w)) + '</span> · 정시 ' + w.hwOnTime + '일</p>'
+        /* 20261217g — opt.noCounts(온라인 달력 탭 「n월 과제 요약」)도 같은 줄 없음 */
+        (opt.slim || opt.noCounts ? '' : V2 ? '<p class="app-counts num"><span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + esc(AppWeek.sumText(w)) + '</span> · 정시 ' + w.hwOnTime + '일</p>'
           : '<p class="app-counts num"><span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + w.hwDone + '/' + w.hwDays + '일 제출</span> · 정시 ' + w.hwOnTime + '일 · 🎬 영상 열어 봄 ' + w.lecDone + '/' + w.lecDays + '강</p>');
     /* 전체 누적은 날짜별 기록으로 직접 센다 (토 · 일 주중 복습은 빼고 · 20261030d) — 날짜별 기록이 없을 때만 앱 값 그대로 */
     var tt = opt.total || ((data && data.calendar && data.calendar.length && AppWeek.cumulative) ? AppWeek.cumulative(data, todayISO(), todayISO()) : null);
@@ -997,9 +998,9 @@
     var w = spanW(d, from, to, t), i = (ms || []).indexOf(ym), prev = i >= 0 && i < ms.length - 1 ? ms[i + 1] : '', next = i > 0 ? ms[i - 1] : '';
     var th = '<span class="orn-mnav orn-mnav--sum">' +
       '<button type="button" class="orn-mnav__b" data-orn-m="' + esc(prev) + '" aria-label="지난달"' + (prev ? '' : ' disabled') + '>◀</button>' +
-      '<span class="orn-mnav__t">📊 ' + (+ym.slice(5, 7)) + '월 과제 요약 <small class="num">(' + Lesson.md(from, false) + '~' + Lesson.md(to, false) + ')</small></span>' +
+      '<span class="orn-mnav__t">' + (+ym.slice(5, 7)) + '월 과제 요약 <small class="num">(' + Lesson.md(from, false) + '~' + Lesson.md(to, false) + ')</small></span>' +
       (next && !cur ? '<button type="button" class="orn-mnav__b" data-orn-m="' + esc(next) + '" aria-label="다음 달">▶</button>' : '<span class="orn-mnav__b orn-mnav__b--none" aria-hidden="true"></span>') + '</span>';
-    return appBlockHtml(d, w, { titleHtml: th, month: ym, noTotal: true, noCal: true, tableW: null, pending: cur });
+    return appBlockHtml(d, w, { titleHtml: th, month: ym, noTotal: true, noCal: true, tableW: null, pending: cur, noCounts: true });   /* 20261217g — 원형 아래 숫자 줄 없음 */
   }
   /* 예전 홈 「📊 12월 과제 요약 + 이번 주 표」(20261204f) — 지금은 쓰지 않음(달력 탭 monthSumHtml · 홈 weekFrontHtml) · 되돌리기용으로 남김 */
   function onlineFrontHtml(d) {
@@ -1111,10 +1112,8 @@
   function apBottomHtml(d, range) {
     var id = 'awb' + (++AWB.n), t = todayISO(), months = calMonths(d, t.slice(0, 7));
     AWB.list[id] = { data: d, months: months, i: Math.max(0, months.indexOf(t.slice(0, 7))), range: range || null };
-    var tt = d && d.calendar && d.calendar.length ? AppWeek.cumulative(d, t, t) : null, s = (d && d.stats) || {};
-    var total = tt ? '과제 ' + tt.hw + '% · 정시 ' + tt.onTime + '% · 강의 ' + (tt.lec == null ? '—' : tt.lec + '%')
-      : '과제 ' + Math.round(Number(s.submissionRate) || 0) + '% · 정시 ' + Math.round(Number(s.onTimeRate) || 0) + '% · 강의 ' + Math.round(Number(s.lectureRate) || 0) + '%';
-    return '<div class="card awb aw-card ap-bottom" id="' + id + '"><p class="awb-total">전체 누적(시작일부터): ' + total + '</p>' +
+    /* 20261217g — 「전체 누적(시작일부터): 과제 n% · 정시 n% · 강의 n%」 줄 없음(보여 주는 것만 · AppWeek.cumulative 는 그대로) */
+    return '<div class="card awb aw-card ap-bottom" id="' + id + '">' +
       (months.length ? '<div class="awb-cal"><div class="awb-cal__t">날짜별 제출' + calStart(d, months) + calTip(range) + '</div><div class="awb-cal__m" data-awb-cal="' + id + '">' + calMonthHtml(id) + '</div></div>' : '') + '</div>';
   }
 
@@ -1441,7 +1440,7 @@
     if (!its.length) return '';
     its.sort(function (a, b) { return a.day.localeCompare(b.day) || String(a.h.submittedAt).localeCompare(String(b.h.submittedAt)); });
     var av = HwCard.avg(d, from, to), at = HwCard.avgText(av);
-    return '<div class="card hwm-list rp-hw"><h2 class="card-title">📝 이 기간 숙제<span class="card-note">' + its.length + '개 · 눌러서 펼치기</span></h2>' +
+    return '<div class="card hwm-list rp-hw"><h2 class="card-title">이 기간 숙제<span class="card-note">' + its.length + '개</span></h2>' +   /* 20261217g — 「눌러서 펼치기」 안내 없음 */
       (at ? '<p class="hwm-avg num">' + esc(at) + '</p>' : '') +
       its.map(function (x) { return HwCard.itemHtml(x.h, d, { date: x.day, fold: true }); }).join('') + '</div>';
   }
@@ -3076,7 +3075,7 @@
       t('정시 · 늦게', on + '<small> · </small>' + late, none ? '미제출 ' + none + '일' : '미제출 없음') +
       t(rn ? esc(rn.label) : '평균 정답률', avg == null ? '—' : avg + '<small>%</small>', items.length ? '과제 ' + items.length + '개' : '') +
       (AppWeek.vid2 && AppWeek.vid2()
-        ? t('🎬 영상 시청', lecN ? lecDone + '<small>/' + lecN + '일</small>' : '—', lecN ? pctOf(lecDone, lecN) + '% · 앱에서 영상을 연 기록 기준' : '')   /* 20261203c 스위치 vid2 — 같은 수(날짜별) · 글자만 */
+        ? t('영상 시청', lecN ? lecDone + '<small>/' + lecN + '일</small>' : '—', lecN ? pctOf(lecDone, lecN) + '% · 앱에서 영상을 연 기록 기준' : '')   /* 20261203c 스위치 vid2 — 같은 수(날짜별) · 글자만 */
         : t('🎬 영상 열어 봄', lecN ? lecDone + '<small>/' + lecN + '강</small>' : '—', lecN ? pctOf(lecDone, lecN) + '% · 강 기준' : '')) +   /* 20261130a — 날짜가 아니라 강 기준 · 계산 그대로 */
     '</div>';
   }
@@ -3137,7 +3136,7 @@
             (global.HwCard && APD.data && x.items.length ? HwCard.dayHtml(APD.data, x.date, { noVid: true }) : '') +   /* 🎬 은 바로 아래 한 줄(20261130b) */
             /* 🎬 앱 강의 영상 — 📝 과제와 섞지 않고 따로 · 강 기준(날짜 아님) · 20261130a */
             (L && L.videosTotal ? (AppWeek.vid2 && AppWeek.vid2()
-              ? '<p class="ap-lec">🎬 영상 ' + (L.videosDone >= L.videosTotal ? '<b>✓ 시청</b>' : x.date === todayISO() ? '<b>오늘</b>' : '<b class="ap-lec--no">✕ 미시청</b>') + ' <small>앱에서 영상을 연 기록 기준</small></p>'
+              ? '<p class="ap-lec">영상 ' + (L.videosDone >= L.videosTotal ? '<b>✓ 시청</b>' : x.date === todayISO() ? '<b>오늘</b>' : '<b class="ap-lec--no">✕ 미시청</b>') + ' <small>앱에서 영상을 연 기록 기준</small></p>'
               : '<p class="ap-lec">🎬 이 날 숙제의 강의 영상 열어 봄 <b class="num">' + L.videosDone + '/' + L.videosTotal + '</b> <small>강 기준 · ' + esc(AppWeek.VID_NOTE || '') + '</small></p>') : '') +
           '</div></details>';
       }).join('') + '</div>';
@@ -3147,8 +3146,9 @@
   function apLecturesHtml(list) {
     list = (list || []).filter(function (l) { return l && (l.title || l.order); }).slice().sort(function (a, b) { return (b.order || 0) - (a.order || 0); });
     if (!list.length) return '';
-    return '<details class="card ap-lecs"><summary class="card-title">📚 차시별 진도<span class="card-note">' + list.length + '차시 · 눌러서 펼치기</span></summary>' +
-      '<table class="ap-table"><thead><tr><th>차시</th><th>🎬 영상 열어 봄</th><th>📝 과제</th></tr></thead><tbody>' +
+    /* 20261217g — 「n차시 · 눌러서 펼치기」 안내 없음(펼치기 그대로) · 이모지 없이 글자 */
+    return '<details class="card ap-lecs"><summary class="card-title">차시별 진도</summary>' +
+      '<table class="ap-table"><thead><tr><th>차시</th><th>영상 열어 봄</th><th>과제</th></tr></thead><tbody>' +
       list.map(function (l) {
         return '<tr><td>' + esc(l.title || '') + '</td>' +
           '<td class="num">' + (l.videosTotal ? l.videosDone + '/' + l.videosTotal : '—') + '</td>' +
@@ -3243,7 +3243,8 @@
       var np = L ? nextPeriod(L) : null;
       var nw = np ? AppWeek.compute(d, np.from, np.to, t) : null;
       var top = !lp ? appBlockHtml(d, null, { title: '이 수업 과제', noTotal: true, noCal: true })
-        : appBlockHtml(d, lp.w, { title: '이 수업 과제 (' + Lesson.md(lp.from, false) + '~' + Lesson.md(lp.to, false) + ')', sub: esc(Lesson.md(L, false)) + ' 수업 레포트와 같은 기간',
+        /* 20261217g — 원형 3개만(숫자 줄 · 표 오른쪽 합계 · 「n/n 수업 레포트와 같은 기간」 없음 · 제목 옆 ⓘ) — opt.slim */
+        : appBlockHtml(d, lp.w, { title: '이 수업 과제 (' + Lesson.md(lp.from, false) + '~' + Lesson.md(lp.to, false) + ')', slim: true,
                                   first: lp.first, newStudent: !!lp.newStudent, range: { from: lp.from, to: lp.to }, noTotal: true, noCal: true });
       host.innerHTML = appMoreHtml(app) + emptyHtml(emptyKind(res.data)) + top +
         (np ? progressHtml(nw, np) : '') +

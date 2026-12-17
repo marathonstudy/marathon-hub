@@ -308,7 +308,7 @@
   var LEGEND2 = '📝 과제: ● 정시 제출 △ 늦게 제출 ✕ 미제출 / 🎬 영상: ✓ 시청 ✕ 미시청 · 빈칸은 강의 없는 날 / 오늘은 밤 12시 마감 전이라 「오늘」(세지 않음) / ' +
                 '토 · 일은 주중 복습 날이라 셈에 넣지 않아요(앱에 제출하면 ✓). 시청 = 앱에서 영상을 연 기록 기준';
   /* ⓘ 글 (20261217e · 평일만 — 토 · 일 칸이 없어 주중 복습 말은 뺌) */
-  var TIP = '📝 과제: ● 정시 제출 · △ 늦게 제출 · ✕ 미제출\n🎬 영상: ✓ 시청 · ✕ 미시청 · 빈칸은 강의 없는 날\n「오늘」은 밤 12시 마감 전이라 아직 세지 않아요\n과제 칸을 누르면 그날 활동을 볼 수 있어요';
+  var TIP = '과제: ● 정시 제출 · △ 늦게 제출 · ✕ 미제출\n영상: ✓ 시청 · ✕ 미시청 · 빈칸은 강의 없는 날\n「오늘」은 밤 12시 마감 전이라 아직 세지 않아요\n과제 칸을 누르면 그날 활동을 볼 수 있어요';
   function vid2() { return true; }   /* 날짜별 영상 두 줄 — 늘 켜짐 (20261204a · 허브는 스위치 없음 · 되돌리기 git revert) */
   /* 「과제 n/n일 · 영상 n/n일 시청」 — 홈 · 구간 카드 · 알림톡 미리보기 숫자 · 코치룸 미리보기가 같이 */
   function sumText(w) { return w ? '과제 ' + w.hwDone + '/' + w.hwDays + '일 · 영상 ' + w.lecDone + '/' + w.lecDays + '일 시청' : ''; }
@@ -357,7 +357,7 @@
     }
     return '<div class="aw" role="group" aria-label="' + esc(md(w.from) + '~' + md(w.to) + ' 과제 · 영상') + '">' +
       '<div class="aw-grid aw-grid--one" style="' + cols + '">' + head +
-        '<span class="aw-label">📝<span class="sr-only"> 과제</span></span>' + cells('hw') + (noSum ? '' : hwSum(w, pending, opt)) +
+        '<span class="aw-label">과제</span>' + cells('hw') + (noSum ? '' : hwSum(w, pending, opt)) +
       '</div>' +
       (w.allNew ? '' : vidLineHtml(w.lecDone, w.lecDays, pending)) +
       '<div class="hwx" data-hwx hidden></div>' +
@@ -380,8 +380,8 @@
     var noSum = !!(opt && opt.noSum);
     return '<div class="aw aw--vid2" role="group" aria-label="' + esc(md(w.from) + '~' + md(w.to) + ' 과제 · 영상') + '">' +
       '<div class="aw-grid" style="' + cols + '">' + head +
-        '<span class="aw-label">📝<span class="sr-only"> 과제</span></span>' + cells('hw') + (noSum ? '' : hwSum(w, pending, opt)) +
-        '<span class="aw-label">🎬<span class="sr-only"> 영상</span></span>' + cells('lec') +
+        '<span class="aw-label">과제</span>' + cells('hw') + (noSum ? '' : hwSum(w, pending, opt)) +
+        '<span class="aw-label">영상</span>' + cells('lec') +
         (noSum ? '' : w.allNew ? '<span class="aw-sum aw-sum--new">신입생</span>'
           : pending && !w.lecDays ? '<span class="aw-sum aw-sum--wait">아직 강의 전</span>'
           : '<span class="aw-sum num">' + w.lecDone + '/' + w.lecDays + '일 시청</span>') +

@@ -428,10 +428,11 @@
   }
   /* 학생 · 학부모 — 앱 기준 (기준 % · 금액 없음) */
   function appLine(s) {
-    if (s.state === 'done') return s.no + '구간 완주! 🏁';
+    /* 20261217g — 짧게: 「완주」 · 「~12/20」 · 「12/21 시작」 (이모지 없음) */
+    if (s.state === 'done') return '완주';
     if (s.state === 'missed') return s.no < 3 ? '이 구간은 아쉽게 놓쳤어요 · 다음 구간에서 다시 시작할 수 있어요' : '이 구간은 아쉽게 놓쳤어요 · 다음 클래스에서 다시 시작할 수 있어요';
-    if (s.state === 'run') return '달리는 중 · ' + md(s.to) + '까지';
-    return md(s.from) + '부터 시작해요';
+    if (s.state === 'run') return '~' + md(s.to);
+    return md(s.from) + ' 시작';
   }
   function appSegsHtml(app, o) {
     o = o || {};
@@ -453,9 +454,9 @@
   function todayHtml(r) {
     var x = r.todayDay;
     if (!r.current) return '';
-    if (!x || !x.counted) return '<div class="orn-stat"><span class="orn-stat__i" aria-hidden="true">🌿</span><span><b>오늘의 지문</b>오늘은 숙제가 없는 날이에요</span></div>';
+    if (!x || !x.counted) return '<div class="orn-stat"><span><b>오늘의 지문</b>오늘은 숙제가 없는 날이에요</span></div>';
     var t = x.kind === 'ok' ? '오늘 정시 인증 ✓' + (x.at ? ' · ' + x.at.hm : '') : x.kind === 'late' ? '오늘은 늦게 인증했어요' : x.kind === 'excused' ? '사정 인정 날이에요' : '아직 인증 전 · 오늘 밤 12시까지';
-    return '<div class="orn-stat"><span class="orn-stat__i" aria-hidden="true">📖</span><span><b>오늘의 지문' + (x.day ? ' · ' + x.day + '회차' : '') + '</b>' + esc(t) + '</span></div>';
+    return '<div class="orn-stat"><span><b>오늘의 지문' + (x.day ? ' · ' + x.day + '회차' : '') + '</b>' + esc(t) + '</span></div>';
   }
   /* 홈 맨 위 카드 (학생 · 학부모) — 20261117c: 오늘의 지문(제목 · 장르는 앱에 있으면) · 「오늘도 완주!」 · 연속 · 구간 진행 · 구간 완주 배지 · 마라토니 · 마라부기 한마디
      학부모(o.parent) — 맨 위 한 줄 요약(이번 달 인증 n일 · 연속 n일 · 구간) + 같은 구간 + 카카오톡 채널 안내 */
@@ -469,7 +470,7 @@
   function badgesHtml(app) {
     if (!app || app.status !== 'ok') return '';
     var done = app.secs.filter(function (s) { return s.state === 'done'; });
-    return done.length ? '<div class="orn-badges">' + done.map(function (s) { return '<span class="orn-badge">🏅 ' + s.no + '구간 완주</span>'; }).join('') + '</div>' : '';
+    return done.length ? '<div class="orn-badges">' + done.map(function (s) { return '<span class="orn-badge">' + s.no + '구간 완주</span>'; }).join('') + '</div>' : '';
   }
   function monthBar(r) {
     if (r.app && r.app.status === 'ok') return '';
@@ -480,9 +481,9 @@
   function talkOf(r) {
     var cd = r.days.filter(function (x) { return x.counted && x.date < r.today; }), last = cd[cd.length - 1];
     var justDone = r.app && r.app.status === 'ok' ? r.app.secs.filter(function (s) { return s.state === 'done' && plus(s.to, 7) >= r.today; }).pop() : null;
-    if (justDone) return { who: 'maratoni', t: justDone.no + '구간 결승선 통과! 🏁 박수 짝짝짝, 다음 구간도 같이 뛰어 보자고~' };
+    if (justDone) return { who: 'maratoni', t: justDone.no + '구간 결승선 통과! 박수 짝짝짝, 다음 구간도 같이 뛰어 보자고~' };   /* 20261217g 이모지 없음 */
     if (last && (last.kind === 'miss' || last.kind === 'late') && r.current) return { who: 'marabugi', t: '어제는 쉬어 갔네요. 괜찮아요, 오늘 한 지문부터 천천히 다시 걸어가요.' };
-    if (r.streak >= 3) return (r.streak % 2) ? { who: 'maratoni', t: '이번 달 벌써 ' + r.streak + '회 연속! 발바닥에 불붙었다 🔥 이 리듬 그대로 가 보자!' } : { who: 'marabugi', t: '이번 달 ' + r.streak + '회째 이어지고 있어요. 꾸준함이 제일 멀리 가요.' };
+    if (r.streak >= 3) return (r.streak % 2) ? { who: 'maratoni', t: '이번 달 벌써 ' + r.streak + '회 연속! 발바닥에 불붙었다! 이 리듬 그대로 가 보자!' } : { who: 'marabugi', t: '이번 달 ' + r.streak + '회째 이어지고 있어요. 꾸준함이 제일 멀리 가요.' };
     return (+r.today.slice(8) % 2) ? { who: 'maratoni', t: '오늘 지문 한 판 어때? 한 지문이면 몸풀기 끝!' } : { who: 'marabugi', t: '오늘도 한 지문, 한 걸음씩이면 충분해요.' };
   }
   function talkHtml(r, base) {
@@ -493,16 +494,17 @@
     o = o || {};
     if (o.parent) {
       var sum = '이번 달 인증 ' + r.okN + '일 · 이번 달 연속 ' + r.streak + '일 · ' + secLine(r.app);   /* 「이번 달」 기준이라 이름에 붙임 · 반 넘어 이어 센 연속은 홈 · 배지 탭(NoteStats.streakAll · 20261206a) */
-      return '<section class="gm-card orn-card orn-card--parent" id="ornCard" aria-label="이번 달 요약"><div class="orn-card__h"><h2 class="gm-h">🏁 ' + esc(monthName(r.ym)) + ' 한눈에</h2></div>' +
+      return '<section class="gm-card orn-card orn-card--parent" id="ornCard" aria-label="이번 달 요약"><div class="orn-card__h"><h2 class="gm-h">' + esc(monthName(r.ym)) + ' 한눈에</h2></div>' +
         '<p class="orn-sum num">' + esc(sum) + '</p>' + (o.noSegs ? '' : appSegsHtml(r.app)) + monthBar(r) + badgesHtml(r.app) +
         '<p class="orn-kakao">' + KAKAO + '</p>' +
         (o.go ? '<button type="button" class="gm-link orn-card__go" data-orn-go="run">인증 달력 보기 ›</button>' : '') + '</section>';
     }
-    var head = '<div class="orn-card__h"><h2 class="gm-h">🏁 ' + esc(monthName(r.ym)) + ' 완주 현황</h2><span class="orn-card__s num">' + r.n + '회차 중 ' + r.okN + '회 정시 인증</span></div>';
+    var head = '<div class="orn-card__h"><h2 class="gm-h">' + esc(monthName(r.ym)) + ' 완주 현황</h2><span class="orn-card__s num">' + r.n + '회차 중 ' + r.okN + '회 정시 인증</span></div>';
     return '<section class="gm-card orn-card" id="ornCard" aria-label="이번 달 완주 현황">' + head +
       todayCardHtml(r) + (o.noSegs ? '' : appSegsHtml(r.app)) + monthBar(r) + badgesHtml(r.app) +
-      '<div class="orn-stats"><div class="orn-stat"><span class="orn-stat__i" aria-hidden="true">🔥</span><span><b>이번 달 연속 인증</b><em class="num">' + r.streak + '일</em></span></div></div>' +
-      talkHtml(r, o.base) + NOTE +
+      '<div class="orn-stats"><div class="orn-stat"><span><b>이번 달 연속 인증</b><em class="num">' + r.streak + '일</em></span></div></div>' +
+      /* 20261217g — 노란 안내 상자(NOTE) 없음 · 기호 설명은 「n월 날짜별 과제 · 영상」 제목 옆 ⓘ */
+      talkHtml(r, o.base) +
       (o.go ? '<button type="button" class="gm-link orn-card__go" data-orn-go="run">완주 달력 보기 ›</button>' : '') +
     '</section>';
   }
@@ -510,9 +512,9 @@
   function todayCardHtml(r) {
     var x = r.todayDay;
     if (!r.current) return '';
-    if (!x || !x.counted) return '<div class="orn-today orn-today--off"><span class="orn-stat__i" aria-hidden="true">🌿</span><div><b>오늘의 지문</b><p>오늘은 숙제가 없는 날이에요 · 주말 자율 과제(어휘테스트 · 모의고사)</p></div></div>';
+    if (!x || !x.counted) return '<div class="orn-today orn-today--off"><div><b>오늘의 지문</b><p>오늘은 숙제가 없는 날이에요 · 주말 자율 과제(어휘테스트 · 모의고사)</p></div></div>';
     var done = x.kind === 'ok' || x.kind === 'late';
-    return '<div class="orn-today' + (done ? ' is-done' : '') + '"><span class="orn-stat__i" aria-hidden="true">' + (done ? '🎉' : '📖') + '</span><div><b>오늘의 지문' + (x.day ? ' · DAY ' + x.day : '') + '</b>' +
+    return '<div class="orn-today' + (done ? ' is-done' : '') + '"><div><b>오늘의 지문'   /* 20261217g 📖 🎉 🌿 없음 */ + (x.day ? ' · DAY ' + x.day : '') + '</b>' +
       (x.title ? '<p class="orn-today__t">' + esc(cleanTitle(x.title)) + (x.genre ? ' <span class="orn-genre">' + esc(x.genre) + '</span>' : '') + '</p>' : '') +
       '<p>' + (x.kind === 'ok' ? '오늘도 완주! ✓' + (x.at ? ' · ' + esc(x.at.hm) + ' 인증' : '') : x.kind === 'late' ? '오늘도 완주! (조금 늦게 인증)' : '아직 인증 전 · 오늘 밤 12시까지') + '</p>' +
       /* 오늘 낸 숙제 — 점수 줄 · 스스로 칭찬 · 발전 한 줄씩 (20261121a · hw-card.js) */

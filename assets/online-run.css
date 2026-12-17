@@ -11,17 +11,18 @@
 .orn-seg__h b { font-size: 14px; color: var(--ink-deep, #23264A); }
 .orn-seg__h .num { color: var(--ink-light, #7A7F99); font-size: 12px; }
 .orn-seg__n { margin-left: auto; font-weight: 800; color: var(--ink-deep, #23264A) !important; font-size: 13px !important; }
-.orn-seg__done { font-size: 11.5px; font-weight: 800; color: #fff; background: linear-gradient(90deg, #F5C842, #FF9F6B); border-radius: 999px; padding: 2px 8px; }
+/* 20261217g — 완주 꼬리표 · 완주 구간 막대 · 배지 · 오늘 완료 · 연속 숫자: 주황 → 보라(앱 색 #7858FE · 상태 색은 그대로) */
+.orn-seg__done { font-size: 11.5px; font-weight: 800; color: #fff; background: #7858FE; border-radius: 999px; padding: 2px 8px; }
 .orn-seg__t { margin: 3px 0 0; font-size: 12px; color: var(--ink-mid, #565B78); overflow-wrap: anywhere; }
 .orn-bar { display: block; height: 9px; border-radius: 999px; background: var(--track, #ECEAF7); overflow: hidden; margin-top: 4px; min-width: 0; }
 .orn-bar i { display: block; height: 100%; border-radius: inherit; background: var(--grad-bar, linear-gradient(90deg, #7B61FF, #A88BFF)); }
-.orn-seg--done .orn-bar i { background: linear-gradient(90deg, #F5C842, #FF9F6B); }
+.orn-seg--done .orn-bar i { background: #7858FE; }
 .orn-seg--missed .orn-bar i { background: #C9C6DA; }
 .orn-stats { display: grid; gap: 6px; }
 .orn-stat { display: flex; align-items: center; gap: 8px; background: #F6F4FF; border-radius: 12px; padding: 7px 10px; font-size: 13px; min-width: 0; }
 .orn-stat > span:last-child { display: flex; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
 .orn-stat b { color: var(--ink-deep, #23264A); }
-.orn-stat em { font-style: normal; font-weight: 800; color: #E8590C; }
+.orn-stat em { font-style: normal; font-weight: 800; color: #6446E8; }
 .orn-stat__i { font-size: 18px; flex: none; }
 
 /* 완주 달력 */
@@ -115,13 +116,13 @@
 .orn-seg__run { font-size: 11px; font-weight: 700; color: #5B42D6; background: #EFEBFF; border-radius: 999px; padding: 1px 7px; }
 /* 20261117c — 오늘의 지문 · 구간 완주 배지 · 한마디 · 학부모 요약 · 지문 목록 · 나의 성장 · 피드백 */
 .orn-today { display: flex; gap: 10px; align-items: flex-start; background: #F6F4FF; border-radius: 14px; padding: 10px 12px; }
-.orn-today.is-done { background: linear-gradient(90deg, #FFF6DA, #FFEFE3); }
+.orn-today.is-done { background: #EFEAFF; }   /* 20261217g 노랑 → 보라 */
 .orn-today b { font-size: 14px; color: var(--ink-deep, #23264A); }
 .orn-today p { margin: 2px 0 0; font-size: 13px; color: var(--ink-mid, #565B78); overflow-wrap: anywhere; }
 .orn-today .orn-today__t { font-weight: 700; color: var(--ink-deep, #23264A); }
 .orn-genre { display: inline-block; font-size: 11px; font-weight: 800; color: #5B42D6; background: #EFEBFF; border-radius: 999px; padding: 0 7px; margin-left: 4px; }
 .orn-badges { display: flex; flex-wrap: wrap; gap: 6px; }
-.orn-badge { font-size: 12.5px; font-weight: 800; color: #8A5A00; background: linear-gradient(90deg, #FFF1C9, #FFE2C2); border-radius: 999px; padding: 3px 10px; }
+.orn-badge { font-size: 12.5px; font-weight: 800; color: #5B3FD9; background: #EFEAFF; border-radius: 999px; padding: 3px 10px; }   /* 20261217g 주황 → 보라 */
 .orn-mbar { display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-mid, #565B78); }
 .orn-talk { display: flex; gap: 8px; align-items: center; background: #FBFAFF; border: 1px dashed #DDD5FF; border-radius: 14px; padding: 6px 10px; }
 .orn-talk__img { width: 40px; height: 40px; object-fit: contain; flex: none; }
