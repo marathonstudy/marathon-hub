@@ -17,6 +17,8 @@
       · ?embed=app&compact=1 — 처음엔 한 줄 요약(이름 · Lv. · 🔥연속 · 이번 주 칸 ● ▲ ✕ 오늘 · 「오늘 과제 →」 · 「펼치기」)만 (html.hub-compact)
         「펼치기」 → 지금의 러닝노트 전체(탭 포함) · 「접기」 → 다시 요약 · 높이가 바뀔 때마다 hub-home-height · ready 는 똑같이
         접힌 동안 뜬 창(레벨 업 등)은 잠시 닫아 두었다가 펼칠 때 다시 연다
+   5) 20261217d — compact=1 이어도 처음엔 펼친 상태(오른쪽 위 작은 「접기 ▴」) · 접고 편 상태는 이 폰에 기억(localStorage mhub.ah.fold · 못 쓰면 펼침)
+      높이 메시지는 120ms 묶어서 · 탭(또는 홈 바로가기 카드)을 누르면 0.7초 동안 줄어들지 않게 + 부모에 { type: 'hub-home-scroll' }(상자 맨 위로 · 앱이 처리 안 해도 문제없음)
    ============================================================ */
 (function (global) {
   'use strict';
@@ -66,17 +68,32 @@
     if (tb) tb.hidden = true;
     post({ type: 'hub-home-fail' });
   }
+  /* 높이 알리기 (20261217d) — 바뀔 때마다 바로 보내지 않고 120ms 묶어서 · 2px 넘게 바뀔 때만
+     탭을 누른 직후 0.7초는 줄어들지 않게(새 탭이 그려지는 동안 짧아졌다 길어지며 화면이 튀지 않게) — 그 뒤 진짜 높이 */
+  var HT = { last: 0, tm: 0, floor: 0, hold: 0, n: 0 };
+  function sendHeight() {
+    HT.tm = 0;
+    var h = heightNow();
+    if (HT.hold && h < HT.floor) h = HT.floor;
+    if (Math.abs(h - HT.last) > 2) { HT.last = h; HT.n++; post({ type: 'hub-home-height', height: h }); }
+  }
+  function queueHeight(ms) { if (!HT.tm) HT.tm = global.setTimeout(sendHeight, ms == null ? 120 : ms); }
+  /* 탭 바꿈 — 높이 0.7초 붙잡기(시계 대신 타이머) + 부모에 「상자 맨 위로 스크롤」 요청(앱이 처리 안 해도 문제없음) */
+  function tabMoved() {
+    if (AH.state !== 'ready' || (AH.compact && !OPEN)) return;
+    HT.floor = HT.last;
+    if (HT.hold) global.clearTimeout(HT.hold);
+    HT.hold = global.setTimeout(function () { HT.hold = 0; queueHeight(0); }, 700);
+    post({ type: 'hub-home-scroll' });
+    queueHeight();
+  }
   function ready() {
     if (done) return;
     done = true; AH.state = 'ready';
     if (AH.compact) { paintSum(); hold(); }
-    var go = function () {
-      var last = heightNow();
-      post({ type: 'hub-home-ready', height: last });
-      var send = function () { var h = heightNow(); if (Math.abs(h - last) > 2) { last = h; post({ type: 'hub-home-height', height: h }); } };
-      try { new global.ResizeObserver(send).observe(global.document.body); } catch (e) { global.setInterval(send, 800); }
-    };
-    go();
+    HT.last = heightNow();
+    post({ type: 'hub-home-ready', height: HT.last });
+    try { new global.ResizeObserver(function () { queueHeight(); }).observe(global.document.body); } catch (e) { global.setInterval(sendHeight, 800); }
   }
   /* 다 떴는지 — 탭 줄이 보이고 홈 칸에 내용이 있으면 · 러닝노트가 멈춤 화면(링크 못 찾음 등)을 그리면 실패 */
   function watch() {
@@ -86,7 +103,7 @@
       var root = $('hubRoot'), tabs = $('hubTabs'), home = $('panelHome');
       var stop = root && root.firstElementChild && root.firstElementChild.classList.contains('empty') && !/불러오는/.test(root.textContent || '');
       if (stop) { fail(); return; }
-      if (tabs && !tabs.hidden && home && !home.hidden && home.querySelector('.gm-home > *') && (!AH.compact || sumReady())) { global.setTimeout(ready, 250); return; }
+      if (tabs && !tabs.hidden && home && !home.hidden && home.querySelector('.gm-home > *') && (!AH.compact || OPEN || sumReady())) { global.setTimeout(ready, 250); return; }
       if (Date.now() - t0 > READY_LIMIT) { fail(); return; }
       global.setTimeout(tick, 150);
     })();
@@ -96,8 +113,11 @@
     var cfg = global.CONFIG && global.CONFIG.supabase;
     if (!cfg || !cfg.url) return Promise.resolve({ ok: false });
     var url = cfg.url + '/functions/v1/' + ((global.CONFIG && global.CONFIG.appHomeFunction) || 'app-home-link');
+    /* 머리에서 미리 부른 열쇠 확인(me/index.html · 20261217d) — 있으면 그것을 한 번만(일회용 주소라 두 번 부르면 「이미 씀」) */
+    var early = global.__ahEarly;
+    global.__ahEarly = null;
     return Promise.race([
-      global.fetch(url, { method: 'POST', headers: { 'apikey': cfg.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ t: t }) })
+      early ? Promise.resolve(early) : global.fetch(url, { method: 'POST', headers: { 'apikey': cfg.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ t: t }) })
         .then(function (r) { return r.json().catch(function () { return { ok: false }; }); }),
       new Promise(function (res) { global.setTimeout(function () { res({ ok: false }); }, OPEN_TIMEOUT); })
     ]).catch(function () { return { ok: false }; });
@@ -110,8 +130,24 @@
   /* 이번 주 칸 — 홈 「이번 주」 표(#ocw · online-run.js cellHtml)를 그대로 읽는다(같은 판정 · 같은 기호) · 지난주를 보는 중이면 앞서 읽은 것 */
   var KIND = /\bocx--(ok|late|miss|today|we|off|future|golden|excused|pad)\b/, SYM = { ok: '●', late: '▲', miss: '✕', today: '오늘', golden: '●', excused: '●' };
   var WD = ['월', '화', '수', '목', '금', '토', '일'], CELLS = null;
+  /* 20261217d — 현강 학생(홈에 「이번 주」 표 없음)도 같은 칸: 앱 과제 기록(calendar)으로 · 온라인 표와 같은 기호
+     주말 · · 안 온 날 빈칸 · 정시 ● · 늦게 ▲ · 오늘(아직) 「오늘」 · 지난 날 안 냄 ✕ · 그날 숙제 없음 빈칸 */
+  function weekCellsData() {
+    var H = global.HubHome && global.HubHome._state ? global.HubHome._state() : null;
+    var cal = H && H.data && Array.isArray(H.data.calendar) ? H.data.calendar : null, today = H && H.ctx ? String(H.ctx.today || '') : '';
+    if (!cal || !cal.length || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return null;
+    var by = {};
+    cal.forEach(function (c) { if (c && /^\d{4}-\d{2}-\d{2}$/.test(c.date || '')) by[c.date] = c; });
+    var mon = plusDay(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7));
+    return WD.map(function (w, j) {
+      var d = plusDay(mon, j), c = by[d], st = c ? c.status : '';
+      var k = j >= 5 ? 'we' : d > today ? 'future' : st === 'onTime' ? 'ok' : st === 'late' ? 'late' : d === today ? 'today' : c ? 'miss' : 'off';
+      return { date: d, k: k };
+    });
+  }
   function weekCells() {
     var t = global.document.querySelector('#ocw .ocw-t'), g = global.document.querySelector('#ocw .ocx-grid--wk');
+    if (!global.document.getElementById('ocw')) return weekCellsData();
     if (!t || !g || !/이번 주/.test(t.textContent || '')) return CELLS;
     var els = [].slice.call(g.querySelectorAll('.ocx')).slice(0, 7), mon = '';
     els.forEach(function (el, j) { var d = el.getAttribute('data-ocw-day'); if (!mon && d) mon = plusDay(d, -j); });
@@ -168,8 +204,13 @@
       if (HELD.indexOf(d) < 0) HELD.push(d);
     });
   }
-  function setOpen(v) {
+  /* 접고 편 상태 — 이 폰에 기억(20261217d · 처음은 펼침 · 저장소를 못 쓰면 그냥 펼침) · 학생 코드 · 이름은 넣지 않는다 */
+  var FOLD_KEY = 'mhub.ah.fold';
+  function foldedSaved() { try { return global.localStorage.getItem(FOLD_KEY) === '1'; } catch (e) { return false; } }
+  function saveFold(folded) { try { if (folded) global.localStorage.setItem(FOLD_KEY, '1'); else global.localStorage.removeItem(FOLD_KEY); } catch (e) {} }
+  function setOpen(v, keep) {
     OPEN = !!v;
+    if (!keep) saveFold(!OPEN);
     global.document.documentElement.classList.toggle('hub-compact', !OPEN);
     paintSum();
     if (OPEN && HELD.length) {
@@ -187,16 +228,21 @@
       var g = t.closest('[data-ah-go]');
       if (g) { e.preventDefault(); go(g.getAttribute('data-ah-go')); return; }
       if (t.closest('[data-ah-fold]')) { setOpen(!OPEN); return; }
-      if (!OPEN && AH.compact && t.closest('#ahSum [data-ah-card]')) setOpen(true);   /* 카드 아무 곳이나 → 펼침 (20261217c) */
+      if (!OPEN && AH.compact && t.closest('#ahSum [data-ah-card]')) { setOpen(true); return; }   /* 카드 아무 곳이나 → 펼침 (20261217c) */
+      /* 탭 · 홈 바로가기 카드로 다른 화면 — 높이 잠깐 붙잡기 + 상자 맨 위로 스크롤 요청 (20261217d) */
+      if (t.closest('#hubTabs .hub-tab, [data-gm-go]')) tabMoved();
     }, true);
     if (!AH.compact) return;
-    global.document.documentElement.classList.add('hub-compact', 'hub-fold');
+    /* 20261217d — 처음부터 펼침(러닝노트 전체 · 탭) · 이 폰에서 접어 두었으면 접힌 모양으로 */
+    OPEN = !foldedSaved();
+    global.document.documentElement.classList.add('hub-fold');
+    if (!OPEN) global.document.documentElement.classList.add('hub-compact');
     /* 홈이 다시 그려지면(배지 · 레벨 늦게 옴) 요약도 · 접힌 동안 창은 잠시 닫음 */
     var tm = 0;
     try {
       new global.MutationObserver(function () {
         if (tm) return;
-        tm = global.setTimeout(function () { tm = 0; if (AH.state === 'ready') paintSum(); hold(); }, 120);
+        tm = global.setTimeout(function () { tm = 0; if (AH.state === 'ready' && !OPEN) paintSum(); hold(); }, 120);   /* 펼친 동안은 요약을 다시 그리지 않음(접을 때 새로) · 20261217d */
       }).observe(global.document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'class'] });
     } catch (e) {}
   }
@@ -232,6 +278,8 @@
   AH.start = start;
   AH.key = key;
   AH.setOpen = setOpen;
+  AH.isOpen = function () { return OPEN; };
+  AH.ht = HT;
   AH.allowed = allowed;
   global.AppHome = AH;
 })(typeof window !== 'undefined' ? window : globalThis);

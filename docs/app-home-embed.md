@@ -8,11 +8,13 @@
 ```
 학생이 앱 홈을 연다
  → 앱 서버가 {앱 학생번호, 만료 5분}에 서명(APP_HOME_LINK_SECRET)
- → 앱 홈: 맨 위 「오늘 과제」(지금 그대로) → 그 아래 iframe(러닝노트 상자 · 접힘 요약)
+ → 앱 홈: 맨 위 「오늘 과제」(지금 그대로) → 그 아래 iframe(러닝노트 상자)
      https://marathonstudy.github.io/marathon-hub/me/?app=<서명값>&embed=app&compact=1
- → 러닝노트가 서명을 확인받고 접힌 상태(보라 캐릭터 카드 · 이번 주 칸 · 오늘 과제 → · 펼치기)를 그린다
+ → 러닝노트가 서명을 확인받고 펼친 상태(러닝노트 전체 · 탭 · 오른쪽 위 작은 「접기 ▴」)를 그린다 (20261217d)
+     학생이 이 폰에서 「접기」를 눌러 두었으면 다음에도 접힌 상태(보라 캐릭터 카드 · 이번 주 칸 · 오늘 과제 → · 펼치기)로
  → 다 뜨면 postMessage { type: 'hub-home-ready', height }  → 앱이 상자를 보여 주고 높이를 맞춘다
- → 펼치기 · 접기 · 탭 바꿈으로 높이가 바뀌면 { type: 'hub-home-height', height }
+ → 펼치기 · 접기 · 탭 바꿈으로 높이가 바뀌면 { type: 'hub-home-height', height } (0.12초씩 묶어서)
+ → 학생이 러닝노트 탭을 바꾸면 { type: 'hub-home-scroll' } → 앱이 상자 맨 위가 보이게 스크롤 (20261217d · 안 해도 문제없음)
  → 「오늘」 · ✕(안 낸 날) 칸이나 「오늘 과제 →」를 누르면 { type: 'hub-home-go', to: 'homework', date } → 앱이 과제 화면으로 이동
  → 실패면 { type: 'hub-home-fail' } · 3초 안에 ready 가 없으면 앱이 상자를 숨긴다
 ```
@@ -88,7 +90,9 @@ module.exports = { hubHomeUrl };
 - `sandbox` 를 쓰면 `allow-scripts allow-same-origin allow-popups` 가 필요합니다(안 쓰는 것을 권장).
 - `referrerpolicy` 는 `no-referrer` 로 하지 마세요(허브가 부모 주소를 확인하는 데 씁니다).
 - **자리: 홈의 기존 「오늘 과제」 부분은 맨 위 그대로 두고, 러닝노트 상자는 그 바로 아래**에 `compact=1` 로 넣습니다. 그 아래가 나머지 기존 홈(오늘의 문장 · 진도 · 정답률)입니다.
-- 접힌 상태는 러닝노트 보라 캐릭터 카드 · 이번 주 7칸 · 「오늘 과제 →」 + 「펼치기」입니다(폰에서 높이 약 200~250px). 학생이 「펼치기」를 누르면 러닝노트 전체(탭 포함)로 커지고 `hub-home-height` 가 옵니다.
+- 20261217d — 처음에는 **펼친 상태**(러닝노트 전체 · 탭 · 오른쪽 위 작은 「접기 ▴」)로 열립니다. 상자 바깥 배경은 투명 · 러닝노트 머리글 없음 · 좌우 여백 0 이라 **iframe 폭 = 앱 카드 폭**으로 두면 됩니다(앱 화면 좌우 여백 20px 안쪽).
+- 학생이 「접기」를 누르면 보라 캐릭터 카드 · 이번 주 7칸 · 「오늘 과제 →」 + 「펼치기」(폰에서 높이 약 140~260px)로 작아지고, 그 상태를 그 폰에 기억합니다(다음에 홈을 열어도 접힘). 「펼치기」를 누르면 다시 전체로 커집니다. 높이가 바뀔 때마다 `hub-home-height` 가 옵니다.
+- 펼친 높이는 탭마다 다릅니다(가짜 학생 기준 폰 360px 폭: 홈 약 950~2,150px · 기록 · 레포트 탭은 3,500px 안팎). 앱은 받은 높이를 그대로 iframe 높이로 둡니다(상자 안 스크롤 없음).
 
 ## 4. postMessage (러닝노트 → 앱)
 
@@ -98,6 +102,9 @@ module.exports = { hubHomeUrl };
 | `hub-home-height` | 그 뒤 높이가 바뀔 때마다(탭 바꿈 등) | `{ type, height }` |
 | `hub-home-fail` | 서명 틀림 · 만료 · 이미 쓴 주소 · 연결된 학생 없음 · 15초 안에 못 뜸 | `{ type }` (다른 값 없음) |
 | `hub-home-go` | 학생이 이번 주 칸의 「오늘」 · ✕(아직 안 낸 날)이나 「오늘 과제 →」를 누름 | `{ type, to: 'homework', date: 'YYYY-MM-DD' }` |
+| `hub-home-scroll` (20261217d) | 학생이 펼친 상자 안에서 탭(홈 · 달력 · 기록 · 분석 · 배지 / 현강: 홈 · 레포트 · 과제 …)이나 홈 바로가기 카드를 눌러 화면이 바뀜 | `{ type }` (다른 값 없음) — 앱은 **상자 맨 위가 화면에 보이게** 스크롤. 처리하지 않아도 아무 문제 없음 |
+
+- 높이 메시지는 0.12초씩 묶어서 보내고(2px 넘게 바뀔 때만), 탭을 누른 직후 0.7초 동안은 줄어들지 않게 보냅니다 — 새 탭이 그려지는 동안 상자가 짧아졌다 길어지며 화면이 튀지 않게. 앱은 높이를 받는 대로 그대로 맞추면 됩니다.
 
 - 러닝노트는 메시지를 **https://marathonstudy.com · https://www.marathonstudy.com · https://*.replit.dev** 에만 보냅니다. 다른 주소에 올리면 아무것도 오지 않습니다.
 - 앱은 받을 때 반드시 보낸 곳을 확인합니다.
@@ -117,6 +124,10 @@ function mountHubHome(iframe, box) {
       box.hidden = true; window.removeEventListener('message', onMsg);
     } else if (d.type === 'hub-home-go' && d.to === 'homework' && /^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) {
       goHomework(d.date);                                   // 아래 「과제로 가기」 규칙
+    } else if (d.type === 'hub-home-scroll' && ready) {     // 20261217d — 탭을 바꾸면 상자 맨 위가 보이게
+      const top = box.getBoundingClientRect().top;
+      const HEADER = 80;                                    // 앱 위쪽 막대 높이(앱에 맞게)
+      if (top < HEADER || top > window.innerHeight * 0.5) window.scrollBy({ top: top - HEADER - 8, behavior: 'smooth' });
     }
   };
   window.addEventListener('message', onMsg);
@@ -170,7 +181,7 @@ function goHomework(date) {
 
 1. 원장이 Supabase · Replit 에 같은 `APP_HOME_LINK_SECRET` 을 넣는다.
 2. `hub_home_embed` = `{"mode":"test","testUserIds":[시험 계정 번호]}`.
-3. 시험 계정으로 앱 홈 → 맨 위 「오늘 과제」 아래에 접힌 요약이 뜨는지 · 「오늘」 · ✕ · 「오늘 과제 →」가 과제 화면(못 찾으면 숙제 탭)으로 가는지 · 「펼치기」로 탭(홈 · 달력 · 기록 · 분석 · 배지)이 눌리는지 · 앱 아래 메뉴와 안 겹치는지.
+3. 시험 계정으로 앱 홈 → 맨 위 「오늘 과제」 아래에 펼친 러닝노트(탭 포함)가 뜨는지 · 탭을 바꾸면 상자 맨 위로 스크롤되는지(hub-home-scroll) · 「접기 ▴」→ 접힌 요약 · 앱을 다시 열어도 접힌 채인지 · 「오늘」 · ✕ · 「오늘 과제 →」가 과제 화면(못 찾으면 숙제 탭)으로 가는지 · 앱 아래 메뉴와 안 겹치는지.
 4. 앱 주소를 그대로 새로고침 → 새 주소가 만들어져야 정상(같은 주소 재사용이면 fail → 상자 숨김).
 5. 이상 없으면 `classes` → `all`.
 

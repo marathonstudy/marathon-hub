@@ -170,7 +170,7 @@
     var role = c.role ? (c.role === 'student' ? '학생용' : '학부모용') : '';
     var E = endOf();
     if (E) return '<section class="gm-hero gm-hero--end" id="gmHero" aria-label="' + esc((st.name || '') + ' 학생 카드') + '">' +       /* 끝난 반 — 「🏁 반 완주 기록 · 기간」 · 낸 날 · 배지 (마라톤 N일째 · 연속 없음 · 20261216c) */
-      '<img class="gm-hero__ava" src="' + esc(base + 'maratoni.png') + '" alt="마라토니" width="84" height="84">' +
+      '<img class="gm-hero__ava" src="' + esc(base + 'maratoni-s.png') + '" alt="마라토니" width="84" height="84">' +   /* 카드용 작은 그림 256px · 10KB (20261217d · 원본 512px 134KB) */
       '<div class="gm-hero__t">' +
         '<p class="gm-hero__k">' + esc([role, E.name].filter(Boolean).join(' · ')) + '</p>' +
         '<b class="gm-hero__n">' + esc(st.name || '') + '</b>' +
@@ -180,7 +180,7 @@
       (global.HubShare && !c.preview ? '<span class="gm-hero__sh">' + HubShare.btnHtml('home') + '</span>' : '') +
     '</section>';
     return '<section class="gm-hero" id="gmHero" aria-label="' + esc((st.name || '') + ' 학생 카드') + '">' +
-      '<img class="gm-hero__ava" src="' + esc(base + 'maratoni.png') + '" alt="마라토니" width="84" height="84">' +
+      '<img class="gm-hero__ava" src="' + esc(base + 'maratoni-s.png') + '" alt="마라토니" width="84" height="84">' +
       '<div class="gm-hero__t">' +
         '<p class="gm-hero__k">' + esc([role, clsName()].filter(Boolean).join(' · ')) + '</p>' +
         '<b class="gm-hero__n">' + esc(st.name || '') + '</b>' +
@@ -195,7 +195,7 @@
     var c = H.ctx, st = c.student || {}, lv = H.g ? H.g.level : G().levelOf(0);
     var role = c.role ? (c.role === 'student' ? '학생용' : '학부모용') : '';
     return '<section class="gm-hero gm-hero--year" id="gmHero" aria-label="' + esc((st.name || '') + ' 학생 카드') + '">' +
-      '<img class="gm-hero__ava" src="' + esc((c.base || '../assets/chars/') + 'maratoni.png') + '" alt="마라토니" width="84" height="84">' +
+      '<img class="gm-hero__ava" src="' + esc((c.base || '../assets/chars/') + 'maratoni-s.png') + '" alt="마라토니" width="84" height="84">' +
       '<div class="gm-hero__t">' +
         '<p class="gm-hero__k">' + esc([role, label].filter(Boolean).join(' · ')) + '</p>' +
         '<b class="gm-hero__n">' + esc(st.name || '') + '</b>' +
@@ -247,6 +247,15 @@
     var t = document.getElementById('hubBadgeTop');
     if (t) t.innerHTML = '<div class="gm-home gm-side">' + profileHtml(true) + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div></div>';
     paintBadge(); paintFinish(); paintAbility(); paintAnalysis();
+    dot();
+  }
+  /* 20261217d — 앱 상자(?app=…&embed=app)에서는 분석 · 배지 탭을 볼 때만 그린다(홈을 다시 그릴 때마다 미리 그리지 않음 · 탭을 누르면 hub.js select 가 paintSide)
+     빨간 점(새 완주증 · 배지)은 그대로 — 완주증 목록만 세고(화면 칸 없음) 점만 · 개인 링크는 예전처럼 늘 그림 */
+  function sideLater() {
+    var embed = !!(global.AppHome && global.AppHome.embed);
+    var a = document.getElementById('panelAna'), b = document.getElementById('panelBest');
+    if (!embed || (a && !a.hidden) || (b && !b.hidden)) { paintSide(); return; }
+    if (global.FinishHub && H && H.data) { try { FinishHub.mount(null, null, H); } catch (e) { /* 점만 못 셈 */ } }
     dot();
   }
   /* 배지 탭 빨간 점 — 새 완주증(아직 안 본 것) · 배지 수가 지난번 배지 탭을 열었을 때보다 늘면 · 배지 탭을 열면 꺼짐 */
@@ -480,7 +489,7 @@
       if (mbIn) { var sl = document.getElementById('gmModeSlot'); if (sl) sl.appendChild(mb); }
       if (H.ctx.placeMode) H.ctx.placeMode();
       if (H.ctx.afterPaint) H.ctx.afterPaint(H.host);
-      paintSide();
+      sideLater();
       var hb = document.getElementById('hubBar');
       if (hb) { hb.innerHTML = barHtml(); hb.hidden = false; }
       return;

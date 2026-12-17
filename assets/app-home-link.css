@@ -80,3 +80,26 @@ html.hub-embed .ah-pill { appearance: none; border: 0; font: inherit; font-size:
 html.hub-embed .ah-sum__hero .gm-hero > .ah-pill { position: absolute; right: 10px; bottom: 10px; }
 html.hub-embed.hub-compact .ah-sum__row .ah-sum__fold, html.hub-embed.hub-compact .ah-sum__row--nogo { display: none !important; }
 html.hub-embed .ah-sum__empty { margin: -6px 2px 0; font-size: 12px; line-height: 1.4; color: #8A8A99; }
+
+/* ---------- 20261217d — 앱 디자인 통일(app-look.css 공통) + 앱 상자만 ----------
+   바깥 연보라 배경 없음(투명) · 위쪽 머리글(큰 보라 머리 · 얇은 상단 바) 없음 · 좌우 여백 0(앱 카드 폭과 같게)
+   처음부터 펼침 — 오른쪽 위 작은 「접기 ▴」 알약만 · 접으면 캐릭터 카드 + 이번 주 칸 + 오늘 과제 + 펼치기 */
+html.hub-embed, html.hub-embed body { background: transparent !important; background-image: none !important; }
+html.hub-embed body { padding: 0 !important; margin: 0 !important; border-radius: 0 !important; min-height: 0 !important; }
+html.hub-embed .container, html.hub-embed body.hub-on-home .container, html.hub-embed body.hub-bar-on:not(.hub-on-home) .container { padding: 0 !important; margin: 0 !important; max-width: none; }
+html.hub-embed .hub-head, html.hub-embed .hub-bar { display: none !important; }
+/* 탭 — 앱 「종합 / 할일」 판처럼: 흰 판 · 모서리 18 · 안쪽 4 · 선택 칸만 보라(모서리 12) */
+html.hub-embed .hub-tabs, html.hub-embed body.hub-lite .hub-tabs {
+  position: static !important; margin: 0 0 12px !important; padding: 4px !important; gap: 2px !important; border-radius: 18px !important;
+  background: #fff !important; box-shadow: none !important; }
+html.hub-embed .hub-tabs .hub-tab { min-height: 58px; }
+html.hub-embed .card, html.hub-embed .gm-go, html.hub-embed .gm-hero, html.hub-embed .gm-profile { box-shadow: none; }   /* iframe 가장자리에서 잘리는 그림자 대신 흰 판만 */
+/* 펼친 상태 「접기 ▴」 — 오른쪽 위 작은 알약 한 줄 */
+html.hub-embed.hub-fold:not(.hub-compact) .ah-sum { margin: 0 0 6px; padding: 0; min-height: 0; }
+html.hub-embed .ah-sum__fold { margin-left: auto; padding: 5px 12px; min-height: 30px; border-radius: 20px; background: #fff; color: #7858FE; font-size: 12.5px; font-weight: 600; }
+/* 접힌 상태 — 흰 판(모서리 18) 하나에 캐릭터 카드 · 이번 주 칸 · 오늘 과제 → */
+html.hub-embed.hub-compact .ah-sum { padding: 12px; border-radius: 18px; background: #fff; }
+html.hub-embed .ah-sum__hero .gm-hero { border-radius: 14px; }
+html.hub-embed .ah-c { border-radius: 10px; }
+html.hub-embed .ah-sum__go { border-radius: 14px; font-size: 14px; font-weight: 600; min-height: 40px; padding: 9px 14px; }
+html.hub-embed .ah-pill { font-weight: 600; border-radius: 20px; box-shadow: none; background: rgba(255, 255, 255, .22); }

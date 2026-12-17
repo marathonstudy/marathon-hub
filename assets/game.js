@@ -193,7 +193,7 @@
     var c = charOf(p.char), fr = item('frame', p.frame) || ITEMS.frame[0], pr = PROP_SVG[p.prop] || '';
     var size = o.size || 96;
     var ava = '<span class="gm-ava' + (c.mascot ? ' gm-ava--mascot' : '') + (o.cls ? ' ' + o.cls : '') + '" style="--gm-ring:' + fr.color + ';width:' + size + 'px;height:' + size + 'px" data-gm-char="' + escA(c.id) + '">' +
-      '<img class="gm-ava__img" src="' + escA(global.Game.charSrc(c.id, o.base)) + '" alt="' + escA(o.label || c.name) + '" width="' + size + '" height="' + size + '" draggable="false">' +
+      '<img class="gm-ava__img" src="' + escA(global.Game.charSrc(c.id, o.base)) + '" alt="' + escA(o.label || c.name) + '" width="' + size + '" height="' + size + '" draggable="false" loading="lazy">' +   /* 숨은 칸(앱 상자 머리 막대 등)은 안 받음 (20261217d) */
       (pr && !c.mascot ? '<svg class="gm-ava__prop" viewBox="0 0 200 200" aria-hidden="true" data-gm-prop="' + escA(p.prop) + '">' + pr + '</svg>' : '') +
     '</span>';
     /* 마스코트(진짜 그림)는 소품을 그림 위에 겹치지 않고 테두리 오른쪽 아래 작은 배지로 */

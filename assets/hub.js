@@ -41,6 +41,9 @@
 
   function rpc(name, args) {
     if (PV) return PV.rpc(name, args || {});
+    /* 앱 상자 미리 부른 것 (me/index.html 머리 · 20261217d) — 같은 코드 · 인자 p_code 하나일 때만 한 번 꺼내 쓰고 버림 */
+    var pre = global.__ahPre;
+    if (pre && args && args.p_code === pre.code && Object.keys(args).length === 1 && pre.m[name]) { var pp = pre.m[name]; delete pre.m[name]; return pp; }
     return fetch(CFG.supabase.url + '/rest/v1/rpc/' + name, {
       method: 'POST',
       headers: { 'apikey': CFG.supabase.key, 'Content-Type': 'application/json' },
@@ -273,13 +276,13 @@
     if (list.length > 1) {
       html += '<div class="card"><h2 class="card-title">🗂️ 지난 공지<span class="card-note">' +
               (list.length - 1) + '개</span></h2><div class="nt-archive">' +
-              list.slice(1).map(function (n, i) {
+              moreList(list.slice(1).map(function (n, i) {
                 return '<details class="nt-past" data-i="' + (i + 1) + '">' +
                          '<summary><span class="nt-past__week num">' + esc(weekLabel(n)) + '</span>' +
                          '<span class="nt-past__title">' + md(n.title || '') + '</span></summary>' +
                          '<div class="nt-past__body"></div>' +
                        '</details>';
-              }).join('') + '</div></div>';
+              })) + '</div></div>';
     }
     return html;
   }
@@ -313,6 +316,22 @@
   }
   document.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('[data-mgv-all]') && global.HubMogo) HubMogo.open();
+  });
+  /* 목록 「더 보기」 (20261217d) — 지난 레포트 · 지난 공지가 많아도 최근 MORE_N 개만 먼저 · 나머지는 눌러서 */
+  var MORE_N = 5;
+  function moreList(items, li) {
+    items = items.filter(Boolean);
+    if (items.length <= MORE_N) return items.join('');
+    var btn = '<button type="button" class="hub-more" data-more>' + (items.length - MORE_N) + '개 더 보기</button>';
+    return items.map(function (h, i) { return i < MORE_N ? h : h.replace(/^<(\w+)/, '<$1 hidden data-more-i'); }).join('') +
+      (li ? '<li class="hub-more-li">' + btn + '</li>' : btn);
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-more]');
+    if (!b) return;
+    var box = b.closest('ul, .nt-archive');
+    if (box) Array.prototype.forEach.call(box.querySelectorAll('[data-more-i]'), function (x) { x.hidden = false; x.removeAttribute('data-more-i'); });
+    (b.closest('.hub-more-li') || b).remove();
   });
   var PART_NAME = { full: '수업 전체', '1': '1차시', '2': '2차시', makeup: '보강' };
   var PART_ORDER = { full: 0, '1': 1, '2': 2, makeup: 3 };
@@ -1381,10 +1400,10 @@
       (String(latest.title || '').trim() ? '<p class="nt-title">' + md(latest.title) + '</p>' : '') +
       noticeBodyHtml(latest) +
       (items.length > 1 ? '<details class="tw-pastnotice"><summary>지난 공지 ' + (items.length - 1) + '개</summary><div class="nt-archive">' +
-        items.slice(1).map(function (n, i) {
+        moreList(items.slice(1).map(function (n, i) {
           return '<details class="nt-past" data-i="' + (i + 1) + '"><summary><span class="nt-past__week num">' + esc(weekLabel(n)) + '</span>' +
                  '<span class="nt-past__title">' + md(n.title || '') + '</span></summary><div class="nt-past__body"></div></details>';
-        }).join('') + '</div></details>' : '') +
+        })) + '</div></details>' : '') +
     '</div>';
   }
   /* 지난 레포트 — 그 수업 주의 공지만 */
@@ -1847,7 +1866,8 @@
       /* 레포트 — 새 레포트 알림 빨간 점은 탭을 눌러 볼 때까지 */
       var reports = d.reports || [];
       renderReportList(h.code, reports, d.draft || null);
-      loadBadges(h.code);
+      if (RP.later) { var trendLater = RP.later; RP.later = function () { trendLater(); loadBadges(h.code); }; }   /* 앱 상자 — 레포트 탭 열 때 (20261217d) */
+      else loadBadges(h.code);
       if (reports.length) $('#tabReport').classList.add('has-new');
 
       /* 탭 다섯 개는 모든 학생에게 — [레포트][수업 영상][과제 상세][내 필기][모의고사] (20261109c)
@@ -2248,6 +2268,7 @@
           pa.hidden = which !== 'award';
           if (which === 'award') { $('#panelReport').hidden = true; $('#tabReport').setAttribute('aria-selected', 'true'); }
         }
+        if (which === 'report' && RP.later) { var rl = RP.later; RP.later = null; rl(); }   /* 앱 상자 — 누적 추이 · 내 배지 (20261217d) */
         if (which === 'app') openApp();
         if (which === 'run') openRun();
         if (which === 'best') openBest();
@@ -2519,10 +2540,10 @@
         /* 지난 레포트 목록(주차별 · 최신 먼저) — 레포트 탭 아래 (20261110b) */
         (reports.filter(function (r) { return !r.draft; }).length > 1
           ? '<div class="card rp-past" id="rpPast"><h2 class="card-title">🗂️ 지난 레포트<span class="card-note">' + reports.filter(function (r) { return !r.draft; }).length + '편</span></h2>' +
-              '<ul class="rp-list">' + reports.map(function (r, i) {
+              '<ul class="rp-list">' + moreList(reports.map(function (r, i) {
                 if (r.draft) return '';
                 return '<li><button type="button" class="rp-item" data-i="' + i + '"><span class="rp-item__week num">' + esc(reportLabel(r)) + '</span><span class="rp-item__label">레포트</span><span class="rp-item__go" aria-hidden="true">›</span></button></li>';
-              }).join('') + '</ul></div>'
+              }), true) + '</ul></div>'
           : '') +
       '</div>' +
       /* 「🏅 내 배지」 — 레포트 아래 · 접어 둠 · 옆에 작게 「⭐ 주간 n · 🏅 월간 n」 (078 · 20261108j → 20261109c → 20261110g) */
@@ -2538,20 +2559,22 @@
         (reports.length
           ? '<div class="card" id="reportListCard">' +
               '<h2 class="card-title">🗓️ 수업 레포트<span class="card-note">' + reports.length + '편</span></h2>' +
-              '<ul class="rp-list">' + reports.map(function (r, i) {
+              '<ul class="rp-list">' + moreList(reports.map(function (r, i) {
                 return '<li><button type="button" class="rp-item' + (r.draft ? ' rp-item--draft' : '') + '" data-i="' + i + '">' +
                          '<span class="rp-item__week num">' + esc(reportLabel(r)) + '</span>' +
                          '<span class="rp-item__label">' + (r.draft ? '공개하면 이렇게 보입니다 (미리보기)' : '레포트')     /* 「10/15(목) 수업 레포트」 — 「수업 수업 레포트」로 겹치지 않게 (20261030b) */ + '</span>' +
                          (i === RP.latest ? '<span class="rp-item__new">NEW</span>' : '') +
                          '<span class="rp-item__go" aria-hidden="true">›</span>' +
                        '</button></li>';
-              }).join('') + '</ul>' +
+              }), true) + '</ul>' +
             '</div>'
           : '') +
       '</div>' +
       kakaoNoteHtml() + homeGuideHtml();
 
-    loadTrend(code);
+    /* 앱 상자(?app=…&embed=app)는 레포트 탭을 처음 열 때 (20261217d · 가벼움) — 개인 링크는 예전처럼 바로 */
+    if (global.AppHome && global.AppHome.embed) RP.later = function () { loadTrend(code); };
+    else loadTrend(code);
     /* 확정된 복습 노트가 있으면 위 줄에 「복습 노트 모음」 */
     if (global.ReviewNote) notesOf(code).then(function (l) { if (l.length && RP.cur !== -1 && !document.querySelector('[data-rw-notes]')) drawReportNav(RP.cur); });
     bindArchive(host, noticeItems());

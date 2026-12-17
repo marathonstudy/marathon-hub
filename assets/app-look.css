@@ -1,0 +1,128 @@
+@charset "utf-8";
+/* ============================================================
+   app-look.css — 러닝노트(/me) 겉모양을 마라톤 앱 학생 홈과 같게 (20261217d)
+   개인 링크 · 앱 상자(?app=…&embed=app) 둘 다 · /me 에서만 읽는다(코치룸 레포트 미리보기 · 결산 생성기는 그대로)
+   숫자 · 문구 · 기능은 그대로 — 색 · 모서리 · 그림자 · 글씨 굵기 · 간격 · 탭 아이콘만
+
+   앱 값 (앱 원본 사본 2026-11-27 · 읽기만 · Dashboard.tsx · DashboardStatsSection.tsx · index.css)
+     주 보라 #7858FE · 화면 바탕 #FDFDFF · 카드 흰 바탕 · 모서리 18(작은 칸 10 · 버튼 14 · 알약 선택 칸 12) · 그림자 0 2px 10px rgba(0,0,0,.05)
+     글꼴 Pretendard · 글자 사이 -0.025em · 제목 18/600 · 구역 제목 16/600 · 본문 14/500 · 라벨 12 · 숫자 14/600
+     통계 아이콘 36px 연한 색 동그라미(#E7EDFF · #DCFAF8 …) · 카드 사이 12px · 화면 좌우 20px
+   ============================================================ */
+
+:root {
+  --app-p: #7858FE;            /* 앱 주 보라 */
+  --app-p-soft: #F3F1FF;       /* 앱 연보라 띠 */
+  --app-ink: #111111;          /* 제목 */
+  --app-ink2: #212121;         /* 숫자 · 굵은 본문 */
+  --app-ink3: #505050;         /* 설명 */
+  --app-dim: #737380;          /* 흐린 글 (앱 #999 — 흰 바탕 글자 대비 4.5:1 넘게 · 4.7:1) */
+  --app-shadow: 0 2px 10px rgba(0, 0, 0, .05);
+
+  /* report.css 변수 — /me 안에서만 앱 값으로 (진한 보라 그라데이션 → 앱 보라 거의 단색) */
+  --grad-strong: linear-gradient(135deg, #7F61FE 0%, #7253F6 100%);
+  --grad-bar: linear-gradient(90deg, #9C86FF, #7858FE);
+  --ink: #333333;
+  --ink-deep: #212121;
+  --ink-mid: #333333;
+  --ink-light: #737380;
+  --card-radius: 18px;
+  --card-shadow: 0 2px 10px rgba(0, 0, 0, .05);
+}
+
+body { font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; letter-spacing: -0.025em; }
+@media (max-width: 720px) { body { padding-left: 20px; padding-right: 20px; } }
+
+/* ---------- 카드 — 흰 바탕 · 모서리 18 · 아주 옅은 그림자 · 안쪽 20 · 사이 12 ---------- */
+.card, body.hub-bar-on #panelReport .card, body.hub-bar-on #panelApp .card, body.hub-bar-on #panelVideo .card, body.hub-bar-on #panelPhoto .card, body.hub-bar-on #panelMogo .card {
+  background: #fff; border-radius: 18px; box-shadow: var(--app-shadow); padding: 18px 20px; margin-bottom: 12px; }
+.card-title, body.hub-bar-on #panelReport .card-title, body.hub-bar-on #panelApp .card-title, body.hub-bar-on #panelVideo .card-title, body.hub-bar-on #panelPhoto .card-title, body.hub-bar-on #panelMogo .card-title {
+  font-size: 16px; font-weight: 600; color: var(--app-ink); }
+.card-note { font-weight: 500; color: var(--app-dim); }
+.gm-h { font-size: 16px; font-weight: 600; color: var(--app-ink); }
+.gm-home--lite, .gm-side, .gm-home { gap: 12px; }
+.gm-go, .gm-card { border-radius: 18px; }
+
+/* ---------- 머리 · 얇은 상단 바 (개인 링크) — 앱 보라 거의 단색 · 그림자 옅게 ---------- */
+.hub-head { border-radius: 18px; box-shadow: 0 4px 14px rgba(120, 88, 254, .18); }
+.hub-head__name { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.hub-head__brand { font-weight: 600; }
+.hub-bar__in { background: linear-gradient(120deg, #7F61FE, #7253F6); box-shadow: 0 4px 14px rgba(120, 88, 254, .18); border-radius: 18px; }
+.hub-bar__n { font-weight: 700; }
+.hub-bar__lv { font-weight: 600; color: #FFE08A; }
+
+/* ---------- 학생 카드(캐릭터 카드) — 앱 보라 거의 단색 · 빛 무늬 아주 약하게 ---------- */
+.gm-hero { background: linear-gradient(135deg, #8065FE 0%, #7253F6 100%); box-shadow: 0 4px 14px rgba(120, 88, 254, .18); border-radius: 18px; }
+.gm-hero::after { background: rgba(255, 255, 255, .06); }
+.gm-hero__k { font-weight: 500; opacity: .9; }
+.gm-hero__n { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.gm-hero__l { font-weight: 600; }
+.gm-hero__c span, .gm-hero__c .gm-hero__tag { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 20px; background: rgba(255, 255, 255, .2); box-shadow: none; }
+.gm-hero__c .gm-hero__tag { background: rgba(255, 224, 138, .26); }
+/* 현강 · 예전 게임 카드(프로필) — 진한 3단 그라데이션 · 격자 → 앱 보라 거의 단색 */
+.gm-profile { background: radial-gradient(circle at 88% 6%, rgba(255, 255, 255, .10), transparent 38%), linear-gradient(135deg, #8065FE 0%, #7253F6 100%);
+  box-shadow: 0 4px 14px rgba(120, 88, 254, .18); border-radius: 18px; }
+.gm-name { font-size: 20px; font-weight: 700; }
+.gm-lv { font-size: 13px; font-weight: 700; box-shadow: none; }
+.gm-xp__t b, .gm-stat__n { font-weight: 700; }
+.gm-brand__role { font-weight: 600; }
+.gm-ava { box-shadow: 0 0 0 3px rgba(255, 255, 255, .55), 0 2px 8px rgba(0, 0, 0, .12); }
+
+/* ---------- 글씨 — 지나치게 굵고 큰 제목을 앱 단계로(제목 600~700 · 숫자 600~700) ---------- */
+.ocw-t { font-weight: 600; }
+.rw-one .rw-now { font-weight: 600; }
+.gm-quest__sum b, .gm-day b { font-weight: 700; }
+.rp-item__week { font-size: 15px; font-weight: 600; }
+.ap-stat__v { font-weight: 700; }
+.vd-title, .ph-title { font-weight: 700; }
+
+/* ---------- 바로가기 카드 — 테두리 · 두꺼운 아래 선 없이 앱 카드처럼 · 아이콘은 연한 색 동그라미 + 선 아이콘 ---------- */
+.gm-go { border: 0; border-bottom-width: 0; box-shadow: var(--app-shadow); padding: 14px 14px 12px; }
+.gm-go:active { border-bottom-width: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, .06); }
+.gm-go__t { font-size: 14px; font-weight: 600; color: var(--app-ink); }
+.gm-go__d { font-weight: 500; color: var(--app-ink3); }
+.gm-go__arr { background: var(--app-p-soft); color: var(--app-p); font-weight: 600; }
+.gm-go__b, .gm-go--bdg .gm-go__b { background: var(--app-p); border-radius: 12px; font-weight: 600; }
+.gm-go__i { font-size: 0; line-height: 0; width: 36px; height: 36px; border-radius: 50%; margin-bottom: 4px;
+  background: var(--ic-bg, var(--app-p-soft)) var(--ic) center / 20px 20px no-repeat; }
+.gm-go--cal   { --ic-bg: #E7EDFF; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23396AFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='2.5'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4'/%3E%3C/svg%3E"); }
+.gm-go--ana   { --ic-bg: #E3F8EE; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322A866' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h16'/%3E%3Cpath d='m5 15 4.5-4.5 3.5 3L19 7.5'/%3E%3Cpath d='M15 7.5h4v4'/%3E%3C/svg%3E"); }
+.gm-go--bdg   { --ic-bg: #FFF4E5; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F0A020' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='14.5' r='5.5'/%3E%3Cpath d='M8.6 10.2 6 3h4l2 4.5L14 3h4l-2.6 7.2'/%3E%3C/svg%3E"); }
+.gm-go--trace { --ic-bg: #F3F1FF; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237858FE' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='m13.5 6.5 4 4'/%3E%3C/svg%3E"); }
+
+/* ---------- 알약 · 버튼 — 앱 모양(주 버튼: 보라 · 모서리 14 · 600 / 작은 알약: 흰 판 · 모서리 20) ---------- */
+.hub-btn { border-radius: 14px; font-weight: 600; }
+.rw-trend, .rw-notes { border-radius: 20px; font-weight: 600; }
+.gm-new, .rp-item__new { font-weight: 600; border-radius: 20px; }
+.hub-more { appearance: none; display: block; width: 100%; margin: 8px 0 0; padding: 10px 12px; border: 0; border-radius: 14px; background: var(--app-p-soft);
+  color: var(--app-p); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }   /* 「더 보기」 (지난 레포트 · 지난 공지 · 20261217d) */
+
+/* ---------- 탭 — 이모지 대신 연한 색 동그라미 + 선 아이콘(SVG) · 고정 글자(「JUL 17」 등) 없음 · 선택 탭은 보라 바탕 흰 글씨 ---------- */
+.hub-tab { font-weight: 500; color: var(--app-dim); }   /* 앱 #999 는 흰 바탕 대비 2.8:1 이라 조금 진하게 */
+.hub-tab[aria-selected="true"], body.hub-lite .hub-tabs .hub-tab[aria-selected="true"] { background: var(--app-p); color: #fff; font-weight: 600; box-shadow: none; border-radius: 12px; }
+body.hub-lite .hub-tabs .hub-tab { color: var(--app-dim); font-weight: 500; }
+@media (max-width: 720px) {
+  .hub-tabs, body.hub-lite .hub-tabs { background: #fff; box-shadow: 0 -4px 10px rgba(0, 0, 0, .04); padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)); gap: 4px; border-radius: 18px 18px 0 0; }
+  .hub-tabs .hub-tab, .hub-tabs--many .hub-tab, .hub-tabs--six .hub-tab, body.hub-lite .hub-tabs .hub-tab {
+    min-height: 60px; padding: 6px 1px 5px; font-size: 11.5px; font-weight: 500; letter-spacing: -0.03em; border-radius: 12px; overflow: visible; }
+  .hub-tabs .hub-tab[aria-selected="true"], body.hub-lite .hub-tabs .hub-tab[aria-selected="true"] { font-weight: 600; }
+  .hub-tabs .hub-tab[data-i]::before, body.hub-lite .hub-tabs .hub-tab[data-i]::before {
+    content: ''; display: block; width: 30px; height: 30px; margin: 0 auto 3px; border-radius: 50%;
+    background: var(--ti-bg, var(--app-p-soft)) var(--ti) center / 17px 17px no-repeat; font-size: 0; line-height: 0; filter: none; }
+  .hub-tabs .hub-tab[aria-selected="true"][data-i]::before, body.hub-lite .hub-tabs .hub-tab[aria-selected="true"][data-i]::before {
+    background-color: rgba(255, 255, 255, .2); filter: brightness(0) invert(1); }   /* 선택 탭 — 흰 선 아이콘 · 흰 반투명 동그라미 */
+  .hub-tab.has-new::after, body.hub-lite .hub-tab.has-new::after { top: 4px; right: calc(50% - 19px); width: 8px; height: 8px; background: #E5484D; box-shadow: 0 0 0 2px #fff; }
+  body, body.hub-lite { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+}
+/* 탭 아이콘 — 아이콘 색은 앱 통계 동그라미 색(파랑 · 청록 · 초록 · 주황 · 보라) */
+#tabHome   { --ti-bg: #F3F1FF; --ti: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237858FE' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10.5 12 3.5l8.5 7'/%3E%3Cpath d='M5.5 9v11h13V9'/%3E%3Cpath d='M10 20v-5.5h4V20'/%3E%3C/svg%3E"); }
+#tabRun    { --ti-bg: #E7EDFF; --ti: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23396AFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='2.5'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4'/%3E%3C/svg%3E"); }
+#tabReport { --ti-bg: #E7EDFF; --ti: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23396AFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M9 13h6M9 17h6'/%3E%3C/svg%3E"); }
+#tabApp    { --ti-bg: #DCFAF8; --ti: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2310A99D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='4' width='14' height='17' rx='2.5'/%3E%3Cpath d='M9 3.5h6v2H9zM8.5 11l2 2 4-4M8.5 17h7'/%3E%3C/svg%3E"); }
+#tabAna    { --ti-bg: #E3F8EE; --ti: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322A866' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h16'/%3E%3Cpath d='m5 15 4.5-4.5 3.5 3L19 7.5'/%3E%3Cpath d='M15 7.5h4v4'/%3E%3C/svg%3E"); }
+#tabBest   { --ti-bg: #FFF4E5; --ti: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F0A020' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='14.5' r='5.5'/%3E%3Cpath d='M8.6 10.2 6 3h4l2 4.5L14 3h4l-2.6 7.2'/%3E%3C/svg%3E"); }
+#tabVideo  { --ti-bg: #E3F8EE; --ti: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322A866' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='3'/%3E%3Cpath d='m10.5 9.5 4 2.5-4 2.5z'/%3E%3C/svg%3E"); }
+#tabPhoto  { --ti-bg: #F3F1FF; --ti: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237858FE' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='m13.5 6.5 4 4'/%3E%3C/svg%3E"); }
+#tabMogo   { --ti-bg: #FFF4E5; --ti: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F0A020' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='m13.5 6.5 4 4'/%3E%3C/svg%3E"); }
+#tabBook   { --ti-bg: #DCFAF8; --ti: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2310A99D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5.5A2.5 2.5 0 0 1 7.5 3H19v14H7.5A2.5 2.5 0 0 0 5 19.5z'/%3E%3Cpath d='M5 19.5A2.5 2.5 0 0 0 7.5 22H19v-5'/%3E%3C/svg%3E"); }
+#tabInfo   { --ti-bg: #F3F1FF; --ti: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237858FE' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4.5 20.5c1-3.8 4.2-5.5 7.5-5.5s6.5 1.7 7.5 5.5'/%3E%3C/svg%3E"); }
