@@ -3258,6 +3258,7 @@ button.tdc-tc { appearance: none; font: inherit; font-size: 12.5px; font-weight:
 .td-appstamp { display: flex; justify-content: flex-end; align-items: center; gap: 2px; margin: -4px 0 6px; font-size: 12px; color: var(--ink-light); }
 .td-appstamp__b { appearance: none; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 700; color: #5A3FD0; cursor: pointer; padding: 2px; }
 .td-appstamp__b:disabled { color: var(--ink-light); cursor: default; }
+.td-applate { color: #B4231A; font-weight: 600; cursor: help; }   /* 앱 기록 갱신 늦음 n명 (20261217f · 작게 · 숫자만) */
 /* 휴대폰 「⋯」 — 컴퓨터에서는 버튼 그대로 */
 .tdc-more { display: none; position: relative; }
 .tdc-more > summary { list-style: none; min-width: 34px; padding-left: 6px; padding-right: 6px; font-weight: 800; }

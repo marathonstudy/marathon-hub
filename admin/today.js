@@ -455,26 +455,48 @@
   }
   /* 5분마다 — 「오늘」이 보일 때만 (다른 탭 · 숨긴 창이면 멈춤) */
   function todayVisible() { var p = $('#panel-today'); return !document.hidden && !$('#appRoot').hidden && !!p && !p.hidden; }
-  function autoRefresh() { if (STORE.on) paintStamp(); if (st.data && todayVisible() && !appMeta.busy && Date.now() - appMeta.at >= REFRESH_MS) loadApp(null, true, true); }
+  function autoRefresh() { lateTick(); if (STORE.on) paintStamp(); if (st.data && todayVisible() && !appMeta.busy && Date.now() - appMeta.at >= REFRESH_MS) loadApp(null, true, true); }
   setInterval(autoRefresh, 30000);
   document.addEventListener('visibilitychange', autoRefresh);
+
+  /* 앱 기록 갱신 늦음 (20261217f · migration-167 app_sync_late) — 지금 반 학생 중 6시간 넘게 앱 기록을 못 받은 수 · 5분마다 한 번 · 숫자만
+     자동 받기(5분 예약)가 30분 넘게 안 돌았거나 꺼져 있으면 「자동 받기 멈춤」 · 167 전이면 함수가 없어 아무것도 안 보임 */
+  var LATE = { at: 0, busy: false, v: null };
+  function lateTick() {
+    if (LATE.busy || Date.now() - LATE.at < REFRESH_MS || !todayVisible()) return;
+    LATE.busy = true;
+    Promise.resolve(sb().rpc('app_sync_late')).then(function (r) { LATE.v = r && !r.error && r.data && typeof r.data === 'object' ? r.data : null; },
+      function () { LATE.v = null; }).then(function () { LATE.busy = false; LATE.at = Date.now(); paintStamp(); });
+  }
+  function lateHtml() {
+    var v = LATE.v;
+    if (!v) return '';
+    var lc = v.last_cron ? Date.parse(v.last_cron) : NaN, stop = v.job === false || (isFinite(lc) && Date.now() - lc > 30 * 60000);
+    var n = +v.late6 || 0;
+    if (!n && !stop) return '';
+    var tip = '지금 반 학생 ' + (+v.cur || 0) + '명 중 6시간 넘게 앱 기록이 갱신되지 않은 학생 ' + n + '명 (24시간 넘음 ' + (+v.late24 || 0) + '명)' +
+              (v.last_cron ? ' · 마지막 자동 받기 ' + hhmm(v.last_cron) : '') + ' · 최근 1시간 자동 받기 ' + (+v.cron_1h || 0) + '번';
+    return '<span class="td-applate num" id="tdAppLate" title="' + esc(tip) + '"> · ' +
+      (n ? '앱 기록 갱신 늦음 ' + n + '명' : '') + (stop ? (n ? ' · ' : '') + '자동 받기 멈춤' : '') + '</span>';
+  }
 
   /* 반 카드 오른쪽 위 「과제 10:35 기준 · 새로고침」 */
   function stampHtml() { return '<div class="td-appstamp" id="tdAppStamp" aria-live="polite"></div>'; }
   function paintStamp() {
     var el = $('#tdAppStamp');
     if (!el) return;
+    lateTick();
     if (!liveList().length) { el.hidden = true; return; }
     el.hidden = false;
     if (STORE.on) {
       var old = storeOldest();
-      el.innerHTML = '<span class="td-appstamp__t num">' + (old ? '과제 기록 ' + agoText(old) + ' 기준' : '과제 기록 받기 전') + '</span>';
+      el.innerHTML = '<span class="td-appstamp__t num">' + (old ? '과제 기록 ' + agoText(old) + ' 기준' : '과제 기록 받기 전') + '</span>' + lateHtml();
       return;
     }
     var t = appMeta.shown ? new Date(appMeta.shown) : null;
     el.innerHTML = (appMeta.busy ? '<span class="td-appstamp__t">과제 받는 중…</span>'
       : '<span class="td-appstamp__t num">' + (t ? '과제 ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') + ' 기준' : '과제') + '</span>') +
-      ' · <button type="button" class="td-appstamp__b" data-app-refresh' + (appMeta.busy ? ' disabled' : '') + '>새로고침</button>';
+      ' · <button type="button" class="td-appstamp__b" data-app-refresh' + (appMeta.busy ? ' disabled' : '') + '>새로고침</button>' + lateHtml();
   }
 
   /* 반 카드 위 「과제 기록 불러오는 중 3/11」 (처음 받는 학생이 있을 때만 · 10초가 넘으면 「조금 오래 걸리고 있습니다」) */
