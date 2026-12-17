@@ -211,6 +211,15 @@
     if (H.loading || !H.data) return runHtml();                       /* 불러오는 중 · 실패 · 연결 안 됨 — 예전 안내 그대로 */
     return safe('front', function () { return '<div class="gm-sum" id="gmSum">' + H.ctx.front(H.data) + '</div>'; });
   }
+  /* 20261217g — 현강 홈 「이번 주」 칸 — 인강과 같은 칸(hub.js weekFrontHtml · ctx.front) · 불러오는 중 · 실패 · 연결 없음은 같은 모양의 작은 카드 */
+  function hyeonFront() {
+    var box = function (inner, alert) { return '<section class="gm-card gm-wk-wait" id="gmWkWait"' + (alert ? ' role="alert"' : '') + '><h2 class="gm-h">이번 주</h2>' + inner + '</section>'; };
+    if (H.loading) return box('<p class="gm-hint">과제 기록을 불러오는 중…</p>');
+    if (!H.data && H.ctx.appFail && H.ctx.appFail()) return box('<p class="gm-hint">잠시 후 다시 시도해 주세요</p><button type="button" class="gm-link" data-gm-retry>다시 시도</button>', true);
+    if (!H.data) return box(emptyNote(true) || '<p class="gm-hint">과제 기록이 연결되면 여기에 보여요</p>');
+    var f = H.ctx.front ? safe('front', function () { return H.ctx.front(H.data); }) : '';
+    return f ? '<div class="gm-sum" id="gmSum">' + f + '</div>' : box('<p class="gm-hint">이번 주 과제가 나오면 여기에 보여요</p>');
+  }
   function finInfo() {
     var F = global.FinishHub && FinishHub._state ? FinishHub._state() : null;
     return { n: F && F.list ? F.list.length : 0, fresh: global.FinishHub && FinishHub.fresh ? FinishHub.fresh(H) : null };
@@ -234,6 +243,19 @@
         '<span class="gm-go__i" aria-hidden="true">' + icon + '</span><b class="gm-go__t">' + t + '</b><span class="gm-go__d">' + esc(d) + '</span>' +
         '<span class="sr-only">' + btn + '</span></' + (attrs.href ? 'a' : 'button') + '>';
     };
+    /* 20261217g — 현강(인강 화면이 아닐 때): 같은 카드 규칙으로 현강 공지 · 주간 레포트 · 필기 올리기 · 모의고사 (홈 아래 줄 카드 · 「이번 주 퀘스트」 · 능력치 · 학습 분석은 내 정보 탭으로) */
+    if (!lite()) {
+      var r = c.latestReport ? c.latestReport() : null, mg = c.mogo ? c.mogo() : null, mr = mg && mg.reports && mg.reports[0];
+      var rNew = !!(r && store('mhub.seenrep.' + c.code) !== r.week_start);
+      var rT = r ? String(r.label || '').replace(/\s*\([월화수목금토일]\)/, '').replace(/\s*수업$/, '') + ' 레포트' : '첫 수업 날 올라와요';
+      var mT = mr ? [mr.date ? md(String(mr.date).slice(0, 10)) : '', mr.examName || ''].filter(Boolean).join(' · ') : '기록 보기';
+      return '<section class="gm-gos gm-gos--hyeon" id="gmGos" aria-label="바로가기"><div class="gm-gos__g">' +
+        card('notice', '📢', '현강 공지', '선생님 공지', '공지 보기 ›', { go: 'notice' }) +
+        card('rep', '🗞️', '주간 레포트', rT, '레포트 보기 ›', { go: 'report' }, rNew ? '<span class="gm-go__new">NEW</span>' : '') +
+        card('photo', '📷', c.canWrite ? '필기 올리기' : '수업 필기', '수업 필기 사진', '필기 보기 ›', { go: 'video' }) +
+        (c.mogoOn && c.mogoOn() ? card('mogo', '📝', '모의고사', mT, '모의고사 보기 ›', { go: 'mogo' }) : '') +
+      '</div></section>';
+    }
     var finT = fi.fresh ? fi.fresh.label + ' 도착' : '완주증 ' + fi.n + '장';            /* 배지 수는 「내 배지」에만 (20261217e) */
     return '<section class="gm-gos" id="gmGos" aria-label="바로가기"><div class="gm-gos__g">' +
       card('cal', '📅', '완주 달력', calT, '달력 보기 ›', { go: 'run' }) +
@@ -246,7 +268,17 @@
   }
   /* 분석 · 배지 탭 내용 — 홈에서 옮겨 온 칸 (같은 부품 · 같은 id · 홈을 다시 그릴 때마다 같이) */
   function paintSide() {
-    if (!lite()) return;
+    var it = document.getElementById('hubInfoTop');
+    /* 20261217g — 현강: 홈에서 뺀 프로필(Lv · XP · 지금까지 낸 날 · D-day) · 내 배지 · 완주증 · 학습 분석 · 능력치를 내 정보 탭 맨 위에(같은 부품 · 같은 id · 기능 그대로) */
+    if (!lite()) {
+      if (!it) return;
+      if (!it.querySelector('#gmAnaHost')) it.innerHTML = '<div class="gm-home gm-side gm-side--info"><div id="gmInfoProf"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div></div>';
+      var ip = document.getElementById('gmInfoProf');
+      if (ip) ip.innerHTML = profileHtml(true) + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div>';
+      paintBadge(); paintFinish(); paintAbility(); paintAnalysis();
+      return;
+    }
+    if (it && it.innerHTML) it.innerHTML = '';                                      /* 인강으로 바꾸면 비움(같은 id 겹침 없게) */
     var a = document.getElementById('panelAna');
     if (a && !a.querySelector('#gmAnaHost')) a.innerHTML = '<div class="gm-home gm-side"><div id="gmAnaHost"></div><div id="gmAbilityHost"></div></div>';
     var t = document.getElementById('hubBadgeTop');
@@ -258,8 +290,8 @@
      빨간 점(새 완주증 · 배지)은 그대로 — 완주증 목록만 세고(화면 칸 없음) 점만 · 개인 링크는 예전처럼 늘 그림 */
   function sideLater() {
     var embed = !!(global.AppHome && global.AppHome.embed);
-    var a = document.getElementById('panelAna'), b = document.getElementById('panelBest');
-    if (!embed || (a && !a.hidden) || (b && !b.hidden)) { paintSide(); return; }
+    var a = document.getElementById('panelAna'), b = document.getElementById('panelBest'), inf = document.getElementById('panelInfo');
+    if (!embed || (a && !a.hidden) || (b && !b.hidden) || (!lite() && inf && !inf.hidden)) { paintSide(); return; }
     if (global.FinishHub && H && H.data) { try { FinishHub.mount(null, null, H); } catch (e) { /* 점만 못 셈 */ } }
     dot();
   }
@@ -283,7 +315,7 @@
   /* 온라인 배지 탭 숫자 셋 (20261205a) — 연속은 완주 달력과 같은 값 · 주간 배지는 서버 배지 목록(받는 중 「…」) · 「이번 반 낸 날」(분석 탭 「누적 제출」과 기준이 달라 이름도 다르게) */
   function liteStats(g) {
     /* 20261217e (팀 피드백) — 숫자 칸 하나(지금까지 낸 날) · 연속은 홈 학생 카드 🔥 · 주간 배지는 「내 배지」 · 「첫 주간 배지 도전!」 칸 없음 */
-    return statTile('', g && H.data ? (lite() ? doneV() : g.total) + '일' : H.loading ? NS().WAIT : '–', NS().LABEL.done);
+    return statTile('', g && H.data ? doneV() + '일' : H.loading ? NS().WAIT : '–', NS().LABEL.done);   /* 20261217g 현강도 같은 값(낸 날 · doneV) */
   }
   function profileHtml(lvAlways) {
     var c = H.ctx, st = c.student || {}, g = H.g, lv = g ? g.level : G().levelOf(0), p = G().clean(H.prof, lv.i);
@@ -314,10 +346,8 @@
         (flag('level') || lvAlways ? safe('level', function () { return levelTip(lv); }) : '') +
       '</div>' +
       '<div class="gm-stats">' +
-        /* 현강 — 이 카드가 홈에 있어 🔥 연속은 남김(홈에 연속 한 번) · 주간 배지 칸 · 「첫 주간 배지 도전!」 없음 (20261217e) */
-        (lite() ? liteStats(g) :
-        (g ? statTile('🔥', g.streak + '일', '연속 제출') : statTile('🔥', '–', '연속 제출')) +
-        statTile('', g ? g.total + '개' : '–', '총 제출')) +
+        /* 20261217g — 현강 · 인강 같게: 숫자 칸 하나(지금까지 낸 날) · 연속은 홈 학생 카드 🔥 한 곳 */
+        liteStats(g) +
         (dd ? statTile('', esc(dd.badge), dd.name, ' gm-stat--dday') : '') +
       '</div>' +
       (flag('keep') ? safe('keep', keepHtml) : '') +                                       /* 지금까지 쌓은 것 · 다음 한 걸음 (20261203b) */
@@ -501,8 +531,18 @@
     }
     ['panelAna', 'hubBadgeTop'].forEach(function (id) { var x = document.getElementById(id); if (x && x.innerHTML) x.innerHTML = ''; });   /* 현강으로 바꾸면 옮겨 둔 칸 비움(같은 id 겹침 없게) */
     if (isOnline() && runOn()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + topHtml() + profileHtml() + modeSlot + (H.data ? emptyNote() : '') + runHtml() + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
-    else if (isOnline()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + topHtml() + profileHtml() + modeSlot + emptyNote() + badgeHtml() + questHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
-    else H.host.innerHTML = '<div class="gm-home">' + topHtml() + profileHtml() + modeSlot + emptyNote() + badgeHtml() + '<div id="gmFinNew"></div>' + questHtml() + '<div id="gmAnaHost"></div><div id="gmAbilityHost"></div><div id="gmFinRow"></div>' + reportCardHtml() + mogoHtml() + videoHtml() + '</div>';
+    /* 20261217g — 현강 홈도 인강과 같은 틀: 보라 학생 카드(이름 · Lv. · 🔥 n일 연속) → 이번 주 5칸 → 「이번 주 n일 중 n일 제출」 → 바로가기 카드
+       (프로필 2칸 · 어두운 분석 칸 · 「이번 주 퀘스트」 · 레포트 · 모의고사 줄 카드는 홈에서 뺌 · 프로필 · 배지 · 완주증 · 학습 분석 · 능력치는 내 정보 탭 맨 위로 — paintSide) */
+    else {
+      H.host.innerHTML = '<div class="gm-home gm-home--front gm-home--lite gm-home--hyeon">' + topHtml() + modeSlot + heroHtml() + (H.data ? emptyNote() : '') + hyeonFront() + shortcutsHtml() + '</div>';
+      if (mbIn) { var sh = document.getElementById('gmModeSlot'); if (sh) sh.appendChild(mb); }
+      if (H.ctx.placeMode) H.ctx.placeMode();
+      if (H.ctx.afterPaint) H.ctx.afterPaint(H.host);
+      sideLater();
+      var bh = document.getElementById('hubBar');
+      if (bh) { bh.innerHTML = barHtml(); bh.hidden = false; }
+      return;
+    }
     if (mbIn) { var slot = document.getElementById('gmModeSlot'); if (slot) slot.appendChild(mb); }
     if (H.ctx.placeMode) H.ctx.placeMode();
     if (H.ctx.afterPaint && H.host.querySelector('.gm-home--front')) H.ctx.afterPaint(H.host);

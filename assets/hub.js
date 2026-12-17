@@ -1862,7 +1862,8 @@
         '<section class="hub-panel" id="panelBook" role="tabpanel" hidden></section>' +
         '<section class="hub-panel" id="panelPhoto" role="tabpanel" hidden></section>' +
         '<section class="hub-panel" id="panelMogo" role="tabpanel" hidden></section>' +
-        '<section class="hub-panel" id="panelInfo" role="tabpanel" hidden></section>';
+        /* 20261217g — 내 정보 위: 현강 홈에서 옮긴 프로필 · 배지 · 완주증 · 학습 분석 · 능력치(hub-home.js paintSide) · 아래: 계정 정보(MeInfo) */
+        '<section class="hub-panel" id="panelInfo" role="tabpanel" hidden><div id="hubInfoTop"></div><div id="hubInfoBody"></div></section>';
       /* 홈 화면 앱 띠 — 휴대폰 · 앱으로 연 게 아닐 때 · [다음에] 7일 · 세 번이면 그만 (a2hs.js · 20261101k) */
       if (!PV && !INAPP && global.A2HS) A2HS.band(bottomHost(), 'hub');          /* 20261202a — 맨 위가 아니라 맨 아래(기억하기 한 줄 위) */
 
@@ -2077,18 +2078,21 @@
       /* 내 정보 — 학생 링크(/s/ 로그인)에서만 (학부모 링크 · 반 공용 링크 · 코치룸 미리보기에는 없다 · 20261031c) */
       var tabInfo = $('#tabInfo');
       var infoOn = !PV && d.role === 'student' && !!global.MeInfo;
-      if (tabInfo) tabInfo.hidden = !infoOn;
+      /* 20261217g — 현강 화면(인강 첫 화면이 아닐 때)은 학부모 · 미리보기도 내 정보 탭(위 프로필 · 배지 · 분석만 · 계정 정보는 학생만) */
+      var infoTab = function () { return infoOn || !!(global.HubHome && global.Game); };
+      if (tabInfo) tabInfo.hidden = !infoTab();
       var infoOpened = false;
       function openInfo() {
         if (infoOpened || !infoOn) return;
         infoOpened = true;
-        MeInfo.render($('#panelInfo'), h.code, rpc);
+        var ib = $('#hubInfoBody') || $('#panelInfo');
+        MeInfo.render(ib, h.code, rpc);
         /* 「홈 화면에 추가하는 법」 — 언제든 (20261101k) */
         if (global.A2HS && !INAPP && !$('#panelInfo').querySelector('[data-a2hs-how]')) {
           var hw = document.createElement('div');
           hw.className = 'card a2hs-how';
           hw.innerHTML = '<button type="button" class="a2hs-how__btn" data-a2hs-how>📱 홈 화면에 추가하는 법</button><p class="hub-muted">홈 화면에 추가해 두면 링크를 찾지 않고 앱처럼 바로 열려요.</p>';
-          $('#panelInfo').appendChild(hw);
+          ib.appendChild(hw);
         }
       }
 
@@ -2126,7 +2130,7 @@
         if (tabMogo) tabMogo.hidden = !global.MogoView;
         ['#tabRun', '#tabBest', '#tabAna'].forEach(function (s) { var t = $(s); if (t) t.hidden = true; });
         document.body.classList.remove('hub-lite');
-        if (tabInfo) tabInfo.hidden = !infoOn;
+        if (tabInfo) tabInfo.hidden = !infoTab();
         var tApp = $('#tabApp'); if (tApp) { tApp.textContent = '과제'; tApp.setAttribute('data-i', '✅'); }
         $('#hubMeta').textContent = [st.class_name, st.school, st.grade].filter(Boolean).join(' · ');
         renderDday(d.exam, (st.name || '') + ' 학생');
@@ -2181,6 +2185,7 @@
           },
           latestReport: function () { var r = RP.list[RP.latest]; return r ? { week_start: r.week_start, label: reportLabel(r) } : null; },
           mogo: function () { return MOGO && !MOGO.failed ? MOGO : null; },
+          mogoOn: function () { return !!(tabMogo && !tabMogo.hidden); },          /* 현강 홈 바로가기 「모의고사」 — 모의고사 탭이 있을 때만 (20261217g) */
           latestVideo: function () { var x = videoWeeks()[0]; return x ? { label: weekName(x.w.week_start) } : null; },
           badges: rpc('hub_badges', { p_code: h.code }).then(function (b) { return END && global.EndedClass ? EndedClass.clipBadges(b, END) : b; }).catch(function () { return null; }),
           ended: function () { return END; },                                       /* 끝난 반 완주 기록 (20261216c) — 학생 카드 · 쌓은 것 · 연속 */
@@ -2219,7 +2224,17 @@
           /* 학습 분석 — 오답정리 · 지문 장악 점수 숫자만 (migration-101 · 없으면 그 칸 없음 · 20261110l) */
           scoresP: SCP,
           go: function (v) {
-            if (v === 'report' || v === 'report-cats') { $('#tabReport').classList.remove('has-new'); select('report'); showLatest(); navPush('week'); }
+            if (v === 'report' || v === 'report-cats' || v === 'notice') { $('#tabReport').classList.remove('has-new'); select('report'); showLatest(); navPush('week'); }
+            /* 현강 홈 「현강 공지」 (20261217g) — 레포트 탭 「선생님 공지」 칸까지 내려 줌(칸이 없으면 레포트 맨 위) */
+            if (v === 'notice') {
+              var nt = 0;
+              (function seekN() {
+                var el = document.querySelector('#panelReport .tw-notice');
+                if (el && el.scrollIntoView) { el.scrollIntoView({ block: 'start' }); return; }
+                if (++nt < 25) setTimeout(seekN, 120); else window.scrollTo(0, 0);
+              })();
+              return;
+            }
             /* 능력치를 누르면 — 레포트 탭 「🎯 영역별 정답률」까지 내려 준다 (과제 기록은 이미 받아 둠 · 칸이 그려질 때까지 잠깐 기다림 · 20261110h) */
             if (v === 'report-cats') {
               var tries = 0;
@@ -2279,7 +2294,7 @@
         if (which === 'app') openApp();
         if (which === 'run') openRun();
         if (which === 'best') openBest();
-        if ((which === 'ana' || which === 'best') && global.HubHome && HubHome.paintSide) HubHome.paintSide();
+        if ((which === 'ana' || which === 'best' || which === 'info') && global.HubHome && HubHome.paintSide) HubHome.paintSide();   /* info — 현강 내 정보 위 칸 (20261217g) */
         if (media) { openPhoto(''); if (tabVideo && !tabVideo.hidden) openVideos(); }
         if (which === 'info') openInfo();
         if (which === 'mogo' && $('#panelMogo') && global.MogoView) $('#panelMogo').innerHTML = MOGO && MOGO.failed ? MogoView.failHtml() : MogoView.panelHtml(MOGO);
@@ -2357,7 +2372,7 @@
         }
         else if (v === 'award' && /^\d{4}-\d{2}$/.test(arg || '')) { select('award'); openAward(h.code, arg); }
         else if (v === 'book' && !$('#tabBook').hidden) select('book');
-        else if (v === 'info' && infoOn) select('info');
+        else if (v === 'info' && infoTab()) select('info');
         else { select('report'); showLatest(); }
       };
       if (/^(notice|week|this-week|thisweek)$/.test(h.view)) { h.view = ''; h.arg = ''; if (nav.on) history.replaceState(null, '', navHash('week')); }
