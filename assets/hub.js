@@ -621,8 +621,9 @@
     box.id = 'hubMem';
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', '이 기기에 기억');
-    box.innerHTML = '<span class="hub-mem__t">📱 이 폰에서 링크 없이 바로 열기</span>' +
-      '<span class="hub-mem__b"><button type="button" data-mem="yes">기억하기</button><button type="button" data-mem="no">이번만</button></span>';
+    /* 20261217e (팀 피드백) — 짧게 「다음부터 바로 열기 [기억] [이번만]」 · 기능 그대로 */
+    box.innerHTML = '<span class="hub-mem__t">다음부터 바로 열기</span>' +
+      '<span class="hub-mem__b"><button type="button" data-mem="yes">기억</button><button type="button" data-mem="no">이번만</button></span>';
     box.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('[data-mem]');
       if (!b) return;
@@ -815,11 +816,13 @@
     var byDay = {};
     ((b.data && b.data.calendar) || []).forEach(function (c) { if (c && String(c.date || '').slice(0, 7) === ym) byDay[c.date] = c; });
     var y = +ym.slice(0, 4), m = +ym.slice(5, 7);
+    /* 20261217e (팀 피드백 · 평일만) — 월~금 5칸만 · 토 · 일 칸 없음(계산은 원래 토 · 일을 세지 않음) · 1일이 토 · 일이면 첫 월요일부터 */
     var first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
     var cells = '', subs = AppWeek.subDaysOf(b.data), t = todayISO();
-    for (var i = 0; i < first; i++) cells += '<span class="cal-cell cal-cell--blank"></span>';
+    for (var i = 0; first >= 1 && first <= 5 && i < first - 1; i++) cells += '<span class="cal-cell cal-cell--blank"></span>';
     for (var dd = 1; dd <= last; dd++) {
       var key = ym + '-' + String(dd).padStart(2, '0'), info = byDay[key];
+      if (AppWeek.isWeekend(key)) continue;
       var inR = b.range && key >= b.range.from && key <= b.range.to;
       /* 7일 과제표와 같은 기호 (20261102d) — 날짜 숫자 아래 ● 정시(초록) · △ 늦게(주황) · ✕ 미제출(빨강) · 칸 배경은 아주 연하게
          과제가 없던 날 · 아직 오지 않은 날 = 빈칸 · 오늘 마감 전 = 「오늘」 · 수강 시작 전 = 흐린 빈칸(「신입생」 글 없음 · 제목 옆에 「수강 시작 10/13」 한 번)
@@ -846,12 +849,12 @@
         '<div class="cal-nav"><button type="button" class="cal-step" data-awb="' + id + '" data-cal-step="-1" aria-label="이전 달"' + (b.i > 0 ? '' : ' disabled') + '>◀</button>' +
           '<span class="cal-month">' + y + '년 ' + m + '월</span>' +
           '<button type="button" class="cal-step" data-awb="' + id + '" data-cal-step="1" aria-label="다음 달"' + (b.i < b.months.length - 1 ? '' : ' disabled') + '>▶</button></div>' +
-        '<div class="cal-grid">' + ['일', '월', '화', '수', '목', '금', '토'].map(function (w) { return '<span class="cal-dow">' + w + '</span>'; }).join('') + cells + '</div>' +
-      '</div>' +
-      /* 설명 줄 「● 정시 △ 늦게 ✕ 미제출 · 주중 복습(토·일) ✓ 냄 · □ 이 레포트 기간」 (20261102d) */
-      '<div class="cal-legend"><span><i class="cal-sym cal-sym--onTime">●</i> 정시</span> <span><i class="cal-sym cal-sym--late">△</i> 늦게</span> <span><i class="cal-sym cal-sym--none">✕</i> 미제출</span>' +
-        ' <span class="cal-legend__sep">·</span> <span>주중 복습(토·일) <b class="cal-legend__ok">✓</b> 냄</span>' +
-        (b.range ? ' <span class="cal-legend__sep">·</span> <span><i class="cal-key cal-key--range" aria-hidden="true"></i> 이 레포트 기간</span>' : '') + '</div>';
+        '<div class="cal-grid cal-grid--wd">' + ['월', '화', '수', '목', '금'].map(function (w) { return '<span class="cal-dow">' + w + '</span>'; }).join('') + cells + '</div>' +
+      '</div>';
+      /* 설명 줄(● 정시 △ 늦게 ✕ 미제출 · □ 이 레포트 기간)은 「날짜별 제출」 제목 옆 ⓘ 로 (calTip · 20261217e) */
+  }
+  function calTip(range) {
+    return global.InfoTip ? InfoTip.btn('● 정시 제출 · △ 늦게 제출 · ✕ 미제출\n빈칸은 과제가 없던 날 · 「오늘」은 밤 12시 마감 전' + (range ? '\n보라 테두리 = 이 레포트 기간' : ''), '날짜별 제출') : '';
   }
   /* opt: { title, sub, month('YYYY-MM'), pending(진행 중 기간), card(false 면 겉 카드 없이),
            total(전체 누적을 앱 값 대신 · AppWeek.cumulative), range({from,to} 달력에서 강조), first(첫 주 — 지난 기록 없음) } */
@@ -862,7 +865,7 @@
     AWB.list[id] = { data: data, months: months, i: Math.max(0, months.indexOf(opt.month || '')), range: opt.range || null };
     var s = (data && data.stats) || {};
     if (opt.first) {
-      var fin = '<h2 class="card-title">📱 ' + esc(opt.title || '과제 요약') + '</h2>' +
+      var fin = '<h2 class="card-title">' + esc(opt.title || '과제 요약') + '</h2>' +
         (opt.sub ? '<p class="awb-sub">' + opt.sub + '</p>' : '') + '<p class="awb-wait">' + (opt.newStudent ? '첫 수업입니다 · 다음 레포트부터 과제 기록이 보입니다' : '첫 주라 지난 기록이 없습니다') + '</p>';
       return opt.card === false ? '<div class="awb" id="' + id + '">' + fin + '</div>' : '<div class="card awb aw-card" id="' + id + '">' + fin + '</div>';
     }
@@ -872,7 +875,8 @@
           ring(pctOf(w.hwDone, w.hwDays), '과제 제출') + ring(pctOf(w.hwOnTime, w.hwDays), '정시 제출') +
           (w.lecDays ? ring(pctOf(w.lecDone, w.lecDays), V2 ? '영상 시청' : '영상 열어 봄') : dashRing(V2 ? '영상 시청' : '영상 열어 봄')) +   /* 20261130a — 앱 강의 영상(열기만 해도 기록) · 계산 그대로 · 20261203c 스위치 vid2 면 「시청」 */
         '</div>' +
-        (V2 ? '<p class="app-counts num"><span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + esc(AppWeek.sumText(w)) + '</span> · 정시 ' + w.hwOnTime + '일</p>'
+        /* 20261217e — 원형 아래 「과제 n/n일 · 영상 n/n일 시청 · 정시 n일」은 opt.slim(레포트 「지난주 과제」)이면 없음(원형과 같은 숫자) */
+        (opt.slim ? '' : V2 ? '<p class="app-counts num"><span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + esc(AppWeek.sumText(w)) + '</span> · 정시 ' + w.hwOnTime + '일</p>'
           : '<p class="app-counts num"><span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + w.hwDone + '/' + w.hwDays + '일 제출</span> · 정시 ' + w.hwOnTime + '일 · 🎬 영상 열어 봄 ' + w.lecDone + '/' + w.lecDays + '강</p>');
     /* 전체 누적은 날짜별 기록으로 직접 센다 (토 · 일 주중 복습은 빼고 · 20261030d) — 날짜별 기록이 없을 때만 앱 값 그대로 */
     var tt = opt.total || ((data && data.calendar && data.calendar.length && AppWeek.cumulative) ? AppWeek.cumulative(data, todayISO(), todayISO()) : null);
@@ -881,13 +885,15 @@
       : '<p class="awb-total">전체 누적(시작일부터): 과제 ' + Math.round(Number(s.submissionRate) || 0) + '% · 정시 ' +
         Math.round(Number(s.onTimeRate) || 0) + '% · 영상 열어 봄 ' + Math.round(Number(s.lectureRate) || 0) + '%</p>';
     /* opt.titleHtml — 제목 줄을 통째로(온라인 달력 탭 「◀ N월 과제 요약 ▶」 · 20261210a) · 없으면 예전 그대로(현강 화면 같음) */
-    var inner = '<h2 class="card-title">' + (opt.titleHtml || ((opt.icon || '📱') + ' ' + esc(opt.title || '과제 요약'))) + '</h2>' +
+    /* 20261217e — 제목 앞 이모지 없음 · opt.slim 이면 제목 옆 ⓘ(표 기호 설명) · 아래 표는 오른쪽 숫자 없이 */
+    var tipB = opt.slim && w && global.InfoTip && AppWeek.TIP ? InfoTip.btn(AppWeek.TIP, opt.title || '과제') : '';
+    var inner = '<h2 class="card-title">' + (opt.titleHtml || esc(opt.title || '과제 요약')) + tipB + '</h2>' +
       (opt.sub ? '<p class="awb-sub">' + opt.sub + '</p>' : '') +
-      body + (opt.noTotal ? '' : total) +
+      body + (opt.noTotal || opt.slim ? '' : total) +
       /* opt.tableW — 원형은 기간 전체(w) · 표는 다른 기간(온라인 첫 화면 「이번 주」 · 20261204f) */
       (opt.tableW !== undefined ? (opt.tableW ? '<p class="awb-wk">🗓️ ' + esc(opt.tableT || '이번 주') + '</p>' + AppWeek.tableHtml(opt.tableW, { pending: true, rateLabel: global.NoteStats ? NoteStats.LABEL.weekRate : '', fold: true }) : '')
-        : w ? AppWeek.tableHtml(w, { pending: !!opt.pending }) : '') +
-      (months.length && !opt.noCal ? '<div class="awb-cal"><div class="awb-cal__t">🗓️ 날짜별 제출' + calStart(data, months) + '</div><div class="awb-cal__m" data-awb-cal="' + id + '">' + calMonthHtml(id) + '</div></div>' : '');
+        : w ? AppWeek.tableHtml(w, { pending: !!opt.pending, noSum: !!opt.slim, noTip: !!opt.slim }) : '') +
+      (months.length && !opt.noCal ? '<div class="awb-cal"><div class="awb-cal__t">날짜별 제출' + calStart(data, months) + calTip(opt.range) + '</div><div class="awb-cal__m" data-awb-cal="' + id + '">' + calMonthHtml(id) + '</div></div>' : '');
     return opt.card === false ? '<div class="awb" id="' + id + '">' + inner + '</div>' : '<div class="card awb aw-card" id="' + id + '">' + inner + '</div>';
   }
   function periodTitle(label, from, to) { return '과제 요약 · ' + label + ' (' + Lesson.md(from, false) + '~' + Lesson.md(to, false) + ')'; }
@@ -948,13 +954,14 @@
       w.hwDone += x.hwDone || 0; w.hwDays += x.hwDays || 0; w.lecDone += x.lecDone || 0; w.lecDays += x.lecDays || 0;
     });
     var rate = w && global.NoteStats ? NoteStats.rateIn(d, parts[0][0], parts[parts.length - 1][1]) : null;
-    var sum = !w ? '' : !w.hwDays ? (OCW.off ? '이 주는 과제가 없었어요' : '아직 과제 시작 전') :
-      '<span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + w.hwDone + '/' + w.hwDays + '일 제출</span> · 영상 ' + w.lecDone + '/' + w.lecDays + '일' + (rate != null ? ' · ' + (OCW.off === 0 && global.NoteStats ? NoteStats.LABEL.weekRate : '정답률') + ' ' + rate + '%' : '');   /* 이름에 기간(이번 주 정답률 · 20261205a) */
     var name = OCW.off === 0 ? '이번 주' : OCW.off === 1 ? '지난주' : OCW.off + '주 전';
+    /* 20261217e (팀 피드백) — 요약 줄은 「이번 주 n일 중 n일 제출」 하나(영상 · 정답률은 분석 · 달력 탭에 · 숫자 계산 그대로 hwDays · hwDone) */
+    var sum = !w ? '' : !w.hwDays ? (OCW.off ? '이 주는 과제가 없었어요' : '아직 과제 시작 전') :
+      esc(name) + ' <b>' + w.hwDays + '일</b> 중 <b>' + w.hwDone + '일</b> 제출';
     var days = OnlineRun.weekDays(run, mon);
     if (OCW.open && !days.some(function (x) { return x.date === OCW.open; })) OCW.open = '';
     var box = OCW.open && global.HwCard ? HwCard.dayHtml(AppWeek.normalize ? AppWeek.normalize(d) : d, OCW.open) : '';
-    return OnlineRun.weekHtml({ title: name + ' (' + Lesson.md(mon, false) + '~' + Lesson.md(sun, false) + ')', days: days, today: t,
+    return OnlineRun.weekHtml({ title: name + ' (' + Lesson.md(mon, false) + '~' + Lesson.md(plusDays(mon, 4), false) + ')', days: days, today: t,   /* 평일만 월 ~ 금 (20261217e) */
                                 prev: OCW.off < maxOff, next: OCW.off > 0, sum: sum, open: OCW.open, box: box });
   }
   function weekRepaint() {
@@ -1019,7 +1026,8 @@
   function reportAppHtml(data, lessonDate, card) {
     var p = data && global.AppWeek ? AppWeek.forLesson(data, lessonDate, todayISO()) : null;
     if (!p || (!p.first && !(p.w && p.w.any))) return '';      /* 그 일주일에 과제 · 강의가 하나도 없던 주는 그리지 않는다 (예전 그대로) */
-    return appBlockHtml(data, p.w, { title: periodTitle('지난 일주일', p.from, p.to), sub: esc(Lesson.md(p.lesson, false)) + ' 수업 전까지 한 것',
+    /* 20261217e (팀 피드백) — 제목 「지난주 과제」 · 원형 3개만(아래 n/n일 줄 · 표 오른쪽 숫자 · 전체 누적 줄 없음) · 표는 평일만 · 기호 설명은 제목 옆 ⓘ */
+    return appBlockHtml(data, p.w, { title: '지난주 과제', slim: true,
                                      month: p.to.slice(0, 7), total: p.total, range: { from: p.from, to: p.to }, first: p.first, newStudent: !!p.newStudent, card: card });
   }
   function animateRings(root) {
@@ -1086,7 +1094,7 @@
   function progressHtml(w, p) {
     var t = todayISO(), live = p.from <= t && t <= p.to;
     var head = (live ? '진행 중 · 다음 수업까지' : '다음 수업까지') + ' (' + Lesson.md(p.from, false) + '~' + Lesson.md(p.to, false) + ')';
-    var cells = w ? w.days.map(function (d) {
+    var cells = w ? w.days.filter(function (d) { return !d.weekend; }).map(function (d) {      /* 평일만 (20261217e) */
       var v = d.weekend ? (d.hw === 'wkDone' ? 'wkDone' : 'wk') : d.hw;
       var mark = d.hw === 'new' ? '신입' : d.weekend ? (d.hw === 'wkDone' ? '✓' : '') : v === 'future' ? '' : (AppWeek.HW_MARK[v] || '');
       var tip = Lesson.md(d.date, false) + ' ' + (d.hw === 'new' ? '신입생' : AppWeek.HW_TIP[v] || '');
@@ -1094,8 +1102,8 @@
     }).join('') : '';
     var sum = !w ? '' : w.allNew ? '신입생' : w.hwDays ? '지금까지 ' + w.hwDone + '/' + w.hwDays + '일 제출' : '아직 센 날이 없어요';
     return '<div class="card apg" aria-label="' + esc(head) + '">' +
-      '<div class="apg-h"><span class="apg-t">' + esc(head) + '</span><span class="apg-note">다음 레포트에 반영돼요</span></div>' +
-      (cells ? '<div class="apg-row" style="grid-template-columns:repeat(' + w.days.length + ', minmax(0, 1fr))">' + cells + '</div>' : '') +
+      '<div class="apg-h"><span class="apg-t">' + esc(head) + '</span></div>' +           /* 「다음 레포트에 반영돼요」 없앰 (20261217e) */
+      (cells ? '<div class="apg-row" style="grid-template-columns:repeat(' + w.days.filter(function (d) { return !d.weekend; }).length + ', minmax(0, 1fr))">' + cells + '</div>' : '') +
       (sum ? '<p class="apg-sum num">' + esc(sum) + '</p>' : '') +
     '</div>';
   }
@@ -1107,7 +1115,7 @@
     var total = tt ? '과제 ' + tt.hw + '% · 정시 ' + tt.onTime + '% · 강의 ' + (tt.lec == null ? '—' : tt.lec + '%')
       : '과제 ' + Math.round(Number(s.submissionRate) || 0) + '% · 정시 ' + Math.round(Number(s.onTimeRate) || 0) + '% · 강의 ' + Math.round(Number(s.lectureRate) || 0) + '%';
     return '<div class="card awb aw-card ap-bottom" id="' + id + '"><p class="awb-total">전체 누적(시작일부터): ' + total + '</p>' +
-      (months.length ? '<div class="awb-cal"><div class="awb-cal__t">🗓️ 날짜별 제출' + calStart(d, months) + '</div><div class="awb-cal__m" data-awb-cal="' + id + '">' + calMonthHtml(id) + '</div></div>' : '') + '</div>';
+      (months.length ? '<div class="awb-cal"><div class="awb-cal__t">날짜별 제출' + calStart(d, months) + calTip(range) + '</div><div class="awb-cal__m" data-awb-cal="' + id + '">' + calMonthHtml(id) + '</div></div>' : '') + '</div>';
   }
 
   /* 과제 상세 탭의 진행 중 기간 — 가장 최근 공개 레포트 수업일 ~ 다음 수업일 전날 (레포트가 없으면 오늘 기준 다음 수업의 과제 기간) */
@@ -1381,7 +1389,7 @@
      러닝노트를 열 때마다 lesson_videos 에서 받으므로, 공개한 뒤 넣어도 「다시 공개」 없이 바로 보인다 */
   function weekVideosHtml(w) {
     var vids = w ? sortVideos((w.videos || []).filter(function (v) { return v && safeUrl(v.url); })) : [];
-    if (!vids.length) return '<div class="card tw-videos rw-videos rw-videos--none"><h2 class="card-title">▶️ 수업 영상</h2><p class="rw-novid">수업 영상은 올라오는 대로 여기에 추가됩니다</p></div>';
+    if (!vids.length) return '<div class="card tw-videos rw-videos rw-videos--none"><h2 class="card-title">수업 영상</h2><p class="rw-novid">아직 올라온 영상이 없어요</p></div>';
     return '<div class="card tw-videos rw-videos"><h2 class="card-title">' + esc(weekName(w.week_start)) + '</h2>' + lessonInfoHtml(w, vids) + '<div class="nt-videos">' + vids.map(weekVideoHtml).join('') + '</div></div>';
   }
 
@@ -2514,6 +2522,8 @@
   /* 「🏅 내 배지」(주간 배지 · 월간 배지) — 레포트 탭 아래 · 그 학생 것만 (hub_badges · migration-078 · 097 · 20261108j → 20261110g)
      그달 월간 배지를 받았으면 맨 위 「🏅 10월 월간 배지」(한 달 동안) · 받은 달 배지를 누르면 그달 화면 */
   function loadBadges(code) {
+    /* 20261217e (팀 피드백 「배지는 한 곳에서만」) — 레포트 탭 아래 「🏅 내 배지」 접는 칸은 그리지 않음(홈 · 배지 탭 「내 배지」 하나) · 칸(#badgeFold)은 숨긴 채 */
+    if (code) return;
     var host = $('#badgeBox');
     if (!host || !global.BadgeView) return;
     rpc('hub_badges', { p_code: code }).then(function (v) {
@@ -2681,7 +2691,7 @@
       return '<div class="rw-one' + (global.HubShare && !PV && HubShare.btnHtml('report') ? ' rw-one--sh' : '') + '">' +
           '<button type="button" class="rw-arrow" data-rw="' + (i + 1) + '"' + (i + 1 >= n ? ' disabled' : '') + ' aria-label="지난 수업 레포트">◀</button>' +
           '<div class="rw-one__mid"><button type="button" class="rw-now num" id="rwNow" aria-haspopup="listbox" aria-expanded="false"' + (n < 2 ? ' disabled' : '') + '>' +
-            esc(name(cur)) + ' 주간 레포트' + (n > 1 ? '<span class="rw-caret" aria-hidden="true">▾</span>' : '') + '</button>' +
+            esc((cur.draft ? '공개 전 · ' : '') + shortRep(cur)) + ' 주간 레포트' + (n > 1 ? '<span class="rw-caret" aria-hidden="true">▾</span>' : '') + '</button>' +
             '<span class="rw-one__p num">' + (pw ? '<span id="rwPeriod">과제 ' + esc(Lesson.md(pw.from, false) + '~' + Lesson.md(pw.to, false)) + '</span>' : '') +
             '<button type="button" class="rw-trend" data-rw-trend>누적 추이</button></span></div>' +
           '<button type="button" class="rw-arrow" data-rw="' + (i - 1) + '"' + (i - 1 < 0 ? ' disabled' : '') + ' aria-label="다음 수업 레포트">▶</button>' +
@@ -2703,6 +2713,12 @@
            (n > 1 ? '<div class="rw-pick" id="rwPick" role="listbox" aria-label="공개된 수업 레포트" hidden>' + L.map(function (r, k) {
              return '<button type="button" class="rw-pick__i num' + (k === i ? ' is-on' : '') + '" role="option" aria-selected="' + (k === i) + '" data-rw="' + k + '">' + esc(name(r)) + '</button>';
            }).join('') + '</div>' : '');
+  }
+  /* 맨 위 제목 「12/12 주간 레포트」 (20261217e · 팀 피드백 — 360px 한 줄 · 요일 · 「수업」 뺌) · 목록 고르기는 예전 이름 그대로 */
+  function shortRep(r) {
+    var ld = r && /^\d{4}-\d{2}-\d{2}/.test(r.lesson_date || '') ? r.lesson_date.slice(0, 10) : '';
+    if (!ld) { var L = lessonOf(r && r.week_start); ld = L && L.date ? L.date : ''; }
+    return ld ? Lesson.md(ld, false) : weekName(r && r.week_start);
   }
   function drawReportNav(i) {
     var box = $('#reportNav');
@@ -3087,11 +3103,12 @@
                 wk: ['주중 복습', 'app-tag app-tag--wk'], wkDone: ['주중 복습 ✓', 'app-tag app-tag--wk app-tag--wkdone'] };
   /* 날짜별 과제 — 펼치면 그날 과제마다 제목 · 제출 시각 · 정답률, 그날 강의 영상 */
   function apDaysHtml(list) {
+    list = list.filter(function (x) { return !x.weekend; });          /* 평일만 (20261217e · 팀 피드백) — 토 · 일 줄 없음 · 숫자(apSumHtml)는 그대로 */
     if (!list.length) return '';
     var nWeek = list.filter(function (x) { return !x.weekend; }).length;
     /* 처음 펼치는 줄 = 가장 최근 평일 과제 (없으면 맨 위) */
     var openAt = Math.max(0, list.findIndex(function (x) { return !x.weekend || x.items.length; }));
-    return '<div class="card ap-days"><h2 class="card-title">📅 날짜별 과제<span class="card-note">' + (nWeek ? '과제 ' + nWeek + '일' : '') + '</span></h2>' +
+    return '<div class="card ap-days"><h2 class="card-title">날짜별 과제<span class="card-note">' + (nWeek ? '과제 ' + nWeek + '일' : '') + '</span></h2>' +
       list.map(function (x, i) {
         /* 머리줄 「10/29(목) · 정시 · 정답 3/4 75%」(문제 수를 모르면 「정답률 75%」) — 과제 날짜 칸 · 정시 기준은 과제 요약과 같다 · 개수는 하루 2개 이상일 때만 (20261031y) */
         var st = AP_ST[x.status] || AP_ST.none, dr = dayRateHtml(x.items), dp = dayPartHtml(x.items), L = x.lecture;

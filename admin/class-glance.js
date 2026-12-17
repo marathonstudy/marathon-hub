@@ -150,17 +150,17 @@
   function gridHtml(P) {
     var t = today(), days = [], rows = (G.d.students || []).slice(), cut = 0;
     if (G.demo && rows.length > DEMO_ROWS) { cut = rows.length - DEMO_ROWS; rows = rows.slice(0, DEMO_ROWS); }   /* 시연 — 대표 몇 줄만 · 나머지는 「…」 */
-    for (var d = P.from; d <= P.to && days.length < 62; d = addD(d, 1)) days.push(d);
+    for (var d = P.from; d <= P.to && days.length < 62; d = addD(d, 1)) if (dowOf(d) % 6) days.push(d);   /* 20261217e — 평일 칸만(토 · 일 칸 없음 · 숫자 그대로) */
     var W = {};
     rows.forEach(function (s) { W[s.id] = stuW(s, P.from, P.to); });
-    return '<section class="cg-sec"><h3 class="cg-h">학생 × 날짜 <small class="muted-note">📝 과제 ● 정시 △ 늦게 ✕ 미제출 · 대기 오늘 마감 전 · 🎬 영상 ✓ 시청 ✕ 미시청 · 주말은 주중 복습 · ' + esc(md(P.from) + '~' + md(P.to)) + '</small></h3>' +
+    return '<section class="cg-sec"><h3 class="cg-h">학생 × 날짜 <small class="muted-note">📝 과제 ● 정시 △ 늦게 ✕ 미제출 · 대기 오늘 마감 전 · 🎬 영상 ✓ 시청 ✕ 미시청 · ' + esc(md(P.from) + '~' + md(P.to)) + '</small></h3>' +
       '<div class="cg-gridwrap"><table class="cg-grid"><thead><tr><th class="cg-nmcol">이름</th>' + days.map(function (d) { return '<th class="' + (d === t ? 'is-today' : '') + '"><span class="num">' + (+d.slice(8)) + '</span><small>' + DOW[dowOf(d)] + '</small></th>'; }).join('') + '<th>제출</th></tr></thead><tbody>' +
       rows.map(function (s) {
         var w = W[s.id];
         if (!w) return '';
         return '<tr><th class="cg-nmcol"><button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + esc(nameOf(s)) + '</button></th>' +
           w.days.map(function (x) {
-            if (x.weekend) return '<td class="cg-wk" title="주중 복습">' + (x.hw === 'wkDone' ? '✓' : '') + '</td>';
+            if (x.weekend) return '';
             if (x.hw === 'new') return '<td class="cg-off"></td>';
             return '<td class="cg-c cg-h--' + x.hw + '"><i class="cg-hw">' + (HW[x.hw] || '') + '</i><i class="cg-lec cg-l--' + x.lec + '">' + (LEC[x.lec] || '') + '</i></td>';
           }).join('') + '<td class="num">' + w.hwDone + '/' + w.hwDays + '</td></tr>';

@@ -1288,9 +1288,10 @@
     if (!a || !a.ok || !a.data || !from || !to || !window.AppWeek) return '';
     var w = AppWeek.compute(a.data, from, to, DDay.today());
     if (!w) return '';
-    var n = w.days.length, cells = '<span class="hd-lab" style="grid-column:1;grid-row:2">과제</span><span class="hd-lab" style="grid-column:1;grid-row:3">강의</span>';
+    var wd = w.days.filter(function (d) { return !d.weekend; });              /* 20261217e — 평일(월~금) 5칸만 · 숫자는 그대로(주말은 원래 세지 않음) */
+    var n = wd.length, cells = '<span class="hd-lab" style="grid-column:1;grid-row:2">과제</span><span class="hd-lab" style="grid-column:1;grid-row:3">강의</span>';
     var pick = null;
-    w.days.forEach(function (d, i) {
+    wd.forEach(function (d, i) {
       var col = 'grid-column:' + (i + 2) + ';';
       var on = det.day === d.date;
       if (on) pick = d;
@@ -1315,7 +1316,7 @@
       '<div class="hd-head num">' + esc(mdw(w.from) + ' ~ ' + mdw(w.to) + (live ? ' · 진행 중' + (lesson ? ' (' + mdw(lesson) + ' 수업 레포트 기간)' : '') : lesson ? ' · ' + mdw(lesson) + ' 수업 레포트 기준' : '')) + '</div>' +
       '<div class="hd-grid" style="--hd-n:' + n + ';grid-template-columns:2.4em repeat(' + n + ', minmax(0, 1fr))">' + cells + '</div>' +
       (pick ? menuHtml(sid, pick, a.data) : '') +
-      '<p class="hd-legend">● 정시 제출 △ 늦게 제출 ✕ 미제출 · 빈칸 그날 과제 없음 / ✓ 강의 다 봄 – 안 봄 · 「오늘」 = 밤 12시 마감 전(아직 세지 않음) · 토 · 일은 주중 복습 · 칸을 누르면 그날 과제 · 상태 바꾸기 · 「직접」 = 손으로 바꾼 칸</p>' +
+      '<p class="hd-legend">● 정시 제출 △ 늦게 제출 ✕ 미제출 · 빈칸 그날 과제 없음 / ✓ 강의 다 봄 – 안 봄 · 「오늘」 = 밤 12시 마감 전(아직 세지 않음) · 칸을 누르면 그날 과제 · 상태 바꾸기 · 「직접」 = 손으로 바꾼 칸</p>' +
       '<div class="hd-foot"><button type="button" class="hd-relink" data-app-relink="' + esc(sid) + '" aria-expanded="' + !!(window.AppLink && AppLink.current() === sid && AppLink.editing()) + '">링크 바꾸기</button>' +
         '<button type="button" class="hd-more" data-pv="parent" data-pv-view="app" data-sid="' + esc(sid) + '">과제 상세 보기 →</button>' +
         (window.AppLink && AppLink.openHtml ? AppLink.openHtml(sid, { noAdd: true, cls: 'hd-open' }) : '') + '</div>' +

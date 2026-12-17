@@ -20,7 +20,7 @@
 .awd-stat b { font-size: 18px; color: #2E2266; }
 .awd-box { padding: 12px; border-radius: 12px; background: #fff; border: 1px solid #E6E3F2; }
 .awd-h { margin: 0 0 8px; font-size: 14px; font-weight: 900; color: #2E2266; }
-.awd-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.awd-cal { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }   /* 20261217e 평일 5칸 */
 .awd-cal__h { text-align: center; font-size: 11px; font-weight: 800; color: #6B6F86; }
 .awd-cal__h.is-wk { color: #A3A7BC; }
 .awd-cal__c { display: grid; justify-items: center; align-content: center; min-height: 40px; border-radius: 8px; background: #FAFAFD; font-size: 11px; color: #A3A7BC; }

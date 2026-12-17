@@ -425,7 +425,8 @@
     var by = {}; d.days.forEach(function (x) { if (x && x.d) by[x.d] = x; });
     var t = today(), y = +t.slice(0, 4), m = +t.slice(5, 7), nd = new Date(Date.UTC(y, m, 0)).getUTCDate(), cols = '', xs = '';
     for (var i = 1; i <= nd; i++) {
-      var ds = t.slice(0, 8) + (i < 10 ? '0' : '') + i, x = by[ds], dw = DOW[new Date(Date.UTC(y, m - 1, i)).getUTCDay()];
+      var ds = t.slice(0, 8) + (i < 10 ? '0' : '') + i, x = by[ds], dwn = new Date(Date.UTC(y, m - 1, i)).getUTCDay(), dw = DOW[dwn];
+      if (!(dwn % 6)) continue;                                              /* 20261217e — 평일 막대만(토 · 일 칸 없음 · 평균 계산 그대로) */
       if (x && x.n > 0) {
         var p = Math.round(x.done / x.n * 100), tip = md(ds) + '(' + dw + ') · ' + x.done + '/' + x.n + '명 · ' + p + '%';
         cols += '<span class="ot-db__c" title="' + esc(tip) + '" aria-label="' + esc(tip) + '" role="img"><i style="height:' + Math.max(p, 2) + '%"></i></span>';

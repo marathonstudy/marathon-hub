@@ -50,15 +50,19 @@
     if (!m) return '';
     var y = +m[1], mo = +m[2], first = new Date(Date.UTC(y, mo - 1, 1)), days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
     var cal = v.cal || {}, h = '';
-    ['일', '월', '화', '수', '목', '금', '토'].forEach(function (d, i) { h += '<span class="awd-cal__h' + (i === 0 || i === 6 ? ' is-wk' : '') + '">' + d + '</span>'; });
-    for (var k = 0; k < first.getUTCDay(); k++) h += '<span class="awd-cal__c is-pad"></span>';
+    /* 20261217e — 평일(월~금) 5칸만 · 토 · 일 칸 없음(배지 셈은 원래 평일만) */
+    ['월', '화', '수', '목', '금'].forEach(function (d) { h += '<span class="awd-cal__h">' + d + '</span>'; });
+    var f0 = first.getUTCDay();
+    for (var k = 0; k < (f0 >= 1 && f0 <= 5 ? f0 - 1 : 0); k++) h += '<span class="awd-cal__c is-pad"></span>';
     for (var d = 1; d <= days; d++) {
       var iso = y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0'), st = cal[iso], mk = MARK[st];
       var wd = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+      if (wd === 0 || wd === 6) continue;
       h += '<span class="awd-cal__c' + (wd === 0 || wd === 6 ? ' is-wk' : '') + (st ? ' is-' + st : '') + '"' + (mk ? ' title="' + mo + '/' + d + ' ' + mk[1] + '"' : '') + '><i class="num">' + d + '</i><b>' + (mk ? mk[0] : '') + '</b></span>';
     }
-    return '<div class="awd-box"><h3 class="awd-h">한 달 과제 달력</h3><div class="awd-cal">' + h + '</div>' +
-      '<p class="awd-legend">○ 냄 · △ 늦게 냄 · ✕ 안 냄 · 면 면제 · 빈칸은 과제 없는 날</p></div>';
+    var lg = '○ 냄 · △ 늦게 냄 · ✕ 안 냄 · 면 면제 · 빈칸은 과제 없는 날';           /* 기호 설명 — 제목 옆 ⓘ (20261217e) */
+    return '<div class="awd-box"><h3 class="awd-h">한 달 과제 달력' + (global.InfoTip ? ' ' + global.InfoTip.btn(lg, '한 달 과제 달력 기호 설명') : '') + '</h3><div class="awd-cal">' + h + '</div>' +
+      (global.InfoTip ? '' : '<p class="awd-legend">' + lg + '</p>') + '</div>';
   }
   function areasHtml(v) {
     var a = (v.areas || []).filter(function (x) { return x && x.name && x.rate != null; });
@@ -396,6 +400,8 @@
     var sum = '⭐ 주간 <b class="num">' + num(v.perfect) + '</b> · 🏅 월간 <b class="num">' + nm + '</b> · 최장 연속 <b class="num">' + best + '주</b>' +
       (num(k.wrong) ? ' · 📝 <b class="num">' + num(k.wrong) + '</b>' : '') + (num(k.text) ? ' · 🔍 <b class="num">' + num(k.text) + '</b>' : '');
     var nf = Object.keys(fill).length + num(v.filled);
+    /* 20261217e (팀 피드백) — 배지가 하나도 없으면 「아직 받은 배지가 없어요」 한 줄 · 있으면 요약 줄(주간 n · 월간 n · 최장 연속) · 「이번 주 진행 중」 · 「채움」 없이 칸만 */
+    if (!(num(v.perfect) + nm + num(k.wrong) + num(k.text))) return '<div class="bdg-home bdg-home--none"><div class="bdg-home__h"><h2 class="gm-h bdg-home__t">내 배지</h2></div><p class="bdg-home__none">아직 받은 배지가 없어요</p></div>';
     /* 월간 — 이번 달까지 12달 */
     var today = String(v.today || '').slice(0, 7) || isoOf(new Date()).slice(0, 7), stM = st.slice(0, 7), m0 = (v.months || []).slice().sort()[0] || '';
     if (m0 && m0 < stM) stM = m0;
@@ -417,9 +423,7 @@
       wh += '<button type="button" class="bdg-w is-' + s + (w && w.filled ? ' is-fill' : '') + '" data-bdg-k="' + wk + '" aria-label="' + esc(weekInfo(wk, w, s)) + '">' + (s === 'got' ? '⭐' : s === 'rest' ? '쉼' : '') + '</button>';
     }
     return '<div class="bdg-home">' +
-      '<div class="bdg-home__h"><h2 class="gm-h bdg-home__t"><span aria-hidden="true">🏅</span> 내 배지</h2>' +
-        (nf ? '<span class="bdg-fill">채움 ' + nf + '</span>' : '') + (nowOn ? '<span class="bdg-wrun">이번 주 진행 중</span>' : '') + '</div>' +
-      '<p class="bdg-home__sum">' + sum + '</p>' +
+      '<div class="bdg-home__h"><h2 class="gm-h bdg-home__t">내 배지</h2></div>' +
       '<div class="bdg-home__row"><span class="bdg-home__k">월간</span><div class="bdg-home__ms">' + mh + '</div></div>' +
       '<div class="bdg-home__row"><span class="bdg-home__k">최근 8주</span><div class="bdg-home__ws">' + wh + '</div></div>' +
       '<p class="bdg-info" data-bdg-hinfo hidden></p>' +

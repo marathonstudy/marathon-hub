@@ -23,6 +23,8 @@
   function valid(d) { return /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')); }
   function kstDay(v) { var t = Date.parse(String(v || '')); if (isNaN(t)) return valid(String(v || '').slice(0, 10)) ? String(v).slice(0, 10) : ''; return new Date(t + 9 * 3600000).toISOString().slice(0, 10); }
   function wd(d) { return new Date(d + 'T00:00:00Z').getUTCDay(); }
+  /* 평일(월~금) 5칸 달력 — 1일이 월~금이면 그 앞 빈칸 · 토 · 일이면 빈칸 없음 (20261217e) */
+  function wdOff(d) { var w = wd(d); return w >= 1 && w <= 5 ? w - 1 : 0; }
   function weekday(d) { var w = wd(d); return w !== 0 && w !== 6; }
   function mdK(d) { return (+d.slice(5, 7)) + '월 ' + (+d.slice(8, 10)) + '일'; }
   function md(d) { return (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)); }
@@ -205,10 +207,11 @@
   /* ② 1년 달력 — 작은 달 12개(3 × 4) · 날짜 칸만(글자 없음) · 낸 날 색 · 늦게 ▲ · 최장 연속 테두리 */
   function inRun(M, d) { return M.run.n >= 2 && d >= M.run.from && d <= M.run.to; }
   function miniMonth(M, m, open) {
-    var y = M.year, n = daysIn(y, m), off = wd(y + '-' + pad(m) + '-01'), cells = '', cnt = 0, late = 0;
+    var y = M.year, n = daysIn(y, m), off = wdOff(y + '-' + pad(m) + '-01'), cells = '', cnt = 0, late = 0;
     for (var i = 0; i < off; i++) cells += '<i class="yc-c yc-c--pad"></i>';
     for (var dd = 1; dd <= n; dd++) {
       var d = y + '-' + pad(m) + '-' + pad(dd), st = M.cal[d];
+      if (!weekday(d)) continue;                                             /* 20261217e — 평일 칸만(숫자 그대로 · 원래 평일만 셈) */
       if (st && weekday(d)) { cnt++; if (st === 'late') late++; }
       cells += '<i class="yc-c' + (st ? ' is-on' + (st === 'late' ? ' is-late' : '') : '') + (inRun(M, d) ? ' is-best' : '') + '"></i>';
     }
@@ -216,16 +219,17 @@
       '<span class="yc-m__h"><b>' + m + '월</b>' + (cnt ? '<small class="num">' + cnt + '일</small>' : '') + '</span><span class="yc-g">' + cells + '</span></button>';
   }
   function monthHtml(M, m, day) {
-    var y = M.year, n = daysIn(y, m), off = wd(y + '-' + pad(m) + '-01'), cnt = 0, late = 0, cells = '';
+    var y = M.year, n = daysIn(y, m), off = wdOff(y + '-' + pad(m) + '-01'), cnt = 0, late = 0, cells = '';
     for (var i = 0; i < off; i++) cells += '<span class="yc-d yc-d--pad"></span>';
     for (var dd = 1; dd <= n; dd++) {
+      if (!weekday(y + '-' + pad(m) + '-' + pad(dd))) continue;              /* 20261217e — 평일 칸만 */
       var d = y + '-' + pad(m) + '-' + pad(dd), st = M.cal[d], cls = 'yc-d' + (st ? ' is-on' + (st === 'late' ? ' is-late' : '') : '') + (inRun(M, d) ? ' is-best' : '') + (d === day ? ' is-pick' : '') + (wd(d) === 0 || wd(d) === 6 ? ' is-we' : '');
       if (st && weekday(d)) { cnt++; if (st === 'late') late++; }
       cells += st ? '<button type="button" class="' + cls + '" data-ye-d="' + d + '" aria-label="' + esc(mdK(d)) + ' 낸 과제 보기"><span class="num">' + dd + '</span>' + (st === 'late' ? '<i aria-hidden="true">▲</i>' : '') + '</button>'
         : '<span class="' + cls + '"><span class="num">' + dd + '</span></span>';
     }
     return '<div class="yc-big" id="yeMonth" data-m="' + m + '"><p class="yc-big__t num"><b>' + m + '월</b> · 낸 날 ' + cnt + '일' + (late ? ' · 늦게 낸 날 ' + late + '일' : '') + '<small>날짜를 누르면 그날 낸 과제</small></p>' +
-      '<div class="yc-dow">' + DOW.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div><div class="yc-days">' + cells + '</div>' +
+      '<div class="yc-dow">' + DOW.slice(1, 6).map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div><div class="yc-days">' + cells + '</div>' +
       '<div class="yc-day" id="yeDay"' + (day ? '' : ' hidden') + '></div></div>';
   }
   function calHtml(M, st) {

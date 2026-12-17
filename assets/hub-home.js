@@ -92,6 +92,21 @@
     if (!f || !isoOk(t)) return '';
     return '<span class="gm-start num" id="gmStart">🏁 마라톤 시작 <b>' + dayN(f, t) + '일째</b> · 첫 기록 ' + esc(dotDate(f)) + '</span>';
   }
+  /* 「레벨은 이렇게 올라요」 → XP 줄 옆 ⓘ 작은 창 (20261217e · 팀 피드백) — 같은 규칙 · 같은 표(RULES · LEVELS 그대로) · 글자만 */
+  function levelTip(lv) {
+    var R = G().RULES, L = G().LEVELS;
+    var t = ['과제 1개 제출 +' + R.hw + ' XP' + (R.late === R.hw ? ' (늦게 내도 같아요)' : ' · 늦게 내면 +' + R.late + ' XP'),
+             '주간 배지(그 주 과제를 모두 냄) +' + R.perfect + ' XP',
+             '연속 제출 ' + R.streakEvery + '일마다 +' + R.streakBonus + ' XP (주말 · 과제 없던 날은 건너뜀)',
+             'XP는 줄지 않아요'];
+    L.forEach(function (x) { t.push('Lv.' + (x.i + 1) + ' ' + x.name + ' · ' + x.xp + ' XP' + (x.i === lv.i ? ' ← 지금' : '')); });
+    return global.InfoTip ? InfoTip.btn(t.join('\n'), '레벨') : '';
+  }
+  function startShort() {
+    if (endOf()) return '';
+    var f = firstRec(), t = H.ctx.today;
+    return f && isoOk(t) ? '<span class="gm-start num" id="gmStart"> · 마라톤 ' + dayN(f, t) + '일째</span>' : '';
+  }
   function moreHw(toNext) { var hw = +G().RULES.hw || 10; return Math.ceil(toNext / hw); }
   function levelInfoHtml(lv) {
     var R = G().RULES, L = G().LEVELS;
@@ -128,23 +143,11 @@
   function keepHtml() {
     var g = H.g;
     if (!g || H.loading || !H.data) return '';
-    var have = [], f = firstRec(), b = badgeN(), lv = g.level, next = [], E = endOf();
-    if (E) {                                                                           /* 끝난 반 — 그 기간 숫자만 · 오늘 · 다음 한 걸음 없음 (20261216c) */
-      have.push('이 반에서 낸 날 ' + doneV() + '일');
-      if (endBest()) have.push('최장 연속 ' + endBest() + '일');
-      if (b != null) have.push('배지 ' + b + '개');
-      return '<div class="gm-keep" id="gmKeep"><p class="gm-keep__h">' + esc(E.name) + '에서 쌓은 것</p><p class="gm-keep__s num">' + esc(have.join(' · ')) + '</p></div>';
-    }
-    if (f && isoOk(H.ctx.today)) have.push('시작 ' + dayN(f, H.ctx.today) + '일째');
-    have.push(lite() ? NS().LABEL.done + ' ' + doneV() + '일' : '총 제출 ' + g.total + '개');
-    have.push('최장 연속 ' + (lite() ? Math.max(g.best, streakV() || 0) : g.best) + '일');      /* 온라인 — 반 넘어 이어 센 연속이 더 길면 그 값 (20261206a) */
-    if (b != null) have.push('배지 ' + b + '개');
-    var sk = lite() ? streakV() || 0 : g.streak;
-    if (todayOpen()) next.push(isParent() ? '오늘 제출하면 🔥' + (sk + 1) + '일 연속' : '오늘 내면 🔥' + (sk + 1) + '일');
-    if (lv.next) next.push(lv.next + '까지 ' + lv.toNext + ' XP(과제 약 ' + moreHw(lv.toNext) + '개)');
-    if (H.q && !H.q.perfect && H.q.toPerfect > 0) next.push('주간 배지까지 ' + H.q.toPerfect + '개');
-    return '<div class="gm-keep" id="gmKeep"><p class="gm-keep__h">지금까지 쌓은 것</p><p class="gm-keep__s num">' + esc(have.join(' · ')) + '</p>' +
-      (next.length ? '<p class="gm-keep__n num">' + esc(next.join(' · ')) + '</p>' : '') + '</div>';
+    var E = endOf();
+    /* 20261217e (팀 피드백) — 이름 「누적 기록」 · 다른 칸과 겹치는 숫자(시작 n일째 · 낸 날 · 배지 · 다음 한 걸음) 빼고 「최장 연속 n일」 한 줄만 */
+    var best = E ? endBest() : lite() ? Math.max(g.best, streakV() || 0) : g.best;
+    if (!best) return '';
+    return '<div class="gm-keep" id="gmKeep"><p class="gm-keep__h">누적 기록</p><p class="gm-keep__s num">최장 연속 ' + best + '일</p></div>';
   }
   /* ---------- 온라인 첫 화면 간결하게 (20261204i · 원장 확정 시안 · 학생 · 학부모 같게 · 현강은 그대로) ----------
      ① 학생 카드(보라) — 마라토니 · 「학부모용 · 반 이름」 · 이름 · 「🏁 마라톤 N일째 · 🏆 Lv.N 레벨이름」 · 「🔥 N일 연속」「⭐ 배지 N」
@@ -162,7 +165,7 @@
   function heroTag() {
     if (endOf()) return '';
     var t = lite() && NS() && NS().routineBest ? NS().routineBest(H.rpct) : null;
-    return t ? '<span id="gmHeroTag" class="gm-hero__tag">🏅 ' + esc(t.text) + '</span>' : '';
+    return t ? '<span id="gmHeroTag" class="gm-hero__tag">' + esc(t.text) + '</span>' : '';
   }
   function heroHtml() {
     var c = H.ctx, st = c.student || {}, g = H.g, lv = g ? g.level : G().levelOf(0), f = firstRec(), b = badgeN();
@@ -174,8 +177,8 @@
       '<div class="gm-hero__t">' +
         '<p class="gm-hero__k">' + esc([role, E.name].filter(Boolean).join(' · ')) + '</p>' +
         '<b class="gm-hero__n">' + esc(st.name || '') + '</b>' +
-        '<p class="gm-hero__l num" id="gmHeroEnd">🏁 완주 기록 · ' + esc(md(E.from) + '~' + md(E.to)) + ' · 🏆 Lv.' + (lv.i + 1) + ' ' + esc(lv.name) + '</p>' +
-        '<p class="gm-hero__c num"><span id="gmHeroDone">✅ 낸 날 ' + (H.loading && NS() ? NS().WAIT : H.data ? doneV() : 0) + '일</span><span id="gmHeroBadge">⭐ 배지 ' + badgeTxt() + '</span></p>' +
+        '<p class="gm-hero__l num" id="gmHeroEnd">완주 기록 · ' + esc(md(E.from) + '~' + md(E.to)) + ' · Lv.' + (lv.i + 1) + ' ' + esc(lv.name) + '</p>' +
+        '<p class="gm-hero__c num"><span id="gmHeroDone">낸 날 ' + (H.loading && NS() ? NS().WAIT : H.data ? doneV() : 0) + '일</span></p>' +   /* 배지 수는 「내 배지」에만 (20261217e) */
       '</div>' +
       (global.HubShare && !c.preview ? '<span class="gm-hero__sh">' + HubShare.btnHtml('home') + '</span>' : '') +
     '</section>';
@@ -184,8 +187,9 @@
       '<div class="gm-hero__t">' +
         '<p class="gm-hero__k">' + esc([role, clsName()].filter(Boolean).join(' · ')) + '</p>' +
         '<b class="gm-hero__n">' + esc(st.name || '') + '</b>' +
-        '<p class="gm-hero__l num">' + (f && isoOk(c.today) ? '🏁 마라톤 ' + dayN(f, c.today) + '일째 · ' : '') + '🏆 Lv.' + (lv.i + 1) + ' ' + esc(lv.name) + '</p>' +
-        '<p class="gm-hero__c num"><span id="gmHeroStreak">🔥 ' + (H.loading && NS() ? NS().WAIT : H.data ? streakV() || 0 : 0) + '일 연속</span><span id="gmHeroBadge">⭐ 배지 ' + badgeTxt() + '</span>' + heroTag() + '</p>' +
+        /* 20261217e (팀 피드백) — 이모지 없이 「마라톤 n일째 · Lv.n 이름」 · 🔥 연속만 남김(배지 수는 내 정보 「내 배지」에만) */
+        '<p class="gm-hero__l num">' + (f && isoOk(c.today) ? '마라톤 ' + dayN(f, c.today) + '일째 · ' : '') + 'Lv.' + (lv.i + 1) + ' ' + esc(lv.name) + '</p>' +
+        '<p class="gm-hero__c num"><span id="gmHeroStreak">🔥 ' + (H.loading && NS() ? NS().WAIT : H.data ? streakV() || 0 : 0) + '일 연속</span>' + heroTag() + '</p>' +
       '</div>' +
       (global.HubShare && !c.preview ? '<span class="gm-hero__sh">' + HubShare.btnHtml('home') + '</span>' : '') +
     '</section>';
@@ -199,8 +203,8 @@
       '<div class="gm-hero__t">' +
         '<p class="gm-hero__k">' + esc([role, label].filter(Boolean).join(' · ')) + '</p>' +
         '<b class="gm-hero__n">' + esc(st.name || '') + '</b>' +
-        '<p class="gm-hero__l num">🏆 Lv.' + (lv.i + 1) + ' ' + esc(lv.name) + '</p>' +
-        '<p class="gm-hero__c num"><span id="gmHeroBadge">⭐ 배지 ' + badgeTxt() + '</span></p>' +
+        '<p class="gm-hero__l num">Lv.' + (lv.i + 1) + ' ' + esc(lv.name) + '</p>' +
+        (badgeN() ? '<p class="gm-hero__c num"><span id="gmHeroBadge">배지 ' + badgeTxt() + '</span></p>' : '') +     /* 배지 0개면 숨김 (20261217e) */
       '</div></section>';
   }
   function frontHtml() {
@@ -221,23 +225,24 @@
   }
   function shortcutsHtml() {
     var c = H.ctx, s = H.data && c.frontSum ? c.frontSum(H.data) : null, fi = finInfo(), b = badgeN(), link = c.appLink ? c.appLink() : null;
-    var calT = s ? (s.m ? s.m + ' ' : '') + s.done + '/' + s.days + '일' + (s.sec ? ' · ' + s.sec : '') : '날짜별 제출 · 구간';
+    /* 20261217e (팀 피드백) — 「👉 눌러서 자세히 보기」 제목 · 아래 보라 버튼 없음 · 카드 전체를 누르면 이동 · 오른쪽 위 「›」 · 설명은 360px 에서 안 잘리는 짧은 한 줄 */
+    var calT = s ? (s.m ? s.m + ' ' : '') + s.done + '/' + s.days + '일' : '날짜별 제출';
     var m = link && link.name ? link.name : (s && s.m ? s.m + ' ' : '');
     var card = function (k, icon, t, d, btn, attrs, extra) {
       return '<' + (attrs.href ? 'a' : 'button type="button"') + ' class="gm-go gm-go--' + k + '" ' + (attrs.href ? 'href="' + esc(attrs.href) + '" target="_blank" rel="noopener"' : 'data-gm-go="' + attrs.go + '"') + ' id="gmGo' + k.charAt(0).toUpperCase() + k.slice(1) + '">' +
         '<span class="gm-go__arr" aria-hidden="true">›</span>' + (extra || '') +
         '<span class="gm-go__i" aria-hidden="true">' + icon + '</span><b class="gm-go__t">' + t + '</b><span class="gm-go__d">' + esc(d) + '</span>' +
-        '<span class="gm-go__b">' + btn + '</span></' + (attrs.href ? 'a' : 'button') + '>';
+        '<span class="sr-only">' + btn + '</span></' + (attrs.href ? 'a' : 'button') + '>';
     };
-    var finT = fi.fresh ? fi.fresh.label + '이 도착했어요' : '배지 ' + badgeTxt() + ' · 완주증 ' + fi.n + '장';
-    return '<section class="gm-gos" id="gmGos" aria-label="눌러서 자세히 보기"><h2 class="gm-h gm-gos__h">👉 눌러서 자세히 보기</h2><div class="gm-gos__g">' +
+    var finT = fi.fresh ? fi.fresh.label + ' 도착' : '완주증 ' + fi.n + '장';            /* 배지 수는 「내 배지」에만 (20261217e) */
+    return '<section class="gm-gos" id="gmGos" aria-label="바로가기"><div class="gm-gos__g">' +
       card('cal', '📅', '완주 달력', calT, '달력 보기 ›', { go: 'run' }) +
       card('ana', '📈', '학습 분석', anaLine(), '분석 보기 ›', { go: 'ana' }) +
       card('bdg', '🏅', '배지 · 완주증', finT, '배지 보기 ›', { go: 'best' }, fi.fresh ? '<span class="gm-go__new">NEW</span>' : '') +
-      (link ? card('trace', '📝', '<span data-ap-title>' + esc(m + '풀이 흔적') + '</span>', '학생이 직접 푼 과제 그대로', '풀이 흔적 보기 ↗', { href: link.url })
-            : card('trace', '📝', esc(m + '풀이 흔적'), '학생이 직접 푼 과제 그대로', '풀이 흔적 보기 ›', { go: 'app' })) +
+      (link ? card('trace', '📝', '<span data-ap-title>' + esc(m + '풀이 흔적') + '</span>', '직접 푼 과제', '풀이 흔적 보기 ↗', { href: link.url })
+            : card('trace', '📝', esc(m + '풀이 흔적'), '직접 푼 과제', '풀이 흔적 보기 ›', { go: 'app' })) +
     '</div></section>' +
-    (c.infoOn && c.infoOn() ? '<p class="gm-info"><button type="button" class="gm-link" data-gm-go="info">👤 내 정보 ›</button></p>' : '');
+    (c.infoOn && c.infoOn() ? '<p class="gm-info"><button type="button" class="gm-link" data-gm-go="info">내 정보 ›</button></p>' : '');
   }
   /* 분석 · 배지 탭 내용 — 홈에서 옮겨 온 칸 (같은 부품 · 같은 id · 홈을 다시 그릴 때마다 같이) */
   function paintSide() {
@@ -277,11 +282,8 @@
   }
   /* 온라인 배지 탭 숫자 셋 (20261205a) — 연속은 완주 달력과 같은 값 · 주간 배지는 서버 배지 목록(받는 중 「…」) · 「이번 반 낸 날」(분석 탭 「누적 제출」과 기준이 달라 이름도 다르게) */
   function liteStats(g) {
-    var sk = H.data ? streakV() : null, bx = NS().badges(H.badges), wk = bx ? bx.weekly : H.bdgWait ? null : g ? g.perfect : null;
-    if (endOf()) sk = null;                                                            /* 끝난 반 — 지금 연속 대신 최장 연속 (20261216c) */
-    return (endOf() ? statTile('🔥', H.data && endBest() ? endBest() + '일' : '–', '최장 연속') : sk > 0 ? statTile('🔥', sk + '일', NS().LABEL.streak) : sk === 0 ? zeroTile('streak') : statTile('🔥', H.loading ? NS().WAIT : '–', NS().LABEL.streak)) +
-      (wk > 0 ? statTile('⭐', wk + '개', '주간 배지') : wk === 0 ? zeroTile('perfect') : statTile('⭐', H.bdgWait ? NS().WAIT : '–', '주간 배지')) +
-      statTile('', g && H.data ? (lite() ? doneV() : g.total) + '일' : H.loading ? NS().WAIT : '–', NS().LABEL.done);
+    /* 20261217e (팀 피드백) — 숫자 칸 하나(지금까지 낸 날) · 연속은 홈 학생 카드 🔥 · 주간 배지는 「내 배지」 · 「첫 주간 배지 도전!」 칸 없음 */
+    return statTile('', g && H.data ? (lite() ? doneV() : g.total) + '일' : H.loading ? NS().WAIT : '–', NS().LABEL.done);
   }
   function profileHtml(lvAlways) {
     var c = H.ctx, st = c.student || {}, g = H.g, lv = g ? g.level : G().levelOf(0), p = G().clean(H.prof, lv.i);
@@ -300,28 +302,30 @@
         '<div class="gm-id">' +
           '<b class="gm-name">' + esc(st.name || '') + '</b>' +
           ((lite() ? clsName() : st.class_name) ? '<span class="gm-cls">' + esc(lite() ? clsName() : st.class_name) + '</span>' : '') +
-          (flag('start') ? safe('start', startHtml) : '') +                                  /* 마라톤 시작 N일째 (20261203b) */
-          '<span class="gm-lv" id="gmLevel"><i class="gm-lv__i" aria-hidden="true">' + LV_ICON[lv.i] + '</i><b class="num">Lv.' + (lv.i + 1) + '</b> <span class="gm-lv__n">' + esc(lv.name) + '</span></span>' +
+          /* 20261217e (팀 피드백) — 「마라톤 시작 n일째 · 첫 기록」과 레벨을 한 줄로 「Lv.n 이름 · 마라톤 n일째」 */
+          '<span class="gm-lv" id="gmLevel"><b class="num">Lv.' + (lv.i + 1) + '</b> <span class="gm-lv__n">' + esc(lv.name) + '</span>' +
+            (flag('start') ? safe('start', startShort) : '') + '</span>' +
         '</div>' +
       '</div>' +
-      '<div class="gm-xp" aria-label="경험치">' +
-        '<div class="gm-xp__t num"><b id="gmXp">' + (nx ? lv.xp + ' / ' + nx.xp + ' XP' : lv.xp + ' XP') + '</b><span id="gmToNext">' + (lv.next ? lv.next + '까지 ' + lv.toNext + ' XP' : '최고 레벨이에요') + '</span></div>' +
+      /* 20261217e — 진행 막대 + 「다음 레벨까지 n XP」 한 줄 · 레벨 이름은 위 한 번만 · 「레벨은 이렇게 올라요」는 옆 ⓘ */
+      '<div class="gm-xp gm-xp--one" aria-label="경험치 ' + (nx ? lv.xp + ' / ' + nx.xp : lv.xp) + ' XP">' +
         '<div class="gm-xp__bar"><i style="width:' + lv.pct + '%"></i></div>' +
+        '<span class="gm-xp__t num" id="gmToNext">' + (lv.next ? '다음 레벨까지 ' + lv.toNext + ' XP' : '최고 레벨이에요') + '</span>' +
+        (flag('level') || lvAlways ? safe('level', function () { return levelTip(lv); }) : '') +
       '</div>' +
-      (flag('level') || lvAlways ? safe('level', function () { return levelInfoHtml(lv); }) : '') +       /* 레벨은 이렇게 올라요 (20261203b · 온라인 배지 탭은 늘 · 20261204i) */
       '<div class="gm-stats">' +
+        /* 현강 — 이 카드가 홈에 있어 🔥 연속은 남김(홈에 연속 한 번) · 주간 배지 칸 · 「첫 주간 배지 도전!」 없음 (20261217e) */
         (lite() ? liteStats(g) :
-        (g && g.streak > 0 ? statTile('🔥', g.streak + '일', '연속 제출') : g ? zeroTile('streak') : statTile('🔥', '–', '연속 제출')) +
-        (g && g.perfect > 0 ? statTile('⭐', g.perfect + '개', '주간 배지') : g ? zeroTile('perfect') : statTile('⭐', '–', '주간 배지')) +
+        (g ? statTile('🔥', g.streak + '일', '연속 제출') : statTile('🔥', '–', '연속 제출')) +
         statTile('', g ? g.total + '개' : '–', '총 제출')) +
         (dd ? statTile('', esc(dd.badge), dd.name, ' gm-stat--dday') : '') +
       '</div>' +
       (flag('keep') ? safe('keep', keepHtml) : '') +                                       /* 지금까지 쌓은 것 · 다음 한 걸음 (20261203b) */
       /* 앱에서 계정을 찾지 못해 예전 값일 때만 — 「📅 앱 기록 11월 28일 기준」 (hub.js asof · migration-134 · 20261203a) */
-      (c.asof && c.asof() ? '<p class="gm-asof" id="gmAsof">📅 앱 기록 ' + esc(c.asof()) + '</p>' : '') +
+      (c.asof && c.asof() ? '<p class="gm-asof" id="gmAsof">앱 기록 ' + esc(c.asof()) + '</p>' : '') +
       (H.empty ? '<p class="gm-hint">' + (isParent() ? esc((st.name || '') + ' 학생이 과제를 내면 XP가 쌓여요') : '과제를 내면 XP가 쌓여요') + '</p>' : '') +
       /* 앱 옛 기록(수강 시작 전 · 104) — XP · 레벨 · 퀘스트에는 안 넣고 작게 수만 (분석 · 능력치 · 배지 칸에는 같이 보임 · 20261111a) */
-      (oldN() ? '<p class="gm-old num" id="gmOld">이전 기록 ' + oldN() + '개 · 학습 분석 · 능력치에 같이 보여요</p>' : '') +
+      (oldN() ? '<p class="gm-old num" id="gmOld">이전 기록 ' + oldN() + '개</p>' : '') +
     '</section>';
   }
   function oldN() { return H && H.data && global.Ability && Ability.oldCount ? Ability.oldCount(H.data) : 0; }
@@ -357,7 +361,8 @@
     if (!r) return '<section class="gm-card gm-row" id="gmReport"><span class="gm-row__i" aria-hidden="true">🗞️</span><div class="gm-row__t"><b>수업 레포트</b><span>첫 레포트는 첫 수업 날 올라와요</span></div></section>';
     var isNew = store('mhub.seenrep.' + H.ctx.code) !== r.week_start;
     return '<button type="button" class="gm-card gm-row gm-row--btn" id="gmReport" data-gm-go="report">' +
-      '<span class="gm-row__i" aria-hidden="true">🗞️</span><div class="gm-row__t"><b>' + esc(r.label) + ' 레포트' + (isNew ? ' <span class="gm-new">NEW</span>' : '') + '</b><span>' + (isNew ? '새 레포트가 올라왔어요' : '지난 레포트도 볼 수 있어요') + '</span></div><span class="gm-row__go" aria-hidden="true">›</span></button>';
+      /* 20261217e — 「12/12 주간 레포트」 한 줄(요일 · 수업 · 설명 줄 뺌) */
+      '<span class="gm-row__i" aria-hidden="true">🗞️</span><div class="gm-row__t"><b>' + esc(String(r.label || '').replace(/\s*\([월화수목금토일]\)/, '').replace(/\s*수업$/, '')) + ' 주간 레포트' + (isNew ? ' <span class="gm-new">NEW</span>' : '') + '</b></div><span class="gm-row__go" aria-hidden="true">›</span></button>';
   }
   function mogoHtml() {
     var m = H.ctx.mogo ? H.ctx.mogo() : null, r = m && m.reports && m.reports[0];

@@ -79,7 +79,7 @@
     var R = global.OnlineRun;
     if (!R || !data) return [];
     var mon = monday(today), days = [], yms = {};
-    for (var i = 0; i < 7; i++) { var d = plus(mon, i); days.push(d); yms[d.slice(0, 7)] = 1; }
+    for (var i = 0; i < 5; i++) { var d = plus(mon, i);   /* 평일만 월 ~ 금 (20261217e) */ days.push(d); yms[d.slice(0, 7)] = 1; }
     var by = {};
     Object.keys(yms).forEach(function (ym) { R.compute(data, ym, { today: today }).days.forEach(function (x) { by[x.date] = x; }); });
     return days.map(function (d) { return by[d] || { date: d, counted: false, kind: 'off' }; });
@@ -87,14 +87,14 @@
   function weekHtml(data, today) {
     var rows = weekRows(data, today);
     var K = { ok: ['✓ 제출', 'ok'], late: ['✓ 늦게 제출', 'ok'], miss: ['미제출', 'miss'], today: ['오늘 진행 중', 'wait'], future: ['아직', 'off'] };
-    return '<section class="card ob-sec"><h2 class="card-title">📅 이번 주 공부한 지문</h2>' +
+    return '<section class="card ob-sec"><h2 class="card-title">이번 주 공부한 지문</h2>' +
       (rows.length ? '<ul class="ob-week">' + rows.map(function (x) {
         if (!x.counted) return '<li class="ob-wk is-off"><span class="ob-wk__d num">' + esc(mdw(x.date)) + '</span><span class="ob-wk__t">숙제 없는 날</span></li>';
         var k = K[x.kind] || K.future;
         return '<li class="ob-wk"><span class="ob-wk__d num">' + esc(mdw(x.date)) + '</span>' + (x.day ? '<span class="ob-wk__day num">DAY ' + esc(x.day) + '</span>' : '') +
           '<span class="ob-wk__t">' + esc(clean(x.title) || '오늘의 지문') + '</span><span class="ob-wk__k ob-k--' + k[1] + '">' + k[0] + '</span></li>';
       }).join('') + '</ul>' : '<p class="ob-empty">과제 기록이 연결되면 여기에 보여요</p>') +
-      '<p class="ob-note">영상 바로 보기 · 필기노트 · ' + WAIT + '</p></section>';
+      '</section>';      /* 「영상 바로 보기 · 필기노트 · 준비 중」 안내 줄 없앰 (20261217e · 만든 사람 메모처럼 읽힘) */
   }
   function html(best, data, o) {
     o = o || {};
@@ -105,7 +105,7 @@
       : listHtml('우수 오답정리', '🏅', best.wrong, 'wrong', best.scores ? '아직 선생님 점수가 매겨진 오답정리가 없어요' : '선생님 점수는 ' + WAIT, data) +
         listHtml('우수 지문 장악', '🔍', best.text, 'text', best.scores ? '아직 선생님 점수가 매겨진 지문 장악이 없어요' : '선생님 점수는 ' + WAIT, data) + qHtml(best.q);
     /* o.ended — 끝난 현강 반 완주 기록(20261216c): 「이번 주 공부한 지문」 없음(기간 뒤 「오늘 진행 중」 · 「아직」이 생기지 않게) */
-    return '<div class="ob">' + '<p class="ob-lead">선생님이 높게 본 내 제출물 · 질문' + (o.ended ? '' : ' · 이번 주 공부') + '</p>' + top + (o.ended ? '' : weekHtml(data, today)) + '</div>';
+    return '<div class="ob">' + top + (o.ended ? '' : weekHtml(data, today)) + '</div>';
   }
   /* 사진 (20261120d) — 함수 online-best(앱 /api/hub/submission-file 서명 주소 · 서버에서만 · 그 학생 것만 · 숨긴 사진 빼고)
      o.code — 러닝노트 링크 · o.staffFiles(items) — 코치룸 미리보기 · 학생 카드(직원 권한)

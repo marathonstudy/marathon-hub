@@ -129,7 +129,7 @@
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   /* 이번 주 칸 — 홈 「이번 주」 표(#ocw · online-run.js cellHtml)를 그대로 읽는다(같은 판정 · 같은 기호) · 지난주를 보는 중이면 앞서 읽은 것 */
   var KIND = /\bocx--(ok|late|miss|today|we|off|future|golden|excused|pad)\b/, SYM = { ok: '●', late: '▲', miss: '✕', today: '오늘', golden: '●', excused: '●' };
-  var WD = ['월', '화', '수', '목', '금', '토', '일'], CELLS = null;
+  var WD = ['월', '화', '수', '목', '금'], CELLS = null;   /* 평일만 5칸 (20261217e · 팀 피드백) — 토 · 일엔 「오늘」 칸이 없어 「오늘 과제 →」도 없음(접기 알약만 오른쪽) */
   /* 20261217d — 현강 학생(홈에 「이번 주」 표 없음)도 같은 칸: 앱 과제 기록(calendar)으로 · 온라인 표와 같은 기호
      주말 · · 안 온 날 빈칸 · 정시 ● · 늦게 ▲ · 오늘(아직) 「오늘」 · 지난 날 안 냄 ✕ · 그날 숙제 없음 빈칸 */
   function weekCellsData() {
@@ -149,7 +149,7 @@
     var t = global.document.querySelector('#ocw .ocw-t'), g = global.document.querySelector('#ocw .ocx-grid--wk');
     if (!global.document.getElementById('ocw')) return weekCellsData();
     if (!t || !g || !/이번 주/.test(t.textContent || '')) return CELLS;
-    var els = [].slice.call(g.querySelectorAll('.ocx')).slice(0, 7), mon = '';
+    var els = [].slice.call(g.querySelectorAll('.ocx')).slice(0, 5), mon = '';
     els.forEach(function (el, j) { var d = el.getAttribute('data-ocw-day'); if (!mon && d) mon = plusDay(d, -j); });
     if (!mon) return CELLS;
     CELLS = els.map(function (el, j) { var m = KIND.exec(el.className || ''); return { date: plusDay(mon, j), k: m ? m[1] : 'off' }; });

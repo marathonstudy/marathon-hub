@@ -336,39 +336,43 @@
      ============================================================ */
   var TAB_HEAD = '<h2 class="ph-title">수업 시간에 쓴 내 필기</h2>';
   var EMPTY = '아직 올라온 필기가 없습니다';
+  var NONE = '아직 올린 필기가 없어요';
 
   function renderTab(host, code, opts) {
     opts = opts || {};
     if (opts.readOnly) return renderView(host, code, opts);
     host.innerHTML = TAB_HEAD +
       '<div class="card ph-up">' +
-        '<h2 class="card-title">📷 오늘 필기 올리기<span class="card-note" id="phToday"></span></h2>' +
+        /* 20261217e (팀 피드백) — 제목 「수업 필기 올리기」 · 노란 안내 상자 대신 버튼 위 회색 한 줄 · 버튼 이모지 없음 */
+        '<h2 class="card-title">수업 필기 올리기<span class="card-note" id="phToday"></span></h2>' +
         '<p class="ph-stat" id="phStat">불러오는 중…</p>' +
-        '<p class="ph-guide">수업 시간에 내가 직접 쓴 필기만 찍어 주세요. 얼굴이나 친구가 나오지 않게 해 주세요.</p>' +
         '<label class="ph-date">수업 날짜 <input type="date" id="phDate" value="' + today() + '" max="' + today() + '"></label>' +
+        '<p class="ph-guide ph-guide--line">필기만 찍어 주세요 · 얼굴 X</p>' +
         '<div class="ph-buttons">' +
-          '<label class="hub-btn ph-btn">📷 카메라로 찍기<input type="file" accept="image/*" capture="environment" id="phCam" hidden></label>' +
-          '<label class="hub-btn ph-btn ph-btn--ghost">🖼️ 앨범에서 고르기<input type="file" accept="image/*" multiple id="phPick" hidden></label>' +
+          '<label class="hub-btn ph-btn">카메라로 찍기<input type="file" accept="image/*" capture="environment" id="phCam" hidden></label>' +
+          '<label class="hub-btn ph-btn ph-btn--ghost">앨범에서 고르기<input type="file" accept="image/*" multiple id="phPick" hidden></label>' +
         '</div>' +
         '<p class="ph-msg" id="phMsg" role="status"></p>' +
       '</div>' +
       '<div id="phAlbum"></div>';
 
     var focus = opts.focus || '';
+    /* 20261217e (팀 피드백) — 올린 필기가 없으면 「아직 올린 필기가 없어요」(오류처럼 보이지 않게) · 진짜 불러오기 실패(연결 · 서버 응답 없음)일 때만 「다시 시도」 */
+    function failed() { $('#phStat', host).innerHTML = '불러오지 못했어요 <button type="button" class="btn-ghost ph-retry" data-ph-retry>다시 시도</button>'; $('#phAlbum', host).innerHTML = ''; }
     function refresh() {
       return list(code).then(function (res) {
-        if (!res || !res.ok) {
-          $('#phStat', host).textContent = res && res.reason === 'closed' ? '더 이상 쓸 수 없는 링크입니다.' : '내 필기를 불러오지 못했습니다.';
+        if (!res || /^http/.test(String(res.reason || ''))) { failed(); return; }      /* 연결 · 서버 응답 실패만 */
+        if (!res.ok) {
+          $('#phStat', host).textContent = res.reason === 'closed' ? '더 이상 쓸 수 없는 링크입니다.' : NONE;
           $('#phAlbum', host).innerHTML = '';
           return;
         }
-        $('#phStat', host).textContent = '지금까지 내 필기 ' + res.total + '장 · ' + res.days + '회 수업';
+        $('#phStat', host).textContent = res.total ? '지금까지 ' + res.total + '장 · ' + res.days + '회 수업' : NONE;
         $('#phToday', host).textContent = '오늘 ' + (res.today_count || 0) + ' / ' + (res.limit || 10) + '장';
         var groups = groupByDate(res.photos || []);
-        $('#phAlbum', host).innerHTML = groups.length ? groups.map(function (g) { return dayCard(g, true); }).join('')
-          : '<div class="empty">' + EMPTY + '<br>위에서 오늘 필기를 올려 보세요.</div>';
+        $('#phAlbum', host).innerHTML = groups.length ? groups.map(function (g) { return dayCard(g, true); }).join('') : '';
         if (focus) { focusDay(host, focus); focus = ''; }
-      }).catch(function () { $('#phStat', host).textContent = '내 필기를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'; });
+      }).catch(failed);
     }
 
     function msg(t, bad) {
@@ -409,6 +413,7 @@
     $('#phCam', host).addEventListener('change', function (e) { onFiles(e.target); });
     $('#phPick', host).addEventListener('change', function (e) { onFiles(e.target); });
     host.addEventListener('click', function (e) {
+      if (e.target.closest('[data-ph-retry]')) { $('#phStat', host).textContent = '불러오는 중…'; refresh(); return; }
       var d = e.target.closest('[data-del]');
       if (d) {
         if (!global.confirm('이 사진을 지울까요? 지우면 되살릴 수 없습니다.')) return;
@@ -426,18 +431,18 @@
   /* 학부모 링크 — 날짜별 앨범 보기만 */
   function renderView(host, code, opts) {
     var focus = (opts && opts.focus) || '';
-    host.innerHTML = TAB_HEAD + '<div class="card ph-up"><h2 class="card-title">📝 내 필기<span class="card-note">보기 전용</span></h2>' +
-      '<p class="ph-stat" id="phStat">불러오는 중…</p>' +
-      '<p class="ph-guide">학생이 수업 시간에 직접 쓴 필기 사진입니다. 학생이 학생 링크에서 올립니다.</p></div><div id="phAlbum"></div>';
+    host.innerHTML = TAB_HEAD + '<div class="card ph-up"><h2 class="card-title">내 필기<span class="card-note">보기 전용</span></h2>' +
+      '<p class="ph-stat" id="phStat">불러오는 중…</p></div><div id="phAlbum"></div>';
     host.phFocus = function (date) { focus = date; if ($('#phAlbum', host).children.length) { focusDay(host, date); focus = ''; } };
     list(code).then(function (res) {
-      if (!res || !res.ok) { $('#phStat', host).textContent = '내 필기를 불러오지 못했습니다.'; return; }
-      $('#phStat', host).textContent = '지금까지 내 필기 ' + res.total + '장 · ' + res.days + '회 수업';
+      if (!res || /^http/.test(String(res.reason || ''))) { $('#phStat', host).textContent = '불러오지 못했어요 · 잠시 뒤 다시 열어 주세요'; return; }
+      if (!res.ok) { $('#phStat', host).textContent = NONE; return; }
+      $('#phStat', host).textContent = res.total ? '지금까지 ' + res.total + '장 · ' + res.days + '회 수업' : NONE;
       var groups = groupByDate(res.photos || []);
       $('#phAlbum', host).innerHTML = groups.length ? groups.map(function (g) { return dayCard(g, false); }).join('')
-        : '<div class="empty">' + EMPTY + '</div>';
+        : '';
       if (focus) { focusDay(host, focus); focus = ''; }
-    }).catch(function () { $('#phStat', host).textContent = '내 필기를 불러오지 못했습니다.'; });
+    }).catch(function () { $('#phStat', host).textContent = '불러오지 못했어요 · 잠시 뒤 다시 열어 주세요'; });
   }
 
   global.Photos = {
