@@ -255,20 +255,26 @@
   var post = {};    /* 반마다 열림 */
   /* n주차 = 그 주 금요일이 그 달 몇 번째 금요일인지 · 달 = 금요일의 달 */
   function weekNo(to) { var d = +String(to).slice(8, 10); return { m: +String(to).slice(5, 7), n: Math.max(1, Math.ceil(d / 7)) }; }
+  /* 20261218k — 실제 앱 발표 글 양식 그대로(원장님 원문) · 1 + 1명 · 「이번 주 없음」인 상은 이름 줄만 뺌 */
   function postText(c) {
     var rows = pickedOf(c), byK = {};
     rows.forEach(function (r) { byK[r.kind] = r; });
     var any = rows[0] || c.rows.wrong || c.rows.text, wk = weekNo(any.to);
     var L = ['📢 ' + wk.m + '월 국어마라톤(' + wk.n + '주차) - 지문장악왕 & 오답정리왕 발표', '',
-      '이번 주(' + md(any.from) + '~' + md(any.to) + ')도 꾸준히 과제를 낸 여러분 모두 수고 많았어요! 👏', ''];
-    if (byK.text) L.push('🔍 지문장악왕 : ' + (byK.text.picked_name || ''));
-    if (byK.wrong) L.push('📝 오답정리왕 : ' + (byK.wrong.picked_name || ''));
-    L.push('');
-    if (byK.text) L.push('✔ 지문장악왕 — 지문 전체에 밑줄 · 표시 · 메모를 빼곡하게 남기며 끝까지 꼼꼼히 읽은 학생');
-    if (byK.wrong) L.push('✔ 오답정리왕 — 내가 고른 이유 · 정답 이유를 적고 해설의 생각과 비교해 앞으로의 기준까지 정리한 학생');
-    L.push('');
-    var names = ['text', 'wrong'].filter(function (k) { return byK[k]; }).map(function (k) { return '「' + RK[k][1] + ' 수상자입니다!」'; });
-    L.push('🎁 수상자는 카카오채널 「JH국어연구소」로 ' + names.join(' 또는 ') + '라고 보내 주면 기프티콘을 드려요.');
+      '지문 장악왕 & 오답정리왕으로 선정되신 분들은 카카오채널 "JH국어연구소"로 연락주셔요!',
+      '소정의 기프티콘을 보내드립니다!',
+      'EX - 지문 장악왕 수상자입니다! 라고 보내주세요!', '',
+      '📢지문 장악왕 & 오답정리왕 발표!!',
+      "매일 한 지문씩, 한 걸음씩'읽고 이해하는 것'을 넘어 '구조화하고 질문하는 힘'까지 키워온 여러분 중,",
+      '지문 장악과 토론 참여에서 인상 깊은 학습자들을 소개합니다', ''];
+    if (byK.wrong) L.push('🏅오답정리왕 : ' + (byK.wrong.picked_name || ''));
+    if (byK.text) L.push('🔍 지문 장악왕 : ' + (byK.text.picked_name || ''));
+    L.push('',
+      '♂️지문 장악왕 기준: 중요한 내용을 중심으로 지문을 효과적으로 요약정리함.',
+      '🔥오답정리왕 기준: 3단계 오답정리를 하였는가?',
+      '1) 나의 생각',
+      '2) 해설지의 생각',
+      '3) 나의 생각과 해설지의 생각 이 둘을 비교 하여 오답 정리를 함.');
     return L.join('\n');
   }
   function postBtns(c) {
@@ -277,9 +283,10 @@
       '<button type="button" class="btn btn--sm" data-kr-photo="' + esc(c.cls) + '">📷 사진 받기</button>';
   }
   function postPanel(c) {
-    return (post[c.cls] ? '<div class="kr-post"><p class="kr-swap__t">앱 발표 글 — [복사] 뒤 앱 주말 칸에 붙여 넣으세요 (사진은 [📷 사진 받기])</p>' +
+    if (!post[c.cls] || !pickedOf(c).length) return '';      /* 두 상 모두 「이번 주 없음」이면 글 · [복사] 없음 */
+    return '<div class="kr-post"><p class="kr-swap__t">앱 발표 글 — [복사] 뒤 앱 주말 칸에 붙여 넣으세요 (사진은 [📷 사진 받기])</p>' +
         '<textarea class="input kr-post__ta" rows="12" readonly data-kr-posttext="' + esc(c.cls) + '">' + esc(postText(c)) + '</textarea>' +
-        '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-copy="' + esc(c.cls) + '">복사</button></div></div>' : '');
+        '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-copy="' + esc(c.cls) + '">복사</button></div></div>';
   }
   function copyPost(name) {
     var ta = document.querySelector('[data-kr-posttext="' + (window.CSS && CSS.escape ? CSS.escape(name) : name) + '"]');
@@ -288,7 +295,8 @@
     var fall = function () { if (ta) { ta.focus(); ta.select(); try { document.execCommand('copy'); done(); return; } catch (e) { /* 아래 */ } } toast('복사하지 못했어요 — 글을 길게 눌러 직접 복사해 주세요', 'bad'); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fall); else fall();
   }
-  /* 사진 받기 — 고른 사진(초안 · 예비의 대표 사진 sub_files id) 원본을 함수 sub-view 로 받아 「이름_상이름.jpg」 */
+  /* 사진 받기 — 고른 사진(초안 · 예비의 대표 사진 sub_files id) 원본을 함수 sub-view 로 받아 실제 앱처럼 「학생이름.png」
+     (두 수상자 이름이 같으면 「학생이름_상이름.png」) · PNG 가 아니면 브라우저에서 PNG 로 바꿈 · 못 바꾸면 원본 확장자 · PDF 는 .pdf */
   function save(blob, file) {
     var a = document.createElement('a'), u = URL.createObjectURL(blob);
     a.href = u; a.download = file; document.body.appendChild(a); a.click(); a.remove();
@@ -304,23 +312,35 @@
       return x[0] === 0x89 && x[1] === 0x50 ? 'png' : x[0] === 0x25 && x[1] === 0x50 ? 'pdf' : x[0] === 0x52 && x[1] === 0x49 ? 'webp' : 'jpg';
     }, function () { return 'jpg'; });
   }
+  function toPng(blob) {
+    if (typeof createImageBitmap !== 'function') return Promise.resolve(null);
+    return createImageBitmap(blob).then(function (bm) {
+      var cv = document.createElement('canvas'); cv.width = bm.width; cv.height = bm.height;
+      cv.getContext('2d').drawImage(bm, 0, 0);
+      return new Promise(function (res) { cv.toBlob(function (b) { res(b && b.size ? b : null); }, 'image/png'); });
+    }).catch(function () { return null; });
+  }
   function getPhotos(name) {
     var c = clsOf(name), fns = sb() && sb().functions;
     if (!c || !fns) return Promise.resolve();
     var rows = pickedOf(c), miss = [];
+    var same = rows.length > 1 && rows.every(function (r) { return (r.picked_name || '') === (rows[0].picked_name || ''); });
     return rows.reduce(function (p, r) {
       return p.then(function () {
-        var cd = candOf(r, r.picked), fid = cd && cd.fid, file = (r.picked_name || '학생') + '_' + RK[r.kind][1];
+        var cd = candOf(r, r.picked), fid = cd && cd.fid, file = (r.picked_name || '학생') + (same ? '_' + RK[r.kind][1] : '');
         if (!fid) { miss.push(file); return; }
         var get = function (act) { return fns.invoke('sub-view', { body: { action: act, id: fid } }).then(function (x) { var b = x && x.data; return b && typeof b.size === 'number' && b.size ? b : null; }, function () { return null; }); };
         return get('img').then(function (b) { return b || get('pdf'); }).then(function (b) {
           if (!b) { miss.push(file); return; }
-          return extOf(b).then(function (ext) { save(b, file + '.' + ext); });
+          return extOf(b).then(function (ext) {
+            if (ext === 'png' || ext === 'pdf') { save(b, file + '.' + ext); return; }
+            return toPng(b).then(function (png) { if (png) save(png, file + '.png'); else save(b, file + '.' + ext); });
+          });
         });
       });
     }, Promise.resolve()).then(function () {
       if (miss.length) toast('사진을 받지 못한 학생: ' + miss.length + '명 — 앱에서 그 학생 제출 사진을 받아 주세요', 'bad');
-      else toast('사진 ' + rows.length + '장을 받았어요 (파일 이름 = 학생 이름_상이름)', 'good');
+      else toast('사진 ' + rows.length + '장을 받았어요 (파일 이름 = 학생 이름.png)', 'good');
     });
   }
   function reportHtml() {
