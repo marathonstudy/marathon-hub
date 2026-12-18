@@ -4626,6 +4626,10 @@ dialog.vl-modal[open] { display: flex; flex-direction: column; overflow: hidden;
 .kr-sp { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
 .kr-sel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .kr-after { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.kr-afterbox { display: grid; gap: 8px; padding-top: 8px; border-top: 1px dashed #EFE6C8; }
+.kr-sms, .kr-post { display: grid; gap: 6px; padding: 8px; border-radius: 10px; background: #FBFAFF; border: 1px solid #ECE8FB; }
+.kr-sms__to { margin: 0; padding-left: 18px; font-size: 13px; }
+.kr-post__ta { width: 100%; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
 /* 제출물 보기 (sub-view.js · 20261110j) — 학생 카드 낸 날 · 반 카드 「오늘 제출물 보기」 */
 .sc-day-b { appearance: none; border: 0; background: none; font: inherit; color: inherit; padding: 0; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 6px; cursor: zoom-in; min-height: 32px; text-decoration: underline dotted; text-underline-offset: 3px; }
 .sv-clsbox { margin-top: 6px; }

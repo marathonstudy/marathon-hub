@@ -191,7 +191,7 @@
     var S = sm[c.cls] || {}, sent = rows.filter(function (r) { return r.sms_n > 0; }).length;
     return '<div class="kr-afterbox"><div class="kr-after"><span class="kr-swap__t">승인 뒤</span>' +
       '<button type="button" class="btn btn--sm" data-kr-sms="' + esc(c.cls) + '" aria-expanded="' + String(!!S.open) + '">🎉 축하 문자 보내기' + (sent ? ' <small class="num">(' + sent + '/' + rows.length + ' 보냄)</small>' : '') + '</button>' +
-      (window.Kings && Kings.postBtns ? Kings.postBtns(c) : '') + '</div>' + (S.open ? smsPanel(c) : '') + '</div>';
+      postBtns(c) + '</div>' + postPanel(c) + (S.open ? smsPanel(c) : '') + '</div>';
   }
   function clsOf(name) { var w = reportWeek(); return w && w.classes.find(function (c) { return c.cls === name; }); }
   function smsCall(body) {
@@ -248,6 +248,79 @@
       if (r.error || !d || !d.ok) { toast(d && d.reason === 'name' ? '문구에 {이름} 을 꼭 넣어 주세요' : '문구를 저장하지 못했습니다', 'bad'); return; }
       st.tpl = d.tpl; (sm[name] = sm[name] || {}).cfg = false;
       toast(v ? '축하 문구를 저장했습니다' : '기본 문구로 돌렸습니다', 'good'); paint(name);
+    });
+  }
+
+  /* ---------- 승인 뒤 — 앱 발표 글 [복사] · [사진 받기] (조교가 앱 주말 칸에 붙여 넣음 · 이 화면은 앱에 아무것도 안 올림) ---------- */
+  var post = {};    /* 반마다 열림 */
+  /* n주차 = 그 주 금요일이 그 달 몇 번째 금요일인지 · 달 = 금요일의 달 */
+  function weekNo(to) { var d = +String(to).slice(8, 10); return { m: +String(to).slice(5, 7), n: Math.max(1, Math.ceil(d / 7)) }; }
+  function postText(c) {
+    var rows = pickedOf(c), byK = {};
+    rows.forEach(function (r) { byK[r.kind] = r; });
+    var any = rows[0] || c.rows.wrong || c.rows.text, wk = weekNo(any.to);
+    var L = ['📢 ' + wk.m + '월 국어마라톤(' + wk.n + '주차) - 지문장악왕 & 오답정리왕 발표', '',
+      '이번 주(' + md(any.from) + '~' + md(any.to) + ')도 꾸준히 과제를 낸 여러분 모두 수고 많았어요! 👏', ''];
+    if (byK.text) L.push('🔍 지문장악왕 : ' + (byK.text.picked_name || ''));
+    if (byK.wrong) L.push('📝 오답정리왕 : ' + (byK.wrong.picked_name || ''));
+    L.push('');
+    if (byK.text) L.push('✔ 지문장악왕 — 지문 전체에 밑줄 · 표시 · 메모를 빼곡하게 남기며 끝까지 꼼꼼히 읽은 학생');
+    if (byK.wrong) L.push('✔ 오답정리왕 — 내가 고른 이유 · 정답 이유를 적고 해설의 생각과 비교해 앞으로의 기준까지 정리한 학생');
+    L.push('');
+    var names = ['text', 'wrong'].filter(function (k) { return byK[k]; }).map(function (k) { return '「' + RK[k][1] + ' 수상자입니다!」'; });
+    L.push('🎁 수상자는 카카오채널 「JH국어연구소」로 ' + names.join(' 또는 ') + '라고 보내 주면 기프티콘을 드려요.');
+    return L.join('\n');
+  }
+  function postBtns(c) {
+    var p = !!post[c.cls];
+    return '<button type="button" class="btn btn--sm" data-kr-post="' + esc(c.cls) + '" aria-expanded="' + String(p) + '">📢 발표 글</button>' +
+      '<button type="button" class="btn btn--sm" data-kr-photo="' + esc(c.cls) + '">📷 사진 받기</button>';
+  }
+  function postPanel(c) {
+    return (post[c.cls] ? '<div class="kr-post"><p class="kr-swap__t">앱 발표 글 — [복사] 뒤 앱 주말 칸에 붙여 넣으세요 (사진은 [📷 사진 받기])</p>' +
+        '<textarea class="input kr-post__ta" rows="12" readonly data-kr-posttext="' + esc(c.cls) + '">' + esc(postText(c)) + '</textarea>' +
+        '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-copy="' + esc(c.cls) + '">복사</button></div></div>' : '');
+  }
+  function copyPost(name) {
+    var ta = document.querySelector('[data-kr-posttext="' + (window.CSS && CSS.escape ? CSS.escape(name) : name) + '"]');
+    var c = clsOf(name), txt = c ? postText(c) : (ta ? ta.value : '');
+    var done = function () { toast('발표 글을 복사했습니다 — 앱 주말 칸에 붙여 넣으세요', 'good'); };
+    var fall = function () { if (ta) { ta.focus(); ta.select(); try { document.execCommand('copy'); done(); return; } catch (e) { /* 아래 */ } } toast('복사하지 못했어요 — 글을 길게 눌러 직접 복사해 주세요', 'bad'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fall); else fall();
+  }
+  /* 사진 받기 — 고른 사진(초안 · 예비의 대표 사진 sub_files id) 원본을 함수 sub-view 로 받아 「이름_상이름.jpg」 */
+  function save(blob, file) {
+    var a = document.createElement('a'), u = URL.createObjectURL(blob);
+    a.href = u; a.download = file; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+  }
+  function extOf(blob) {
+    var head = blob.slice(0, 8), buf;
+    try {
+      buf = head.arrayBuffer ? head.arrayBuffer() : new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = rej; fr.readAsArrayBuffer(head); });
+    } catch (e) { return Promise.resolve('jpg'); }
+    return buf.then(function (b) {
+      var x = new Uint8Array(b);
+      return x[0] === 0x89 && x[1] === 0x50 ? 'png' : x[0] === 0x25 && x[1] === 0x50 ? 'pdf' : x[0] === 0x52 && x[1] === 0x49 ? 'webp' : 'jpg';
+    }, function () { return 'jpg'; });
+  }
+  function getPhotos(name) {
+    var c = clsOf(name), fns = sb() && sb().functions;
+    if (!c || !fns) return Promise.resolve();
+    var rows = pickedOf(c), miss = [];
+    return rows.reduce(function (p, r) {
+      return p.then(function () {
+        var cd = candOf(r, r.picked), fid = cd && cd.fid, file = (r.picked_name || '학생') + '_' + RK[r.kind][1];
+        if (!fid) { miss.push(file); return; }
+        var get = function (act) { return fns.invoke('sub-view', { body: { action: act, id: fid } }).then(function (x) { var b = x && x.data; return b && typeof b.size === 'number' && b.size ? b : null; }, function () { return null; }); };
+        return get('img').then(function (b) { return b || get('pdf'); }).then(function (b) {
+          if (!b) { miss.push(file); return; }
+          return extOf(b).then(function (ext) { save(b, file + '.' + ext); });
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      if (miss.length) toast('사진을 받지 못한 학생: ' + miss.length + '명 — 앱에서 그 학생 제출 사진을 받아 주세요', 'bad');
+      else toast('사진 ' + rows.length + '장을 받았어요 (파일 이름 = 학생 이름_상이름)', 'good');
     });
   }
   function reportHtml() {
@@ -334,6 +407,9 @@
     if ((b = t.closest('[data-kr-tplsave]'))) { tplSave(b.getAttribute('data-kr-tplsave')); return; }
     if ((b = t.closest('[data-kr-test]'))) { smsTest(b.getAttribute('data-kr-test')); return; }
     if ((b = t.closest('[data-kr-send]'))) { smsSend(b.getAttribute('data-kr-send')); return; }
+    if ((b = t.closest('[data-kr-post]'))) { var pn = b.getAttribute('data-kr-post'); post[pn] = !post[pn]; paint(pn); return; }
+    if ((b = t.closest('[data-kr-copy]'))) { copyPost(b.getAttribute('data-kr-copy')); return; }
+    if ((b = t.closest('[data-kr-photo]'))) { getPhotos(b.getAttribute('data-kr-photo')); return; }
   });
   document.addEventListener('change', function (e) {
     var t = e.target;
