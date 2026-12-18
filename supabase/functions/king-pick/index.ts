@@ -136,7 +136,7 @@ export const PROMPT = `아래 사진들은 한 학생이 일주일 동안 낸 �
 근거(why)는 40자 이내 한 줄로, 학생이 쓴 글을 그대로 옮기지 말고 무엇이 좋았는지만 적어 주세요.
 best 는 그 점수를 가장 잘 보여 주는 사진 번호(1부터)입니다.
 문서(PDF)가 있으면 문서마다 학생의 풀이 흔적(밑줄 · 메모 · 답 표시)이 가장 많은 쪽 번호를 pages 에 적어 주세요(보통 지문 쪽 · 첫 장이 아니어도 됨).
-JSON 하나만 답하세요:
+답은 report 도구로만 주세요. 도구를 쓸 수 없으면 설명 문장 · 코드 블록 없이 JSON 하나만 답하세요:
 {"wrong":{"score":0,"items":{"why_wrong":false,"why_right":false,"insight":false},"why":"","best":1},"text":{"score":0,"why":"","best":1},"pages":[{"doc":1,"page":1}]}`;
 
 export function parseAi(text: string): Any {
@@ -276,24 +276,85 @@ export const PROMPT2 = `아래 사진들은 한 학생이 이번 주(월 ~ 금) 
 JSON 하나만 답하세요:
 {"wrong":{"score":0,"s1":false,"s2":false,"s3":false,"readable":true,"ext_reason":"","int_note":"","best":1},"text":{"score":0,"readable":true,"ext_reason":"","int_note":"","best":1}}`;
 
-export function parseAi2(text: string): Any {
-  const m = /\{[\s\S]*\}/.exec(String(text || ""));
-  if (!m) return null;
-  try {
-    const j = JSON.parse(m[0]);
-    const sc = (v: unknown) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
-    const line = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
-    const w = j.wrong || {}, t = j.text || {};
-    const s1 = w.s1 === true, s2 = w.s2 === true, s3 = w.s3 === true, readable = w.readable !== false;
-    let ws = sc(w.score);
-    if (readable && !(s1 && s2)) ws = Math.min(ws, 50);          /* 1 · 2단계 필수 — 읽을 수 있는데 빠지면 50 이하 */
-    const one = (o: Any, rd: boolean) => ({ ext: rd || o.ext_reason ? line(o.ext_reason, 200) : "", note: line(o.int_note ?? o.why, 60), best: Math.max(1, Math.round(Number(o.best) || 1)) });
-    const wo = one(w, readable), to = one(t, t.readable !== false);
-    return { v: 2,
-             wrong: { score: ws, s1, s2, s3, readable, why: wo.note, ...wo },
-             text: { score: sc(t.score), readable: t.readable !== false, why: to.note, ...to } };
-  } catch { return null; }
+/* 20261219j — AI 답 읽기: 코드 블록 · 앞뒤 설명 문장을 벗기고 첫 { ~ 마지막 } 만 · 잘린 답은 닫히지 않은 따옴표 · 괄호를 닫아
+   마지막 온전한 칸까지 살림 · 그래도 안 되면 칸 이름으로 하나씩 찾음 */
+function closeJson(t: string): Any {
+  const stack: string[] = [], cuts: { at: number; st: string[] }[] = [];
+  let inS = false, esc = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (inS) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inS = false; continue; }
+    if (ch === '"') inS = true;
+    else if (ch === "{" || ch === "[") stack.push(ch === "{" ? "}" : "]");
+    else if (ch === "}" || ch === "]") { stack.pop(); cuts.push({ at: i + 1, st: stack.slice() }); }
+    else if (ch === ",") cuts.push({ at: i, st: stack.slice() });
+  }
+  const tries = [t + (inS ? '"' : "") + stack.slice().reverse().join("")];
+  for (let k = cuts.length - 1; k >= 0 && tries.length < 40; k--) tries.push(t.slice(0, cuts[k].at) + cuts[k].st.slice().reverse().join(""));
+  for (const c of tries) { try { const j = JSON.parse(c); if (j && typeof j === "object") return j; } catch { /* 다음 */ } }
+  return null;
 }
+function pickFields(t: string, key: string): Any {
+  const i = t.indexOf('"' + key + '"');
+  if (i < 0) return null;
+  const other = key === "wrong" ? t.indexOf('"text"', i) : -1, seg = t.slice(i, other > i ? other : undefined);
+  const num = (k: string) => { const m = new RegExp('"' + k + '"\\s*:\\s*(-?\\d+)').exec(seg); return m ? Number(m[1]) : undefined; };
+  const bool = (k: string) => { const m = new RegExp('"' + k + '"\\s*:\\s*(true|false)').exec(seg); return m ? m[1] === "true" : undefined; };
+  const str = (k: string) => { const m = new RegExp('"' + k + '"\\s*:\\s*"([^"\\n]*)').exec(seg); return m ? m[1] : undefined; };
+  const o: Any = { score: num("score"), s1: bool("s1"), s2: bool("s2"), s3: bool("s3"), readable: bool("readable"), ext_reason: str("ext_reason"), int_note: str("int_note"), best: num("best") };
+  return Object.values(o).some((v) => v !== undefined) ? o : null;
+}
+export function aiJson(raw: unknown): Any {
+  if (raw && typeof raw === "object") return raw;
+  const t0 = String(raw ?? "").replace(/```(?:json|JSON)?/g, " ");
+  const a = t0.indexOf("{");
+  if (a < 0) return null;
+  const b = t0.lastIndexOf("}");
+  if (b > a) { try { return JSON.parse(t0.slice(a, b + 1)); } catch { /* 아래 */ } }
+  const t = t0.slice(a), j = closeJson(t) || {};
+  /* 닫아서 읽은 칸이 없으면 칸 이름으로 찾은 것으로 채움 */
+  const w = j.wrong || pickFields(t, "wrong"), x = j.text || pickFields(t, "text");
+  return w || x ? { wrong: w || undefined, text: x || undefined } : null;
+}
+export function parseAi2(text: unknown): Any {
+  const j = aiJson(text);
+  if (!j || typeof j !== "object") return null;
+  const sc = (v: unknown) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+  const line = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  const has = (o: unknown) => !!o && typeof o === "object" && Object.keys(o as object).length > 0;
+  if (!has(j.wrong) && !has(j.text)) return null;
+  const one = (o: Any, rd: boolean) => ({ ext: rd || o.ext_reason ? line(o.ext_reason, 200) : "", note: line(o.int_note ?? o.why, 60), best: Math.max(1, Math.round(Number(o.best) || 1)) });
+  let wrong: Any = null, txt: Any = null;
+  if (has(j.wrong)) {
+    const w = j.wrong, s1 = w.s1 === true, s2 = w.s2 === true, s3 = w.s3 === true, readable = w.readable !== false;
+    let ws = w.score == null ? null : sc(w.score);
+    if (ws != null && readable && !(s1 && s2)) ws = Math.min(ws, 50);          /* 1 · 2단계 필수 — 읽을 수 있는데 빠지면 50 이하 */
+    const wo = one(w, readable);
+    wrong = { score: ws, s1, s2, s3, readable, why: wo.note, ...wo };
+  }
+  if (has(j.text)) {
+    const t = j.text, rd = t.readable !== false, to = one(t, rd);
+    txt = { score: t.score == null ? null : sc(t.score), readable: rd, why: to.note, ...to };
+  }
+  /* 한 칸만 읽혔으면 다른 칸은 null(그 상은 판단 없음으로 봄) */
+  return { v: 2, wrong, text: txt, part: !wrong || !txt || undefined };
+}
+/* 실패했을 때 내부 근거에 남길 답 앞부분 — 전화번호 같은 숫자 줄은 가림 */
+export function rawHead(text: unknown): string {
+  return String(text ?? "").replace(/\d[\d\s-]{6,}\d/g, "###").replace(/\s+/g, " ").trim().slice(0, 200);
+}
+const AI_TOOL = {
+  name: "report",
+  description: "오답정리(wrong) · 지문 장악(text) 판단 결과",
+  input_schema: {
+    type: "object",
+    properties: {
+      wrong: { type: "object", properties: { score: { type: "integer" }, s1: { type: "boolean" }, s2: { type: "boolean" }, s3: { type: "boolean" }, readable: { type: "boolean" }, ext_reason: { type: "string" }, int_note: { type: "string" }, best: { type: "integer" } }, required: ["score", "s1", "s2", "s3", "readable", "ext_reason", "int_note", "best"] },
+      text: { type: "object", properties: { score: { type: "integer" }, readable: { type: "boolean" }, ext_reason: { type: "string" }, int_note: { type: "string" }, best: { type: "integer" } }, required: ["score", "readable", "ext_reason", "int_note", "best"] },
+    },
+    required: ["wrong", "text"],
+  },
+};
 
 async function scoreImgs(key: string, imgs: string[]): Promise<{ r: Any; cost: number }> {
   if (!imgs.length) return { r: null, cost: 0 };
@@ -303,7 +364,8 @@ async function scoreImgs(key: string, imgs: string[]): Promise<{ r: Any; cost: n
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: MODEL, max_tokens: 600, messages: [{ role: "user", content }] }),
+    /* 20261219j — report 도구로 답을 강제(형식이 정해진 칸으로 받음) · 1500 토큰(잘리지 않게) */
+    body: JSON.stringify({ model: MODEL, max_tokens: 1500, tools: [AI_TOOL], tool_choice: { type: "tool", name: "report" }, messages: [{ role: "user", content }] }),
   });
   const body: Any = await res.json().catch(() => null);
   if (!res.ok) {
@@ -312,11 +374,20 @@ async function scoreImgs(key: string, imgs: string[]): Promise<{ r: Any; cost: n
     console.error("king-pick ai", why);
     throw new Error(why);
   }
-  const text = (body?.content || []).filter((c: Any) => c?.type === "text").map((c: Any) => c.text).join("\n");
+  const blocks: Any[] = Array.isArray(body?.content) ? body.content : [];
+  const tool = blocks.find((c: Any) => c?.type === "tool_use" && c.input && typeof c.input === "object");
+  const text = blocks.filter((c: Any) => c?.type === "text").map((c: Any) => c.text).join("\n");
   const inTok = Number(body?.usage?.input_tokens) || 0, outTok = Number(body?.usage?.output_tokens) || 0;
-  const r = parseAi2(text);
-  if (!r) { console.error("king-pick ai parse"); throw new Error("AI 답을 읽지 못함"); }
-  return { r, cost: inTok * PRICE_IN + outTok * PRICE_OUT };
+  const cost = inTok * PRICE_IN + outTok * PRICE_OUT;
+  const r = (tool && parseAi2(tool.input)) || parseAi2(text);
+  if (!r) {
+    /* 답 원문은 로그에 남기지 않음 · 앞 200자만 내부 근거(aiRaw)에 */
+    console.error("king-pick ai parse", String(body?.stop_reason || ""));
+    const e: Any = new Error("AI 답을 읽지 못함" + (body?.stop_reason === "max_tokens" ? "(답이 잘림)" : ""));
+    e.raw = rawHead(tool ? JSON.stringify(tool.input) : text); e.cost = cost;
+    throw e;
+  }
+  return { r, cost };
 }
 
 const KNAME: Record<string, string> = { wrong: "오답정리", text: "지문 장악" };
@@ -392,13 +463,13 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
   const maxInk = Math.max(0, ...pool.map((x) => x.ink ?? 0));
   const out: Any = {};
   const scoreOf = (x: Any, kind: "wrong" | "text") => {
-    const app = x.app[kind], ai = x.ai ? x.ai[kind].score : null;
+    const app = x.app[kind], ai = x.ai && x.ai[kind] ? x.ai[kind].score : null;
     const inkN = x.ink != null && maxInk > 0 ? x.ink / maxInk : 0;
     const appN = app != null ? app / 100 : 0.5, aiN = ai != null ? ai / 100 : appN;
     return Math.round(50 * x.rate + 15 * appN + 20 * inkN + 15 * aiN);
   };
   const qual = (x: Any, kind: "wrong" | "text", sc: number) => x.rate >= 0.6 && sc >= 50
-    && (kind !== "wrong" || !x.ai || !x.ai.wrong.readable || (x.ai.wrong.s1 && x.ai.wrong.s2));
+    && (kind !== "wrong" || !x.ai || !x.ai.wrong || !x.ai.wrong.readable || (x.ai.wrong.s1 && x.ai.wrong.s2));
   const cmp = (a: Any, b: Any) => (Number(b.q) - Number(a.q)) || (Number(!b.x.last) - Number(!a.x.last)) || String(a.x.last || "").localeCompare(String(b.x.last || "")) || (b.sc - a.sc);
   const rankOf = (xs: Any[], kind: "wrong" | "text") => xs.map((x) => { const sc = scoreOf(x, kind); return { x, sc, q: qual(x, kind, sc) }; }).sort(cmp);
   /* 20261219h — 오답정리왕 와일드카드: 꾸준함 순(사진 · AI 없이 · 늘 같음) 앞 6명을 빼고 대표 한 장 점수가 높은 2명(미수상 우선) */
@@ -444,12 +515,12 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
              hist: h, nth: h.filter((a: Any) => a && a.k === kind).length + 1,
              next: pool.filter((p) => p.sid !== y.x.sid && !(Array.isArray(hist[p.sid]) ? hist[p.sid] : []).some((a: Any) => a && a.k === kind)).length,
              note: ai && ai.note ? String(ai.note).slice(0, 60) : "",
-             photos: y.x.thumbs.length, aiWhy: y.x.aiWhy ? String(y.x.aiWhy).slice(0, 100) : "",
+             photos: y.x.thumbs.length, aiWhy: y.x.aiWhy ? String(y.x.aiWhy).slice(0, 100) : "", aiRaw: y.x.aiWhy && y.x.aiRaw ? String(y.x.aiRaw).slice(0, 200) : "",
              sub: y.x.subDays || 0, wild: kind === "wrong" && !!y.wild,
              rep: kind === "wrong" && y.x.rep ? { day: y.x.rep.day, wa: Math.round(y.x.rep.wa), photo: repPhoto } : null };
   };
   const cand = (y: Any, kind: "wrong" | "text") => {
-    const x = y.x, app = x.app[kind], ai = x.ai ? x.ai[kind] : null;
+    const x = y.x, app = x.app[kind], ai = x.ai && x.ai[kind] ? x.ai[kind] : null;
     /* 20261219h — 오답정리왕은 대표 한 장(그 날 사진) · 없으면 지금처럼 */
     const repTs = kind === "wrong" && x.rep ? x.thumbs.filter((t: Any) => t.day === x.rep.day) : [];
     const best = (repTs.length ? repTs : x.thumbs.slice(0, THUMBS_PER)).slice().sort((a: Any, b: Any) => (b.ink ?? -1) - (a.ink ?? -1))[0];
@@ -505,8 +576,8 @@ export async function runReport(key: string, cls: string, sat: string, started =
     if (c && c.trying) {
       const n = (Number(c.n) || 0) + 1;
       x.aiWhy = "AI 계산 중 멈춤"; x.aiTries = n; if (n >= AI_TRIES) x.aiFail = true;
-      await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { fail: true, used: ids, n, why: x.aiWhy }, p_cost: 0 }).catch(() => 0);
-    } else if (c && c.fail && sameIds(c.used, ids)) { x.aiTries = Number(c.n) || 1; x.aiWhy = String(c.why || "AI 실패"); if (x.aiTries >= AI_TRIES) x.aiFail = true; }
+      await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { fail: true, fv: 2, used: ids, n, why: x.aiWhy }, p_cost: 0 }).catch(() => 0);
+    } else if (c && c.fail && c.fv === 2 && sameIds(c.used, ids)) {      /* 20261219j — 예전 읽기(fv 없음)로 실패한 학생은 다시 봄 */ x.aiTries = Number(c.n) || 1; x.aiWhy = String(c.why || "AI 실패"); x.aiRaw = String(c.raw || ""); if (x.aiTries >= AI_TRIES) x.aiFail = true; }
     else if (c && c.r && c.r.v === 2 && sameIds(c.used, ids)) x.ai = c.r;      /* 20261219c — 예전 형식(외부용 이유 없음)은 다시 봄 */
     if (!key && x.thumbs.length) x.aiWhy = "AI 키 없음(ANTHROPIC_API_KEY)";
   }
@@ -549,12 +620,12 @@ export async function runReport(key: string, cls: string, sat: string, started =
           let r: Any = null, c = 0;
           let why = "";
           if (!imgs.length) why = "미리보기를 받지 못함";
-          else { try { const g = await scoreImgs(key, imgs); r = g.r; c = g.cost; } catch (e) { why = String((e as Error).message || "ai"); aiFail = why; } }
+          else { try { const g = await scoreImgs(key, imgs); r = g.r; c = g.cost; } catch (e) { why = String((e as Error).message || "ai"); aiFail = why; x.aiRaw = String((e as Any).raw || ""); c = Number((e as Any).cost) || 0; } }
           imgs.length = 0;
           cost += c;
           const n = (x.aiTries || 0) + 1;
           if (r) { x.ai = r; x.aiWhy = ""; aiN++; } else { x.aiWhy = why === "badkey" ? "AI 키가 맞지 않음" : why; x.aiTries = n; if (n >= AI_TRIES || why === "badkey") x.aiFail = true; }
-          await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: r ? { r, used: ids } : { fail: true, used: ids, n, why: x.aiWhy }, p_cost: c });
+          await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: r ? { r, used: ids } : { fail: true, fv: 2, used: ids, n, why: x.aiWhy, raw: x.aiRaw || "" }, p_cost: c });
         }
       }
     } catch { crashed = true; }
