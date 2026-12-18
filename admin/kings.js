@@ -9,6 +9,7 @@
    설정(원장만) — 「n시간 안에 안 누르면 1위 자동 확정」 0 = 끔(기본) · 자동 계산 켜기 / 끄기
    점수 · 근거 · 사진은 코치룸에서만 — 학생 화면에는 확정된 배지(📝 · 🔍)만 · 문자 · 알림톡 없음
    099 전이면 칸이 없다
+   20261218j(migration-173) — 온라인 월별 마라톤 반은 「오늘」 맨 위 「🏆 이번 주 우수자 보고서」(reportHtml · 아래) · 반 카드 칸에는 안 나옴
    ============================================================ */
 (function () {
   'use strict';
@@ -28,9 +29,9 @@
       paint();
     }, function () { st.sql = false; paint(); });
   }
-  /* 그 반 가장 최근 수업일의 두 줄 */
+  /* 그 반 가장 최근 수업일의 두 줄 — 이번 주 우수자 보고서 줄(report · 173)은 「오늘」 맨 위 보고서에서만 */
   function weekOf(cls) {
-    var rows = st.rows.filter(function (r) { return r.class === cls; });
+    var rows = st.rows.filter(function (r) { return r.class === cls && !r.report && (r.kind === 'wrong' || r.kind === 'text'); });
     if (!rows.length) return null;
     var L = rows[0].lesson;
     return { lesson: L, from: rows[0].from, to: rows[0].to, rows: rows.filter(function (r) { return r.lesson === L; }) };
@@ -82,14 +83,109 @@
       var c = h.getAttribute('data-kg-cls');
       if (!cls || c === cls) h.outerHTML = classHtml(c);
     });
+    var kr = document.getElementById('krHost');
+    if (kr) kr.outerHTML = reportHtml();
+  }
+
+  /* ============================================================
+     이번 주 우수자 보고서 (20261218j · migration-173 · king-pick runReport) — 「오늘」 맨 위 (현강 · 온라인 탭 모두)
+     온라인 월별 마라톤 반 · 그 주 월 ~ 금 · 토요일 0시 자동 초안 — 반마다 오답정리왕 1 · 지문장악왕 1 + 예비 2명씩
+     [승인] [바꾸기](예비 또는 반 학생) [이번 주 없음] — 조교 · 원장 모두 · 승인 전엔 학생에게 아무것도 안 나감
+     ============================================================ */
+  var RK = { wrong: ['📝', '오답정리왕'], text: ['🔍', '지문장악왕'] };
+  var rp = { swap: {}, open: null, kids: {}, kidsBusy: {} };
+  /* 가장 최근 보고서 토요일 · 반마다 두 줄 */
+  function reportWeek() {
+    var rows = st.rows.filter(function (r) { return r.report && (r.kind === 'wrong' || r.kind === 'text'); });
+    if (!rows.length) return null;
+    var L = rows.map(function (r) { return String(r.lesson); }).sort().pop();
+    rows = rows.filter(function (r) { return String(r.lesson) === L; });
+    var by = {}, list = [];
+    rows.forEach(function (r) { if (!by[r.class]) { by[r.class] = { cls: r.class, rows: {} }; list.push(by[r.class]); } by[r.class].rows[r.kind] = r; });
+    list.sort(function (a, b) { return a.cls.localeCompare(b.cls, 'ko'); });
+    return { lesson: L, from: rows[0].from, to: rows[0].to, classes: list, rows: rows };
+  }
+  function candOf(r, sid) {
+    return (r.cands || []).concat(r.spares || []).find(function (c) { return c.sid === sid; }) || null;
+  }
+  function awardTxt(a) { return a && a.times ? '수상 ' + a.times + '회 · 마지막 ' + md(a.last) : '첫 수상'; }
+  function candHtml(c, r, role) {
+    var flags = (c.flags || []).map(function (f) { return '<span class="kr-flag">⚠ ' + esc(f) + '</span>'; }).join('');
+    return '<div class="kr-c">' +
+      (c.img ? '<a class="kg-img kr-img" href="' + esc(c.img) + '" target="_blank" rel="noopener" aria-label="' + esc((c.name || '') + ' 사진 크게 보기') + '"><img src="' + esc(c.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '<span class="kg-img kg-img--none kr-img" aria-hidden="true">—</span>') +
+      '<span class="kr-c__m"><span class="kr-c__n">' + (role ? '<span class="kr-role">' + role + '</span> ' : '') + '<b>' + esc(c.name || '(학생)') + '</b> <span class="kg-score num">' + (+c.score || 0) + '점</span></span>' +
+        (c.why ? '<span class="kg-why">' + esc(c.why) + '</span>' : '') + (flags ? '<span class="kr-flags">' + flags + '</span>' : '') + '</span>' +
+    '</div>';
+  }
+  function kidsSel(r) {
+    var k = rp.kids[r.class];
+    if (!k) return '<p class="muted-note">반 학생 불러오는 중…</p>';
+    return '<label class="kr-sel"><span class="muted-note">반 학생 중에서</span> <select class="input kg-sel" data-kr-sel="' + r.id + '" aria-label="' + esc((RK[r.kind] || ['', ''])[1] + ' 반 학생 고르기') + '"><option value="">학생 고르기</option>' +
+      k.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + ' · ' + esc(awardTxt(s.award)) + '</option>'; }).join('') + '</select></label>';
+  }
+  function kindBlock(r) {
+    var K = RK[r.kind], h = '<div class="kr-k kr-k--' + r.kind + '" data-kr-row="' + r.id + '"><p class="kr-k__t"><span aria-hidden="true">' + K[0] + '</span> <b>' + K[1] + '</b> ';
+    if (r.status === 'picked') {
+      var pc = candOf(r, r.picked) || { name: r.picked_name, sid: r.picked };
+      h += '<span class="kg-done">✓ 승인 <small>(' + esc(r.picked_by || '') + ')</small></span></p>' + candHtml(pc, r, '') +
+        '<div class="kg-acts"><button type="button" class="btn btn--sm btn--ghost" data-kr-unpick="' + r.id + '">승인 풀기</button></div>';
+    } else if (r.status === 'skip') {
+      h += '<span class="kr-skip">이번 주 없음</span></p><div class="kg-acts"><button type="button" class="btn btn--sm btn--ghost" data-kr-unskip="' + r.id + '">되돌리기</button></div>';
+    } else {
+      var d = (r.cands || [])[0];
+      h += '<span class="kg-need">승인 필요</span></p>' + (d ? candHtml(d, r, '초안') : '<p class="muted-note kg-none">이번 주 낸 학생이 없거나 기준을 넘은 학생이 없어요 — [바꾸기]로 고르거나 [이번 주 없음]</p>') +
+        '<div class="kg-acts">' + (d ? '<button type="button" class="btn btn--sm btn--primary" data-kr-ok="' + r.id + '" data-kr-sid="' + esc(d.sid) + '">승인</button>' : '') +
+        '<button type="button" class="btn btn--sm" data-kr-swap="' + r.id + '" aria-expanded="' + String(!!rp.swap[String(r.id)]) + '">바꾸기</button>' +
+        '<button type="button" class="btn btn--sm btn--ghost" data-kr-skip="' + r.id + '">이번 주 없음</button></div>';
+      if (rp.swap[String(r.id)]) {
+        h += '<div class="kr-swap">' + ((r.spares || []).length ? '<p class="kr-swap__t">예비</p>' + r.spares.map(function (c, i) {
+          return '<div class="kr-sp">' + candHtml(c, r, '예비 ' + (i + 1)) + '<button type="button" class="btn btn--sm" data-kr-ok="' + r.id + '" data-kr-sid="' + esc(c.sid) + '">이 학생으로</button></div>';
+        }).join('') : '<p class="muted-note">예비 후보가 없어요</p>') + kidsSel(r) + '</div>';
+      }
+    }
+    return h + '</div>';
+  }
+  function classBlock(c) {
+    var w = c.rows.wrong, t = c.rows.text, rows = [w, t].filter(Boolean);
+    var pend = rows.filter(function (r) { return r.status === 'open' || r.status === 'none'; }).length;
+    var n = rows.length ? (rows[0].students || 0) : 0;
+    return '<div class="kr-cls" data-kr-cls="' + esc(c.cls) + '"><p class="kr-cls__t"><b>' + esc(c.cls) + '</b> <span class="muted-note num">학생 ' + n + '명</span>' + (pend ? ' <span class="kg-need">승인 ' + pend + '개 남음</span>' : ' <span class="kg-done">✓ 다 정함</span>') + '</p>' +
+      '<div class="kr-kinds">' + (w ? kindBlock(w) : '') + (t ? kindBlock(t) : '') + '</div>' + (window.Kings && Kings.afterHtml ? Kings.afterHtml(c) : '') + '</div>';
+  }
+  function reportHtml() {
+    var w = st.sql ? reportWeek() : null;
+    if (!w) return '<section class="kr" id="krHost" hidden></section>';
+    var pend = w.rows.filter(function (r) { return r.status === 'open' || r.status === 'none'; }).length;
+    var open = rp.open == null ? !!pend : rp.open;
+    return '<section class="kr" id="krHost" aria-label="이번 주 우수자 보고서"><details class="kr-d"' + (open ? ' open' : '') + '><summary class="kr-s">🏆 이번 주 우수자 보고서 <span class="kg-s__n num">' + md(w.from) + '~' + md(w.to) + '(월~금) · 반 ' + w.classes.length + '개</span>' +
+      (pend ? ' <span class="kg-need">승인 필요 ' + pend + '</span>' : ' <span class="kg-done">✓ 모두 정함</span>') + '</summary>' +
+      '<div class="kr-b"><p class="panel__hint kr-hint">토요일 0시에 AI 가 만든 초안이에요 — 사람이 승인하기 전엔 학생에게 아무것도 가지 않아요. 점수 = 정시 제출 꾸준함(가장 큼) + 앱 두 점수(100 이 흔해 보조) + 사진 빼곡함 + AI(오답정리 1 · 2단계 필수 · 3단계 가산) · 한 번도 안 받은 학생 → 가장 오래전 수상자 순 · 한 주에 한 학생 한 상.</p>' +
+      w.classes.map(classBlock).join('') + '</div></details></section>';
+  }
+  function loadKids(cls) {
+    if (rp.kids[cls] || rp.kidsBusy[cls] || !sb()) return;
+    rp.kidsBusy[cls] = true;
+    Promise.resolve(sb().rpc('king_class_students', { p_class: cls })).then(function (r) {
+      rp.kidsBusy[cls] = false; rp.kids[cls] = (r && !r.error && r.data) || []; paint(cls);
+    }, function () { rp.kidsBusy[cls] = false; rp.kids[cls] = []; paint(cls); });
+  }
+  function skip(id, on) {
+    Promise.resolve(sb().rpc('king_skip', { p_id: +id, p_on: !!on })).then(function (x) {
+      if (x.error || !x.data || !x.data.ok) { toast('바꾸지 못했습니다', 'bad'); return; }
+      rp.swap[String(id)] = false;
+      toast(on ? '「이번 주 없음」으로 정했습니다' : '다시 후보로 돌렸습니다', 'good');
+      return load();
+    });
   }
   function rowById(id) { return st.rows.find(function (r) { return String(r.id) === String(id); }); }
   function pick(id, sid) {
     var r = rowById(id);
     return Promise.resolve(sb().rpc('king_pick', { p_id: +id, p_student: sid || null })).then(function (x) {
-      if (x.error || !x.data || !x.data.ok) { toast('확정하지 못했습니다' + (x.data && x.data.reason === 'class' ? ' — 그 반 학생만 고를 수 있어요' : ''), 'bad'); return; }
-      st.other[String(id)] = false;
-      toast(sid ? '확정했습니다 — 학생 러닝노트 「내 배지」에 쌓여요 (문자는 가지 않아요)' : '확정을 풀었습니다', 'good');
+      var why = x.data && x.data.reason;
+      if (x.error || !x.data || !x.data.ok) { toast((r && r.report ? '승인하지 못했습니다' : '확정하지 못했습니다') + (why === 'class' ? ' — 그 반 학생만 고를 수 있어요' : why === 'dup' ? ' — 같은 주에 다른 상을 받은 학생이에요(한 주에 한 상만)' : ''), 'bad'); return; }
+      st.other[String(id)] = false; rp.swap[String(id)] = false;
+      if (r && r.report) toast(sid ? '승인했습니다 — 학생 러닝노트에 수상 기록이 생겨요 (축하 문자는 [축하 문자 보내기]로 따로)' : '승인을 풀었습니다', 'good');
+      else toast(sid ? '확정했습니다 — 학생 러닝노트 「내 배지」에 쌓여요 (문자는 가지 않아요)' : '확정을 풀었습니다', 'good');
       return load();
     }).then(function () { if (r) paint(r.class); });
   }
@@ -124,18 +220,31 @@
     if ((b = t.closest('[data-kg-unpick]'))) { pick(b.getAttribute('data-kg-unpick'), null); return; }
     if ((b = t.closest('[data-kg-other]'))) { var r = rowById(b.getAttribute('data-kg-other')); st.other[String(r.id)] = true; paint(r.class); return; }
     if ((b = t.closest('[data-kg-calc]'))) { calc(b.getAttribute('data-kg-calc'), b.getAttribute('data-kg-lesson')); return; }
+    /* 이번 주 우수자 보고서 */
+    if ((b = t.closest('[data-kr-ok]'))) { pick(b.getAttribute('data-kr-ok'), b.getAttribute('data-kr-sid')); return; }
+    if ((b = t.closest('[data-kr-unpick]'))) { pick(b.getAttribute('data-kr-unpick'), null); return; }
+    if ((b = t.closest('[data-kr-skip]'))) { skip(b.getAttribute('data-kr-skip'), true); return; }
+    if ((b = t.closest('[data-kr-unskip]'))) { skip(b.getAttribute('data-kr-unskip'), false); return; }
+    if ((b = t.closest('[data-kr-swap]'))) {
+      var sr = rowById(b.getAttribute('data-kr-swap')), key = String(sr.id);
+      rp.swap[key] = !rp.swap[key];
+      if (rp.swap[key]) loadKids(sr.class);
+      paint(sr.class); return;
+    }
   });
   document.addEventListener('change', function (e) {
     var t = e.target;
+    if (t.matches && t.matches('[data-kr-sel]') && t.value) { pick(t.getAttribute('data-kr-sel'), t.value); return; }
     if (t.matches && t.matches('[data-kg-sel]') && t.value) { pick(t.getAttribute('data-kg-sel'), t.value); return; }
     if (t.matches && (t.matches('[data-kg-hours]') || t.matches('[data-kg-on]'))) saveCfg(t.closest('.kg-b'));
   });
   document.addEventListener('toggle', function (e) {
     var d = e.target;
     if (d && d.classList && d.classList.contains('kg-host')) st.open[d.getAttribute('data-kg-cls')] = d.open;
+    if (d && d.classList && d.classList.contains('kr-d')) rp.open = d.open;
   }, true);
   window.addEventListener('jt:loaded', load);
   window.addEventListener('jt:remote', function (e) { var t = e.detail && e.detail.table; if (t === 'king_weeks' || t === '*') load(); });
 
-  window.Kings = { load: load, classHtml: classHtml, paint: paint, state: function () { return st; } };
+  window.Kings = { load: load, classHtml: classHtml, reportHtml: reportHtml, reportWeek: reportWeek, paint: paint, state: function () { return st; }, rp: rp, rowById: rowById };
 })();

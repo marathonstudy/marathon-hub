@@ -4601,6 +4601,31 @@ dialog.vl-modal[open] { display: flex; flex-direction: column; overflow: hidden;
 .kg-sel { max-width: 220px; }
 .kg-cfg { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--ink-mid); }
 .kg-hours { width: 64px; display: inline-block; }
+/* 이번 주 우수자 보고서 (kings.js · 20261218j) — 「오늘」 맨 위 */
+.kr { margin: 10px 0 12px; }
+.kr[hidden] { display: none; }
+.kr-d { border-radius: 14px; background: #FFFCF2; border: 1px solid #F1E3B5; }
+.kr-s { cursor: pointer; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 14px; font-weight: 900; color: #5C4300; font-size: 15px; }
+.kr-b { padding: 0 12px 12px; display: grid; gap: 10px; }
+.kr-hint { margin: 0; }
+.kr-cls { border-radius: 12px; background: #fff; border: 1px solid #EFE6C8; padding: 10px; display: grid; gap: 8px; }
+.kr-cls__t { margin: 0; font-size: 14.5px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.kr-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+.kr-k { display: grid; gap: 6px; align-content: start; padding: 8px; border-radius: 10px; background: #FBFAFF; border: 1px solid #ECE8FB; }
+.kr-k__t { margin: 0; font-size: 14px; color: #2E2266; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.kr-c { display: grid; grid-template-columns: 64px 1fr; gap: 8px; align-items: start; }
+.kr-img { width: 64px; height: 64px; }
+.kr-c__m { display: grid; gap: 3px; min-width: 0; }
+.kr-c__n { font-size: 13.5px; }
+.kr-role { padding: 0 6px; border-radius: 6px; background: #EEEAFB; color: #4B3AA8; font-size: 11.5px; font-weight: 800; }
+.kr-flags { display: flex; flex-wrap: wrap; gap: 4px; }
+.kr-flag { padding: 1px 7px; border-radius: 999px; background: #FFE9E6; color: #A3261A; font-size: 11.5px; font-weight: 800; }
+.kr-skip { padding: 1px 8px; border-radius: 999px; background: #F1F2F6; color: #555A70; font-size: 12px; font-weight: 800; }
+.kr-swap { display: grid; gap: 6px; padding-top: 6px; border-top: 1px dashed #E2DDF5; }
+.kr-swap__t { margin: 0; font-size: 12.5px; font-weight: 800; color: var(--ink-mid); }
+.kr-sp { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+.kr-sel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kr-after { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 /* 제출물 보기 (sub-view.js · 20261110j) — 학생 카드 낸 날 · 반 카드 「오늘 제출물 보기」 */
 .sc-day-b { appearance: none; border: 0; background: none; font: inherit; color: inherit; padding: 0; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 6px; cursor: zoom-in; min-height: 32px; text-decoration: underline dotted; text-underline-offset: 3px; }
 .sv-clsbox { margin-top: 6px; }
