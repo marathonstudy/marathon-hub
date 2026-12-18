@@ -199,7 +199,34 @@
       }
       out[i + 3] = 255;
     }
-    return { img: { data: out, width: W, height: H }, dark: dark / (W * H) };
+    return { img: { data: out, width: W, height: H }, dark: dark / (W * H), dense: density(d, W, H, bg) };
+  }
+
+  /* 빼곡함 0 ~ 100 (20261219n) — 종이를 정사각 칸(긴 변 40칸)으로 나눠 필기가 있는 칸의 비율
+     칸마다 가장 「손이 간」 표시로 셈: 색 펜 · 형광펜(채도 높음) 1 · 연필 · 회색 손글씨(중간 밝기) 0.8 · 검은 글자만(인쇄일 가능성 큼) 0.35
+     바탕은 그림자를 지운 밝기(background)로 나눈 값 · 가장자리 2% 는 셈하지 않음(종이 끝 그림자) */
+  function density(d, W, H, bg) {
+    var cs = Math.max(4, Math.round(Math.max(W, H) / 40)), nx = Math.ceil(W / cs), ny = Math.ceil(H / cs), C = nx * ny;
+    var col = new Uint16Array(C), gry = new Uint16Array(C), blk = new Uint16Array(C), tot = new Uint16Array(C);
+    var mx0 = Math.floor(W * 0.02), my0 = Math.floor(H * 0.02);
+    for (var y = my0; y < H - my0; y += 2) for (var x = mx0; x < W - mx0; x += 2) {
+      var i = (y * W + x) * 4, n0 = Math.min(1, d[i] / Math.max(40, bg[0].at(x, y))), n1 = Math.min(1, d[i + 1] / Math.max(40, bg[1].at(x, y))), n2 = Math.min(1, d[i + 2] / Math.max(40, bg[2].at(x, y)));
+      var L = 0.299 * n0 + 0.587 * n1 + 0.114 * n2, mx = Math.max(n0, n1, n2), mn = Math.min(n0, n1, n2), sat = mx ? (mx - mn) / mx : 0, c = Math.floor(y / cs) * nx + Math.floor(x / cs);
+      tot[c]++;
+      if (sat > 0.25 && L < 0.93) col[c]++;
+      else if (L < 0.35) blk[c]++;
+      else if (L < 0.72) gry[c]++;
+    }
+    var s = 0, used = 0;
+    for (var k = 0; k < C; k++) {
+      if (!tot[k]) continue;
+      used++;
+      var t = tot[k];
+      if (col[k] / t >= 0.02) s += 1;
+      else if (gry[k] / t >= 0.03 && gry[k] >= blk[k]) s += 0.8;
+      else if ((blk[k] + gry[k]) / t >= 0.03) s += 0.35;
+    }
+    return used ? Math.round(1000 * s / used) / 10 : 0;
   }
 
   /* 흐림 정도 0 ~ 100 — 긴 변 1000px 회색 · |라플라시안| 상위 1% 평균 (높을수록 선명) */
@@ -224,8 +251,8 @@
     var flat = warp(img, P.quad, Math.min(long, Math.max(img.width, img.height)));
     var C = clean(flat);
     var bad = C.dark < 0.001 ? 'blank' : C.dark > 0.45 ? 'dark' : '';
-    return { ok: !bad, img: bad ? null : C.img, reason: bad || P.why, quad: P.quad, crop: P.crop, blur: b, ow: img.width, oh: img.height, dark: Math.round(C.dark * 10000) / 10000 };
+    return { ok: !bad, img: bad ? null : C.img, reason: bad || P.why, quad: P.quad, crop: P.crop, blur: b, ow: img.width, oh: img.height, dark: Math.round(C.dark * 10000) / 10000, dense: bad ? null : C.dense };
   }
 
-  global.Scan = { process: process, blur: blur, findPaper: findPaper, warp: warp, clean: clean, BLUR_MIN: BLUR_MIN, _otsu: otsu };
+  global.Scan = { process: process, blur: blur, findPaper: findPaper, warp: warp, clean: clean, density: density, BLUR_MIN: BLUR_MIN, _otsu: otsu };
 })(typeof window !== 'undefined' ? window : globalThis);

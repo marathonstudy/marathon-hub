@@ -16,7 +16,8 @@
   var NS = 'http://www.w3.org/2000/svg';
   var LABEL = { '인문': '인문예술', '사회': '사회문화', '현대시': '현대시가' };
   var QL = ['1~3월', '4~6월', '7~9월', '10~12월'];
-  var BAN = /빼곡|점수|\bAI\b|인공지능|판별|보정/;
+  /* 화면에 쓰지 않는 말 — 20261219n: 「점수」는 쌤이 매긴 「오답정리 점수」 · 「필기 점수」로만 씀(3차 관리 기록 · 새로운 소식) */
+  var BAN = /빼곡|(?<!오답정리 |필기 )점수|\bAI\b|인공지능|판별|보정/;
 
   /* ---------- 가이드북 처방 묶음 (20261219l) ----------
      근거: 「2026 국어 마라톤 학습법 가이드북」 8장 독서 영역별 접근 · 7장 문학 표 · 2장 3단 오답정리 / 지문 장악 · 5장 어휘
@@ -233,14 +234,14 @@
     if (vocOn) rx[2] = ['필기노트 5~10분 복습 · 주말 어휘 테스트 꾸준히', rx[2][1]];
     return { kind: 'routine', k: '', t: '최강점인 루틴은 그대로', ev: M.total + '/' + M.base, evu: '일', evs: '평일 과제 제출', sp: { v: ms, l: ml, t: 90, u: '%' },
              dx: '평일 과제 ' + M.base + '일 중 ' + M.total + '일을 냈고, 가장 길게 ' + M.streak + '일 연속으로 이어 냈습니다. 꾸준함이 지금 성장의 바탕입니다. 방학에 루틴이 끊기면 가장 먼저 흔들리는 것이 이 꾸준함입니다. 하루 30~50분, 1일 1지문 1코칭의 순서를 그대로 지키는 것이 가장 강력한 처방입니다.',
-             rx: rx, g: { cur: M.rate, tgt: 90, u: '%', lo: 50, hi: 100, keep: '8주 동안 90% 이상 유지' } };
+             rx: rx, g: { cur: M.rate, tgt: 90, u: '%', lo: 50, hi: 100, keep: '90% 이상 유지' } };
   }
   function rxKeep(c, M) {
     var B = RX[c.k] || (c.area.g === '독서' ? RX_READ : RX_LIT), R = M.R, qs = [], ql = [];
     c.area.q.forEach(function (x, i) { if (i <= R && x.v != null) { qs.push(x.v); ql.push(QL[i]); } });
     return { kind: 'keep', k: c.k, t: '최강점인 ' + c.a + josa(c.a, '은', '는') + ' 그대로', ev: c.v, evu: '%', evs: QL[R] + ' 정답률 · 가장 높음', sp: { v: qs, l: ql, t: c.v, u: '%' },
              dx: c.a + josa(c.a, '은', '는') + ' ' + QL[R] + ' ' + c.v + '%로 가장 높은 영역입니다. 지금 읽는 방식이 맞다는 뜻이니 같은 순서를 그대로 지키는 것이 가장 강력한 처방입니다.',
-             rx: [B.rx[0], ROUTINE[1], ROUTINE[0]], g: { cur: c.v, tgt: c.v, u: '%', lo: Math.max(0, c.v - 30), hi: 100, keep: '8주 동안 ' + c.v + '% 이상 유지' } };
+             rx: [B.rx[0], ROUTINE[1], ROUTINE[0]], g: { cur: c.v, tgt: c.v, u: '%', lo: Math.max(0, c.v - 30), hi: 100, keep: c.v + '% 이상 유지' } };
   }
   /* 8주 일정 — 처방 영역 두 개의 묶음 + 점검 두 번 */
   function weeks(M) {
@@ -251,7 +252,7 @@
     var pool = [a[0], a[1], b ? b[0] : a[2], b ? b[1] : null, a[2], b ? b[2] : null, R_DOUBT, R_TERM, R_CORE].filter(Boolean), used = [], heads = {};
     pool.forEach(function (x) { if (used.length < 5 && !heads[x[2]]) { heads[x[2]] = 1; used.push(x); } });
     var L = [w(used[0]), w(used[1]), w(used[2]), ['중간 점검', '러닝노트 영역별 정답률 확인', 1], w(used[3]), w(used[4]), ['실전 점검', '주 1회 모의고사로 기준 확인'], ['결과 확인', '다음 정밀 분석에서 목표 달성 비교', 1]];
-    return L.map(function (x, i) { return [(i + 1) + '주', x[0], x[1], x[2]]; });
+    return L.map(function (x, i) { return [(i + 1) + '번째 주', x[0], x[1], x[2]]; });
   }
   /* 전체 속 위치 — 다른 학생 숫자(내림차순 · 나 빼고) + 내 숫자 */
   function rank(me, arr) {
@@ -269,8 +270,10 @@
       if (M.strong.kind === 'routine') S = pr && pr.days && pr.days.N >= 20 && pr.days.r <= Math.max(1, Math.round(pr.days.N * 0.1)) ? pr.days.N.toLocaleString('ko-KR') + '명 중 ' + pr.days.r + '위의 꾸준함' : '평일 과제 ' + M.rate + '%를 낸 꾸준함';
       else S = '정답률 ' + M.strong.c.v + '%의 ' + M.strong.c.a;
     }
+    /* 20261219n — 다음 공략 지점 = 지금 진행 중인 처방(저장 · 8주 고정)의 첫 번째 영역 · 최강점은 열 때마다 최신 기록 */
     var first = M.rx.filter(function (r) { return r.kind !== 'routine' && r.kind !== 'keep'; })[0];
-    if (first) T = lab(first.k) + ' 지문';
+    if (M.lead !== undefined) { if (M.lead) T = M.lead + ' 지문'; }
+    else if (first) T = lab(first.k) + ' 지문';
     if (S && T) return who + '의 최강점은 ' + S + '이고, 다음 공략 지점은 ' + T + '입니다.';
     if (S) return who + '의 최강점은 ' + S + '입니다.';
     if (T) return who + '의 다음 공략 지점은 ' + T + '입니다.';
@@ -330,12 +333,14 @@
   /* 질문 카드 — 학생: 메시지(인사만 · 빈 것 뺌) + 쌤 답변(있으면) / 학부모: 쌤 답변이 있는 날만 · 질문은 번호 요약(qn) · 학생이 보여 주기로 한 카드만 원문 */
   function qaCards(data, M, role) {
     var par = role !== 'student';
+    /* 20261219n — 「모든 날」을 위해 쌤 답변만 있는 날도(q = 질문 있음) · 인사만 쓴 글은 질문이 아님 */
     return hwList(data, M.year, M.end).map(function (x) {
       var h = x.h, msg = String(h.msg || '').trim(), qn = String(h.qn || ''), fb = String(h.fb || '').trim();
-      if (h.qg === 1 || (msg && greet(msg))) return null;
-      if (!msg && !qn) return null;
+      if (h.qg === 1 || (msg && greet(msg))) { msg = ''; qn = ''; }
+      var q = !!(msg || qn);
+      if (!q && !fb) return null;
       if (par && !fb) return null;
-      return { ref: x.k, d: x.d, s: areaOf(M, x.d), msg: msg, qn: msg ? '' : qn, fb: fb };
+      return { ref: x.k, d: x.d, s: areaOf(M, x.d), msg: msg, qn: msg ? '' : qn, fb: fb, q: q };
     }).filter(Boolean);
   }
   /* 성장 일기 — 빈 칸 · 「없음」 · 5자 이하 · 흔한 다짐(「열심히 했다」 등) · 같은 글 반복은 뺌 */
@@ -419,6 +424,319 @@
   }
   function cut(t, n) { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; }
 
+  /* ============================================================
+     3차 (20261219n) — 계산만(순수 · 시험)
+     ============================================================ */
+  /* 수강 기간 말 — 실제로 수강한 달 수(달력에 과제가 있던 달) · 12달 = 1년 · 1달 = 첫 달 · 그 밖 n개월 */
+  function perOf(M) { var n = M.enrolled || 0; return n >= 12 ? '1년' : n <= 1 ? '첫 달' : n + '개월'; }
+  function perDur(M) { return perOf(M) + ' 동안'; }
+  /* 날짜 · 주(월 ~ 일) */
+  function addDays(d, n) { return new Date(tOf(d) + n * 864e5).toISOString().slice(0, 10); }
+  function monOf(d) { var w = (new Date(tOf(d)).getUTCDay() + 6) % 7; return addDays(d, -w); }
+  function isoWeek(mon) {
+    var thu = addDays(mon, 3), y = +thu.slice(0, 4), doy = Math.round((tOf(thu) - Date.UTC(y, 0, 1)) / 864e5) + 1;
+    var w = Math.floor((doy - 1) / 7) + 1;
+    return y + '-W' + (w < 10 ? '0' : '') + w;
+  }
+  function weekMon(s) {
+    var m = /^(\d{4})-W(\d{1,2})$/.exec(String(s || '').trim());
+    if (!m || +m[2] < 1 || +m[2] > 53) return '';
+    var j4 = m[1] + '-01-04';
+    return addDays(monOf(j4), (+m[2] - 1) * 7);
+  }
+  var NTH = ['첫째', '둘째', '셋째', '넷째', '다섯째'];
+  function weekLabel(mon) { var thu = addDays(mon, 3); return (+thu.slice(5, 7)) + '월 ' + NTH[Math.floor((+thu.slice(8, 10) - 1) / 7)] + ' 주'; }
+  function hourOf(s) { var t = Date.parse(s); return isFinite(t) ? new Date(t + 9 * 3600e3).getUTCHours() + new Date(t + 9 * 3600e3).getUTCMinutes() / 60 : null; }
+  function wAvg(xs) { var n = 0, s = 0; xs.forEach(function (x) { n += x.n; s += x.r * x.n; }); return n ? s / n : null; }
+  function mmss(sec) { sec = Math.round(sec); var m = Math.floor(sec / 60), s = sec % 60; return m + '분 ' + (s < 10 ? '0' : '') + s + '초'; }
+  function mins(sec) { return Math.round(sec / 60) + '분'; }
+
+  /* 풀이 시간 — 과제마다 풀이 시간(sec)을 독서 · 문학 구간(문항 범위별 결과의 문항 수 비율)으로 나눔 · 1분 미만 · 60분 초과 · 빈 기록은 뺌 */
+  function solveList(data, M) {
+    var AB = global.Ability, out = [];
+    hwList(data, M.year, M.end).forEach(function (x) {
+      var h = x.h, sec = +h.sec;
+      if (!(sec > 0)) return;
+      var g = {}, all = 0;
+      if (Array.isArray(h.parts) && h.parts.length) {
+        h.parts.forEach(function (p) {
+          if (!p || !(+p.n > 0) || p.k == null || !isFinite(+p.k)) return;
+          all += +p.n;
+          var a = AB && AB.areaOfName ? AB.areaOfName(p.c) : null;
+          if (!a || (a.top !== '독서' && a.top !== '문학')) return;
+          if (!g[a.top]) g[a.top] = { k: 0, n: 0, sub: a.sub };
+          g[a.top].k += +p.k; g[a.top].n += +p.n;
+        });
+      } else if (typeof h.correct === 'number' && typeof h.total === 'number' && h.total > 0) {
+        var a2 = AB && AB.areaOf ? AB.areaOf(h.title) : null;
+        if (a2 && (a2.top === '독서' || a2.top === '문학')) { g[a2.top] = { k: h.correct, n: h.total, sub: a2.sub }; all = h.total; }
+      }
+      Object.keys(g).forEach(function (top) {
+        var t = sec * g[top].n / (all || g[top].n);
+        if (t < 60 || t > 3600) return;
+        out.push({ d: x.d, g: top, t: t, r: 100 * g[top].k / g[top].n, n: g[top].n });
+      });
+    });
+    return out;
+  }
+  function speedOf(x, rec) { var R = (x.g === '독서' ? rec.read : rec.lit) * 60; return x.t < R * 0.6 ? 'fast' : x.t <= R ? 'in' : 'slow'; }
+  function timeStats(list, rec) {
+    if (!list || list.length < 10) return null;
+    var G = ['독서', '문학'].map(function (g) {
+      var xs = list.filter(function (x) { return x.g === g; });
+      if (!xs.length) return null;
+      var avg = xs.reduce(function (s, x) { return s + x.t; }, 0) / xs.length, R = (g === '독서' ? rec.read : rec.lit);
+      return { g: g, n: xs.length, avg: avg, rec: R, over: avg - R * 60 };
+    }).filter(Boolean);
+    var B = ['fast', 'in', 'slow'].map(function (k) {
+      var xs = list.filter(function (x) { return speedOf(x, rec) === k; });
+      return { k: k, n: xs.length, acc: xs.length ? Math.round(wAvg(xs)) : null };
+    });
+    return { G: G, B: B, n: list.length, rec: rec };
+  }
+  /* 공부 시간대 — 낸 날마다 그날 처음 낸 시각(한국 시간) · 막대 = 그 시간대에 낸 날 수 · 정답률 = 그날 지문 */
+  var HB = ['오전', '오후 12~3시', '오후 3~6시', '저녁 6~9시', '밤 9~10시', '밤 10~11시', '밤 11~12시', '자정 이후'];
+  function hbOf(h) { return h < 6 ? 7 : h < 12 ? 0 : h < 15 ? 1 : h < 18 ? 2 : h < 21 ? 3 : h < 22 ? 4 : h < 23 ? 5 : 6; }
+  function hourStats(data, M) {
+    var first = {};
+    hwList(data, M.year, M.end).forEach(function (x) {
+      var h = hourOf(x.h.submittedAt);
+      if (h == null) return;
+      /* 자정 넘어 낸 과제도 그날 과제 — 제출 시각 그대로 묶음 */
+      if (first[x.d] == null || h < first[x.d]) first[x.d] = h;
+    });
+    var days = Object.keys(first);
+    if (days.length < 10) return null;
+    var bins = HB.map(function (l) { return { l: l, n: 0, items: [] }; });
+    days.forEach(function (d) { var b = bins[hbOf(first[d])]; b.n++; b.items = b.items.concat(M.items.filter(function (i) { return i.date === d; })); });
+    var all = wAvg(M.items) || 0;
+    bins.forEach(function (b) { b.acc = b.items.length >= 3 ? Math.round(wAvg(b.items)) : null; b.low = b.acc != null && b.n >= 3 && all - b.acc >= 7; delete b.items; });
+    var top = bins.reduce(function (p, b, i) { return b.n > bins[p].n ? i : p; }, 0);
+    /* 정시 제출이 크게 떨어진 달 — 낸 날 5일 이상인 달 중 전체 정시 비율보다 15%p 이상 낮은 달(가장 낮은 달 하나) */
+    var low = null;
+    for (var m = 0; m < 12; m++) {
+      var ds = M.days.filter(function (d) { return +d.slice(5, 7) - 1 === m && (M.by[d] === 'onTime' || M.by[d] === 'late'); });
+      if (ds.length < 5) continue;
+      var r = Math.round(100 * ds.filter(function (d) { return M.by[d] === 'onTime'; }).length / ds.length);
+      if (M.onTime - r >= 15 && (!low || r < low.r)) low = { m: m + 1, r: r };
+    }
+    return { bins: bins, top: top, days: days.length, all: Math.round(all), low: low };
+  }
+  /* 관리 기록 — 쌤 피드백 수 · 오답정리(wa) · 필기(tc) 점수 평균(5번 이상) */
+  function careStats(data, M) {
+    var L = hwList(data, M.year, M.end), num = function (v) { return typeof v === 'number' && isFinite(v) ? v : (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v) ? +v : null); };
+    var avg = function (k) { var xs = L.map(function (x) { return num(x.h[k]); }).filter(function (v) { return v != null; }); return xs.length >= 5 ? { v: r1(xs.reduce(function (s, v) { return s + v; }, 0) / xs.length), n: xs.length } : null; };
+    return { hw: L.length, fb: L.filter(function (x) { return String(x.h.fb || '').trim(); }).length, wa: avg('wa'), tc: avg('tc') };
+  }
+  function topPct(p) { return p && p.N ? Math.max(1, Math.ceil(100 * p.r / p.N)) : null; }
+
+  /* 성장 일기 — 날마다 한 칸(잘한 점 · 발전하고 싶은 점 · 그날 가장 길게 쓴 것) */
+  function diaryDays(data, M) {
+    var by = {};
+    hwList(data, M.year, M.end).forEach(function (x) {
+      ['sp', 'im'].forEach(function (k) {
+        var t = String(x.h[k] || '').replace(/\s+/g, ' ').trim();
+        if (!t || cliche(t)) return;
+        var o = by[x.d] || (by[x.d] = { d: x.d, s: areaOf(M, x.d), sp: '', im: '' });
+        if (t.length > o[k].length) o[k] = t;
+      });
+    });
+    return Object.keys(by).sort().map(function (d) { return by[d]; });
+  }
+  /* 기억에 남는 한 줄 — 달마다 잘한 점 · 발전하고 싶은 점을 둘 다 쓴 날 중 가장 길게 쓴 날 2개(같은 문장은 한 번) */
+  function bestDays(days) {
+    var used = {}, out = [];
+    for (var m = 1; m <= 12; m++) {
+      days.filter(function (x) { return +x.d.slice(5, 7) === m && x.sp && x.im; })
+        .sort(function (p, q) { return (q.sp.length + q.im.length) - (p.sp.length + p.im.length); })
+        .filter(function (x) { var a = x.sp.replace(/\s/g, ''), b = x.im.replace(/\s/g, ''); if (used[a] || used[b]) return false; return true; })
+        .slice(0, 2).forEach(function (x) { used[x.sp.replace(/\s/g, '')] = used[x.im.replace(/\s/g, '')] = 1; out.push(x); });
+    }
+    return out;
+  }
+  /* 기억에 남는 질문 — 달마다 쌤 답변이 가장 긴 날 2개(질문이 있는 날) */
+  function bestQa(qa) {
+    var out = [];
+    for (var m = 1; m <= 12; m++) qa.filter(function (x) { return +x.d.slice(5, 7) === m && x.q && x.fb; }).sort(function (p, q) { return q.fb.length - p.fb.length; }).slice(0, 2).forEach(function (x) { out.push(x); });
+    return out;
+  }
+  /* 사진 태그 — 지문 장악(j) · 오답정리(o) · 둘 다면 둘 다 · 그 밖(기타 · 아직 안 나눔)은 「필기」(p) */
+  function tagsOf(f) { return f.c === 'text' ? ['j'] : f.c === 'wrong' ? ['o'] : f.c === 'both' ? ['j', 'o'] : ['p']; }
+  /* 기억에 남는 필기 — 달마다 지문 장악 1장 + 오답정리 1장 · 빼곡함(n) 높은 순 · 초점 나간 사진 뺌 */
+  function bestPhotos(files) {
+    var out = [];
+    for (var m = 1; m <= 12; m++) {
+      var xs = files.filter(function (f) { return +String(f.day).slice(5, 7) === m && !f.b; }), j = null;
+      var by = function (p, q) { return (q.n == null ? -1 : q.n) - (p.n == null ? -1 : p.n) || (p.day < q.day ? 1 : -1); };
+      j = xs.filter(function (f) { return f.c === 'text' || f.c === 'both'; }).sort(by)[0] || null;
+      var o = xs.filter(function (f) { return (f.c === 'wrong' || f.c === 'both') && f !== j; }).sort(by)[0] || null;
+      if (j) out.push({ f: j, k: 'j' });
+      if (o) out.push({ f: o, k: 'o' });
+    }
+    return out;
+  }
+
+  /* ---------- 새로운 소식 — 한 주(월 ~ 일) ---------- */
+  function weekStats(ctx, mon) {
+    if (ctx.cache[mon]) return ctx.cache[mon];
+    var M = ctx.M, sun = addDays(mon, 6), fri = addDays(mon, 4), inW = function (d) { return d >= mon && d <= sun; };
+    var task = 0, done = 0, late = 0;
+    for (var i = 0; i < 5; i++) {
+      var d = addDays(mon, i), st = M.by[d];
+      if (!st || st === 'exempt' || d > M.end) continue;
+      var dn = st === 'onTime' || st === 'late';
+      if (d === M.today && !dn) continue;
+      task++; if (dn) { done++; if (st === 'late') late++; }
+    }
+    var its = M.items.filter(function (x) { return inW(x.date); }), q = its.reduce(function (s, x) { return s + x.n; }, 0);
+    var tm = {};
+    ['독서', '문학'].forEach(function (g) { var xs = ctx.solve.filter(function (x) { return x.g === g && inW(x.d); }); if (xs.length) tm[g] = xs.reduce(function (s, x) { return s + x.t; }, 0) / xs.length; });
+    var hw = ctx.hw.filter(function (x) { return inW(x.d); });
+    var sc = function (k) { var xs = hw.map(function (x) { var v = x.h[k]; return typeof v === 'number' ? v : /^\d+(\.\d+)?$/.test(String(v)) ? +v : null; }).filter(function (v) { return v != null; }); return xs.length ? r1(xs.reduce(function (s, v) { return s + v; }, 0) / xs.length) : null; };
+    var voc = M.voc.filter(function (v) { return inW(v.date); }).pop() || null;
+    var hrs = hw.map(function (x) { var h = hourOf(x.h.submittedAt); return h == null ? null : h < 6 ? h + 24 : h; }).filter(function (v) { return v != null; });
+    var areas = {};
+    its.forEach(function (x) { (areas[x.s] = areas[x.s] || []).push(x); });
+    var o = { mon: mon, sun: sun, fri: fri, task: task, done: done, late: late, its: its, q: q, acc: q ? Math.round(wAvg(its)) : null, tm: tm, wa: sc('wa'), tc: sc('tc'), voc: voc,
+              hour: hrs.length ? hrs.reduce(function (s, v) { return s + v; }, 0) / hrs.length : null, hn: hrs.length, areas: areas,
+              tot: M.days.filter(function (d) { return d <= sun && (M.by[d] === 'onTime' || M.by[d] === 'late'); }).length,
+              qs: M.items.filter(function (x) { return x.date <= sun; }).reduce(function (s, x) { return s + x.n; }, 0), run: ctx.runAt(fri) };
+    ctx.cache[mon] = o;
+    return o;
+  }
+  function newsCtx(M, data, D, rec) {
+    var hw = hwList(data, M.year, M.end), run = {}, r = 0;
+    Object.keys(M.by).sort().forEach(function (d) {
+      if (d > M.end || !wd(d) || M.by[d] === 'exempt') return;
+      if (M.by[d] === 'onTime' || M.by[d] === 'late') r++; else if (d !== M.today) r = 0;
+      run[d] = r;
+    });
+    var keys = Object.keys(run).sort();
+    return { M: M, D: D, rec: rec, hw: hw, solve: D.solve || solveList(data, M), cache: {}, first: M.from ? monOf(M.from) : '',
+             runAt: function (d) { var v = 0; keys.forEach(function (k) { if (k <= d) v = run[k]; }); return v; } };
+  }
+  /* 이 주의 발견 — 처음 기록 → 올해 최고 → 약점 회복 → 연속 → 습관 변화 → 큰 숫자 · 같은 종류면 변화가 큰 것 · 떨어진 것은 쓰지 않음 · 시상은 따로(③) */
+  function candidates(ctx, mon) {
+    var W = weekStats(ctx, mon), M = ctx.M, out = [], prev = [];
+    for (var p = addDays(mon, -7); ctx.first && p >= ctx.first; p = addDays(p, -7)) prev.push(weekStats(ctx, p));
+    var last4 = prev.slice(0, 4);
+    var add = function (type, mag, t) { out.push({ type: type, mag: mag, t: t }); };
+    /* 0 처음 기록 */
+    ['독서', '문학'].forEach(function (g) {
+      var R = (g === '독서' ? ctx.rec.read : ctx.rec.lit), cur = W.tm[g];
+      if (cur == null || cur > R * 60) return;
+      var ps = prev.filter(function (x) { return x.tm[g] != null; });
+      if (ps.length >= 2 && ps.every(function (x) { return x.tm[g] > R * 60; })) add(0, (Math.min.apply(null, ps.map(function (x) { return x.tm[g]; })) - cur) / 60, g + ' 풀이 시간이 처음으로 권장 ' + R + '분 안에 들어왔습니다. (평균 ' + mmss(cur) + ')');
+    });
+    Object.keys(W.areas).forEach(function (a) {
+      if (!a || !W.areas[a].some(function (x) { return x.r >= 100; })) return;
+      var before = M.items.filter(function (x) { return x.s === a && x.date < mon; });
+      if (before.length >= 2 && !before.some(function (x) { return x.r >= 100; })) add(0, 100 - Math.max.apply(null, before.map(function (x) { return x.r; })), '처음으로 ' + a + ' 지문을 모두 맞혔습니다.');
+    });
+    if (W.task >= 5 && W.done === W.task && prev.length >= 1 && !prev.some(function (x) { return x.task >= 5 && x.done === x.task; })) add(0, 5, '처음으로 한 주 평일 과제를 모두 냈습니다.');
+    /* 1 올해 최고 */
+    var best = function (key, minN, fmt, unit) {
+      var cur = W[key];
+      if (cur == null || (minN && W.q < minN)) return;
+      var ps = prev.filter(function (x) { return x[key] != null && (!minN || x.q >= minN); });
+      if (ps.length < 4) return;
+      var mx = Math.max.apply(null, ps.map(function (x) { return x[key]; }));
+      if (cur > mx) add(1, (cur - mx) * unit, fmt(cur));
+    };
+    best('acc', 8, function (v) { return '이번 주 정답률 ' + v + '%는 올해 가장 높은 기록입니다.'; }, 1);
+    best('wa', 0, function (v) { return '오답정리 점수 평균 ' + v + '점으로 올해 가장 높았습니다.'; }, 1);
+    best('tc', 0, function (v) { return '필기 점수 평균 ' + v + '점으로 올해 가장 높았습니다.'; }, 1);
+    if (W.voc) {
+      var pv = M.voc.filter(function (v) { return v.date < mon; });
+      if (pv.length >= 4 && W.voc.c > Math.max.apply(null, pv.map(function (v) { return v.c; }))) add(1, (W.voc.c - Math.max.apply(null, pv.map(function (v) { return v.c; }))) * 3, '주말 어휘 테스트에서 ' + W.voc.t + '문항 중 ' + W.voc.c + '개를 맞혀 올해 가장 많이 맞혔습니다.');
+    }
+    /* 2 약점 회복 — 지난 4주 65% 이하였던 영역이 이번 주 80% 이상 */
+    Object.keys(W.areas).forEach(function (a) {
+      if (!a) return;
+      var now = wAvg(W.areas[a]), bef = [];
+      last4.forEach(function (x) { bef = bef.concat(x.areas[a] || []); });
+      if (bef.length < 2) return;
+      var b = wAvg(bef);
+      if (b <= 65 && now >= 80) add(2, now - b, a + ' 정답률이 지난 4주 ' + Math.round(b) + '%에서 이번 주 ' + Math.round(now) + '%로 올라왔습니다.');
+    });
+    /* 3 연속 */
+    var fw = 0;
+    for (var k = 0, all = [W].concat(prev); k < all.length; k++) { if (all[k].task >= 4 && all[k].done === all[k].task) fw++; else break; }
+    if (fw >= 2) add(3, fw, fw + '주 연속으로 평일 과제를 모두 냈습니다.');
+    if (W.run >= 10 && W.done === W.task && W.task > 0) add(3, W.run / 5, '평일 ' + W.run + '일 연속으로 과제를 내고 있습니다.');
+    /* 4 습관 변화 */
+    var pd = 0, po = 0;
+    last4.forEach(function (x) { pd += x.done; po += x.done - x.late; });
+    if (W.done >= 3 && W.late === 0 && pd >= 5 && 100 * po / pd < 80) add(4, 100 - 100 * po / pd, '이번 주는 과제를 모두 정시에 냈습니다.');
+    var ph = [], phn = 0;
+    last4.forEach(function (x) { if (x.hour != null) { ph.push(x.hour * x.hn); phn += x.hn; } });
+    if (W.hour != null && W.hn >= 3 && phn >= 5) {
+      var pa = ph.reduce(function (s, v) { return s + v; }, 0) / phn, gap = pa - W.hour;
+      if (gap >= 1.5) add(4, gap, '과제를 내는 시각이 지난 4주보다 평균 ' + (Math.round(gap * 2) / 2) + '시간 빨라졌습니다.');
+    }
+    /* 5 큰 숫자 */
+    var pt = prev.length ? prev[0].tot : 0, pq = prev.length ? prev[0].qs : 0;
+    for (var t = 50; t <= 300; t += 50) if (pt < t && W.tot >= t) add(5, t, '올해 과제 낸 날이 ' + t + '일을 넘었습니다.');
+    for (var qq = 500; qq <= 5000; qq += 500) if (pq < qq && W.qs >= qq) add(5, qq / 10, '올해 푼 문항이 ' + qq.toLocaleString('ko-KR') + '문항을 넘었습니다.');
+    return out.sort(function (a, b) { return a.type - b.type || b.mag - a.mag; });
+  }
+  function calm(ctx, mon) {
+    var W = weekStats(ctx, mon);
+    return W.done ? '이번 주 평일 ' + W.done + '일 과제를 냈습니다. 지금의 흐름을 그대로 이어 가면 됩니다.' : '이번 주 기록을 정리했습니다.';
+  }
+  /* 지난 4주에 쓴 문장은 다시 쓰지 않음 — 앞 주부터 차례로 골라 기억(저장 없이 같은 결과) */
+  function discover(ctx, mon) {
+    var from = addDays(mon, -7 * 12), chosen = {};
+    if (ctx.first && from < ctx.first) from = ctx.first;
+    for (var w = from; w <= mon; w = addDays(w, 7)) {
+      var ban = {};
+      for (var b = 1; b <= 4; b++) { var bw = addDays(w, -7 * b); if (chosen[bw]) ban[chosen[bw]] = 1; }
+      var c = candidates(ctx, w).filter(function (x) { return !ban[x.t]; })[0];
+      chosen[w] = c ? c.t : calm(ctx, w);
+    }
+    return chosen[mon];
+  }
+  /* 숫자 6칸 — 지난주 대비(좋아지면 up · 떨어지면 dn) */
+  function newsNums(ctx, mon) {
+    var W = weekStats(ctx, mon), P = weekStats(ctx, addDays(mon, -7)), rec = ctx.rec;
+    var cmp = function (a, b, u, dec) {
+      if (a == null) return { s: '기록 없음', c: '' };
+      if (b == null) return { s: '지난주 기록 없음', c: '' };
+      var d = dec ? r1(a - b) : Math.round(a - b);
+      return d > 0 ? { s: '지난주보다 +' + d + u, c: 'up' } : d < 0 ? { s: '지난주보다 −' + Math.abs(d) + u, c: 'dn' } : { s: '지난주와 같음', c: '' };
+    };
+    var out = [];
+    out.push({ l: '낸 날', v: W.task ? W.done + '/' + W.task + '일' : '—', x: W.task ? cmp(W.done, P.task ? P.done : null, '일') : { s: '과제 없는 주', c: '' } });
+    out.push({ l: '정답률', v: W.acc == null ? '—' : W.acc + '%', x: cmp(W.acc, P.acc, '%p') });
+    var tv = ['독서', '문학'].filter(function (g) { return W.tm[g] != null; });
+    var tx = { s: tv.length ? '' : '기록 없음', c: '' };
+    tv.forEach(function (g) {
+      var R = (g === '독서' ? rec.read : rec.lit) * 60, a = W.tm[g], b = P.tm[g];
+      if (b == null) return;
+      if (b > R && a <= R) tx = { s: g + ' 권장 시간 안으로', c: 'up' };
+      else if (!tx.c && b <= R && a > R) tx = { s: g + ' 권장보다 오래', c: 'dn' };
+      else if (!tx.c && !tx.s) { var dm = Math.round((a - b) / 60); tx = { s: dm ? g + ' 지난주보다 ' + (dm > 0 ? '+' : '−') + Math.abs(dm) + '분' : g + ' 지난주와 비슷', c: '' }; }
+    });
+    if (tv.length && !tx.s) tx = { s: '지난주 기록 없음', c: '' };
+    out.push({ l: '평균 풀이 시간', v: tv.length ? tv.map(function (g) { return g + ' ' + mins(W.tm[g]); }).join(' · ') : '—', x: tx });
+    out.push({ l: '오답정리 점수', v: W.wa == null ? '—' : '평균 ' + W.wa + '점', x: cmp(W.wa, P.wa, '점', 1) });
+    out.push({ l: '필기 점수', v: W.tc == null ? '—' : '평균 ' + W.tc + '점', x: cmp(W.tc, P.tc, '점', 1) });
+    var pv = ctx.M.voc.filter(function (v) { return v.date < mon; }).pop() || null;
+    out.push({ l: '주말 어휘 테스트', v: W.voc ? W.voc.c + '/' + W.voc.t + '개' : '—', x: W.voc ? (pv ? cmp(W.voc.c, pv.c, '개') : { s: '처음 본 테스트', c: '' }) : { s: '기록 없음', c: '' } });
+    return out;
+  }
+  /* 한 주 소식 전부 (화면 · 시험 공통) */
+  function newsOf(ctx, mon, kings) {
+    var W = weekStats(ctx, mon), D = ctx.D, inW = function (d) { return d >= W.mon && d <= W.sun; };
+    var qa = (D.qa || []).filter(function (x) { return inW(x.d); });
+    var ph = ((D.deep && D.deep.files) || []).filter(function (f) { return inW(f.day); }).sort(function (p, q) { return p.day < q.day ? -1 : p.day > q.day ? 1 : 0; });
+    var aw = (kings || []).filter(function (k) { return k && valid(k.f) && valid(k.t) && k.t >= W.mon && k.f <= W.sun; }).map(function (k) { return k.k === 'wrong' ? '오답정리왕' : '지문장악왕'; });
+    return { mon: mon, iso: isoWeek(mon), label: weekLabel(mon), range: mdk(mon) + ' ~ ' + mdk(W.fri), disc: discover(ctx, mon), nums: newsNums(ctx, mon),
+             aw: aw.filter(function (x, i) { return aw.indexOf(x) === i; }), qa: qa, fbN: qa.filter(function (x) { return x.fb; }).length, myN: qa.filter(function (x) { return x.q; }).length,
+             ph: ph, pj: ph.filter(function (f) { return tagsOf(f).indexOf('j') >= 0; }).length, po: ph.filter(function (f) { return tagsOf(f).indexOf('o') >= 0; }).length,
+             dy: (D.days || []).filter(function (x) { return inW(x.d); }) };
+  }
+
   /* ---------- 화면 틀 ---------- */
   function shell(M, D, name) {
     var who = (name ? name + ' ' : '') + '학습자님', pr = D.pr, h = '';
@@ -429,8 +747,8 @@
     var parts = [];
     if (M.q) parts.push(M.q.toLocaleString('ko-KR') + '문항', M.items.length + '개 지문');
     if (M.voc.length >= 4) parts.push(M.voc.length + '번의 어휘 테스트');
-    h += '<p class="lede">' + esc(who) + josa('님', '이', '가') + ' 올해 ' + (parts.length ? '쌓은 ' + parts.join(', ') + ' 기록' : '과제를 낸 ' + M.total + '일의 기록') + '을 분석했습니다. 숫자가 보여 주는 강점' + (M.rx.length ? '과 다음 8주에 집중할 지점을' : '을') + ' 정리했습니다.</p>';
-    h += '<div class="kpi" id="dpKpi"></div>';
+    h += '<p class="lede">' + esc(who) + josa('님', '이', '가') + ' 올해 ' + (parts.length ? '쌓은 ' + parts.join(', ') + ' 기록' : '과제를 낸 ' + M.total + '일의 기록') + '을 분석했습니다. 숫자가 보여 주는 강점' + (M.rx.length ? '과 다음에 집중할 지점을' : '을') + ' 정리했습니다.</p>';
+    h += '<div class="kpi" id="dpKpi"></div><div id="dpNews"></div>';
     h += '<div id="dpMoments"></div><div id="dpGal"></div><div id="dpQa"></div><div id="dpDiary"></div><div id="dpPeer"></div>';
     h += '<div class="cal" id="dpCalBox"><div class="calh"><div><h3 id="calTitle"></h3><p class="note" style="margin:2px 0 0"><span class="lg" style="background:var(--pu)"></span>과제 낸 날 &nbsp; <span class="lg" style="background:var(--bg)"></span>제출 없음 · 평일(월~금)만' + (M.rest.length ? ' · 점선 칸 = 수강 안 한 달' : '') + ' · 칸을 누르면 그날 기록</p></div>' +
       '<div class="calc"><span class="num" id="calN"></span><button type="button" class="btn" id="replay">▶ 다시 달리기</button></div></div>' +
@@ -445,7 +763,7 @@
   function kpiHtml(M, pr) {
     var cards = [], hasP = pr && pr.days && pr.days.N >= 20;
     var bd = function (p, icon) { return p ? icon + ' ' + p.N.toLocaleString('ko-KR') + '명 중 ' + p.r + '위' : ''; };
-    cards.push('<div class="kc hot">' + mascot('tony', 0) + '<div class="kl">과제 낸 날</div><b class="num">' + M.total + '<small>일</small></b><span class="bd">' + (hasP ? bd(pr.days, pr.days.r === 1 ? '🥇' : pr.days.r === 2 ? '🥈' : pr.days.r === 3 ? '🥉' : '🏃') : '📅 평일 ' + M.base + '일 중') + '</span>' +
+    cards.push('<div class="kc hot">' + mascot('tony', 0) + '<div class="kl">과제 낸 날' + (S && S.active === true ? ' <span class="stat2">수강 중</span>' : '') + '</div><b class="num">' + M.total + '<small>일</small></b><span class="bd">' + (hasP ? bd(pr.days, pr.days.r === 1 ? '🥇' : pr.days.r === 2 ? '🥈' : pr.days.r === 3 ? '🥉' : '🏃') : '📅 평일 ' + M.base + '일 중') + '</span>' +
       '<div class="vz">' + (hasP ? peerStrip(M.total, pr.days.med, pr.days.p90, pr.days.max, 1) : pbar(M.rate, 1)) + '</div></div>');
     cards.push('<div class="kc">' + mascot('bugi', -0.12) + '<div class="kl">최장 연속 제출</div><b class="num">' + M.streak + '<small>일</small></b><span class="bd">' + (hasP ? bd(pr.streak, pr.streak.r === 1 ? '🥇' : pr.streak.r === 2 ? '🥈' : pr.streak.r === 3 ? '🥉' : '🔥') : '🔥 평일 이어 낸 날') + '</span>' +
       '<div class="vz">' + (hasP ? peerStrip(M.streak, pr.streak.med, pr.streak.p90, pr.streak.max, 0) : pbar(M.base ? 100 * M.streak / M.base : 0)) + '</div></div>');
@@ -454,7 +772,8 @@
     return cards.join('');
   }
 
-  /* 순간 포착 — 4장면까지(🔍 지문 장악 · 📝 오답정리 · 💬 질문 · ✍️ 다짐) · 서로 다른 날 · 되도록 다른 영역 · 기록이 없는 장면은 숨김 (20261219m) */
+  /* 순간 포착 — 4장면까지(🔍 지문 장악 · 📝 오답정리 · 💬 질문 · ✍️ 다짐) · 서로 다른 날 · 되도록 다른 영역 · 기록이 없는 장면은 숨김
+     20261219n — 사진은 빼곡함 높은 순(서버 _deep_scene_list) · 「1년」은 수강 기간에 맞춰 · 말풍선 = 학생 이름 · 마라톤쌤 */
   function momentsHtml(M, D, name) {
     var P = D.scenes || {}, out = [];
     var head = function (x) { return esc(mdk(x.d) + (x.s ? ' · ' + x.s : '')); };
@@ -464,8 +783,8 @@
       out.push('<div class="bc"><button type="button" class="ph" data-dp-ph="' + p.id + '" aria-label="' + esc(mdk(p.d)) + ' 필기 크게 보기"></button><div class="bd"><div class="k">' + x[1] + '</div><h3>' + head(p) + '</h3><p>' + x[2] + '</p></div></div>');
     });
     if (P.q) {
-      var q = P.q, qt = q.msg ? '「' + esc(cut(q.msg, 120)) + '」' : esc(q.qn || '학생 질문');
-      out.push('<div class="bc bq"><div class="bd"><div class="k">💬 질문의 순간</div><h3>' + head(q) + '</h3><p class="qq">' + qt + '</p><p class="qa"><b>쌤 답변</b> ' + esc(cut(q.fb, 220)) + '</p></div></div>');
+      var q = P.q;
+      out.push('<div class="bc bq"><div class="bd"><div class="k">💬 질문의 순간</div><h3>' + head(q) + '</h3><div class="bub">' + stuBub(q, 120) + '<div class="qr"><span class="who">마라톤쌤</span>' + esc(cut(q.fb, 220)) + '</div></div></div></div>');
     }
     if (P.diary) {
       var dy = P.diary;
@@ -473,61 +792,119 @@
     }
     if (!out.length) return '';
     var who = (name ? name + ' ' : '') + '학습자님';
-    return '<div class="moments"><div class="mh"><div class="lab2">순간 포착</div><h3>' + esc(who) + '의 올해, ' + ['', '한 장면', '두 장면', '세 장면', '네 장면'][out.length] + '</h3></div>' +
-      '<p class="note" style="margin:0 0 12px">올해 쌓인 제출 기록 속에서 꺼낸 장면입니다. 사진을 누르면 크게 볼 수 있습니다.</p><div class="best n' + out.length + '">' + out.join('') + '</div></div>';
+    return '<div class="moments"><div class="mh"><div class="lab2">순간 포착</div><h3>' + esc(who) + '의 ' + perOf(M) + ', ' + ['', '한 장면', '두 장면', '세 장면', '네 장면'][out.length] + '</h3></div>' +
+      '<p class="note" style="margin:0 0 12px">' + perDur(M) + ' 쌓인 제출 기록 속에서 서로 다른 날의 장면을 꺼냈습니다. 사진을 누르면 크게 볼 수 있습니다.</p><div class="best n' + out.length + '">' + out.join('') + '</div></div>';
   }
 
-  /* 갤러리 — 사진 종류로(20261219m): 지문 장악 = 지문 장악 · 둘 다 / 오답정리 = 오답정리 · 둘 다 · 아직 안 나눈 사진 · 기타는 넣지 않음 · 초점이 나간 사진은 맨 뒤 */
-  function galItems(M, D, kind) {
-    var wrongDay = {}, want = kind === 'j' ? ['text', 'both'] : ['wrong', 'both'];
-    M.items.forEach(function (x) { if (x.r < 100) wrongDay[x.date] = (wrongDay[x.date] || 0) + Math.round(x.n * (100 - x.r) / 100); });
-    var xs = (D.deep.files || []).filter(function (f) { return want.indexOf(f.c) >= 0; });
-    return xs.filter(function (f) { return !f.b; }).concat(xs.filter(function (f) { return f.b; })).map(function (f) {
-      return { id: f.id, day: f.day, s: areaOf(M, f.day), w: wrongDay[f.day] || 0 };
-    });
+  /* ---------- 세 칸 공통 틀 (20261219n) — 위: 골라 낸 기록이 흐르는 줄 · 아래: 전체(달 탭 + 더 보기 · 안쪽 스크롤 없음) ---------- */
+  function sName() { return (S && S.o && S.o.name) || '학습자'; }
+  function stuBub(x, n) {
+    if (x.msg) return '<div class="qm"><span class="who">' + esc(sName()) + '</span>' + esc(cut(x.msg, n || 260)) + '</div>';
+    if (x.qn) return '<div class="qm plain"><span class="who">' + esc(sName()) + '</span>' + esc(x.qn) + '</div>';
+    return '';
   }
-  function galHtml(M, D) {
-    if (!D.deep || !(D.deep.files || []).length) return '';
-    var nj = galItems(M, D, 'j').length, no = galItems(M, D, 'o').length;
-    if (!nj && !no) return '';
-    if (!nj) S.gl = 'o';
-    return '<div class="gal"><div class="gh"><b>올해 필기 갤러리</b>' + (nj && no ? '<div class="seg" role="group" aria-label="갤러리 종류"><button type="button" data-gl="j" aria-pressed="true">지문 장악 ' + nj + '장</button><button type="button" data-gl="o" aria-pressed="false">오답정리 ' + no + '장</button></div>' : '<span class="note">' + (nj ? '지문 장악 ' + nj + '장' : '오답정리 ' + no + '장') + '</span>') + '</div>' +
-      '<div class="strip' + (RM() ? ' rm' : '') + '" id="strip" tabindex="0" aria-label="필기 사진 목록"><div class="track2" id="track2"></div></div>' +
-      '<p class="note" style="margin:8px 0 0">사진이 천천히 흘러갑니다. 손을 올리면 멈추고, 누르면 크게 열립니다.</p></div>';
+  function visTag(x) {
+    if (!S || S.role !== 'student' || !x.msg) return '';
+    var on = !!S.shared[x.ref];
+    return '<span class="vis' + (on ? ' on' : '') + '" data-dp-vis="' + esc(x.ref) + '">' + (on ? '👀 부모님도 봄' : '🔒 나만 보기') + '</span>';
   }
-
-  /* 질문과 쌤 답변 (20261219m) — 날짜 순 · 천천히 흐름 · 그날 사진 작게 · 학생: 「부모님께도 보여 주기」(처음 한 번 안내) */
-  var NOTE_KEY = 'mh.dp.shareNote', SHARE_NOTE = '부모님께는 쌤 답변과 질문 번호만 보여요. 질문 전체를 보여 드리고 싶으면 체크해 주세요.';
+  function swHtml(x) {
+    if (!S || S.role !== 'student' || !x.msg) return '';
+    return '<label class="sw"><input type="checkbox" role="switch" data-dp-share="' + esc(x.ref) + '"' + (S.shared[x.ref] ? ' checked' : '') + '><span class="sl" aria-hidden="true"></span>부모님께 내 글도 보이기</label>';
+  }
+  function qaCard(x, o) {
+    o = o || {};
+    var pid = o.photo && S.D ? dayPhoto(S.D, x.d) : null;
+    return '<article class="qcard"><div class="meta"><span>' + esc(mdk(x.d) + (x.s ? ' · ' + x.s : '')) + '</span>' + (o.badge ? visTag(x) : '') + '</div>' +
+      (pid != null ? '<button type="button" class="qp" data-dp-tile="' + pid + '" aria-label="' + esc(mdk(x.d)) + ' 필기 크게 보기"><span class="im"></span></button>' : '') +
+      stuBub(x) + (x.fb ? '<div class="qr"><span class="who">마라톤쌤</span>' + esc(cut(x.fb, 400)) + '</div>' : '') + (o.sw ? swHtml(x) : '') + '</article>';
+  }
+  function tagHtml(f) { return tagsOf(f).map(function (t) { return '<span class="kd ' + t + '">' + (t === 'j' ? '지문 장악' : t === 'o' ? '오답정리' : '필기') + '</span>'; }).join(''); }
+  function tileHtml(f) { return '<button type="button" class="tile" data-dp-tile="' + f.id + '"><div class="im">사진</div><div class="cp"><b>' + esc(md(f.day)) + '</b>' + tagHtml(f) + '</div></button>'; }
+  function dayCard(x, f, cls) {
+    return '<div class="' + (cls || 'dday') + '"><div class="dt">' + esc(mdk(x.d) + (x.s ? ' · ' + x.s : '')) + '</div>' +
+      (x.sp && f !== 'v' ? '<span class="g">' + esc(cut(x.sp, 220)) + '</span>' : '') + (x.im && f !== 'g' ? '<span class="v">' + esc(cut(x.im, 220)) + '</span>' : '') + '</div>';
+  }
   function dayPhoto(D, d) {
-    var fs = (D.deep.files || []).filter(function (f) { return f.day === d; });
+    var fs = ((D.deep && D.deep.files) || []).filter(function (f) { return f.day === d; });
     var f = fs.filter(function (x) { return x.c && x.c !== 'etc' && !x.b; })[0] || fs.filter(function (x) { return !x.b; })[0] || fs[0];
     return f ? f.id : null;
   }
+  /* 전체 목록 — g 필기(8개) · q 주고받은 기록(6개) · d 성장 일기(6개) */
+  var LS = { g: { lim: 8, more: function (m, n) { return m + '월 필기 ' + n + '장 더 보기'; } }, q: { lim: 6, more: function (m, n) { return m + '월 기록 ' + n + '개 더 보기'; } }, d: { lim: 6, more: function (m, n) { return m + '월 일기 ' + n + '일 더 보기'; } } };
+  function lsItems(k) {
+    var st = S.ls[k], D = S.D;
+    if (k === 'g') {
+      var fs = ((D.deep && D.deep.files) || []).slice().sort(function (p, q) { return (p.b ? 1 : 0) - (q.b ? 1 : 0) || (p.day < q.day ? -1 : p.day > q.day ? 1 : 0); });
+      return st.f === 'a' ? fs : fs.filter(function (f) { return tagsOf(f).indexOf(st.f) >= 0; });
+    }
+    if (k === 'q') return st.f === 'q' ? D.qa.filter(function (x) { return x.q; }) : D.qa;
+    return st.f === 'a' ? D.days : D.days.filter(function (x) { return st.f === 'g' ? x.sp : x.im; });
+  }
+  function lsHtml(k) {
+    var st = S.ls[k], xs = lsItems(k), dOf = function (x) { return k === 'g' ? x.day : x.d; };
+    if (!xs.length) return '<p class="empty">아직 기록이 없습니다.</p>';
+    var ms = []; xs.forEach(function (x) { var m = +dOf(x).slice(5, 7); if (ms.indexOf(m) < 0) ms.push(m); });
+    ms.sort(function (a, b) { return a - b; });
+    var cur = ms.indexOf(st.m) >= 0 ? st.m : ms[ms.length - 1];
+    st.m = cur;
+    var mine = xs.filter(function (x) { return +dOf(x).slice(5, 7) === cur; }), lim = LS[k].lim, open = st.more[cur], shown = open ? mine : mine.slice(0, lim);
+    var body = k === 'g' ? '<div class="pgrid">' + shown.map(tileHtml).join('') + '</div>'
+      : k === 'q' ? '<div class="qlist">' + shown.map(function (x) { return qaCard(x, { sw: 1, photo: 1 }); }).join('') + '</div>'
+      : '<div class="days">' + shown.map(function (x) { return dayCard(x, st.f); }).join('') + '</div>';
+    return '<div class="mtabs" role="group" aria-label="달 고르기">' + ms.map(function (m) { return '<button type="button" data-ls="' + k + '" data-lm="' + m + '" aria-pressed="' + (m === cur) + '">' + m + '월<small>' + xs.filter(function (x) { return +dOf(x).slice(5, 7) === m; }).length + '</small></button>'; }).join('') + '</div>' +
+      '<div class="mbox">' + body + (!open && mine.length > lim ? '<button type="button" class="more" data-ls="' + k + '" data-lmore="' + cur + '">' + LS[k].more(cur, mine.length - lim) + '</button>' : '') + '</div>';
+  }
+  function drawLs(k) {
+    var box = $('ls-' + k);
+    if (!box) return;
+    box.innerHTML = lsHtml(k);
+    if (k !== 'd') { observeTiles(box); box.querySelectorAll('[data-dp-tile]').forEach(function (t) { var id = +t.getAttribute('data-dp-tile'); if (S.img[id] !== undefined) paintImg(id); }); }
+    if (k === 'g') { var hd = $('lsHead-g'); if (hd) hd.textContent = '필기 전체 · ' + lsItems('g').length + '장'; }
+    if (k === 'd') { var dh = $('lsHead-d'); if (dh) dh.textContent = '성장 일기 전체 · ' + lsItems('d').length + '일'; }
+  }
+  function segHtml(k, list) {
+    return '<div class="seg" role="group" aria-label="고르기">' + list.map(function (x) { return '<button type="button" data-lf="' + k + '" data-v="' + x[0] + '" aria-pressed="' + (S.ls[k].f === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
+  }
+
+  /* 1-1 필기 갤러리 */
+  function galHtml(M, D, name) {
+    var fs = (D.deep && D.deep.files) || [];
+    if (!fs.length) return '';
+    var who = (name ? name + ' ' : '') + '학습자님', best = bestPhotos(fs);
+    var nj = fs.filter(function (f) { return tagsOf(f).indexOf('j') >= 0; }).length, no = fs.filter(function (f) { return tagsOf(f).indexOf('o') >= 0; }).length;
+    return '<div class="gal"><div class="mh"><div class="lab2">필기 갤러리</div><h3>' + esc(who) + '의 ' + perOf(M) + ' 필기</h3></div>' +
+      (best.length ? '<div class="dh">기억에 남는 필기 <span class="note">· 달마다 가장 정성 들인 지문 장악 · 오답정리를 골랐습니다. 사진을 누르면 크게 볼 수 있습니다.</span></div>' +
+        '<div class="strip' + (RM() ? ' rm' : '') + '" id="strip" tabindex="0" aria-label="기억에 남는 필기"><div class="track2" id="track2">' + best.map(function (b) { return tileHtml(b.f); }).join('') + '</div></div>' : '') +
+      '<div class="qah"><div class="dh" id="lsHead-g">필기 전체 · ' + fs.length + '장</div>' + segHtml('g', [['a', '모두'], ['j', '지문 장악 ' + nj], ['o', '오답정리 ' + no]]) + '</div>' +
+      '<p class="note lsd">고르지 않고 낸 필기 전부입니다. 사진을 누르면 크게 볼 수 있습니다.</p><div class="dym" id="ls-g"></div></div>';
+  }
+
+  /* 1-2 쌤과 주고받은 기록 */
+  var LOCK_NOTE = '🔒 내가 쓴 글은 기본으로 나만 봅니다. 부모님 화면에는 쌤 답변과 질문 번호만 보입니다. 글마다 「부모님께 내 글도 보이기」 스위치를 켜면 그 글만 부모님께도 보입니다.';
+  function allShared() { var ms = S.D.qa.filter(function (x) { return x.msg; }); return ms.length > 0 && ms.every(function (x) { return S.shared[x.ref]; }); }
   function qaHtml(M, D, name) {
     var qa = D.qa || [], stu = S.role === 'student';
     if (!qa.length) return '';
-    var who = (name ? name + ' ' : '') + '학습자님', shared = S.shared || {};
-    var note = '';
-    try { note = stu && !localStorage.getItem(NOTE_KEY) ? '<div class="qnote" role="note"><span>' + SHARE_NOTE + '</span><button type="button" class="btn" data-dp-note>알겠어요</button></div>' : ''; } catch (e) { note = ''; }
-    var card = function (x) {
-      var pid = dayPhoto(D, x.d);
-      var q = x.msg ? '<p class="qq">' + esc(cut(x.msg, 260)) + '</p>' : '<p class="qq qn">' + esc(x.qn || '학생 질문') + '</p>';
-      return '<article class="qc"><div class="qh"><b>' + esc(md(x.d)) + '</b>' + (x.s ? ' · ' + esc(x.s) : '') + '</div>' +
-        (pid != null ? '<button type="button" class="qp" data-dp-tile="' + pid + '" aria-label="' + esc(mdk(x.d)) + ' 필기 크게 보기"><span class="im"></span></button>' : '') +
-        '<div class="qk">질문</div>' + q +
-        (x.fb ? '<div class="qk qk2">쌤 답변</div><p class="qf">' + esc(cut(x.fb, 400)) + '</p>' : '') +
-        (stu ? '<label class="qs"><input type="checkbox" data-dp-share="' + esc(x.ref) + '"' + (shared[x.ref] ? ' checked' : '') + '> 부모님께도 보여 주기</label>' : '') + '</article>';
-    };
-    return '<section class="sec fx" data-z="qa"><div class="w"><div class="lab">질문과 쌤 답변</div><h2>' + esc(who) + josa('님', '이', '가') + ' 남긴 질문 ' + qa.length + '개와 쌤의 답변</h2>' +
-      '<p class="note">과제를 내며 남긴 질문과 쌤의 답변을 날짜 순으로 모았습니다.' + (stu ? '' : ' 질문 내용은 학습자님이 보여 주기로 한 것만 보여요.') + '</p>' + note +
-      '<div class="strip qstrip' + (RM() ? ' rm' : '') + '" id="qstrip" tabindex="0" aria-label="질문과 쌤 답변 목록"><div class="track2" id="qtrack">' + qa.map(card).join('') + '</div></div></div></section>';
+    var who = (name ? name + ' ' : '') + '학습자님', best = bestQa(qa), nq = qa.filter(function (x) { return x.q; }).length, nf = qa.filter(function (x) { return x.fb; }).length;
+    if (!nq) S.ls.q.f = 'a';
+    var hasMsg = qa.some(function (x) { return x.msg; });
+    return '<section class="sec fx" data-z="qa"><div class="w"><div class="lab">쌤과 주고받은 기록</div><h2>' + esc(who) + josa('님', '이', '가') + ' 남긴 질문 ' + nq + '개와 쌤 피드백 ' + nf + '개</h2>' +
+      (stu ? '<div class="lock" role="note">' + LOCK_NOTE + '</div>' : '') +
+      (best.length ? '<div class="dh">기억에 남는 질문 <span class="note">· 달마다 쌤과 가장 깊이 주고받은 날을 골랐습니다.</span></div>' +
+        '<div class="strip qstrip' + (RM() ? ' rm' : '') + '" id="qstrip" tabindex="0" aria-label="기억에 남는 질문"><div class="track2" id="qtrack">' + best.map(function (x) { return qaCard(x, { badge: 1 }); }).join('') + '</div></div>' : '') +
+      '<div class="qah"><div class="dh">주고받은 기록 전체</div>' + segHtml('q', [['q', '질문한 날만 ' + nq + '일'], ['a', '모든 날 ' + qa.length + '일']]) + '</div>' +
+      '<p class="note lsd">고르지 않고 남긴 질문과 그날 쌤의 피드백 전부입니다.</p>' +
+      (stu && hasMsg ? '<label class="sw allsw"><input type="checkbox" role="switch" data-dp-share-all' + (allShared() ? ' checked' : '') + '><span class="sl" aria-hidden="true"></span>내가 쓴 글 모두 부모님께도 보여 주기</label>' : '') +
+      '<div class="dym" id="ls-q"></div></div></section>';
   }
-  /* 성장 일기 (20261219m) — 5개 미만이면 숨김 */
+
+  /* 1-3 성장 일기 — 5개 미만이면 숨김 */
   function diaryHtml(M, D, name) {
     var dl = D.diary || [];
     if (dl.length < 5) return '';
     var who = (name ? name + ' ' : '') + '학습자님', h = '';
-    var pr = pairs(D.diaryAll || dl), tw = topWords(dl);
+    var pr = pairs(D.diaryAll || dl), tw = topWords(dl), best = bestDays(D.days || []);
     h += '<section class="sec fx" data-z="diary"><div class="w"><div class="lab">성장 일기</div><h2>' + esc(who) + '의 성장 일기</h2><p class="note">매일 과제를 내며 쓴 잘한 점과 발전하고 싶은 점을 모았습니다.</p>';
     if (pr.length) {
       h += '<div class="gd"><h3>그때의 다짐 → 지금의 나</h3><div class="gdp">' + pr.map(function (p) {
@@ -537,16 +914,96 @@
     }
     if (tw.length >= 3) {
       var mx = tw[0].n, mn = tw[tw.length - 1].n;
-      h += '<div class="gd"><h3>1년 동안 가장 많이 쓴 말</h3><div class="gdw">' + tw.map(function (x, i) {
+      h += '<div class="gd"><h3>' + perDur(M) + ' 가장 많이 쓴 말</h3><div class="gdw">' + tw.map(function (x, i) {
         var k = mx === mn ? 0.5 : (x.n - mn) / (mx - mn);
         return '<span class="w' + (i % 3) + '" style="font-size:' + Math.round(17 + k * 21) + 'px" title="' + x.n + '번">' + esc(x.w) + '<small>' + x.n + '번</small></span>';
       }).join('') + '</div></div>';
     }
-    h += '<div class="gd"><h3>매일의 한 줄</h3><p class="note" style="margin:0 0 8px"><span class="lg" style="background:var(--gn,#16a34a)"></span>잘한 점 &nbsp; <span class="lg" style="background:var(--pu)"></span>발전하고 싶은 점</p>' +
-      '<div class="strip dstrip' + (RM() ? ' rm' : '') + '" id="dstrip" tabindex="0" aria-label="매일의 한 줄 목록"><div class="track2" id="dtrack">' + dl.map(function (e) {
-        return '<div class="dc dc-' + e.k + '"><div class="qh"><b>' + esc(md(e.d)) + '</b>' + (e.s ? ' · ' + esc(e.s) : '') + '</div><p>' + esc(cut(e.t, 160)) + '</p></div>';
-      }).join('') + '</div></div></div>';
+    if (best.length) h += '<div class="dh">기억에 남는 한 줄 <span class="note">· 달마다 가장 구체적으로 쓴 날을 골랐습니다.</span></div>' +
+      '<div class="strip dstrip' + (RM() ? ' rm' : '') + '" id="dstrip" tabindex="0" aria-label="기억에 남는 한 줄"><div class="track2" id="dtrack">' + best.map(function (x) { return dayCard(x, 'a', 'lday'); }).join('') + '</div></div>';
+    h += '<div class="qah"><div class="dh" id="lsHead-d">성장 일기 전체 · ' + (D.days || []).length + '일</div>' + segHtml('d', [['a', '모두'], ['g', '잘한 점'], ['v', '발전하고 싶은 점']]) + '</div>' +
+      '<p class="note lsd">고르지 않고 쓴 날 전부입니다.</p><div class="dym" id="ls-d"></div>';
     return h + '</div></section>';
+  }
+
+  /* ---------- 새로운 소식 (누적 기록 바로 아래 · 접기 / 펼치기 · 기본 펼침) ---------- */
+  function newsHtml(M, D, nw, off) {
+    var stu = S.role === 'student', h = '';
+    var head = '<summary><div class="nh"><b>' + esc(nw.label) + ' · 새로운 소식</b>' + (off ? '<span class="offtag">미수강</span>' : '') + '<small>' + esc(nw.range) + '</small></div><span class="ar" aria-hidden="true"></span></summary>';
+    if (off) {
+      /* 미수강 — 진짜 데이터 대신 견본 틀(흐리게) · 신청 안내 없음 */
+      var nums = ['낸 날', '정답률', '평균 풀이 시간', '오답정리 점수', '필기 점수', '주말 어휘 테스트'].map(function (l) { return '<div><span>' + l + '</span><b>—</b><small>지난주보다 —</small></div>'; }).join('');
+      h = '<div class="offmsg">🔒 미수강 중이라 이번 주 새로운 소식이 없습니다.<small>마지막 소식 · ' + esc(off) + ' · 다시 달리기 시작하면 이 칸이 매주 채워집니다.</small></div>' +
+        '<div class="disc"><span>이 주의 발견</span>한 주 동안의 기록에서 칭찬할 거리를 하나 골라 적습니다.</div><div class="nst">' + nums + '</div>' +
+        '<h5>이번 주 쌤과 주고받은 글</h5><div class="wqs"><div class="wq"><div class="m">날짜 · 영역</div><div class="qr"><span class="who">마라톤쌤</span>그날의 피드백이 여기에 놓입니다.</div></div></div>' +
+        '<h5>이번 주 필기</h5><div class="nph"><div class="tile"><div class="im"></div></div><div class="tile"><div class="im"></div></div><div class="tile"><div class="im"></div></div></div>' +
+        '<h5>이번 주 성장 일기</h5><div class="dg5"><div class="hq"><div class="m">날짜</div>🟢 잘한 점 · 🟣 발전하고 싶은 점</div></div>';
+    } else {
+      h += '<div class="disc"><span>이 주의 발견</span>' + esc(nw.disc) + '</div>';
+      h += '<div class="nst">' + nw.nums.map(function (n) { return '<div><span>' + esc(n.l) + '</span><b>' + esc(n.v) + '</b><small' + (n.x.c ? ' class="' + n.x.c + '"' : '') + '>' + esc(n.x.s) + '</small></div>'; }).join('') + '</div>';
+      nw.aw.forEach(function (a) { h += '<div class="aw">🏅 이번 주 <b>' + esc(a) + '</b>에 뽑혔습니다.</div>'; });
+      if (nw.qa.length) h += '<h5>이번 주 쌤과 주고받은 글 <span class="note">· 쌤 피드백 ' + nw.fbN + '개 · ' + (stu ? '내가 쓴 글' : '학생 글') + ' ' + nw.myN + '개</span></h5><div class="wqs">' +
+        nw.qa.map(function (x) { return '<div class="wq"><div class="m">' + esc(mdk(x.d) + (x.s ? ' · ' + x.s : '')) + '</div>' + stuBub(x, 200) + (x.fb ? '<div class="qr"><span class="who">마라톤쌤</span>' + esc(cut(x.fb, 300)) + '</div>' : '') + swHtml(x) + '</div>'; }).join('') + '</div>';
+      if (nw.ph.length) h += '<h5>이번 주 필기 ' + nw.ph.length + '장 <span class="note">· 지문 장악 ' + nw.pj + ' · 오답정리 ' + nw.po + '</span></h5><div class="nph" id="newsPh">' + nw.ph.map(tileHtml).join('') + '</div>';
+      if (nw.dy.length) h += '<h5>이번 주 성장 일기 <span class="note">· ' + nw.dy.length + '일</span></h5><div class="dg5">' + nw.dy.map(function (x) { return dayCard(x, 'a', 'hq'); }).join('') + '</div>';
+      h += '<p class="note nfoot">새로운 소식은 매주 일요일 밤에 바뀝니다. 아래는 지금까지 쌓인 전체 기록입니다.</p>';
+    }
+    return '<details class="news' + (off ? ' off' : '') + '" id="dpNewsBox" data-week="' + esc(nw.iso) + '" open>' + head + '<div class="in2">' + h + '</div></details>';
+  }
+
+  /* ---------- 새 칸 3개 — 풀이 시간 · 공부 시간대 · 관리 기록 ---------- */
+  function hbRow(l, pct, v, small, cls) {
+    return '<div class="hb' + (cls ? ' ' + cls : '') + '"><span class="l">' + esc(l) + '</span><span class="t"><i style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></span><b>' + esc(v) + '</b>' + (small ? '<small>' + esc(small) + '</small>' : '') + '</div>';
+  }
+  function timeHtml(T) {
+    if (!T || !T.G.length) return '';
+    var cl = T.G.map(function (g, i) {
+      var last = i === T.G.length - 1, inn = g.over <= 0, m = Math.max(1, Math.round(g.over / 60));
+      return g.g + josa(g.g, '은', '는') + ' ' + (inn ? '권장 시간 안에 ' + (last ? '풉니다' : '풀고') : '권장보다 평균 ' + m + '분 더 ' + (last ? '씁니다' : '쓰고'));
+    }).join(', ');
+    var B = {}; T.B.forEach(function (b) { B[b.k] = b; });
+    var facts = '';
+    if (B.fast.n >= 3 && B['in'].n >= 3 && B['in'].acc - B.fast.acc >= 5) facts += '<div class="fact r"><b class="num">−' + (B['in'].acc - B.fast.acc) + '%p</b><span>권장보다 빨리 푼 지문은 권장 시간 안에 푼 지문보다 정답률이 ' + (B['in'].acc - B.fast.acc) + '%p 낮았습니다. 서두르지 않는 것이 점수입니다.</span></div>';
+    if (B.slow.n >= 3 && B['in'].n >= 3 && B.slow.acc - B['in'].acc >= 5) facts += '<div class="fact"><b class="num">+' + (B.slow.acc - B['in'].acc) + '%p</b><span>시간을 더 들인 지문의 정답률이 더 높았습니다. 정확하게 읽는 힘이 있습니다.</span></div>';
+    facts += '<div class="fact"><b class="num">' + T.n + '개</b><span>풀이 시간이 기록된 지문 수입니다. 1분 미만 · 60분 초과 기록은 뺐습니다.</span></div>';
+    return '<section class="sec fx" data-z="time"><div class="w"><div class="lab">풀이 시간</div><h2>' + esc(cl) + '</h2>' +
+      '<p class="d">지문마다 기록한 풀이 시간을 권장 시간(독서 ' + T.rec.read + '분, 문학 ' + T.rec.lit + '분)과 비교했습니다. 한 과제 안에 독서와 문학이 함께 있으면 문항 범위별 결과로 나눠 따로 계산했습니다.</p>' +
+      '<div class="grid2"><div><div class="box"><h4>영역별 평균 풀이 시간</h4><div class="hbs">' + T.G.map(function (g) {
+        var inn = g.over <= 0;
+        return hbRow(g.g + ' · 권장 ' + g.rec + '분', 100 * g.avg / (g.rec * 60 * 1.6), r1(g.avg / 60) + '분', '평균 ' + mmss(g.avg) + ' · ' + (inn ? '권장 안' : '권장보다 ' + Math.max(1, Math.round(g.over / 60)) + '분 느림'), inn ? 'hl' : '');
+      }).join('') + '</div></div>' +
+      '<div class="box"><h4>빨리 푼 지문과 오래 푼 지문의 정답률</h4><div class="hbs">' + [['fast', '권장보다 빨리'], ['in', '권장 시간 안'], ['slow', '권장보다 오래']].map(function (x) {
+        var b = B[x[0]];
+        return hbRow(x[1], b.acc == null ? 0 : b.acc, b.acc == null ? '—' : b.acc + '%', '지문 ' + b.n + '개', x[0] === 'in' ? 'hl' : '');
+      }).join('') + '</div><p class="note" style="margin:8px 0 0">권장보다 빨리 = 권장 시간의 60% 미만 · 권장 시간 안 = 권장 시간까지 · 권장보다 오래 = 권장 시간 넘음</p></div></div><div>' + facts + '</div></div></div></section>';
+  }
+  function hourHtml(H, M) {
+    if (!H) return '';
+    var mx = Math.max.apply(null, H.bins.map(function (b) { return b.n; })) || 1, top = H.bins[H.top];
+    var lows = H.bins.filter(function (b) { return b.low; }).sort(function (a, b) { return a.acc - b.acc; }), lo = lows[0];
+    var h2 = '주로 ' + top.l + '에 과제를 내고' + (lo ? ', ' + lo.l + '에 낸 날은 정답률이 ' + (H.all - lo.acc) + '%p 낮았습니다' : ', 시간대마다 정답률이 고르게 나옵니다');
+    return '<section class="sec fx" data-z="hour"><div class="w"><div class="lab">공부 시간대</div><h2>' + esc(h2) + '</h2>' +
+      '<p class="d">과제를 제출한 시각(한국 시간)을 모았습니다. 막대는 그 시간대에 처음 낸 날 수, 아래 숫자는 그 시간대의 정답률입니다.</p>' +
+      '<div class="grid2"><div><div class="hours">' + H.bins.map(function (b, i) { return '<div class="' + (i === H.top ? 'hl' : '') + (b.low ? ' lo' : '') + '" style="height:' + Math.max(2, Math.round(100 * b.n / mx)) + '%"><span>' + b.n + '</span></div>'; }).join('') + '</div>' +
+      '<div class="hl8">' + H.bins.map(function (b) { return '<span>' + esc(b.l) + '</span>'; }).join('') + '</div>' +
+      '<div class="hl8 acc">' + H.bins.map(function (b) { return '<span' + (b.low ? ' class="lo"' : '') + '>' + (b.acc == null ? '—' : b.acc + '%') + '</span>'; }).join('') + '</div></div><div>' +
+      '<div class="fact"><b>' + esc(top.l) + '</b><span>가장 많이 공부한 시간대입니다. 낸 날 ' + H.days + '일 중 ' + top.n + '일.</span></div>' +
+      (lo ? '<div class="fact r"><b>' + esc(lo.l) + ' ' + lo.acc + '%</b><span>평소(' + H.all + '%)보다 ' + (H.all - lo.acc) + '%p 낮습니다.</span></div>' : '') +
+      '<div class="fact"><b>정시 제출 ' + M.onTime + '%</b><span>' + (H.low ? H.low.m + '월에 ' + H.low.r + '%까지 내려간 적이 있습니다.' : '달마다 크게 흔들리지 않았습니다.') + '</span></div></div></div></div></section>';
+  }
+  function careHtml(C, pr) {
+    if (!C || !C.hw) return '';
+    var pw = pr && pr.wa, pt = pr && pr.tc, cards = [];
+    cards.push('<div class="pc"><div class="pt">쌤 피드백</div><div class="pv">' + C.fb + '번</div><div class="note">과제 ' + C.hw + '개 중 ' + Math.round(100 * C.fb / C.hw) + '%에 쌤이 직접 피드백을 남겼습니다.</div></div>');
+    [['오답정리 점수', C.wa, pw], ['필기 점수', C.tc, pt]].forEach(function (x) {
+      if (!x[1]) return;
+      var tp = topPct(x[2]);
+      cards.push('<div class="pc"><div class="pt">' + x[0] + '</div><div class="pv">' + (tp ? '상위 ' + tp + '%' : '평균 ' + x[1].v + '점') + '</div>' + (tp ? '<div class="t"><i style="width:' + (100 - tp) + '%"></i></div><div class="note">' + x[2].N.toLocaleString('ko-KR') + '명 중 ' + x[2].r + '위 · 평균 ' + x[1].v + '점</div>' : '<div class="note">' + x[1].n + '번 매긴 것의 평균</div>') + '</div>');
+    });
+    /* 영상 강의 퀴즈 — 앱이 「답을 냈는지」만 보내고 맞았는지는 보내지 않아 칸에서 뺌(20261219n) */
+    var tw = topPct(pw), h2 = '쌤 피드백 ' + C.fb + '번' + (tw ? ', 오답정리 습관은 ' + pw.N.toLocaleString('ko-KR') + '명 중 상위 ' + tw + '%입니다' : '을 받았습니다');
+    return '<section class="sec fx" data-z="care"><div class="w"><div class="lab">관리 기록</div><h2>' + esc(h2) + '</h2>' +
+      '<p class="d">쌤이 남긴 피드백 수와, 쌤이 매긴 오답정리 · 필기 점수를 같은 해 학생들과 비교한 위치입니다.</p><div class="pcs n' + cards.length + '">' + cards.join('') + '</div></div></section>';
   }
 
   function peerHtml(M, pr) {
@@ -583,7 +1040,7 @@
       var win = M.items.length >= 45 ? 20 : 10, wins = [10, 20, 40].filter(function (w) { return M.items.length >= w + 5; });
       var avg = M.acc;
       h += '<section class="sec fx" data-z="roll"><div class="w"><div class="lab">정답률의 흐름</div><h2 id="rollH"></h2>' +
-        '<p class="d">선의 한 점은 「그 날까지 최근 지문 <span id="rollW">' + win + '</span>개」의 정답률입니다. 점선은 올해 평균 ' + avg + '%입니다.</p>' +
+        '<p class="d">선의 한 점은 「그 날까지 최근 지문 <span id="rollW">' + win + '</span>개」의 정답률입니다. 점선은 전체 평균 ' + avg + '%입니다.</p>' +
         (wins.length > 1 ? '<div class="seg ctl" role="group" aria-label="묶는 지문 수">' + wins.map(function (w) { return '<button type="button" data-win="' + w + '" aria-pressed="' + (w === win) + '">' + w + '지문</button>'; }).join('') + '</div>' : '') +
         '<div class="chart" id="cRoll"><svg id="rollSvg" role="img" aria-label="최근 지문 정답률 흐름"></svg><div class="tip"></div></div></div></section>';
       S.win = win;
@@ -594,9 +1051,9 @@
       var h2 = '최근 석 달(' + QL[R] + '), ' + (hi.length ? hi.slice(0, 2).join('·') + josa(hi.slice(0, 2).join('·'), '은', '는') + ' 85% 이상, ' : M.cards[0].a + josa(M.cards[0].a, '은', '는') + ' ' + M.cards[0].v + '%, ') + lo.a + josa(lo.a, '은', '는') + ' ' + lo.v + '%입니다';
       h += '<section class="sec fx" data-z="area"><div class="w"><div class="lab">가장 큰 발견 · 영역 지도</div><h2>' + esc(h2) + '</h2>' +
         '<p class="d">' + M.cards.length + '개 영역의 정답률을 석 달 단위 그래프로 나란히 놓았습니다.' + (M.out.length ? ' ' + M.out.join(' · ') + josa(M.out[M.out.length - 1], '은', '는') + ' 최근 석 달 지문이 3개 미만이라 비교에서 뺐습니다.' : '') + ' 한 점에 지문이 몇 개뿐이면 점 하나는 흔들릴 수 있으니, 선이 이어지는 방향을 봐 주세요.</p>' +
-        '<div class="rdw' + (M.cards.length >= 3 ? '' : ' solo') + '">' + (M.cards.length >= 3 ? '<div><svg id="radar" role="img" aria-label="영역별 정답률 레이더"></svg><div class="rleg"><i style="background:var(--grey);opacity:.6"></i>올해 평균 정답률 &nbsp; <i style="background:var(--pu)"></i>최근 석 달(' + QL[R] + ') 정답률</div></div>' : '') +
+        '<div class="rdw' + (M.cards.length >= 3 ? '' : ' solo') + '">' + (M.cards.length >= 3 ? '<div><svg id="radar" role="img" aria-label="영역별 정답률 레이더"></svg><div class="rleg"><i style="background:var(--grey);opacity:.6"></i>전체 평균 정답률 &nbsp; <i style="background:var(--pu)"></i>최근 석 달(' + QL[R] + ') 정답률</div></div>' : '') +
         '<div><h4 style="margin:0 0 12px;font-size:17px">전체 스탯</h4><div class="st" id="stats"></div></div></div>' +
-        '<p class="amleg">영역마다 석 달 단위 정답률의 흐름입니다. 점선은 올해 전체 평균 ' + M.acc + '%. 최근 석 달 정답률이 높은 순서이고, 빨간색은 직전 석 달보다 5%p 이상 내려간 영역입니다. 카드를 누르면 달별 정답률이 아래에 펼쳐집니다.</p>' +
+        '<p class="amleg">영역마다 석 달 단위 정답률의 흐름입니다. 점선은 전체 평균 ' + M.acc + '%. 최근 석 달 정답률이 높은 순서이고, 빨간색은 직전 석 달보다 5%p 이상 내려간 영역입니다. 카드를 누르면 달별 정답률이 아래에 펼쳐집니다.</p>' +
         '<div class="chart" id="cArea"><div class="am" id="am"></div></div><div class="drill" id="drill"></div></div></section>';
     }
     return h;
@@ -620,22 +1077,49 @@
   }
   function gmHtml(g) {
     var p = function (v) { return Math.max(0, Math.min(100, 100 * (v - g.lo) / ((g.hi - g.lo) || 1))); };
-    return '<div class="gm"><div class="gt"><span>지금 ' + g.cur + g.u + '</span><span>' + (g.keep || '8주 뒤 목표 ' + g.tgt + g.u) + '</span></div><div class="bar"><i style="width:' + p(g.cur) + '%"></i><b style="left:' + p(g.tgt) + '%"></b></div></div>';
+    return '<div class="gm"><div class="gt"><span>지금 ' + g.cur + g.u + '</span><span>' + (g.keep || '목표 ' + g.tgt + g.u) + '</span></div><div class="bar"><i style="width:' + p(g.cur) + '%"></i><b style="left:' + p(g.tgt) + '%"></b></div></div>';
+  }
+  /* 약점 보강 솔루션 (20261219n) — 큰 제목 = 처방 제목을 이어 붙인 문장 · 화면에 「8주」라는 말은 쓰지 않음(처방은 8주마다 새로 · hub_deep_rx_set)
+     미수강이면 「다시 시작하면 이 처방부터」 */
+  function rxTitle(M) {
+    return M.rx.map(function (r) { return r.t.replace(/^최강점인 /, '').replace(/ 그대로$/, ' 지금 그대로'); }).join(', ');
   }
   function rxHtml(M, name) {
-    if (!M.rx.length) return M.monthsN < 2 ? '' : '';
-    var who = (name ? name + ' ' : '') + '학습자님', W = weeks(M);
-    var n = ['한', '두', '세'][M.rx.length - 1];
-    return '<section class="rx" data-z="rx"><div class="w"><div class="lab">다음 8주 처방</div><h2>' + esc(who) + '의 데이터가 가리키는 ' + n + ' 가지</h2>' +
-      '<p class="sub">처방마다 근거가 된 숫자, 그 숫자가 뜻하는 것, 8주 동안 할 일, 8주 뒤 확인할 목표를 함께 적었습니다. 할 일은 모두 「국어 마라톤 학습법 가이드북」의 공부법에서 가져왔습니다.</p>' +
-      '<div class="flow"><span>근거 데이터</span><i>→</i><span>진단</span><i>→</i><span>처방</span><i>→</i><span>8주 뒤 목표</span></div>' +
+    if (!M.rx.length) return '';
+    var W = weeks(M), off = S && S.active === false;
+    return '<section class="rx" data-z="rx"><div class="w"><div class="rxbig">약점 보강 솔루션</div><h2>' + esc(rxTitle(M)) + '</h2>' +
+      '<p class="sub">' + (off ? '지금은 수강하지 않는 중이라, 다시 시작하면 이 처방부터 하면 됩니다. ' : '') + '처방마다 근거가 된 숫자, 그 숫자가 뜻하는 것, 할 일, 확인할 목표를 함께 적었습니다. 할 일은 모두 「국어 마라톤 학습법 가이드북」의 공부법에서 가져왔습니다.</p>' +
+      '<div class="flow"><span>근거 데이터</span><i>→</i><span>진단</span><i>→</i><span>처방</span><i>→</i><span>목표</span></div>' +
       M.rx.map(function (r, i) {
         return '<div class="rxc"><div><div class="k">근거 데이터</div><div class="no">처방 ' + (i + 1) + '</div><h3>' + esc(r.t) + '</h3><div class="ev num">' + esc(String(r.ev)) + (r.evu === '%' ? '%' : '') + '<small>' + esc((r.evu === '일' ? '일 · ' : '') + r.evs) + '</small></div>' + rxSpark(r.sp) + '</div>' +
           '<div><div class="k">진단</div><p>' + esc(r.dx) + '</p></div>' +
-          '<div><div class="k">처방 · 8주 동안</div><ol>' + r.rx.map(function (x) { return '<li><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></li>'; }).join('') + '</ol>' + gmHtml(r.g) + '</div></div>';
+          '<div><div class="k">' + (off ? '다시 시작하면 이 처방부터' : '처방 · 할 일') + '</div><ol>' + r.rx.map(function (x) { return '<li><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></li>'; }).join('') + '</ol>' + gmHtml(r.g) + '</div></div>';
       }).join('') +
-      (W ? '<div class="wk"><h3>8주 일정</h3><div class="wkg">' + W.map(function (x, i) { return '<div class="' + (x[3] ? 'cp' : '') + '" style="transition-delay:' + (i * 0.07) + 's"><b>' + esc(x[0] + ' · ' + x[1]) + '</b><span>' + esc(x[2]) + '</span></div>'; }).join('') + '</div></div>' : '') +
+      (W ? '<div class="wk"><h3>주차별 일정</h3><div class="wkg">' + W.map(function (x, i) { return '<div class="' + (x[3] ? 'cp' : '') + '" style="transition-delay:' + (i * 0.07) + 's"><b>' + esc(x[0] + ' · ' + x[1]) + '</b><span>' + esc(x[2]) + '</span></div>'; }).join('') + '</div></div>' : '') +
       '</div></section>';
+  }
+  /* 처방 고정 — 저장된 처방(시작일 · 목록)이 8주(56일) 안이면 그 목록으로 다시 만듦(숫자는 지금 기록) · 없거나 지났으면 새로 계산한 것 */
+  function rxFrom(M, picks) {
+    var out = [];
+    (Array.isArray(picks) ? picks : []).forEach(function (p) {
+      if (!p || typeof p !== 'object') return;
+      var c = M.cards.filter(function (x) { return x.k === p.k; })[0];
+      if (p.kind === 'routine') out.push(rxRoutine(M));
+      else if (p.kind === 'keep') { if (c) out.push(rxKeep(c, M)); }
+      else if (/^(low|drop|second)$/.test(p.kind) && c) out.push(rxArea(p.kind, c, M, M.cards.length));
+    });
+    return out;
+  }
+  function rxPicks(M) { return M.rx.map(function (r) { return { kind: r.kind, k: r.k || '' }; }); }
+  function rxFix(M, saved, today) {
+    var ok = saved && valid(saved.start) && Array.isArray(saved.picks) && (tOf(today) - tOf(saved.start)) < 56 * 864e5;
+    if (!ok) return false;
+    var lead = saved.picks.filter(function (p) { return p && /^(low|drop|second)$/.test(p.kind) && p.k; })[0];
+    M.lead = lead ? lab(lead.k) : '';
+    var rx = rxFrom(M, saved.picks);
+    if (rx.length) M.rx = rx;
+    M.rxStart = saved.start;
+    return true;
   }
 
   /* ---------- 달력 · 레이스 ---------- */
@@ -767,7 +1251,7 @@
     }
     if (o.ref != null) {
       el('line', { x1: L, x2: W - Rm, y1: Y(o.ref), y2: Y(o.ref), stroke: col('--grey'), 'stroke-dasharray': '4 4' }, s);
-      var rt = el('text', { x: L + 6, y: Y(o.ref) - 6, 'class': 'ax', 'text-anchor': 'start' }, s); rt.textContent = '올해 평균 ' + o.ref + '%';
+      var rt = el('text', { x: L + 6, y: Y(o.ref) - 6, 'class': 'ax', 'text-anchor': 'start' }, s); rt.textContent = '전체 평균 ' + o.ref + '%';
     }
     if (o.dots) pts.forEach(function (p) { el('circle', { cx: X(p.x), cy: Y(p.y), r: 3, fill: col('--pu'), opacity: 0.35 }, s); });
     var pth = el('path', { d: pts.map(function (p, i) { return (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1); }).join(''), fill: 'none', stroke: col('--pu'), 'stroke-width': 2, 'stroke-linejoin': 'round', 'class': 'draw' }, s);
@@ -799,7 +1283,7 @@
     var Y = S.M.year, h1 = pts.filter(function (p) { return p.x < Date.UTC(Y, 6, 1); }), h2 = pts.filter(function (p) { return p.x >= Date.UTC(Y, 6, 1); });
     var mn = function (a) { return Math.round(Math.min.apply(null, a.map(function (p) { return p.y; }))); };
     if (h1.length >= 5 && h2.length >= 5 && mn(h2) > mn(h1)) H.textContent = '하반기에는 정답률이 크게 떨어진 시기가 없었습니다';
-    else if (h1.length >= 5 && h2.length >= 5) H.textContent = '하반기 가장 낮을 때 ' + mn(h2) + '% — 흔들린 구간을 다음 8주에 잡습니다';
+    else if (h1.length >= 5 && h2.length >= 5) H.textContent = '하반기 가장 낮을 때 ' + mn(h2) + '% — 흔들린 구간을 다음에 잡습니다';
     else H.textContent = '최근 지문 ' + S.win + '개의 정답률은 ' + Math.round(pts[pts.length - 1].y) + '%입니다';
   }
 
@@ -833,7 +1317,7 @@
       });
       g += '</svg>';
       var dl = c.d == null ? '' : '<small class="' + (c.dn ? 'down' : c.d > 0 ? 'up' : '') + '"' + (!c.dn && c.d <= 0 ? ' style="color:var(--mute)"' : '') + '>' + (c.d > 0 ? '▲' : c.d < 0 ? '▼' : '–') + ' ' + Math.abs(c.d) + '%p</small>';
-      return '<div class="amc' + (c.dn ? ' dn' : '') + '" data-a="' + esc(c.k) + '" role="button" tabindex="0" aria-label="' + esc(c.a) + ' 달별 정답률 보기"><h4>' + esc(c.a) + '</h4><div class="v num"><span class="cu">' + c.v + '</span>%' + dl + '</div><div class="n">' + QL[R] + ' 정답률 · 지문 ' + c.n + '개 &nbsp;|&nbsp; 올해 평균 ' + c.area.y + '%</div>' + g + '</div>';
+      return '<div class="amc' + (c.dn ? ' dn' : '') + '" data-a="' + esc(c.k) + '" role="button" tabindex="0" aria-label="' + esc(c.a) + ' 달별 정답률 보기"><h4>' + esc(c.a) + '</h4><div class="v num"><span class="cu">' + c.v + '</span>%' + dl + '</div><div class="n">' + QL[R] + ' 정답률 · 지문 ' + c.n + '개 &nbsp;|&nbsp; 전체 평균 ' + c.area.y + '%</div>' + g + '</div>';
     }).join('') + (R > 0 ? (function () {
       var w = M.cards.filter(function (c) { return c.d != null; }), up = w.filter(function (c) { return c.up; }).length, dn = w.filter(function (c) { return c.dn; }).length, fl = w.length - up - dn;
       return w.length ? '<div class="amc sum"><h4>한눈에</h4><div class="n" style="margin:4px 0 10px">' + QL[R - 1] + ' → ' + QL[R] + ' (5%p 이상 변화)</div><div class="v num" style="font-size:20px"><span class="up">▲ 오름 ' + up + '</span></div><div class="v num" style="font-size:20px"><span style="color:var(--mute)">– 비슷 ' + fl + '</span></div><div class="v num" style="font-size:20px"><span class="down">▼ 내림 ' + dn + '</span></div></div>' : '';
@@ -865,8 +1349,8 @@
     /* 20261219l — 어휘 = 어휘 그래프와 같은 값(최근 석 달 평균 맞힌 개수 ÷ 문항 수) */
     var vOn = M.voc.length >= 4 && M.vocRate != null;
     if (vOn) ST.push(['어휘', M.vocRate, '최근 석 달 평균 ' + M.vocR + '개 / ' + M.vocT + '문항']);
-    if (M.read != null) ST.push(['독서', M.read, '올해 정답률']);
-    if (M.lit != null) ST.push(['문학', M.lit, '올해 정답률']);
+    if (M.read != null) ST.push(['독서', M.read, '전체 정답률']);
+    if (M.lit != null) ST.push(['문학', M.lit, '전체 정답률']);
     st.innerHTML = ST.map(function (x) { return '<div title="' + x[2] + '"><b>' + x[0] + '</b><i><em style="width:' + x[1] + '%"></em></i><span><span class="cu">' + x[1] + '</span>%</span></div>'; }).join('') +
       '<p class="note" style="margin:4px 0 0">꾸준함 · 정시' + (vOn ? ' · 어휘' : '') + '는 100%에 가까울수록, 독서 · 문학은 정답률이 높을수록 좋습니다.</p>';
   }
@@ -966,28 +1450,31 @@
     var b = lb.querySelector('[data-dp-lbx]'); if (b) b.focus();
   }
   function closeLb() { if (S && S.lb) { S.lb.remove(); S.lb = null; } }
-  function drawGal() {
-    var tr = $('track2');
-    if (!tr) return;
-    var items = galItems(S.M, S.D, S.gl);
-    tr.innerHTML = items.map(function (x) {
-      return '<button type="button" class="tile" data-dp-tile="' + x.id + '"><div class="im">사진</div><div class="cp"><b>' + esc(md(x.day) + (x.s ? ' · ' + x.s : '')) + '</b>' + (S.gl === 'j' ? '지문 장악' : '오답정리' + (x.w ? ' · ' + x.w + '문항' : '')) + '</div></button>';
-    }).join('');
-    fxOf('strip').x = 0; tr.style.transform = 'translateX(0)';
-    observeTiles(tr);
-    items.forEach(function (x) { if (S.img[x.id] !== undefined) paintImg(x.id); });
-  }
-  /* 사진 칸이 화면 가까이 오면 그때 서명 주소를 받음(갤러리 · 질문 카드 공통) */
+  /* 사진 칸이 화면 가까이 오면 그때 서명 주소를 받음(갤러리 · 질문 카드 · 새로운 소식 공통) */
   function observeTiles(box) {
     if (!box) return;
     var ts = box.querySelectorAll('[data-dp-tile]');
     if (!('IntersectionObserver' in global)) { [].slice.call(ts, 0, 40).forEach(function (t) { want(+t.getAttribute('data-dp-tile')); }); return; }
-    if (!S.tio) S.tio = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) want(+e.target.getAttribute('data-dp-tile')); }); }, { rootMargin: '0px 400px 0px 400px' });
+    if (!S.tio) S.tio = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) want(+e.target.getAttribute('data-dp-tile')); }); }, { rootMargin: '400px 400px 400px 400px' });
     ts.forEach(function (t) { S.tio.observe(t); });
   }
-  /* 천천히 흐르기 — 갤러리 · 질문과 쌤 답변 · 매일의 한 줄 (20261219m 공통) · 손을 올리거나 · 누르고 있거나 · 화면 밖 · 다른 탭이면 멈춤 · 움직임 줄이기면 없음 */
-  var FLOWS = [['strip', 'track2', 0.35], ['qstrip', 'qtrack', 0.3], ['dstrip', 'dtrack', 0.3]];
-  function fxOf(id) { if (!S.fx[id]) S.fx[id] = { x: 0, vis: true, hold: false }; return S.fx[id]; }
+  /* 천천히 흐르기 — 기억에 남는 필기 · 질문 · 한 줄 (20261219n)
+     마우스를 올리면 멈춤 · 빼면 다시 · 마우스가 화면 밖으로 나가거나 창이 바뀌면 바로 · 올려 둔 채 6초 가만있어도 다시(멈춘 채 굳지 않게)
+     손가락으로 누르고 있는 동안 멈춤 · 화면 밖 · 다른 탭이면 쉼 · 움직임 줄이기면 흐르지 않음 */
+  var FLOWS = [['strip', 'track2', 0.35], ['qstrip', 'qtrack', 0.3], ['dstrip', 'dtrack', 0.3]], IDLE_MS = 6000;
+  function fxOf(id) { if (!S.fx[id]) S.fx[id] = { x: 0, vis: true, hold: false, hov: false, mv: 0 }; return S.fx[id]; }
+  function flowFree() { if (S) Object.keys(S.fx).forEach(function (k) { S.fx[k].hov = false; S.fx[k].hold = false; }); }
+  function paused(f) { return f.hold || (f.hov && Date.now() - f.mv < IDLE_MS); }
+  function bindFlows() {
+    FLOWS.forEach(function (fl) {
+      var st = $(fl[0]);
+      if (!st) return;
+      var f = fxOf(fl[0]);
+      st.addEventListener('mouseenter', function () { f.hov = true; f.mv = Date.now(); });
+      st.addEventListener('mousemove', function () { f.hov = true; f.mv = Date.now(); });
+      st.addEventListener('mouseleave', function () { f.hov = false; });
+    });
+  }
   function galLoop() {
     cancelAnimationFrame(S.raf);
     if (RM()) return;
@@ -1000,7 +1487,7 @@
         var st = $(fl[0]), tr = $(fl[1]);
         if (!st || !tr) return;
         var f = fxOf(fl[0]);
-        if (!f.vis || f.hold || st.matches(':hover') || st.matches(':focus-within')) return;
+        if (!f.vis || paused(f)) return;
         var max = tr.scrollWidth - st.clientWidth;
         if (max <= 0) { if (f.x) { f.x = 0; tr.style.transform = 'translateX(0)'; } return; }
         f.x -= fl[2];
@@ -1127,20 +1614,30 @@
     root.innerHTML = '<header class="top"><div class="w"><div class="brand">마라톤국어 러닝노트 · <b>정밀 분석</b></div><button type="button" class="dp-x" data-dp-close>✕ 닫기</button></div></header><div class="w wait">기록을 모으는 중입니다…</div>';
     document.body.appendChild(root);
     document.documentElement.classList.add('dp-lock');
-    S = { root: root, o: o, code: o.code || '', sign: o.sign || signDefault, img: {}, q: [], qt: 0, timers: [], obs: [], raf: 0, playing: 0, seen: {}, lastScroll: 0, fx: {}, gl: 'j', win: 20, role: 'parent', shared: {} };
+    S = { root: root, o: o, code: o.code || '', sign: o.sign || signDefault, img: {}, q: [], qt: 0, timers: [], obs: [], raf: 0, playing: 0, seen: {}, lastScroll: 0, fx: {}, win: 20, role: 'parent', shared: {},
+          active: null, rec: { read: 12, lit: 7 }, ls: { g: { f: 'a', m: null, more: {} }, q: { f: 'q', m: null, more: {} }, d: { f: 'a', m: null, more: {} } } };
     var my = S;
     root.addEventListener('scroll', function () { my.lastScroll = Date.now(); }, { passive: true });
     root.addEventListener('click', onClick);
     root.addEventListener('keydown', function (e) { var a = e.target.closest && e.target.closest('.amc[data-a]'); if (a && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); a.click(); } });
-    root.addEventListener('pointerdown', function (e) { var st = e.target.closest && e.target.closest('.strip'); if (st && st.id && S === my) fxOf(st.id).hold = true; });
+    root.addEventListener('pointerdown', function (e) { var st = e.target.closest && e.target.closest('.strip'); if (st && st.id && S === my && e.pointerType !== 'mouse') fxOf(st.id).hold = true; });
     var unhold = function () { if (S === my) Object.keys(my.fx).forEach(function (k) { my.fx[k].hold = false; }); };
     root.addEventListener('pointerup', unhold);
     root.addEventListener('pointercancel', unhold);
     root.addEventListener('change', onChange);
+    /* 마우스가 화면 밖으로 · 창이 바뀌면 바로 다시 흐름 */
+    S.onOut = function (e) { if (!e.relatedTarget && S === my) flowFree(); };
+    S.onBlur = function () { if (S === my) flowFree(); };
+    document.addEventListener('mouseout', S.onOut);
+    global.addEventListener('blur', S.onBlur);
     S.onKey = function (e) { if (e.key === 'Escape') { if (my.lb) closeLb(); else close(); } };
     document.addEventListener('keydown', S.onKey);
     var x = root.querySelector('[data-dp-close]'); if (x) x.focus();
     var today = o.today || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), Y = +o.year || +today.slice(0, 4);
+    /* 주소에 주차(?w=2026-W51)가 있으면 그 주 소식 */
+    var wk = o.week;
+    if (wk == null) { try { wk = new URLSearchParams(global.location.search).get('w'); } catch (e) { wk = null; } }
+    S.week = weekMon(wk);
     var pd = Promise.resolve().then(function () { return o.data ? o.data() : null; }).catch(function () { return null; });
     /* 20261219l — 사진 · 장면(hub_deep_photos)과 전체 속 위치(hub_deep_peer)를 따로 부름 · 하나가 실패해도 나머지는 그대로 · 실패 = FAIL(그 칸만 「잠시 뒤」) · null = 없음(숨김) */
     var call = function (fn) {
@@ -1151,17 +1648,34 @@
           .then(function (v) { clearTimeout(t); ok(v && typeof v === 'object' && v.ok === false ? FAIL : v); }, function () { clearTimeout(t); ok(FAIL); });
       });
     };
-    /* 20261219m — 링크 종류(학생 · 학부모)와 학생이 체크한 「부모님께도 보여 주기」 목록 · 실패하면 학부모 화면처럼(원문은 서버가 이미 거름) */
+    /* 20261219m — 링크 종류(학생 · 학부모)와 학생이 켠 「부모님께 내 글도 보이기」 목록 · 실패하면 학부모 화면처럼(원문은 서버가 이미 거름) */
     var marks = !o.rpc ? Promise.resolve(null) : Promise.resolve().then(function () { return o.rpc('hub_deep_marks', { p_code: o.code }); }).catch(function () { return null; });
-    return Promise.all([pd, call('hub_deep_photos'), call('hub_deep_peer'), marks]).then(function (r) {
+    /* 20261219n — 풀이 시간 권장값 · 수강 중 · 우수자로 뽑힌 주 · 지금 처방(8주 고정) */
+    return Promise.all([pd, call('hub_deep_photos'), call('hub_deep_peer'), marks, call('hub_deep_more')]).then(function (r) {
       if (S !== my) return;
-      var mk = r[3];
+      var mk = r[3], more = r[4] && r[4] !== FAIL && r[4].ok ? r[4] : null;
       if (mk && mk.ok) { my.role = mk.role === 'student' ? 'student' : 'parent'; (Array.isArray(mk.shared) ? mk.shared : []).forEach(function (x) { my.shared[x] = 1; }); }
+      if (more) {
+        my.active = more.active === true ? true : more.active === false ? false : null;
+        var c = more.cfg || {};
+        if (+c.read > 0 && +c.read <= 60) my.rec.read = +c.read;
+        if (+c.lit > 0 && +c.lit <= 60) my.rec.lit = +c.lit;
+        my.kings = Array.isArray(more.kings) ? more.kings : [];
+        my.rxSaved = more.rx || null;
+      }
       render(r[0], { ph: r[1], pr: r[2] }, today, Y);
     });
   }
+  /* 미수강 — 숫자는 마지막으로 낸 날까지 */
+  function lastDay(data, Y, today) {
+    var by = calBy(data || {}), a = Y + '-01-01', last = '';
+    Object.keys(by).forEach(function (d) { if (d >= a && d <= today && (by[d] === 'onTime' || by[d] === 'late') && d > last) last = d; });
+    return last;
+  }
   function render(data, deep, today, Y) {
-    var M = compute(data, today, Y), name = S.o.name || '';
+    var off = S.active === false, endDay = today;
+    if (off) { var ld = lastDay(data, Y, today); if (ld) endDay = ld; }
+    var M = compute(data, endDay, Y), name = S.o.name || '';
     S.M = M;
     if (!M.ok) { S.root.querySelector('.wait').textContent = '기록이 쌓이면 보여 드려요.'; return; }
     deep = deep || {};
@@ -1169,6 +1683,7 @@
     deep = deep.ph && deep.ph.ok ? deep.ph : null;
     var files = {};
     ((deep && deep.files) || []).forEach(function (f) { if (f && f.id != null && valid(f.day)) files[f.id] = f; });
+    if (deep) deep.files = (deep.files || []).filter(function (f) { return f && f.id != null && valid(f.day); });
     var pr = null;
     if (peer && Array.isArray(peer.days)) {
       pr = { days: rank(M.total, peer.days), streak: rank(M.streak, peer.streak || []) };
@@ -1178,32 +1693,61 @@
     S.D.qa = qaCards(data, M, S.role);
     S.D.diary = diaryList(data, M);
     S.D.diaryAll = diaryList(data, M, true);
+    S.D.days = diaryDays(data, M);
     S.D.scenes = pickScenes(M, S.D, S.D.qa, S.D.diary, S.role);
+    S.D.solve = solveList(data, M);
+    S.D.time = timeStats(S.D.solve, S.rec);
+    S.D.hour = hourStats(data, M);
+    S.D.care = careStats(data, M);
+    /* 오답정리 · 필기 점수 위치(같은 해 · 5번 이상 받은 학생 · 나 빼고) */
+    var cpr = {};
+    if (peer && S.D.care.wa && Array.isArray(peer.wa) && peer.wa.length >= 19) cpr.wa = rank(S.D.care.wa.v, peer.wa.map(Number));
+    if (peer && S.D.care.tc && Array.isArray(peer.tc) && peer.tc.length >= 19) cpr.tc = rank(S.D.care.tc.v, peer.tc.map(Number));
+    /* 처방 고정 — 저장된 처방이 8주 안이면 그대로 · 아니면 지금 계산한 처방을 저장(서버가 8주 규칙을 다시 지킴) */
+    if (!rxFix(M, S.rxSaved, today) && M.rx.length && S.o.rpc && !S.o.noSave) {
+      var picks = rxPicks(M), my = S;
+      Promise.resolve().then(function () { return S.o.rpc('hub_deep_rx_set', { p_code: S.o.code, p_picks: picks }); }).then(function (r) {
+        if (S !== my || !r || !r.ok || !r.kept) return;
+        /* 그사이 다른 화면이 먼저 저장했으면 그 처방으로 다시 그림 */
+        if (rxFix(M, { start: r.start, picks: r.picks }, today)) { var box = $('dpRx'); if (box) box.innerHTML = rxHtml(M, name); var h1 = S.root.querySelector('.hero h1'); if (h1) h1.textContent = headline(M, name, pr); }
+      }, function () { /* 저장 못 해도 화면은 그대로 */ });
+    }
     S.root.innerHTML = shell(M, S.D, name);
     $('dpKpi').innerHTML = kpiHtml(M, pr);
+    /* 새로운 소식 — 마감된 지난주(월 ~ 일) · 주소의 주차가 그보다 앞이면 그 주 */
+    var lastMon = addDays(monOf(today), -7), mon = S.week && S.week <= lastMon && S.week >= Y + '-01-01' ? S.week : lastMon;
+    if (off) {
+      var ld2 = lastDay(data, Y, today);
+      $('dpNews').innerHTML = newsHtml(M, S.D, { label: weekLabel(lastMon), range: mdk(lastMon) + ' ~ ' + mdk(addDays(lastMon, 4)), iso: isoWeek(lastMon) }, ld2 ? weekLabel(monOf(ld2)) : '기록 없음');
+    } else if (M.from && mon >= monOf(M.from)) {
+      S.ctx = newsCtx(M, data, S.D, S.rec);
+      $('dpNews').innerHTML = newsHtml(M, S.D, newsOf(S.ctx, mon, S.kings), '');
+    }
     $('dpMoments').innerHTML = momentsHtml(M, S.D, name);
-    $('dpGal').innerHTML = galHtml(M, S.D);
+    $('dpGal').innerHTML = galHtml(M, S.D, name);
     $('dpQa').innerHTML = qaHtml(M, S.D, name);
     $('dpDiary').innerHTML = diaryHtml(M, S.D, name);
     $('dpPeer').innerHTML = peerHtml(M, pr);
     if (phFail) { $('dpGal').innerHTML = ''; if (!$('dpMoments').querySelector('.bq')) $('dpMoments').innerHTML = LATER('필기 사진'); }
     if (prFail) $('dpPeer').innerHTML = LATER('전체 속 위치');
     if (!M.base && !M.total) { var cb = $('dpCalBox'); if (cb) cb.remove(); }
-    $('dpSecs').innerHTML = secsHtml(M, name);
-    $('dpRx').innerHTML = rxHtml(M, name) || (M.monthsN < 2 && M.total ? '<div class="w"><p class="empty">다음 8주 처방은 두 달 이상 기록이 쌓이면 보여 드려요.</p></div>' : '');
+    $('dpSecs').innerHTML = secsHtml(M, name) + timeHtml(S.D.time) + hourHtml(S.D.hour, M) + careHtml(S.D.care, cpr);
+    $('dpRx').innerHTML = rxHtml(M, name) || (M.monthsN < 2 && M.total ? '<div class="w"><p class="empty">약점 보강 솔루션은 두 달 이상 기록이 쌓이면 보여 드려요.</p></div>' : '');
     S.root.querySelectorAll('[data-dp-ph]').forEach(function (b) { want(+b.getAttribute('data-dp-ph')); });
     drawAll();
-    if ($('track2')) drawGal();
-    observeTiles($('qtrack'));
+    ['g', 'q', 'd'].forEach(drawLs);
+    observeTiles($('track2')); observeTiles($('qtrack')); observeTiles($('dpNews'));
+    bindFlows();
     galLoop();
     motion();
     if (global.ResizeObserver) {
-      var w0 = S.root.clientWidth, rt = 0, my = S;
-      var ro = new ResizeObserver(function () { if (S !== my || Math.abs(S.root.clientWidth - w0) < 4) return; w0 = S.root.clientWidth; clearTimeout(rt); rt = setTimeout(function () { if (S === my) drawAll(); }, 150); });
+      var w0 = S.root.clientWidth, rt = 0, my2 = S;
+      var ro = new ResizeObserver(function () { if (S !== my2 || Math.abs(S.root.clientWidth - w0) < 4) return; w0 = S.root.clientWidth; clearTimeout(rt); rt = setTimeout(function () { if (S === my2) drawAll(); }, 150); });
       ro.observe(S.root); S.obs.push(ro);
     }
     if (global.matchMedia) { var mq = matchMedia('(prefers-color-scheme: dark)'), fn = function () { drawAll(); }; if (mq.addEventListener) { mq.addEventListener('change', fn); S.mq = [mq, fn]; } }
     var x = S.root.querySelector('[data-dp-close]'); if (x) x.focus({ preventScroll: true });
+    if (S.week) { var nb = $('dpNewsBox'); if (nb) { nb.open = true; try { nb.scrollIntoView({ block: 'start' }); } catch (e) { /* 없음 */ } } }
   }
   function onClick(e) {
     var t = e.target;
@@ -1212,25 +1756,48 @@
     var ph = t.closest('[data-dp-ph]'); if (ph) { lightbox(+ph.getAttribute('data-dp-ph')); return; }
     var tl = t.closest('[data-dp-tile]'); if (tl) { lightbox(+tl.getAttribute('data-dp-tile')); return; }
     if (t.closest('#replay')) { replay(); return; }
-    if (t.closest('[data-dp-note]')) { try { localStorage.setItem(NOTE_KEY, '1'); } catch (er) { /* 없음 */ } var nb = t.closest('.qnote'); if (nb) nb.remove(); return; }
-    var gl = t.closest('[data-gl]');
-    if (gl) { S.gl = gl.getAttribute('data-gl'); S.root.querySelectorAll('[data-gl]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === gl)); }); drawGal(); return; }
+    /* 전체 목록 — 고르기 · 달 · 더 보기 */
+    var lf = t.closest('[data-lf]');
+    if (lf) { var k = lf.getAttribute('data-lf'); S.ls[k].f = lf.getAttribute('data-v'); S.root.querySelectorAll('[data-lf="' + k + '"]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === lf)); }); drawLs(k); return; }
+    var lm = t.closest('[data-lm]');
+    if (lm) { S.ls[lm.getAttribute('data-ls')].m = +lm.getAttribute('data-lm'); drawLs(lm.getAttribute('data-ls')); return; }
+    var lmore = t.closest('[data-lmore]');
+    if (lmore) { var kk = lmore.getAttribute('data-ls'); S.ls[kk].more[+lmore.getAttribute('data-lmore')] = 1; drawLs(kk); return; }
     var wn = t.closest('[data-win]');
     if (wn) { S.win = +wn.getAttribute('data-win'); S.root.querySelectorAll('[data-win]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === wn)); }); var rw = $('rollW'); if (rw) rw.textContent = S.win; S.seen.rollSvg = 0; drawAll(); return; }
     var am = t.closest('.amc[data-a]');
     if (am) { var was = am.classList.contains('on'); S.root.querySelectorAll('.amc').forEach(function (x) { x.classList.remove('on'); }); if (!was) am.classList.add('on'); drill(am.getAttribute('data-a')); }
   }
-  /* 「부모님께도 보여 주기」 — 학생 링크만(서버도 학생 링크만 받음) · 실패하면 되돌림 */
+  /* 「부모님께 내 글도 보이기」 — 학생 링크만(서버도 학생 링크만 받음) · 같은 글의 스위치 · 표시를 모두 맞춤 · 실패하면 되돌림 */
+  function syncShare() {
+    S.root.querySelectorAll('input[data-dp-share]').forEach(function (c) { c.checked = !!S.shared[c.getAttribute('data-dp-share')]; });
+    S.root.querySelectorAll('[data-dp-vis]').forEach(function (v) { var on = !!S.shared[v.getAttribute('data-dp-vis')]; v.classList.toggle('on', on); v.textContent = on ? '👀 부모님도 봄' : '🔒 나만 보기'; });
+    var all = S.root.querySelector('input[data-dp-share-all]'); if (all) all.checked = allShared();
+  }
   function onChange(e) {
     var c = e.target;
-    if (!c || !c.matches || !c.matches('input[data-dp-share]') || !S || S.role !== 'student' || !S.o.rpc) return;
-    var ref = c.getAttribute('data-dp-share'), on = c.checked, my = S;
+    if (!c || !c.matches || !S || S.role !== 'student' || !S.o.rpc) return;
+    var my = S, on = c.checked;
+    if (c.matches('input[data-dp-share-all]')) {
+      var refs = S.D.qa.filter(function (x) { return x.msg; }).map(function (x) { return x.ref; });
+      c.disabled = true;
+      Promise.resolve().then(function () { return S.o.rpc('hub_deep_share_many', { p_code: S.o.code, p_refs: refs, p_on: on }); }).then(function (r) {
+        if (S !== my) return;
+        c.disabled = false;
+        if (r && r.ok) refs.forEach(function (x) { if (on) my.shared[x] = 1; else delete my.shared[x]; });
+        syncShare();
+      }, function () { if (S === my) { c.disabled = false; syncShare(); } });
+      return;
+    }
+    if (!c.matches('input[data-dp-share]')) return;
+    var ref = c.getAttribute('data-dp-share');
     c.disabled = true;
     Promise.resolve().then(function () { return S.o.rpc('hub_deep_share', { p_code: S.o.code, p_ref: ref, p_on: on }); }).then(function (r) {
       if (S !== my) return;
       c.disabled = false;
-      if (r && r.ok) { if (on) my.shared[ref] = 1; else delete my.shared[ref]; } else c.checked = !on;
-    }, function () { if (S === my) { c.disabled = false; c.checked = !on; } });
+      if (r && r.ok) { if (on) my.shared[ref] = 1; else delete my.shared[ref]; }
+      syncShare();
+    }, function () { if (S === my) { c.disabled = false; syncShare(); } });
   }
   function close(silent) {
     if (!S) return;
@@ -1241,14 +1808,19 @@
     if (s.tio) s.tio.disconnect();
     if (s.mq) s.mq[0].removeEventListener('change', s.mq[1]);
     document.removeEventListener('keydown', s.onKey);
+    document.removeEventListener('mouseout', s.onOut);
+    global.removeEventListener('blur', s.onBlur);
     if (s.root && s.root.parentNode) s.root.parentNode.removeChild(s.root);
     document.documentElement.classList.remove('dp-lock');
     if (!silent && cb) cb();
   }
   function isOpen() { return !!S; }
   /* 월간 알림톡에 넣을 링크 형식 (발송 연결은 아직 없음) — 알림톡 변수 #{코드} 와 # 주소가 겹치지 않게 ?c= */
-  function link(code) { return ((global.YearSum && YearSum.SITE) || 'https://marathonstudy.github.io/marathon-hub') + '/me/?c=' + encodeURIComponent(code) + '&v=deep'; }
+  /* 20261219n — 주차(2026-W51)를 붙이면 그 주 「새로운 소식」이 펼쳐진 채 열림 */
+  function link(code, week) { return ((global.YearSum && YearSum.SITE) || 'https://marathonstudy.github.io/marathon-hub') + '/me/?c=' + encodeURIComponent(code) + '&v=deep' + (weekMon(week) ? '&w=' + encodeURIComponent(week) : ''); }
 
   global.Deep = { compute: compute, rank: rank, headline: headline, target: target, weeks: weeks, open: open, close: close, isOpen: isOpen, link: link, BAN: BAN, RX: RX,
-                  qaCards: qaCards, diaryList: diaryList, pairs: pairs, topWords: topWords, pickScenes: pickScenes, greet: greet, cliche: cliche, keyOf: keyOf, SHARE_NOTE: SHARE_NOTE };
+                  qaCards: qaCards, diaryList: diaryList, pairs: pairs, topWords: topWords, pickScenes: pickScenes, greet: greet, cliche: cliche, keyOf: keyOf, LOCK_NOTE: LOCK_NOTE,
+                  perOf: perOf, monOf: monOf, isoWeek: isoWeek, weekMon: weekMon, weekLabel: weekLabel, solveList: solveList, timeStats: timeStats, hourStats: hourStats, careStats: careStats, topPct: topPct,
+                  diaryDays: diaryDays, bestDays: bestDays, bestQa: bestQa, bestPhotos: bestPhotos, tagsOf: tagsOf, newsCtx: newsCtx, newsOf: newsOf, candidates: candidates, discover: discover, rxFix: rxFix, rxPicks: rxPicks, rxTitle: rxTitle };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -224,6 +224,9 @@ async function handle(req: Request, cors: Record<string, string>) {
     const path = `${f.sid}/${f.id}.jpg`;
     if (!await upload(path, jpeg, SCAN_BUCKET)) return json({ ok: false, reason: "upload" }, cors);
     await rpc("deep_scan_save", { p_id: f.id, p_state: "ok", p_path: path, p_w: n(body.w) || null, p_h: n(body.h) || null, p_blur: blur, p_ow: n(body.ow), p_oh: n(body.oh) });
+    /* 20261219n — 빼곡함(0 ~ 100 · 보정본에서 필기가 있는 칸의 비율 · migration-183) */
+    const dense = Number(body.dense);
+    if (body.dense != null && Number.isFinite(dense) && dense >= 0 && dense <= 100) await rpc("deep_scan_dense", { p_id: f.id, p_dense: dense });
     return json({ ok: true }, cors);
   }
   if (body.action === "pdf" || body.action === "put" || body.action === "img") {

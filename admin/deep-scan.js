@@ -51,7 +51,8 @@
       var blur = r && isFinite(r.blur) ? Math.round(r.blur * 10) / 10 : null;
       var jpeg = r && r.ok && r.img ? toJpeg(r.img) : '';
       if (!jpeg) return invoke({ action: 'scan_put', id: f.id, state: 'orig', blur: blur, ow: src.ow, oh: src.oh }).then(function (x) { return x && x.ok ? 'orig' : 'fail'; });
-      return invoke({ action: 'scan_put', id: f.id, state: 'ok', jpeg: jpeg, w: r.img.width, h: r.img.height, blur: blur, ow: src.ow, oh: src.oh })
+      /* 20261219n — 빼곡함(보정본에서 필기가 있는 칸의 비율 · 순간 포착 · 기억에 남는 필기 고르기) */
+      return invoke({ action: 'scan_put', id: f.id, state: 'ok', jpeg: jpeg, w: r.img.width, h: r.img.height, blur: blur, ow: src.ow, oh: src.oh, dense: isFinite(r.dense) ? r.dense : null })
         .then(function (x) { return x && x.ok ? 'ok' : 'fail'; });
     }, function () { return 'fail'; });
   }

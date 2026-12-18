@@ -1641,7 +1641,8 @@
     var yy = /[?&]y=(20\d{2})(?:&|$)/.exec(global.location.search || ''), sr = /[?&]src=(kt|sms)(?:&|$)/.exec(global.location.search || '');
     if (yy) { YE.y = +yy[1]; YE.src = sr ? sr[1] : ''; YE.code = m[1]; try { sessionStorage.setItem('hubYe', JSON.stringify({ y: YE.y, src: YE.src, c: m[1] })); } catch (e) { /* 저장 못 해도 이번 화면은 그대로 */ } }
     var dv = /[?&]v=deep(?:&|$)/.test(global.location.search || '');                /* 월간 알림톡 「📊 정밀 분석」 ?c=코드&v=deep (20261219k) */
-    var to = m[1] + (aw ? '/award/' + aw[1] : mo ? '/run/' + mo[1] : dv ? '/deep' : '');
+    var dw = /[?&]w=(\d{4}-W\d{1,2})(?:&|$)/.exec(global.location.search || '');      /* 「새로운 소식」 주차 ?c=코드&v=deep&w=2026-W51 (20261219n) */
+    var to = m[1] + (aw ? '/award/' + aw[1] : mo ? '/run/' + mo[1] : dv ? '/deep' + (dw ? '/' + dw[1] : '') : '');
     try { history.replaceState(null, '', global.location.pathname + '#' + to); } catch (e) { global.location.hash = to; }
   }
 
@@ -2358,16 +2359,16 @@
       /* 뒤로가기 — 주소(#코드/보기)를 보고 그 화면으로
          예전 주소도 새 탭으로: #코드/notice · /week · /this-week → 레포트, /app → 과제 상세, /photo → 내 필기 */
       /* 📊 정밀 분석 (20261219k · deep.js · migration-180) — #코드/deep · 알림톡 /me/?c=코드&v=deep · 닫으면 뒤로(홈) */
-      function openDeep() {
+      function openDeep(week) {
         if (!global.Deep) return;
-        Deep.open({ code: h.code, name: st.name || '', today: todayISO(), rpc: rpc, data: function () { return appData(h.code); },
+        Deep.open({ code: h.code, name: st.name || '', today: todayISO(), rpc: rpc, data: function () { return appData(h.code); }, week: /^\d{4}-W\d{1,2}$/.test(week || '') ? week : '',
           onClose: function () { if (nav.on && history.state && history.state.hub && history.state.hub.v === 'deep') history.back(); } });
       }
       nav.code = h.code;
       nav.on = !PV;
       nav.apply = function (v, arg) {
         if (v !== 'deep' && global.Deep) Deep.close(true);
-        if (v === 'deep') { select(homeOn ? 'home' : 'report'); if (!homeOn) showLatest(); openDeep(); return; }
+        if (v === 'deep') { select(homeOn ? 'home' : 'report'); if (!homeOn) showLatest(); openDeep(arg); return; }
         if (v === 'home') { select('home'); return; }
         if (v === 'report' && arg) {
           select('report');
