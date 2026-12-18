@@ -18,6 +18,17 @@ const SOLAPI_FILE = "https://api.solapi.com/storage/v1/files";
 const GIFT_URL = "https://bizapi.giftishow.com/bizApi/send";
 const CARD_BUCKET = "king-cards", LINK_SEC = 14 * 86400, MMS_MAX = 200_000;
 const AWARD: Record<string, string> = { wrong: "오답정리왕", text: "지문장악왕" };
+/* 20261219i — 발표 글 · 카드와 같은 기준 문장 · 선정 과정 말은 넣지 않음 */
+export const STD: Record<string, string> = {
+  wrong: "오답정리왕의 기준은 「나의 생각」과 「해설지의 생각」을 나란히 비교해, 다음에 어떻게 읽고 판단할지 기준을 세우는 것입니다.",
+  text: "지문장악왕의 기준은 문단(장면)마다 핵심을 잡아, 지문이 어떤 구조로 전개됐는지 한눈에 보이게 정리하는 것입니다.",
+};
+export const BANNED = /빼곡|점수|정시|제때|제출 ?일수|순위|AI|사진 ?계산|형태만 확인|와일드카드/;
+export function extClean(kind: string, ext: unknown) {
+  const t = String(ext ?? "").replace(/\s+/g, " ").trim();
+  if (t && !BANNED.test(t)) return t;
+  return kind === "wrong" ? "모든 단계를 끝까지 채운 정성스러운 오답정리입니다." : "문단마다 핵심을 놓치지 않고 정리한 지문 장악입니다.";
+}
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -58,12 +69,12 @@ export const phoneOk = (p: unknown) => /^01[016789]\d{7,8}$/.test(String(p ?? ""
 const digits = (p: unknown) => String(p ?? "").replace(/\D/g, "");
 export function studentText(r: Any, url: string) {
   return [`[마라톤국어] 🏆 ${r.name} 학생, 축하해요!`, `${r.class}에서 ${weekLabel(r.to)} ${AWARD[r.kind]}으로 선정됐어요.`, "",
-    r.ext ? r.ext : null, r.ext ? "" : null,
+    STD[r.kind] || null, "→ " + extClean(r.kind, r.ext), "",
     url ? `고화질 카드 ▶ ${url}` : null, "스토리에 공유해 보세요! @marathonstudy"].filter((x) => x !== null).join("\n");
 }
 export function parentText(r: Any, url: string) {
   return ["[마라톤국어] 안녕하세요, 학부모님.", `자녀분(${r.name})이 ${r.class}에서 ${weekLabel(r.to)} ${AWARD[r.kind]}으로 선정되었습니다.`, "",
-    r.ext ? r.ext : null, r.ext ? "" : null,
+    STD[r.kind] || null, "→ " + extClean(r.kind, r.ext), "",
     url ? `수상 카드 ▶ ${url}` : null, "늘 응원해 주셔서 감사합니다."].filter((x) => x !== null).join("\n");
 }
 const subjectOf = (r: Any) => `[마라톤국어] ${AWARD[r.kind]} 선정`;

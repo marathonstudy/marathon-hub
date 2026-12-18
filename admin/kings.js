@@ -127,7 +127,17 @@
     if (!n && window.UI && UI.activeStudents) (UI.activeStudents() || []).some(function (x) { if (x.id === sid) { n = x.name; return true; } return false; });
     return n || '(학생)';
   }
-  function reasonOf(r, sid) { var e = (r && r.ext) || {}, c = candOf(r, sid); return String(e[sid] || (c && c.ext) || ''); }
+  /* 20261219i — 학생 · 학부모에게 나가는 글: 기준 문장 · 선정 과정 말 금지(들어 있으면 기준에 맞춘 칭찬으로) */
+  var STD = {
+    wrong: '오답정리왕의 기준은 「나의 생각」과 「해설지의 생각」을 나란히 비교해, 다음에 어떻게 읽고 판단할지 기준을 세우는 것입니다.',
+    text: '지문장악왕의 기준은 문단(장면)마다 핵심을 잡아, 지문이 어떤 구조로 전개됐는지 한눈에 보이게 정리하는 것입니다.'
+  };
+  var BANNED = /빼곡|점수|정시|제때|제출 ?일수|순위|AI|사진 ?계산|형태만 확인|와일드카드/;
+  var SAFE = { wrong: '모든 단계를 끝까지 채운 정성스러운 오답정리입니다.', text: '문단마다 핵심을 놓치지 않고 정리한 지문 장악입니다.' };
+  function reasonOf(r, sid) {
+    var e = (r && r.ext) || {}, c = candOf(r, sid), t = String(e[sid] || (c && c.ext) || '').replace(/\s+/g, ' ').trim();
+    return t && !BANNED.test(t) ? t : (r && SAFE[r.kind]) || '';
+  }
   function extLocked(r) { return !!(r && ((r.sms_n || 0) > 0 || r.sms_at)); }
   function extHtml(r, sid) {
     var key = r.id + ':' + sid, t = reasonOf(r, sid), lock = extLocked(r);
@@ -380,22 +390,10 @@
     var rows = pickedOf(c), byK = {};
     rows.forEach(function (r) { byK[r.kind] = r; });
     var any = rows[0] || c.rows.wrong || c.rows.text, wk = weekNo(any.to);
-    var L = ['📢 ' + wk.m + '월 국어마라톤(' + wk.n + '주차) - 지문장악왕 & 오답정리왕 발표', '',
-      '지문 장악왕 & 오답정리왕으로 선정되신 분들은 카카오채널 "JH국어연구소"로 연락주셔요!',
-      '소정의 기프티콘을 보내드립니다!',
-      'EX - 지문 장악왕 수상자입니다! 라고 보내주세요!', '',
-      '📢지문 장악왕 & 오답정리왕 발표!!',
-      "매일 한 지문씩, 한 걸음씩'읽고 이해하는 것'을 넘어 '구조화하고 질문하는 힘'까지 키워온 여러분 중,",
-      '지문 장악과 토론 참여에서 인상 깊은 학습자들을 소개합니다', ''];
-    var why = function (r) { var t = reasonOf(r, r.picked); return t ? '   → ' + t : null; };      /* 20261219c — 외부용 이유 한 줄 */
-    if (byK.wrong) { L.push('🏅오답정리왕 : ' + (byK.wrong.picked_name || '')); if (why(byK.wrong)) L.push(why(byK.wrong)); }
-    if (byK.text) { L.push('🔍 지문 장악왕 : ' + (byK.text.picked_name || '')); if (why(byK.text)) L.push(why(byK.text)); }
-    L.push('',
-      '♂️지문 장악왕 기준: 중요한 내용을 중심으로 지문을 효과적으로 요약정리함.',
-      '🔥오답정리왕 기준: 3단계 오답정리를 하였는가?',
-      '1) 나의 생각',
-      '2) 해설지의 생각',
-      '3) 나의 생각과 해설지의 생각 이 둘을 비교 하여 오답 정리를 함.');
+    /* 20261219i — 발표 글 형식: 제목 · 기준 두 문장 · 상마다 두 줄(이번 주 없음이면 그 두 줄만 빠짐) */
+    var L = ['📢 ' + wk.m + '월 ' + wk.n + '주차 지문장악왕 · 오답정리왕 발표', '', STD.wrong, STD.text];
+    if (byK.text) L.push('', '🔍 이번 주 지문장악왕은! ' + (byK.text.picked_name || nameOf(byK.text.picked)) + ' 학생입니다.', '→ ' + reasonOf(byK.text, byK.text.picked));
+    if (byK.wrong) L.push('', '📝 이번 주 오답정리왕은! ' + (byK.wrong.picked_name || nameOf(byK.wrong.picked)) + ' 학생입니다.', '→ ' + reasonOf(byK.wrong, byK.wrong.picked));
     return L.join('\n');
   }
   function postBtns(c) {
@@ -535,10 +533,13 @@
     txt(g, o.cls, W / 2, 668, 38, 500, 'rgba(255,255,255,.75)');
     txt(g, o.name, W / 2, 830, 124, 800, '#fff');
     rule(g, W / 2, 890, 180);
-    txt(g, '정석 포인트', W / 2, 980, 36, 700, GOLD);
-    g.font = '500 46px ' + FONT;
-    lines(g, o.ext, W - 220, 4).forEach(function (l, i) { txt(g, l, W / 2, 1060 + i * 72, 46, 500, '#fff'); });
-    if (bm) photoBox(g, bm, 190, 1370, 700, 360);
+    txt(g, '정석 포인트', W / 2, 960, 36, 700, GOLD);
+    g.font = '500 30px ' + FONT;
+    var sl = lines(g, o.std || '', W - 220, 3);
+    sl.forEach(function (l, i) { txt(g, l, W / 2, 1020 + i * 44, 30, 500, 'rgba(255,255,255,.8)'); });
+    g.font = '600 42px ' + FONT;
+    lines(g, o.ext, W - 220, 3).forEach(function (l, i) { txt(g, l, W / 2, 1060 + sl.length * 44 + i * 62, 42, 600, '#fff'); });
+    if (bm) photoBox(g, bm, 190, 1420, 700, 330);
     return c.cv;
   }
   /* 반 전체 카드 — 두 수상자 · 정석 포인트 · 다음 주 주인공은 누구? */
@@ -557,9 +558,10 @@
     });
     rule(g, W / 2, y - 60, 180);
     txt(g, '정석 포인트', W / 2, y + 10, 36, 700, GOLD);
-    txt(g, '오답정리 — ① 나의 생각 ② 해설지의 생각 ③ 비교 → 앞으로의 행동 기준', W / 2, y + 76, 30, 500, '#fff');
-    txt(g, '지문 장악 — 문단 핵심 정리 · 핵심어와 연결어 표시 · 전체 흐름 구조화', W / 2, y + 126, 30, 500, '#fff');
-    txt(g, '다음 주 주인공은 누구?', W / 2, CARD.H - 230, 68, 800, GOLD);
+    g.font = '500 28px ' + FONT;
+    var yy = y + 66;
+    [STD.text, STD.wrong].forEach(function (s) { lines(g, s, W - 200, 3).forEach(function (l) { txt(g, l, W / 2, yy, 28, 500, '#fff'); yy += 42; }); yy += 14; });
+    txt(g, '다음 주 주인공은 누구?', W / 2, Math.max(CARD.H - 170, yy + 60), 64, 800, GOLD);
     return c.cv;
   }
   /* 문자 첨부용 — 720×1280 JPG · 200KB 이하가 될 때까지 화질을 낮춤 */
@@ -578,7 +580,7 @@
       var b = x && x.data; return b && typeof b.size === 'number' && b.size ? createImageBitmap(b) : null;
     }).then(null, function () { return null; });
   }
-  function oneInfo(r) { return { week: wkLabel(r), award: RK[r.kind][1], cls: r.class, name: r.picked_name || nameOf(r.picked), ext: reasonOf(r, r.picked) }; }
+  function oneInfo(r) { return { week: wkLabel(r), award: RK[r.kind][1], cls: r.class, name: r.picked_name || nameOf(r.picked), ext: reasonOf(r, r.picked), std: STD[r.kind] || '' }; }
   /* 개인 카드 — 사진 조각을 넣어 보고, 안 되면(사진 없음 · 브라우저가 막음) 사진 없이 */
   function cardFiles(r) {
     return fontsReady().then(function () { return photoBitmap(r); }).then(function (bm) {
@@ -715,6 +717,8 @@
   function extSave(id, sid) {
     var r = rowById(id), key = id + ':' + sid, ta = document.querySelector('[data-kr-extta="' + key + '"]');
     if (!r || !ta) return;
+    var bad = ta.value.match(BANNED);
+    if (bad) { toast('학생 · 학부모에게 나가는 글이라 「' + bad[0] + '」 같은 선정 과정 말은 넣을 수 없어요', 'bad'); return; }
     Promise.resolve(sb().rpc('king_ext_set', { p_id: +id, p_sid: sid, p_text: ta.value })).then(function (x) {
       var d = x && x.data;
       if (x.error || !d || !d.ok) { toast(d && d.reason === 'sent' ? '축하 문자를 보낸 뒤라 고칠 수 없어요' : '외부용 이유를 저장하지 못했습니다 (migration-176 확인)', 'bad'); return; }

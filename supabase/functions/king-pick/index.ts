@@ -364,15 +364,17 @@ export function flagsOf(x: Any, kind: "wrong" | "text"): string[] {
 }
 /* 반 전체 → 종류마다 순서 · 초안 1명 + 예비 2명 */
 /* 외부용 이유 — AI 문장이 있으면 그것 · 없으면 판단 방식에 맞춘 문장(읽지 못한 내용은 지어내지 않음) */
+/* 20261219i — 학생 · 학부모에게 나가는 글에는 선정 과정 말을 넣지 않음(들어 있으면 기준에 맞춘 칭찬으로 바꿈) */
+export const BANNED = /빼곡|점수|정시|제때|제출 ?일수|순위|AI|사진 ?계산|형태만 확인|와일드카드/;
 export function extOf(x: Any, kind: "wrong" | "text", ai: Any, mode: string): string {
-  if (ai && ai.ext) return String(ai.ext).slice(0, 200);
-  if (mode === "content" && kind === "wrong" && ai) {
-    if (ai.s1 && ai.s2) return "1단계에서 고른 이유를 자기 말로 적고, 2단계에서 정답 근거를 찾아 정리했습니다." + (ai.s3 ? " 3단계에서 다음에 읽고 풀 기준까지 세웠습니다." : "");
-    return "오답 칸을 끝까지 채우며 틀린 문제를 꼼꼼히 되짚었습니다.";
-  }
-  if (mode === "content") return "문단마다 역할을 적고 마지막에 전체 중심을 한 줄로 정리했습니다.";
-  if (mode === "shape") return kind === "wrong" ? "오답정리 칸을 빈칸 없이 끝까지 채운 정성스러운 필기입니다." : "지문 처음부터 끝까지 표시와 정리를 고르게 남긴 정성스러운 필기입니다.";
-  return "이번 주 과제를 " + x.on + "일 제때 내며 " + (kind === "wrong" ? "오답정리" : "지문 장악 정리") + "를 꾸준히 이어 갔습니다.";
+  const own = ai && ai.ext ? String(ai.ext).replace(/\s+/g, " ").trim().slice(0, 200) : "";
+  if (own && !BANNED.test(own)) return own;
+  if (mode === "content" && kind === "wrong" && ai && ai.s1 && ai.s2)
+    return ai.s3 ? "1단계에서 고른 이유를 자기 말로 적고, 2단계에서 정답 근거 문장을 찾아 비교한 뒤 3단계에서 앞으로의 행동 기준까지 세웠습니다."
+      : "1단계에서 고른 이유를 자기 말로 적고, 2단계에서 정답 근거 문장을 정확히 찾아 비교했습니다.";
+  if (mode === "content" && kind === "text") return "문단마다 역할을 적고 마지막에 전체 중심을 한 줄로 정리했습니다.";
+  /* 형태만 확인 · 사진 없음 · 계산 실패 — 내용을 지어내지 않음 · 판단 방식은 내부 근거에만 */
+  return kind === "wrong" ? "모든 단계를 끝까지 채운 정성스러운 오답정리입니다." : "문단마다 핵심을 놓치지 않고 정리한 지문 장악입니다.";
 }
 const dayN = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
 /* 건너뛴 학생 이유 — 이름은 넣지 않음(코치룸이 sid 로 이름을 붙임) */
