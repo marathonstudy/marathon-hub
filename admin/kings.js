@@ -85,10 +85,14 @@
     });
     var kr = document.getElementById('krHost');
     if (kr) kr.outerHTML = reportHtml();
+    Array.prototype.forEach.call(document.querySelectorAll('[data-kr-badge]'), function (b) { b.innerHTML = badgeHtml(); });   /* 「오늘」 온라인 탭 배지 (20261219b) */
   }
+  /* 승인 남은 보고서 줄 수(초안 · 이번 주 없음 후보) — 「오늘」 온라인 탭 이름 옆 「🏆 n」 · 0 이면 없음 (20261219b) */
+  function pending() { var w = st.sql ? reportWeek() : null; return w ? w.rows.filter(function (r) { return r.status === 'open' || r.status === 'none'; }).length : 0; }
+  function badgeHtml() { var n = pending(); return n ? ' <span class="td-kr-badge num" title="이번 주 우수자 보고서 — 승인 남은 ' + n + '줄">🏆 ' + n + '</span>' : ''; }
 
   /* ============================================================
-     이번 주 우수자 보고서 (20261218j · migration-173 · king-pick runReport) — 「오늘」 맨 위 (현강 · 온라인 탭 모두)
+     이번 주 우수자 보고서 (20261218j · migration-173 · king-pick runReport) — 「오늘」 온라인 탭 맨 위 (20261219b — 현강 탭에서는 안 보임 · 탭 이름 옆 🏆 배지는 늘)
      온라인 월별 마라톤 반 · 그 주 월 ~ 금 · 토요일 0시 자동 초안 — 반마다 오답정리왕 1 · 지문장악왕 1 + 예비 2명씩
      [승인] [바꾸기](예비 또는 반 학생) [이번 주 없음] — 조교 · 원장 모두 · 승인 전엔 학생에게 아무것도 안 나감
      ============================================================ */
@@ -496,5 +500,5 @@
   window.addEventListener('jt:loaded', load);
   window.addEventListener('jt:remote', function (e) { var t = e.detail && e.detail.table; if (t === 'king_weeks' || t === '*') load(); });
 
-  window.Kings = { load: load, classHtml: classHtml, reportHtml: reportHtml, reportWeek: reportWeek, paint: paint, state: function () { return st; }, rp: rp, rowById: rowById };
+  window.Kings = { load: load, classHtml: classHtml, reportHtml: reportHtml, reportWeek: reportWeek, pending: pending, badgeHtml: badgeHtml, paint: paint, state: function () { return st; }, rp: rp, rowById: rowById };
 })();
