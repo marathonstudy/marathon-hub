@@ -236,7 +236,7 @@
     var S = sm[c.cls] || {}, sent = rows.filter(function (r) { return r.sms_n > 0; }).length;
     return '<div class="kr-afterbox"><div class="kr-after"><span class="kr-swap__t">승인 뒤</span>' +
       '<button type="button" class="btn btn--sm" data-kr-sms="' + esc(c.cls) + '" aria-expanded="' + String(!!S.open) + '">🎉 축하 문자 보내기' + (sent ? ' <small class="num">(' + sent + '/' + rows.length + ' 보냄)</small>' : '') + '</button>' +
-      postBtns(c) + '</div>' + postPanel(c) + (S.open ? smsPanel(c) : '') + '</div>';
+      postBtns(c) + '</div>' + postPanel(c) + cardPanel(c) + (S.open ? smsPanel(c) : '') + '</div>';
   }
   function clsOf(name) { var w = reportWeek(); return w && w.classes.find(function (c) { return c.cls === name; }); }
   function smsCall(body) {
@@ -326,7 +326,8 @@
   function postBtns(c) {
     var p = !!post[c.cls];
     return '<button type="button" class="btn btn--sm" data-kr-post="' + esc(c.cls) + '" aria-expanded="' + String(p) + '">📢 발표 글</button>' +
-      '<button type="button" class="btn btn--sm" data-kr-photo="' + esc(c.cls) + '">📷 사진 받기</button>';
+      '<button type="button" class="btn btn--sm" data-kr-photo="' + esc(c.cls) + '">📷 사진 받기</button>' +
+      '<button type="button" class="btn btn--sm" data-kr-card="' + esc(c.cls) + '" aria-expanded="' + String(!!cardOpen[c.cls]) + '">🖼 카드 받기</button>';
   }
   function postPanel(c) {
     if (!post[c.cls] || !pickedOf(c).length) return '';      /* 두 상 모두 「이번 주 없음」이면 글 · [복사] 없음 */
@@ -388,6 +389,175 @@
       if (miss.length) toast('사진을 받지 못한 학생: ' + miss.length + '명 — 앱에서 그 학생 제출 사진을 받아 주세요', 'bad');
       else toast('사진 ' + rows.length + '장을 받았어요 (파일 이름 = 학생 이름.png)', 'good');
     });
+  }
+  /* ---------- 20261219d(migration-177) — 수상 카드 (1080×1920 · 인스타 스토리 9:16 · 브라우저 canvas)
+     [승인] 하면 개인 카드를 만들어 비공개 저장소 king-cards 에 — 고화질 PNG + 문자 첨부용 JPG(720×1280 · 200KB 이하)
+     [🖼 카드 받기] — 발표 글 첨부용 「반 전체 카드 1장」(두 수상자 · 정석 포인트 · 다음 주 주인공은 누구?) · 개인 카드
+     카드에는 외부용 이유만(내부 근거 · 순위 · 판단 방식은 안 들어감) ---------- */
+  var CARD = { W: 1080, H: 1920, MW: 720, MH: 1280, MMS: 195000, BUCKET: 'king-cards' };
+  var FONT = "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+  var GOLD = '#E8C77A', cardOpen = {};
+  function wkLabel(r) { var w = weekNo(r.to); return w.m + '월 ' + w.n + '주차'; }
+  function fontsReady() {
+    try { return document.fonts && document.fonts.load ? Promise.all([document.fonts.load('800 80px Pretendard'), document.fonts.load('500 40px Pretendard')]).then(null, function () { return null; }) : Promise.resolve(); }
+    catch (e) { return Promise.resolve(); }
+  }
+  function canvasOf(w, h) {
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    var g = cv.getContext && cv.getContext('2d');
+    if (!g || typeof g.fillText !== 'function') throw new Error('nocanvas');
+    return { cv: cv, g: g };
+  }
+  function blobOf(cv, type, q) {
+    return new Promise(function (res, rej) { try { cv.toBlob(function (b) { if (b && b.size) res(b); else rej(new Error('blob')); }, type, q); } catch (e) { rej(e); } });
+  }
+  /* 글 줄 나누기 — 띄어쓰기 단위 · 너무 긴 낱말은 글자 단위 · 넘치면 … */
+  function lines(g, text, maxW, max) {
+    var out = [], line = '';
+    String(text || '').replace(/\s+/g, ' ').trim().split(' ').forEach(function (wd) {
+      var t = line ? line + ' ' + wd : wd;
+      if (g.measureText(t).width <= maxW) { line = t; return; }
+      if (line) out.push(line);
+      line = '';
+      wd.split('').forEach(function (ch) { if (g.measureText(line + ch).width > maxW) { out.push(line); line = ch; } else line += ch; });
+    });
+    if (line) out.push(line);
+    if (out.length > max) { out = out.slice(0, max); out[max - 1] = out[max - 1].replace(/.$/, '…'); }
+    return out;
+  }
+  function txt(g, s, x, y, size, weight, color, align) {
+    g.font = (weight || 500) + ' ' + size + 'px ' + FONT; g.fillStyle = color || '#fff'; g.textAlign = align || 'center'; g.textBaseline = 'alphabetic';
+    g.fillText(s, x, y);
+  }
+  function bg(g, W, H) {
+    var gr = g.createLinearGradient(0, 0, W, H);
+    gr.addColorStop(0, '#1B1240'); gr.addColorStop(0.55, '#33208A'); gr.addColorStop(1, '#5B42D6');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.globalAlpha = 0.08; g.fillStyle = '#fff';
+    g.beginPath(); g.arc(W * 0.92, H * 0.08, 260, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(W * 0.05, H * 0.9, 320, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 0.55; g.strokeStyle = GOLD; g.lineWidth = 3; g.strokeRect(44, 44, W - 88, H - 88);
+    g.globalAlpha = 1;
+    txt(g, '마라톤국어', W / 2, 150, 46, 800, '#fff');
+    txt(g, 'MARATHON KOREAN', W / 2, 196, 22, 600, GOLD);
+    txt(g, '마라톤국어 · @marathonstudy', W / 2, H - 96, 32, 600, 'rgba(255,255,255,.82)');
+  }
+  function rule(g, x, y, w) { g.fillStyle = GOLD; g.fillRect(x - w / 2, y, w, 4); }
+  function photoBox(g, bm, x, y, w, h) {
+    var s = Math.max(w / bm.width, h / bm.height), sw = w / s, sh = h / s;
+    g.save(); g.beginPath();
+    if (g.roundRect) g.roundRect(x, y, w, h, 28); else g.rect(x, y, w, h);
+    g.clip(); g.drawImage(bm, (bm.width - sw) / 2, (bm.height - sh) / 2, sw, sh, x, y, w, h); g.restore();
+    g.strokeStyle = GOLD; g.lineWidth = 4; g.strokeRect(x, y, w, h);
+  }
+  /* 개인 카드 */
+  function drawOne(o, bm) {
+    var c = canvasOf(CARD.W, CARD.H), g = c.g, W = CARD.W;
+    bg(g, W, CARD.H);
+    txt(g, '🏆', W / 2, 370, 130, 400, '#fff');
+    txt(g, o.week, W / 2, 470, 44, 700, GOLD);
+    txt(g, o.award, W / 2, 590, 112, 800, '#fff');
+    txt(g, o.cls, W / 2, 668, 38, 500, 'rgba(255,255,255,.75)');
+    txt(g, o.name, W / 2, 830, 124, 800, '#fff');
+    rule(g, W / 2, 890, 180);
+    txt(g, '정석 포인트', W / 2, 980, 36, 700, GOLD);
+    g.font = '500 46px ' + FONT;
+    lines(g, o.ext, W - 220, 4).forEach(function (l, i) { txt(g, l, W / 2, 1060 + i * 72, 46, 500, '#fff'); });
+    if (bm) photoBox(g, bm, 190, 1370, 700, 360);
+    return c.cv;
+  }
+  /* 반 전체 카드 — 두 수상자 · 정석 포인트 · 다음 주 주인공은 누구? */
+  function drawClass(o) {
+    var c = canvasOf(CARD.W, CARD.H), g = c.g, W = CARD.W, y = 330;
+    bg(g, W, CARD.H);
+    txt(g, '🏆 ' + o.week + ' 우수자', W / 2, y, 64, 800, '#fff');
+    txt(g, o.cls, W / 2, y + 70, 38, 500, 'rgba(255,255,255,.75)');
+    y += 170;
+    o.list.forEach(function (p) {
+      txt(g, p.icon + ' ' + p.award, W / 2, y, 50, 700, GOLD);
+      txt(g, p.name, W / 2, y + 110, 96, 800, '#fff');
+      g.font = '500 38px ' + FONT;
+      lines(g, p.ext, W - 240, 3).forEach(function (l, i) { txt(g, l, W / 2, y + 180 + i * 58, 38, 500, '#fff'); });
+      y += 470;
+    });
+    rule(g, W / 2, y - 60, 180);
+    txt(g, '정석 포인트', W / 2, y + 10, 36, 700, GOLD);
+    txt(g, '오답정리 — ① 나의 생각 ② 해설지의 생각 ③ 비교 → 앞으로의 행동 기준', W / 2, y + 76, 30, 500, '#fff');
+    txt(g, '지문 장악 — 문단 핵심 정리 · 핵심어와 연결어 표시 · 전체 흐름 구조화', W / 2, y + 126, 30, 500, '#fff');
+    txt(g, '다음 주 주인공은 누구?', W / 2, CARD.H - 230, 68, 800, GOLD);
+    return c.cv;
+  }
+  /* 문자 첨부용 — 720×1280 JPG · 200KB 이하가 될 때까지 화질을 낮춤 */
+  function jpgSmall(cv) {
+    var s = canvasOf(CARD.MW, CARD.MH);
+    s.g.drawImage(cv, 0, 0, CARD.MW, CARD.MH);
+    var qs = [0.86, 0.78, 0.7, 0.62, 0.54, 0.46, 0.38];
+    return (function next(i) {
+      return blobOf(s.cv, 'image/jpeg', qs[i]).then(function (b) { return b.size <= CARD.MMS || i === qs.length - 1 ? (b.size <= CARD.MMS ? b : Promise.reject(new Error('big'))) : next(i + 1); });
+    })(0);
+  }
+  function photoBitmap(r) {
+    var cd = candOf(r, r.picked), fid = cd && cd.fid, fns = sb() && sb().functions;
+    if (!fid || !fns || typeof createImageBitmap !== 'function') return Promise.resolve(null);
+    return Promise.resolve(fns.invoke('sub-view', { body: { action: 'img', id: fid } })).then(function (x) {
+      var b = x && x.data; return b && typeof b.size === 'number' && b.size ? createImageBitmap(b) : null;
+    }).then(null, function () { return null; });
+  }
+  function oneInfo(r) { return { week: wkLabel(r), award: RK[r.kind][1], cls: r.class, name: r.picked_name || nameOf(r.picked), ext: reasonOf(r, r.picked) }; }
+  /* 개인 카드 — 사진 조각을 넣어 보고, 안 되면(사진 없음 · 브라우저가 막음) 사진 없이 */
+  function cardFiles(r) {
+    return fontsReady().then(function () { return photoBitmap(r); }).then(function (bm) {
+      var make = function (b) { var cv = drawOne(oneInfo(r), b); return blobOf(cv, 'image/png').then(function (png) { return jpgSmall(cv).then(function (jpg) { return { png: png, jpg: jpg }; }); }); };
+      return make(bm).then(null, function (e) { if (bm) return make(null); throw e; });
+    });
+  }
+  function cardStored(r) { return !!(r && r.x && r.x.card_jpg && r.x.card_sid === r.picked); }
+  function cardSave(r, files) {
+    var stg = sb() && sb().storage;
+    if (!stg || !r || r.status !== 'picked' || !r.picked) return Promise.reject(new Error('nostorage'));
+    var pre = String(r.lesson).slice(0, 10) + '/' + r.id + '-' + r.picked;
+    return (files ? Promise.resolve(files) : cardFiles(r)).then(function (f) {
+      var up = function (p, b, t) { return Promise.resolve(stg.from(CARD.BUCKET).upload(p, b, { contentType: t, upsert: true })).then(function (x) { if (x && x.error) throw new Error(x.error.message || 'upload'); }); };
+      return up(pre + '.png', f.png, 'image/png').then(function () { return up(pre + '.jpg', f.jpg, 'image/jpeg'); })
+        .then(function () { return sb().rpc('king_card_set', { p_id: +r.id, p_sid: r.picked, p_png: pre + '.png', p_jpg: pre + '.jpg' }); })
+        .then(function (x) { if (x.error || !x.data || !x.data.ok) throw new Error('set'); return f; });
+    });
+  }
+  /* [승인] 뒤 — 개인 카드를 만들어 저장 (승인은 그대로 · 실패해도 [카드 받기]에서 다시) */
+  function cardAfterPick(id) {
+    var r = rowById(id);
+    if (!r || !r.report || r.status !== 'picked' || !(sb() && sb().storage)) return Promise.resolve();
+    return cardSave(r).then(function () { toast('수상 카드를 만들어 저장했어요 — 축하 문자에 붙어 가요', 'good'); return load(); },
+      function () { toast('수상 카드를 만들지 못했어요 — [🖼 카드 받기]에서 다시 만들 수 있어요', 'bad'); });
+  }
+  function cardPanel(c) {
+    if (!cardOpen[c.cls]) return '';
+    var rows = pickedOf(c);
+    return '<div class="kr-post kr-card"><p class="kr-swap__t">수상 카드 — 앱 발표 글에는 「반 전체 카드 1장 + 원본 사진 2장([📷 사진 받기])」 · 개인 카드는 축하 문자에 붙어 가요</p>' +
+      '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-cardcls="' + esc(c.cls) + '">반 전체 카드 받기</button></div>' +
+      '<ul class="kr-sms__to">' + rows.map(function (r) {
+        return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (cardStored(r) ? '<span class="kg-done">✓ 저장됨</span>' : '<span class="kg-need">아직 저장 안 됨</span>') +
+          ' <button type="button" class="btn btn--sm" data-kr-cardone="' + r.id + '">개인 카드 받기</button></li>';
+      }).join('') + '</ul></div>';
+  }
+  function cardOneGet(id) {
+    var r = rowById(id); if (!r) return;
+    var file = (r.picked_name || '학생') + '_' + RK[r.kind][1] + '_카드.png';
+    cardFiles(r).then(function (f) {
+      save(f.png, file);
+      if (!cardStored(r)) return cardSave(r, f).then(function () { toast('개인 카드를 받고 저장했어요', 'good'); return load(); }, function () { toast('카드는 받았지만 저장하지 못했어요', 'bad'); });
+      toast('개인 카드를 받았어요', 'good');
+    }, function () { toast('카드를 만들지 못했어요 — 이 브라우저에서 그림을 만들 수 없어요', 'bad'); });
+  }
+  function cardClassGet(name) {
+    var c = clsOf(name), rows = c ? pickedOf(c) : [];
+    if (!rows.length) return;
+    var order = ['wrong', 'text'], list = order.map(function (k) { return rows.find(function (r) { return r.kind === k; }); }).filter(Boolean).map(function (r) {
+      return { icon: RK[r.kind][0], award: RK[r.kind][1], name: r.picked_name || nameOf(r.picked), ext: reasonOf(r, r.picked) };
+    });
+    fontsReady().then(function () { return blobOf(drawClass({ week: wkLabel(rows[0]), cls: name, list: list }), 'image/png'); }).then(function (png) {
+      save(png, name + '_' + wkLabel(rows[0]).replace(/\s+/g, '') + '_반전체카드.png'); toast('반 전체 카드를 받았어요 — 앱 발표 글에 원본 사진 2장과 함께 올리세요', 'good');
+    }, function () { toast('카드를 만들지 못했어요 — 이 브라우저에서 그림을 만들 수 없어요', 'bad'); });
   }
   /* ---------- [지금 만들기] (원장만 · 20261218l · migration-174) — 이번 주(월 ~ 금) 보고서를 지금 · 대상 반을 하나씩 끝까지
      승인 안 된 초안만 새로 계산해 덮어씀 · 승인됨 · 이번 주 없음 · 축하 문자 보낸 줄은 그대로 · 토요일 0시 자동 실행이 그날 제출분까지 넣어 다시 만듦 ---------- */
@@ -483,7 +653,7 @@
       st.other[String(id)] = false; rp.swap[String(id)] = false;
       if (r && r.report) toast(sid ? '승인했습니다 — 학생 러닝노트에 수상 기록이 생겨요 (축하 문자는 [축하 문자 보내기]로 따로)' : '승인을 풀었습니다', 'good');
       else toast(sid ? '확정했습니다 — 학생 러닝노트 「내 배지」에 쌓여요 (문자는 가지 않아요)' : '확정을 풀었습니다', 'good');
-      return load();
+      return load().then(function () { if (sid && r && r.report) return cardAfterPick(id); });
     }).then(function () { if (r) paint(r.class); });
   }
   function calc(cls, lesson) {
@@ -539,6 +709,9 @@
     if ((b = t.closest('[data-kr-copy]'))) { copyPost(b.getAttribute('data-kr-copy')); return; }
     if (t.closest('[data-kr-make]')) { makeNow(); return; }
     if ((b = t.closest('[data-kr-photo]'))) { getPhotos(b.getAttribute('data-kr-photo')); return; }
+    if ((b = t.closest('[data-kr-card]'))) { var cc = b.getAttribute('data-kr-card'); cardOpen[cc] = !cardOpen[cc]; paint(cc); return; }
+    if ((b = t.closest('[data-kr-cardcls]'))) { cardClassGet(b.getAttribute('data-kr-cardcls')); return; }
+    if ((b = t.closest('[data-kr-cardone]'))) { cardOneGet(b.getAttribute('data-kr-cardone')); return; }
   });
   document.addEventListener('change', function (e) {
     var t = e.target;
