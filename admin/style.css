@@ -5190,6 +5190,13 @@ dialog.modal.fa-ps { width: min(620px, calc(100vw - 16px)); max-height: calc(100
 .td-tab b { margin-left: 4px; color: #5B42D6; }
 .td-tab.is-on { background: #5B42D6; border-color: #5B42D6; color: #fff; }
 .td-tab.is-on b { color: #fff; }
+.kr-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0; }   /* 20261219c 판단 방식 · 순위 */
+.kr-mode, .kr-rank { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #EEF0FF; color: #3B2FA6; }
+.kr-mode--shape { background: #FFF4D6; color: #7A4B00; } .kr-mode--score { background: #F1F1F4; color: #555; } .kr-mode--fail { background: #FFE3E3; color: #A61B1B; }
+.kr-rank { background: #fff; border: 1px solid #DDD8F5; }
+.kr-ext { display: block; margin: 4px 0; padding: 6px 8px; border-radius: 8px; background: #F7F5FF; font-size: 13px; line-height: 1.5; }
+.kr-ext__t { font-weight: 800; color: #5B42D6; margin-right: 4px; } .kr-ext__ta { width: 100%; margin: 4px 0; } .kr-ext__b { margin-left: 4px; } .kr-ext--sp { background: #FAFAFC; }
+.kr-int { margin-top: 4px; font-size: 13px; } .kr-int summary { cursor: pointer; color: #5B42D6; font-weight: 700; } .kr-int__b p, .kr-int__b ul { margin: 4px 0; } .kr-int__b ul { padding-left: 18px; }
 .td-kr-badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #FFE9A8; color: #7A4B00; font-size: 12px; font-weight: 800; }   /* 「오늘」 온라인 탭 🏆 승인 남음 (20261219b) */
 .td-tabs__sp { flex: 1; }
 .td-find { position: relative; margin: 0 0 10px; }

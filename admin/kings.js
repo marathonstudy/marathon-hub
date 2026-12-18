@@ -97,7 +97,7 @@
      [승인] [바꾸기](예비 또는 반 학생) [이번 주 없음] — 조교 · 원장 모두 · 승인 전엔 학생에게 아무것도 안 나감
      ============================================================ */
   var RK = { wrong: ['📝', '오답정리왕'], text: ['🔍', '지문장악왕'] };
-  var rp = { swap: {}, open: null, kids: {}, kidsBusy: {} };
+  var rp = { swap: {}, open: null, kids: {}, kidsBusy: {}, ext: {} };
   /* 가장 최근 보고서 토요일 · 반마다 두 줄 */
   function reportWeek() {
     var rows = st.rows.filter(function (r) { return r.report && (r.kind === 'wrong' || r.kind === 'text'); });
@@ -113,12 +113,53 @@
     return (r.cands || []).concat(r.spares || []).find(function (c) { return c.sid === sid; }) || null;
   }
   function awardTxt(a) { return a && a.times ? '수상 ' + a.times + '회 · 마지막 ' + md(a.last) : '첫 수상'; }
+  /* ---------- 20261219c(migration-176) — 선정 이유 외부용(발표 글 · 카드 · 축하 문자) · 내부 근거(코치룸만) ---------- */
+  var MODE = { content: ['🔎', '내용 확인'], shape: ['🖼', '형태만 확인'], score: ['📊', '사진 없음 · 점수만'] };
+  function nameOf(sid) {
+    var n = '';
+    st.rows.some(function (r) { return (r.cands || []).concat(r.spares || []).some(function (c) { if (c.sid === sid && c.name) { n = c.name; return true; } return false; }) || (r.picked === sid && r.picked_name && (n = r.picked_name)); });
+    if (!n && window.UI && UI.activeStudents) (UI.activeStudents() || []).some(function (x) { if (x.id === sid) { n = x.name; return true; } return false; });
+    return n || '(학생)';
+  }
+  function reasonOf(r, sid) { var e = (r && r.ext) || {}, c = candOf(r, sid); return String(e[sid] || (c && c.ext) || ''); }
+  function extLocked(r) { return !!(r && ((r.sms_n || 0) > 0 || r.sms_at)); }
+  function extHtml(r, sid) {
+    var key = r.id + ':' + sid, t = reasonOf(r, sid), lock = extLocked(r);
+    if (rp.ext[key] && !lock) return '<div class="kr-ext"><label class="kr-ext__t" for="krExt' + r.id + '">외부용 이유 <span class="muted-note">학생 · 학부모가 봐요 · 존댓말 1~2문장 · 200자</span></label>' +
+      '<textarea class="input kr-ext__ta" id="krExt' + r.id + '" rows="3" maxlength="200" data-kr-extta="' + esc(key) + '">' + esc(t) + '</textarea>' +
+      '<div class="kg-acts"><button type="button" class="btn btn--sm btn--primary" data-kr-extsave="' + r.id + '" data-kr-sid="' + esc(sid) + '">저장</button><button type="button" class="btn btn--sm btn--ghost" data-kr-extedit="' + r.id + '" data-kr-sid="' + esc(sid) + '">취소</button></div></div>';
+    return '<p class="kr-ext"><span class="kr-ext__t">외부용 이유</span> ' + (t ? esc(t) : '<span class="muted-note">아직 없음</span>') +
+      (lock ? ' <span class="muted-note">(축하 문자를 보내 고칠 수 없어요)</span>' : ' <button type="button" class="btn btn--sm btn--ghost kr-ext__b" data-kr-extedit="' + r.id + '" data-kr-sid="' + esc(sid) + '">고치기</button>') + '</p>';
+  }
+  function intHtml(c, r) {
+    var I = c.int || {}, K = RK[r.kind] || ['', ''];
+    if (!I.rank) return '';
+    var sk = (I.skip || []).map(function (z) { return '<li>' + z.rank + '위 ' + esc(nameOf(z.sid)) + ' — ' + esc(z.why || '') + '</li>'; }).join('');
+    var h = (I.hist || []).map(function (a) { return (RK[a.k] || ['', ''])[0] + ' ' + (RK[a.k] || ['', ''])[1] + ' ' + md(a.d); }).join(' · ');
+    var nx = +I.next || 0;
+    return '<details class="kr-int"><summary>내부 근거 ▾</summary><div class="kr-int__b">' +
+      '<p>이번 주 점수 순위 <b class="num">' + I.rank + '위</b> / ' + (I.of || 0) + '명' + (I.note ? ' · AI 메모: ' + esc(I.note) : '') + '</p>' +
+      (sk ? '<p>이 학생보다 위였는데 뽑히지 않은 학생</p><ul>' + sk + '</ul>' : '<p>이 학생보다 위인 학생 없음</p>') +
+      '<p>수상 이력: ' + (h || '첫 수상') + ' · 이번이 ' + K[1] + ' <b class="num">' + (I.nth || 1) + '번째</b></p>' +
+      '<p>다음 차례 예상: ' + (nx ? '이 상을 아직 못 받은 학생(이번 주 제출) ' + nx + '명이 먼저 받은 뒤 다시 차례 → 빨라야 약 ' + (nx + 1) + '주 뒤' : '이번 주 낸 학생이 모두 한 번씩 받았어요 — 가장 오래전 수상자 순') + '</p>' +
+      '</div></details>';
+  }
+  function chipsHtml(c) {
+    var M = MODE[c.mode] || (c.int ? MODE.score : null), I = c.int || {};
+    return (M ? '<span class="kr-mode kr-mode--' + esc(c.mode || 'score') + '">' + M[0] + ' ' + M[1] + '</span>' : '') +
+      ((c.flags || []).indexOf('사진 계산 실패') >= 0 ? '<span class="kr-mode kr-mode--fail">⚠ 사진 계산 실패</span>' : '') +
+      (I.rank ? '<span class="kr-rank num">' + I.rank + '위 / ' + (I.of || 0) + '명</span>' : '');
+  }
   function candHtml(c, r, role) {
-    var flags = (c.flags || []).map(function (f) { return '<span class="kr-flag">⚠ ' + esc(f) + '</span>'; }).join('');
+    var flags = (c.flags || []).filter(function (f) { return f !== '사진 계산 실패'; }).map(function (f) { return '<span class="kr-flag">⚠ ' + esc(f) + '</span>'; }).join('');
+    var main = role === '초안' || role === '';
     return '<div class="kr-c">' +
       (c.img ? '<a class="kg-img kr-img" href="' + esc(c.img) + '" target="_blank" rel="noopener" aria-label="' + esc((c.name || '') + ' 사진 크게 보기') + '"><img src="' + esc(c.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '<span class="kg-img kg-img--none kr-img" aria-hidden="true">—</span>') +
       '<span class="kr-c__m"><span class="kr-c__n">' + (role ? '<span class="kr-role">' + role + '</span> ' : '') + '<b>' + esc(c.name || '(학생)') + '</b> <span class="kg-score num">' + (+c.score || 0) + '점</span></span>' +
-        (c.why ? '<span class="kg-why">' + esc(c.why) + '</span>' : '') + (flags ? '<span class="kr-flags">' + flags + '</span>' : '') + '</span>' +
+        '<span class="kr-chips">' + chipsHtml(c) + '</span>' +
+        (c.why ? '<span class="kg-why">' + esc(c.why) + '</span>' : '') + (flags ? '<span class="kr-flags">' + flags + '</span>' : '') +
+        (main && c.sid ? extHtml(r, c.sid) : (c.ext ? '<span class="kr-ext kr-ext--sp"><span class="kr-ext__t">외부용</span> ' + esc(c.ext) + '</span>' : '')) +
+        intHtml(c, r) + '</span>' +
     '</div>';
   }
   function kidsSel(r) {
@@ -271,8 +312,9 @@
       '📢지문 장악왕 & 오답정리왕 발표!!',
       "매일 한 지문씩, 한 걸음씩'읽고 이해하는 것'을 넘어 '구조화하고 질문하는 힘'까지 키워온 여러분 중,",
       '지문 장악과 토론 참여에서 인상 깊은 학습자들을 소개합니다', ''];
-    if (byK.wrong) L.push('🏅오답정리왕 : ' + (byK.wrong.picked_name || ''));
-    if (byK.text) L.push('🔍 지문 장악왕 : ' + (byK.text.picked_name || ''));
+    var why = function (r) { var t = reasonOf(r, r.picked); return t ? '   → ' + t : null; };      /* 20261219c — 외부용 이유 한 줄 */
+    if (byK.wrong) { L.push('🏅오답정리왕 : ' + (byK.wrong.picked_name || '')); if (why(byK.wrong)) L.push(why(byK.wrong)); }
+    if (byK.text) { L.push('🔍 지문 장악왕 : ' + (byK.text.picked_name || '')); if (why(byK.text)) L.push(why(byK.text)); }
     L.push('',
       '♂️지문 장악왕 기준: 중요한 내용을 중심으로 지문을 효과적으로 요약정리함.',
       '🔥오답정리왕 기준: 3단계 오답정리를 하였는가?',
@@ -422,6 +464,16 @@
       return load();
     });
   }
+  function extSave(id, sid) {
+    var r = rowById(id), key = id + ':' + sid, ta = document.querySelector('[data-kr-extta="' + key + '"]');
+    if (!r || !ta) return;
+    Promise.resolve(sb().rpc('king_ext_set', { p_id: +id, p_sid: sid, p_text: ta.value })).then(function (x) {
+      var d = x && x.data;
+      if (x.error || !d || !d.ok) { toast(d && d.reason === 'sent' ? '축하 문자를 보낸 뒤라 고칠 수 없어요' : '외부용 이유를 저장하지 못했습니다 (migration-176 확인)', 'bad'); return; }
+      rp.ext[key] = false; toast(d.text ? '외부용 이유를 저장했습니다 — 발표 글 · 카드 · 축하 문자에 이 문장이 들어가요' : 'AI 가 쓴 문장으로 돌렸습니다', 'good');
+      return load();
+    });
+  }
   function rowById(id) { return st.rows.find(function (r) { return String(r.id) === String(id); }); }
   function pick(id, sid) {
     var r = rowById(id);
@@ -468,6 +520,8 @@
     /* 이번 주 우수자 보고서 */
     if ((b = t.closest('[data-kr-ok]'))) { pick(b.getAttribute('data-kr-ok'), b.getAttribute('data-kr-sid')); return; }
     if ((b = t.closest('[data-kr-unpick]'))) { pick(b.getAttribute('data-kr-unpick'), null); return; }
+    if ((b = t.closest('[data-kr-extedit]'))) { var ek = b.getAttribute('data-kr-extedit') + ':' + b.getAttribute('data-kr-sid'), er = rowById(b.getAttribute('data-kr-extedit')); rp.ext[ek] = !rp.ext[ek]; if (er) paint(er.class); return; }
+    if ((b = t.closest('[data-kr-extsave]'))) { extSave(b.getAttribute('data-kr-extsave'), b.getAttribute('data-kr-sid')); return; }
     if ((b = t.closest('[data-kr-skip]'))) { skip(b.getAttribute('data-kr-skip'), true); return; }
     if ((b = t.closest('[data-kr-unskip]'))) { skip(b.getAttribute('data-kr-unskip'), false); return; }
     if ((b = t.closest('[data-kr-swap]'))) {

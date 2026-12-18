@@ -246,20 +246,26 @@ async function inkOfBytes(bytes: Uint8Array): Promise<number | null> {
   } catch { return null; }
 }
 
-export const PROMPT2 = `아래 사진들은 한 학생이 이번 주(월 ~ 금) 낸 국어 과제 사진입니다. 학생 이름은 모릅니다. 두 가지를 0~100 점으로 매겨 주세요.
+/* 20261219c(migration-176) — 선정 이유 외부용(ext_reason · 학생 · 학부모가 봄) · 내부용(int_note · 코치룸만) · 판단 방식(readable → 내용 확인 / 형태만 확인)
+   지문 장악 가이드 문구는 저장소 · 앱에서 찾지 못해 기본 기준(문단 핵심 · 핵심어와 연결어 · 전체 흐름)을 씀 */
+export const PROMPT2 = `아래 사진들은 한 학생이 이번 주(월 ~ 금) 낸 국어 과제 사진입니다. 학생 이름은 모릅니다. 두 가지를 0~100 점으로 매기고 선정 이유를 써 주세요.
 
-1) 오답정리(wrong) — 세 단계가 있는지 보세요.
-   1단계(나의 생각): 틀린 문제에서 내가 그 답을 고른 이유 · 정답이 정답인 이유를 내 말로 적었는지 (s1)
-   2단계(해설지의 생각): 해설지 · 선생님 풀이의 근거를 옮기거나 정리했는지 (s2)
-   3단계(앞으로의 행동 기준): 둘을 비교해 다음에 어떻게 읽고 풀지 기준을 적었는지 (s3 · 있으면 가산)
+1) 오답정리(wrong) — 정석 3단계
+   1단계(나의 생각): 내가 왜 그 답을 골랐는지 근거를 적었는지 (s1)
+   2단계(해설지의 생각): 정답의 근거가 되는 지문 문장 · 해설 논리를 적었는지 (s2)
+   3단계 「비교 → 앞으로의 행동 기준」: 둘을 비교해 다음에 어떻게 읽고 풀지 한 줄로 정했는지 (s3 · 있으면 가산)
    1 · 2단계가 모두 있으면 70 이상, 3단계까지 구체적이면 90~100. 1 · 2단계 중 하나라도 없으면 50 이하. 오답정리가 안 보이면 0.
-   손글씨를 다 읽을 수 없으면 readable=false 로 두고, 정리의 빼곡함 · 정성(색 구분 · 여백 활용 · 줄 맞춤 등 형태)으로 점수를 주세요.
-2) 지문 장악(text): 지문 위 밑줄 · 동그라미 · 네모 · 화살표 · 여백 메모 같은 학생 표시가 지문 전체에 걸쳐 빼곡한지 — 모양만 보고 판단.
-   처음부터 끝까지 고르게 빼곡하면 80~100, 일부만이면 중간, 거의 없으면 낮게. 인쇄된 밑줄 · 기호는 학생 표시가 아닙니다. 지문 사진이 없으면 0.
+2) 지문 장악(text) — 정석: 문단마다 핵심을 짧게 정리 · 핵심어와 연결어 표시 · 지문 전체 흐름(구조)이 한눈에 보이게 정리.
+   지문 전체에 걸쳐 정석대로 정리했으면 80~100, 일부만이면 중간, 거의 없으면 낮게. 인쇄된 밑줄 · 기호는 학생 표시가 아닙니다. 지문 사진이 없으면 0.
 
-근거(why)는 40자 이내 한 줄로, 학생이 쓴 글을 그대로 옮기지 말고 무엇이 좋았는지만 적어 주세요. best 는 그 점수를 가장 잘 보여 주는 사진 번호(1부터)입니다.
+칸마다:
+- readable: 손글씨 내용을 읽고 판단했으면 true, 글씨를 읽을 수 없어 모양(빼곡함 · 칸 채움 · 표시)만 봤으면 readable=false 로 두고 형태로 점수를 주세요.
+- ext_reason: 학생 · 학부모가 볼 존댓말 1~2문장(90자 이내). 이 학생이 실제로 잘한 정석 항목을 짚어 다른 학생도 그 기준을 따라 할 수 있게 써 주세요(예: 「1단계에서 고른 이유를 자기 말로 적고, 2단계에서 정답 근거 문장을 정확히 찾아 비교했습니다」).
+  readable=true 일 때만 내용을 말하고, false 면 형태만 말하세요(예: 「세 단계를 빈칸 없이 끝까지 채운 정성스러운 필기입니다」). 읽지 못한 내용을 지어내지 말고, 학생이 쓴 글을 그대로 옮기지 마세요.
+- int_note: 선생님만 볼 판단 근거 40자 이내(빠진 단계 · 아쉬운 점 포함).
+- best: 그 점수를 가장 잘 보여 주는 사진 번호(1부터).
 JSON 하나만 답하세요:
-{"wrong":{"score":0,"s1":false,"s2":false,"s3":false,"readable":true,"why":"","best":1},"text":{"score":0,"why":"","best":1}}`;
+{"wrong":{"score":0,"s1":false,"s2":false,"s3":false,"readable":true,"ext_reason":"","int_note":"","best":1},"text":{"score":0,"readable":true,"ext_reason":"","int_note":"","best":1}}`;
 
 export function parseAi2(text: string): Any {
   const m = /\{[\s\S]*\}/.exec(String(text || ""));
@@ -267,16 +273,19 @@ export function parseAi2(text: string): Any {
   try {
     const j = JSON.parse(m[0]);
     const sc = (v: unknown) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
-    const why = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+    const line = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
     const w = j.wrong || {}, t = j.text || {};
     const s1 = w.s1 === true, s2 = w.s2 === true, s3 = w.s3 === true, readable = w.readable !== false;
     let ws = sc(w.score);
     if (readable && !(s1 && s2)) ws = Math.min(ws, 50);          /* 1 · 2단계 필수 — 읽을 수 있는데 빠지면 50 이하 */
-    return { wrong: { score: ws, s1, s2, s3, readable, why: why(w.why), best: Math.max(1, Math.round(Number(w.best) || 1)) },
-             text: { score: sc(t.score), why: why(t.why), best: Math.max(1, Math.round(Number(t.best) || 1)) } };
+    const one = (o: Any, rd: boolean) => ({ ext: rd || o.ext_reason ? line(o.ext_reason, 200) : "", note: line(o.int_note ?? o.why, 60), best: Math.max(1, Math.round(Number(o.best) || 1)) });
+    const wo = one(w, readable), to = one(t, t.readable !== false);
+    return { v: 2,
+             wrong: { score: ws, s1, s2, s3, readable, why: wo.note, ...wo },
+             text: { score: sc(t.score), readable: t.readable !== false, why: to.note, ...to } };
   } catch { return null; }
 }
-/* AI — 미리보기(작은 JPEG) 몇 장만 · 한 학생씩 */
+
 async function scoreImgs(key: string, imgs: string[]): Promise<{ r: Any; cost: number }> {
   if (!imgs.length) return { r: null, cost: 0 };
   const content: Any[] = [];
@@ -285,7 +294,7 @@ async function scoreImgs(key: string, imgs: string[]): Promise<{ r: Any; cost: n
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: MODEL, max_tokens: 300, messages: [{ role: "user", content }] }),
+    body: JSON.stringify({ model: MODEL, max_tokens: 600, messages: [{ role: "user", content }] }),
   });
   const body: Any = await res.json().catch(() => null);
   if (!res.ok) throw new Error(res.status === 401 ? "badkey" : "ai" + res.status);
@@ -332,7 +341,29 @@ export function flagsOf(x: Any, kind: "wrong" | "text"): string[] {
   return f.slice(0, 5);
 }
 /* 반 전체 → 종류마다 순서 · 초안 1명 + 예비 2명 */
-export function rankReport(stats: Any[]): Any {
+/* 외부용 이유 — AI 문장이 있으면 그것 · 없으면 판단 방식에 맞춘 문장(읽지 못한 내용은 지어내지 않음) */
+export function extOf(x: Any, kind: "wrong" | "text", ai: Any, mode: string): string {
+  if (ai && ai.ext) return String(ai.ext).slice(0, 200);
+  if (mode === "content" && kind === "wrong" && ai) {
+    if (ai.s1 && ai.s2) return "1단계에서 고른 이유를 자기 말로 적고, 2단계에서 정답 근거를 찾아 정리했습니다." + (ai.s3 ? " 3단계에서 다음에 읽고 풀 기준까지 세웠습니다." : "");
+    return "오답 칸을 끝까지 채우며 틀린 문제를 꼼꼼히 되짚었습니다.";
+  }
+  if (mode === "content") return "문단마다 핵심을 정리하고 지문 전체 흐름을 따라가며 꼼꼼히 표시했습니다.";
+  if (mode === "shape") return kind === "wrong" ? "오답정리 칸을 빈칸 없이 끝까지 채운 정성스러운 필기입니다." : "지문 처음부터 끝까지 표시와 정리를 고르게 남긴 정성스러운 필기입니다.";
+  return "이번 주 과제를 " + x.on + "일 제때 내며 " + (kind === "wrong" ? "오답정리" : "지문 장악 정리") + "를 꾸준히 이어 갔습니다.";
+}
+const dayN = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
+/* 건너뛴 학생 이유 — 이름은 넣지 않음(코치룸이 sid 로 이름을 붙임) */
+function skipWhy(z: Any, kind: "wrong" | "text", other: string | null, sat: string): string {
+  const x = z.x;
+  if (other && x.sid === other) return "같은 주 다른 상 수상";
+  if (!z.q) return x.rate < 0.6 ? "정시 60% 미만(" + x.on + "/" + x.days + "일)" : z.sc < 50 ? "점수 50 미만" : "오답정리 1 · 2단계 빠짐";
+  if (x.last && sat) { const w = Math.max(1, Math.round(dayN(x.last, sat) / 7)); return w <= 1 ? "지난주(" + mdOf(x.last) + ") 수상" : w + "주 전(" + mdOf(x.last) + ") 수상 · 미수상자 우선"; }
+  if (!x.thumbs.length && !x.urls.length) return "사진 없음";
+  return "순서 규칙(미수상 · 오래전 수상 우선)";
+}
+export function rankReport(stats: Any[], ctx: Any = {}): Any {
+  const sat = String(ctx.sat || ""), hist: Any = ctx.hist || {};
   const pool = stats.filter((x) => x.sent && x.days > 0);
   const maxInk = Math.max(0, ...pool.map((x) => x.ink ?? 0));
   const out: Any = {};
@@ -354,6 +385,17 @@ export function rankReport(stats: Any[]): Any {
     if (w.sc >= t.sc) t = out.text.find((y: Any) => y.x.sid !== w.x.sid); else w = out.wrong.find((y: Any) => y.x.sid !== t.x.sid);
   }
   const taken = [w, t].filter(Boolean).map((y: Any) => y.x.sid);
+  const bySc: Any = {}, win: Any = { wrong: w ? w.x.sid : null, text: t ? t.x.sid : null };
+  (["wrong", "text"] as const).forEach((kind) => { bySc[kind] = out[kind].slice().sort((a: Any, b: Any) => b.sc - a.sc); });
+  const intOf = (y: Any, kind: "wrong" | "text", ai: Any) => {
+    const list = bySc[kind], i = list.findIndex((z: Any) => z.x.sid === y.x.sid), other = kind === "wrong" ? win.text : win.wrong;
+    const h: Any[] = (Array.isArray(hist[y.x.sid]) ? hist[y.x.sid] : []).slice(0, 10);
+    return { rank: i + 1, of: list.length,
+             skip: list.slice(0, Math.max(0, i)).filter((z: Any) => z.x.sid !== win[kind]).slice(0, 5).map((z: Any) => ({ sid: z.x.sid, rank: list.indexOf(z) + 1, why: skipWhy(z, kind, other, sat) })),
+             hist: h, nth: h.filter((a: Any) => a && a.k === kind).length + 1,
+             next: pool.filter((p) => p.sid !== y.x.sid && !(Array.isArray(hist[p.sid]) ? hist[p.sid] : []).some((a: Any) => a && a.k === kind)).length,
+             note: ai && ai.note ? String(ai.note).slice(0, 60) : "" };
+  };
   const cand = (y: Any, kind: "wrong" | "text") => {
     const x = y.x, app = x.app[kind], ai = x.ai ? x.ai[kind] : null;
     const best = x.thumbs.slice(0, THUMBS_PER).sort((a: Any, b: Any) => (b.ink ?? -1) - (a.ink ?? -1))[0];
@@ -363,8 +405,10 @@ export function rankReport(stats: Any[]): Any {
     const why = ("정시 " + x.on + "/" + x.days + "일" + (app != null ? " · 앱 " + KNAME[kind] + " " + Math.round(app) + "점" : "") +
       (inkPct != null ? " · 빼곡함 " + inkPct + "%" : "") + (x.times ? " · 수상 " + x.times + "회(마지막 " + mdOf(x.last) + ")" : " · 첫 수상") + steps +
       (ai && ai.why ? " — " + ai.why : "")).slice(0, 160);
+    const mode = ai ? (ai.readable === false ? "shape" : "content") : "score";
     return { sid: x.sid, score: y.sc, why, img, fid: best ? best.id : null, on: x.on, days: x.days, app: app != null ? Math.round(app) : null,
-             ink: inkPct, ai: ai ? ai.score : null, last: x.last, times: x.times, flags: flagsOf(x, kind) };
+             ink: inkPct, ai: ai ? ai.score : null, last: x.last, times: x.times, flags: flagsOf(x, kind),
+             mode, ext: extOf(x, kind, ai, mode), int: intOf(y, kind, ai) };
   };
   const res: Any = {};
   (["wrong", "text"] as const).forEach((kind) => {
@@ -401,7 +445,7 @@ export async function runReport(key: string, cls: string, sat: string, started =
     const ids = x.thumbs.map((t: Any) => String(t.id)), c = cache[x.sid];
     if (c && c.trying) { x.aiFail = true; await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { fail: true, used: ids }, p_cost: 0 }).catch(() => 0); }
     else if (c && c.fail && sameIds(c.used, ids)) x.aiFail = true;
-    else if (c && c.r && sameIds(c.used, ids)) x.ai = c.r;
+    else if (c && c.r && c.r.v === 2 && sameIds(c.used, ids)) x.ai = c.r;      /* 20261219c — 예전 형식(외부용 이유 없음)은 다시 봄 */
   }
   if (fix.length) await rpc("king_ink_set", { p_rows: fix }).catch(() => 0);
   const inkOf = (x: Any) => { x.ink = avg(x.thumbs.map((t: Any) => t.ink).filter((v: unknown) => isNum(v) && (v as number) >= 0)); x.inkFail = x.thumbs.some((t: Any) => t.ink === -1); };
@@ -447,7 +491,9 @@ export async function runReport(key: string, cls: string, sat: string, started =
   const finish = !!opt.finish || crashed;
   const left = finish ? 0 : focus.filter(need).length;
   pool.forEach((x) => { x.photoFail = x.inkFail || (finish && focus.includes(x) && need(x)); });
-  const res = rankReport(pool);
+  let hist: Any = {};
+  try { hist = (await rpc("king_hist", { p_class: cls, p_sat: sat })) || {}; } catch { hist = {}; }
+  const res = rankReport(pool, { sat, hist });
   const c = Math.round(cost * 100000) / 100000;
   await rpc("king_report_save", { p_class: cls, p_sat: sat, p_kind: "wrong", p_draft: res.wrong.draft, p_spares: res.wrong.spares, p_students: stats.length, p_cost: c });
   await rpc("king_report_save", { p_class: cls, p_sat: sat, p_kind: "text", p_draft: res.text.draft, p_spares: res.text.spares, p_students: stats.length, p_cost: 0 });
