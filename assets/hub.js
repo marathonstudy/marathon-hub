@@ -1702,6 +1702,15 @@
     return (data && YearSum.nowOrNextTitle ? YearSum.nowOrNextTitle(data, todayISO()) : '') || YE.y + ' 마라톤';
   }
 
+  /* 결산 마지막 장면 문구 (20261218b) — 'now' 지금 수강 중(yearOnly 와 같은 기준: 코치룸 현강 반 · 앱 반 이번 달 · 다음 달)
+     'gone' 그만둔 학생(반 정보 · 앱 반 목록을 다 받았는데 지금 반 없음) · '' 모름(반 정보 실패 · 아직 · 앱 기록 없음 → 중립 문구) */
+  function yearNow(data) {
+    if (!MODE.got || MODE.fail) return '';
+    if ((MODE.classes || []).some(function (c) { return c && c.kind !== 'online' && c.name; })) return 'now';
+    if (!data || !Array.isArray(data.classes)) return '';
+    try { return YearSum.nowOrNextTitle(data, todayISO()) ? 'now' : 'gone'; } catch (e) { return ''; }
+  }
+
   function bootMe(o) {
     END = null;                                                            /* 끝난 반 완주 기록 — 코치룸 미리보기가 다른 학생으로 다시 열 때 앞 학생 기간이 남지 않게 (20261216c) */
     if (o && /^[A-Za-z0-9]{20,64}$/.test(o.code || '') && !PV) MEM = o.code;   /* 앱 연결 통로만 — 주소에 남기지 않는다 */
@@ -1816,7 +1825,7 @@
       /* 반 정보를 받으면(못 받아도) 결산 보기 판단 — 홈 다시 그림 (20261211e) */
       var modeGot = function () { var w = !MODE.got; MODE.got = true; if (w && YE.y && global.HubHome && HubHome.refresh) HubHome.refresh(); };
       rpc('hub_class_mode', { p_code: h.code }).then(function (m) {
-        if (!m || !m.ok) { modeGot(); return; }
+        if (!m || !m.ok) { MODE.fail = true; modeGot(); return; }
         MODE.classes = m.classes || []; MODE.both = !!m.both;
         /* 20261215a — 현강 반이 하나도 없으면(온라인만 · 결산 전용 · 지금 듣는 반 없음) 온라인 화면 — 현강 탭(레포트 · 영상·필기 · 모의고사 · 이 수업 과제)은 숨김
            예전엔 반이 하나도 없으면(m.online = false) 현강 화면이 그대로 나왔다 · 현강 반이 있으면 그대로 */
@@ -1830,7 +1839,7 @@
         /* 서버가 미리 계산해 둔 요약(migration-119 hub_online_stats · 본인 것만 · 앱 기준만) — 홈 카드 인증 일 · 연속은 이 값 (없으면 기록으로 계산) */
         setMode(MODE.both ? (modeSaved() || modeRecent(m)) : (m.online || MODE.noHyun ? 'online' : 'class'), false);
         if (APP_END_REDRAW) { APP_END_REDRAW = false; endRedraw(); }
-      }, modeGot);
+      }, function () { MODE.fail = true; modeGot(); });
       var APP_END_REDRAW = false;
       /* 끝난 반 — 홈을 그 기간 기록 · 그 기간 「오늘」로 다시 그림(처음 그린 홈은 반 정보를 받기 전 값) · 열려 있는 탭도 */
       function endRedraw() {
@@ -2210,6 +2219,7 @@
             if (!YE.y || YE.code !== h.code || PV) return null;
             return { y: YE.y, src: YE.src, links: function () { return (PAST.p || Promise.resolve()).then(function () { return yearLinks(st); }); } };
           },
+          yearNow: function (data) { try { return yearNow(data); } catch (e) { return ''; } },   /* 20261218b — 결산 마지막 장면 재원생 · 그만둔 학생 · 중립 */
           yearOnly: function (data, loading) {                                      /* 20261211e — 지금 듣는 반 없는 결산 보기 */
             var y = yearOnly(h.code, data, loading);
             var meta = $('#hubMeta');

@@ -179,7 +179,7 @@
       mons = (b.months || []).filter(function (m) { return String(m).slice(0, 4) === String(year); }).sort();
     }
     return {
-      year: year, today: today, end: end, name: String(o.name || ''), parent: !!o.parent,
+      year: year, today: today, end: end, name: String(o.name || ''), parent: !!o.parent, now: o.now === 'now' || o.now === 'gone' ? o.now : '',
       sum: sum, any: !!sum.any, cal: cal, run: run, first: done[0] || '', last: done[done.length - 1] || '',
       passages: hs.length, questions: qn, onTimeRate: sum.total ? Math.round(sum.onTime * 100 / sum.total) : null,
       videos: videos(data, a, end), growth: g, topDay: topDay, bestMonth: bestM >= 0 ? { m: bestM + 1, n: sum.months[bestM] } : null,
@@ -347,12 +347,22 @@
     var bars = '<ul class="ya-l">' + A.list.map(function (a) { return '<li' + (top && a.name === top.name ? ' class="is-top"' : low && a.name === low.name ? ' class="is-low"' : '') + '><span>' + esc(a.name) + '</span><i><em style="width:' + Math.max(4, Math.min(100, a.rate)) + '%"></em></i><b class="num">' + a.rate + '%</b></li>'; }).join('') + '</ul>';
     return card('yeAB', '🧭 강점과 보완', out + '<p class="ya-k ya-k--all">영역별 정답률</p>' + bars);
   }
-  /* ⑩ 마지막 장면 */
+  /* ⑩ 마지막 장면 — 20261218b: M.now 'now' 지금 수강 중 · 'gone' 그만둔 학생(예전 문구) · '' 모름(중립) */
   function endHtml(M, base) {
-    var nm = M.name, P = M.parent;
-    var t = P ? '멈춘 자리에서 다시 출발하면 됩니다.' : '멈춘 자리에서 다시 출발하면 돼.';
-    var s = P ? (nm ? esc(nm) + ' 학생이 쌓은 ' : '한 해 동안 쌓은 ') + (M.any ? M.sum.total + '일의 ' : '') + '기록은 그대로 남아 있습니다. 다음 걸음도 함께 응원하겠습니다.'
-      : (M.any ? M.sum.total + '일 동안 쌓은 힘은 그대로 남아 있어. ' : '') + (nm ? esc(nm) + ', ' : '') + '다음 1km도 같이 달리자!';
+    var nm = M.name, P = M.parent, n = M.any ? M.sum.total : 0, ny = (+M.year || 0) + 1, t, s;
+    if (M.now === 'now') {
+      t = P ? '지금처럼 꾸준히 달리면 됩니다.' : '지금처럼 쭉 달리면 돼.';
+      s = P ? (nm ? esc(nm) + ' 학생이 ' : '') + (n ? n + '일 동안 쌓은 힘으로 ' : '') + ny + '년에도 함께 달리겠습니다.'
+        : (n ? n + '일 동안 쌓은 힘으로, ' : '') + (nm ? esc(nm) + ', ' : '') + ny + '년도 같이 달리자!';
+    } else if (M.now === 'gone') {
+      t = P ? '멈춘 자리에서 다시 출발하면 됩니다.' : '멈춘 자리에서 다시 출발하면 돼.';
+      s = P ? (nm ? esc(nm) + ' 학생이 쌓은 ' : '한 해 동안 쌓은 ') + (n ? n + '일의 ' : '') + '기록은 그대로 남아 있습니다. 다음 걸음도 함께 응원하겠습니다.'
+        : (n ? n + '일 동안 쌓은 힘은 그대로 남아 있어. ' : '') + (nm ? esc(nm) + ', ' : '') + '다음 1km도 같이 달리자!';
+    } else {
+      t = P ? '올해도 정말 잘 달렸습니다.' : '올해도 정말 잘 달렸어.';
+      s = P ? (nm ? esc(nm) + ' 학생이 ' : '') + (n ? n + '일 동안 ' : '한 해 동안 ') + '쌓은 힘은 그대로 남아 있습니다.'
+        : (n ? n + '일 동안 ' : '한 해 동안 ') + '쌓은 힘은 그대로 남아 있어.';
+    }
     return '<section class="yv-end" id="yeEnd"><div class="yv-end__m"><img src="' + esc(base + 'maratoni.png') + '" alt="마라토니" width="56" height="56"><img src="' + esc(base + 'marabugi.png') + '" alt="마라부기" width="56" height="56"></div>' +
       '<p class="yv-end__t">' + t + '</p><p class="yv-end__s">' + s + '</p></section>';
   }

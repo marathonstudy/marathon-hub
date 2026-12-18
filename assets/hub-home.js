@@ -498,7 +498,8 @@
         try {
           if (global.FinishHub && H.data) FinishHub.mount(null, null, H);        /* 완주증 목록만(홈 칸 없음) — 명예의 전당에서 [n월 완주증] */
           var stY = H.ctx.student || {};
-          var M = YV.model(H.data || {}, { year: yi.y, today: H.ctx.today, name: stY.name || '', parent: isParent(), badges: H.badges, level: H.data && H.g ? H.g.level : null });
+          var M = YV.model(H.data || {}, { year: yi.y, today: H.ctx.today, name: stY.name || '', parent: isParent(), badges: H.badges, level: H.data && H.g ? H.g.level : null,
+                                          now: H.ctx.yearNow ? H.ctx.yearNow(H.data) : '' });   /* 20261218b — 마지막 장면 문구 */
           yp = YV.parts(M, { key: H.ctx.code + '|' + yi.y, base: H.ctx.base || '../assets/chars/', data: H.data || {} });
         } catch (e) { yp = null; }
       }
