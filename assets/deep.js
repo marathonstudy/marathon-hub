@@ -1,8 +1,8 @@
 /* ============================================================
-   deep.js — 러닝노트 「📊 정밀 분석」 (20261219k · 확정 시안 analysis-proto.html 의 순서 · 문구 · 색 · 움직임)
+   deep.js — 러닝노트 「📊 정밀 분석」 (20261219k · 20261219l 고침 · 확정 시안 analysis-proto.html 의 순서 · 문구 · 색 · 움직임)
    데이터
      과제 기록 — 러닝노트가 이미 받는 앱 기록(hub_app_record · 지난 반 old 포함 · appData)
-     사진 · 순간 포착 · 전체 속 위치 — hub_deep(migration-180) · 사진 주소는 함수 sub-view { action: 'deep' } 로 보이는 것만
+     사진 · 순간 포착 — hub_deep_photos · 전체 속 위치 — hub_deep_peer(미리 세어 둔 표 · migration-181) · 사진 주소는 함수 sub-view { action: 'deep' } 로 보이는 것만
    숫자 하나로 통일 — 「과제 낸 날」 = 올해 1월 1일 ~ 오늘 · 평일(월 ~ 금) · 앱 달력에서 정시 또는 늦게 낸 날
      (YearSum.compute · NoteStats 와 같은 셈 · 서버 _deep_stat 도 같은 셈) → 제목 · 카드 · 달력 · 레이스 · 순위 모두 이 값
    학생 화면에는 빼곡함 · 점수 · AI 같은 말을 쓰지 않는다 · 기록이 모자라면 칸을 숨긴다(가짜 숫자 없음)
@@ -14,35 +14,47 @@
   var QL = ['1~3월', '4~6월', '7~9월', '10~12월'];
   var BAN = /빼곡|점수|\bAI\b|인공지능/;
 
-  /* ---------- 가이드북 처방 묶음 (국어 마라톤 학습법 가이드북 · 확정 시안 문구) ----------
-     [제목, 설명, 8주 일정 머리, 8주 일정 한 줄] */
+  /* ---------- 가이드북 처방 묶음 (20261219l) ----------
+     근거: 「2026 국어 마라톤 학습법 가이드북」 8장 독서 영역별 접근 · 7장 문학 표 · 2장 3단 오답정리 / 지문 장악 · 5장 어휘
+           (확정 시안 · 약점 챌린지 갈래 설명 8종 문구)
+     영역마다 t = 처방 제목 뒷부분 · rx 첫째 = 그 영역 고유 읽기 방법 · 둘째 · 셋째 = 지문 장악 · 어휘 · 3단 오답정리 중 그 영역에 맞는 것
+     한 줄 = [제목, 설명, 8주 일정 머리, 8주 일정 한 줄] */
+  var R_DOUBT = ['맞았어도 고민한 선지는 3단 오답정리', '「나는 왜 이 선지를 골랐지?」(1단계) → 정답의 근거 문장(2단계) → 앞으로의 판단 기준(3단계)을 적어 애매함을 없앱니다.', '3단 오답정리', '고민한 선지까지 3단계로'];
   var R_TERM = ['모르는 개념어는 지문 위에 바로 적기', '뜻을 정확히 설명할 수 없으면 「모르는 단어」로 처리하고, 사전 뜻을 지문 위에 적은 뒤 그 문장을 다시 읽습니다.', '개념어', '모르는 개념어 뜻을 지문 위에'];
-  var R_PARA = ['문단마다 한 줄 요약 + 역할 적기', '정의 · 원리 제시 · 과정 설명 · 비교 · 예시 · 반박 · 결론처럼 문단이 하는 일을 함께 적습니다.', '문단 역할', '문단마다 요약과 역할 적기'];
-  var R_CORE = ['마지막에 전체 중심을 한 줄로', '지문 장악 끝에 글 전체가 말하려는 것을 한 줄로 정리합니다. 목적은 지문이 어떤 구조로 전개됐는지 남기는 것입니다.', '전체 중심', '지문 끝에 중심 한 줄'];
-  var R_DOUBT = ['맞았어도 고민한 선지는 오답정리', '왜 그 선지를 버렸는지, 결정적 근거가 무엇이었는지 적어 애매함을 없앱니다.', '애매함 없애기', '맞았어도 고민한 선지 오답정리'];
-  var R_SCENE = ['장면 단위로 나누고 장면마다 이름 붙이기', '줄거리를 길게 쓰지 않고 「주인공이 ○○와 갈등을 겪는 장면」처럼 이름을 붙입니다.', '장면 나누기', '장면에 이름 붙이기'];
-  var R_MIND = ['장면마다 인물 심리 변화를 함께 적기', '인물의 판단과 변화가 선지 근거로 이어집니다.', '인물 심리', '장면마다 심리 변화 적기'];
-  var R_POEM = ['화자의 상황과 반응을 두 축으로', '객관적 사실(상황)과 주관적 정서(반응)를 나눠 적습니다.', '상황 → 반응', '화자의 상황과 정서 나누기'];
-  var R_WORD = ['모르는 시어는 지문 위에 바로 적기', '뜻을 정확히 설명할 수 없으면 사전 뜻을 시어 위에 적고 그 행을 다시 읽습니다.', '시어', '모르는 시어 뜻을 지문 위에'];
+  var R_CORE = ['문단마다 한 줄 요약 + 역할, 마지막에 중심 한 줄', '정의 · 원리 제시 · 비교 · 예시 · 반박 · 결론 중 문단의 역할을 적고, 지문 전체의 중심을 한 줄로 정리합니다.', '문단 역할', '문단 요약 + 역할 · 중심 한 줄'];
+  var R_SITU = ['「상황 → 반응」 한 줄로 지문 장악', '화자나 대상이 처한 상황과 그 속의 정서 · 태도를 한 줄로 정리합니다.', '한 줄 정리', '「상황 → 반응」 한 줄'];
   var RX = {
-    '사회': { why: '사회문화에는 법 · 경제 지문이 섞여 있는데, 두 글은 정보가 짜이는 방식이 달라 같은 방식으로 읽으면 근거를 놓치기 쉽습니다.',
-      rx: [['법 지문은 원칙과 예외를 나눠 읽기', '지문 장악할 때 「원칙」과 「예외」를 따로 표시합니다. 정보가 원칙-예외 구조로 나오는 경우가 많기 때문입니다.', '법 지문', '원칙과 예외를 나눠 지문 장악'],
-           ['경제 지문은 이론과 실제를 두 층위로', '이론 설명과 실제 상황을 나눠 적으면 선지가 어느 층위를 묻는지 바로 보입니다.', '경제 지문', '이론과 실제 두 층위로 정리'], R_TERM] },
-    '인문': { why: '인문예술 지문은 개념과 관점이 이어지며 전개되어, 문단마다 역할을 놓치면 글 전체의 흐름을 잃기 쉽습니다.', rx: [R_PARA, R_CORE, R_TERM] },
-    '과학기술': { why: '과학기술 지문은 원리와 과정이 단계별로 이어져, 한 단계를 놓치면 뒤의 설명과 선지가 함께 흔들립니다.',
-      rx: [['과정은 화살표와 구조도로', '원리 · 과정 설명 문단은 글 대신 화살표 · 구조도로 순서를 남깁니다. 글 · 그림 · 구조도 모두 좋습니다.', '과정 정리', '원리와 과정을 구조도로'], R_PARA, R_TERM] },
-    '주제통합': { why: '주제통합 지문은 두 글의 관점을 비교해야 해서, 글마다 중심을 따로 잡지 않으면 선지에서 섞이기 쉽습니다.',
-      rx: [['(가) · (나) 글마다 중심을 한 줄씩', '두 글을 따로 장악한 뒤 공통점과 차이점을 한 줄로 비교합니다.', '두 글 비교', '글마다 중심 · 공통점 · 차이점'], R_PARA, R_DOUBT] },
-    '현대소설': { why: '현대소설은 인물의 심리를 직접 말해 주지 않고 행동과 말로 보여 주는 간접 제시가 많아, 심리를 추론하는 단계에서 흔들리기 쉽습니다.', rx: [R_SCENE, R_MIND, R_DOUBT] },
-    '고전소설': { why: '고전소설은 장면이 빠르게 바뀌고 인물이 많아, 장면을 나누지 않으면 누가 무엇을 했는지 놓치기 쉽습니다.', rx: [R_SCENE, R_MIND, R_DOUBT] },
-    '극': { why: '극은 대사와 지시문으로만 장면이 전개되어, 장면과 인물의 마음을 나눠 잡지 않으면 갈등의 흐름을 놓치기 쉽습니다.', rx: [R_SCENE, R_MIND, R_DOUBT] },
-    '현대시': { why: '시는 화자의 정서를 직접 말하지 않는 경우가 많아, 상황과 정서를 나누지 않으면 선지의 근거를 찾기 어렵습니다.', rx: [R_POEM, R_WORD, R_DOUBT] },
-    '고전시가': { why: '고전시가는 낯선 시어가 많고 화자의 처지가 짧게 드러나, 상황과 정서를 나누지 않으면 해석이 흔들립니다.', rx: [R_POEM, R_WORD, R_DOUBT] },
-    '수필': { why: '수필은 글쓴이의 경험과 깨달음이 섞여 나와, 둘을 나누지 않으면 중심 생각을 놓치기 쉽습니다.',
-      rx: [['경험과 깨달음을 나눠 적기', '상황(경험)과 반응(생각)을 두 축으로 정리합니다.', '경험 → 깨달음', '경험과 생각을 나눠 적기'], R_CORE, R_DOUBT] }
+    '인문': { t: '나만의 말로 바꿔 읽기부터', why: '인문예술 지문은 개념 사이의 관계처럼 추상적인 내용을 다뤄, 개념이 머릿속에 그려지지 않으면 문단이 넘어갈수록 흐름을 놓치기 쉽습니다.',
+      rx: [['추상 개념은 나만의 말로 바꿔 읽기', '「그러니까 쉽게 말하면 ~라는 거네」처럼 한 번 바꿔 봅니다. 두 사람 이상의 관점이 나오면 공통점과 차이점을 나눠 둡니다.', '나만의 말', '추상 개념을 쉬운 말로 바꾸기'], R_CORE, R_DOUBT] },
+    '사회': { t: '원칙 · 예외와 이론 · 실제를 나눠 읽기부터', why: '사회문화에는 법 · 경제 지문이 섞여 있는데, 법은 원칙-예외 구조로, 경제는 이론과 실제 두 층위로 정보가 짜여 같은 방식으로 읽으면 근거를 놓치기 쉽습니다.',
+      rx: [['법은 원칙 · 예외, 경제는 이론 · 실제로 나눠 읽기', '「원칙적으로 ~, 다만 ~」 자리에 표시하고, 경제 지문은 지금 문장이 이론 설명인지 실제 상황인지 구분하며 읽습니다.', '원칙 · 예외', '원칙과 예외 · 이론과 실제 표시'],
+           ['「요건 → 효과」 · 「↑ ↓」 화살표로 지문 장악', '법은 조건과 결과를, 경제는 변수 사이의 관계를 화살표나 표로 정리하고 마지막에 중심을 한 줄로 적습니다.', '화살표 정리', '요건 → 효과 · 변수 ↑ ↓'],
+           ['낯선 법률 · 경제 용어는 지문 위에 바로 적기', '비슷해 보이는 용어를 섞지 않도록 뜻을 지문 위에 적은 뒤 그 문장을 다시 읽습니다.', '용어', '낯선 용어 뜻을 지문 위에']] },
+    '과학기술': { t: '과정마다 목적 확인부터', why: '과학기술 지문은 원리와 작동 과정을 길게 설명해, 지금 읽는 부분이 전체 과정의 어디쯤인지 놓치면 뒤의 설명과 선지가 함께 흔들립니다.',
+      rx: [['과정마다 「이 단계는 무엇을 위한 거지?」 확인하기', '단계에 번호를 붙여 순서를 표시하고, 단계마다 목적을 확인하며 읽습니다.', '과정의 목적', '단계마다 목적 확인 · 번호'],
+           ['과정은 순서도(①→②→③)로 지문 장악', '문단마다 한 줄 요약 + 역할을 적고, 과정은 그림이나 순서도로 정리합니다.', '순서도', '과정을 순서도로 정리'], R_DOUBT] },
+    '주제통합': { t: '글마다 중심부터', why: '주제통합 지문은 두 글의 관점을 비교해야 해서, 글마다 중심을 따로 잡지 않으면 선지에서 섞이기 쉽습니다.',
+      rx: [['(가) · (나) 글마다 중심을 한 줄씩', '두 글을 따로 장악한 뒤 공통점과 차이점을 한 줄로 비교합니다.', '두 글 비교', '글마다 중심 · 공통점 · 차이점'], R_CORE, R_DOUBT] },
+    '현대소설': { t: '장면과 심리로', why: '현대소설은 인물의 심리를 직접 말해 주기보다 행동과 말로 보여 주는 간접 제시가 많아, 심리를 추론하는 단계에서 흔들리기 쉽습니다.',
+      rx: [['행동과 말 뒤에 숨은 심리 추론하기', '「이 행동은 어떤 마음에서 나온 거지?」를 묻고, 시대적 배경을 떠올리며 주인공의 심리에 공감합니다.', '심리 추론', '행동 · 말 뒤의 심리 적기'],
+           ['장면마다 이름 붙이고 심리 변화 적기', '줄거리를 길게 쓰지 않고 「주인공이 ○○와 갈등을 겪는 장면」처럼 이름을 붙이고, 장면마다 심리 변화를 함께 적습니다.', '장면 나누기', '장면 이름 + 심리 변화'], R_DOUBT] },
+    '고전소설': { t: '인물 관계로', why: '고전소설은 인물이 많이 나오고 장면이 빠르게 바뀌어, 누가 누구의 편인지 관계를 놓치면 사건의 전모와 교훈을 잡기 어렵습니다.',
+      rx: [['누가 누구의 편인지 인물 관계 정리하기', '편과 갈등을 나눠 읽고, 사건의 전모와 전달하려는 교훈(권선징악 · 효 · 충)을 잡습니다.', '인물 관계', '편 · 갈등으로 관계 정리'],
+           ['장면 이름 + 인물 관계도로 지문 장악', '장면마다 이름을 붙이고, 인물 관계도를 간단히 그려 둡니다.', '관계도', '장면 이름 + 관계도'], R_DOUBT] },
+    '현대시': { t: '상황 → 반응으로', why: '현대시는 화자가 처한 상황과 그 속의 정서를 다양한 표현으로 드러내, 상황과 정서를 나누지 않으면 선지의 근거를 찾기 어렵습니다.',
+      rx: [['화자의 상황과 반응(정서)을 나눠 잡기', '상황은 화자나 대상이 처한 객관적인 상태(예: 이별), 반응은 그 속의 정서와 태도(예: 그리움)입니다. 표현마다 어떤 정서를 드러내는지 연결합니다.', '상황 → 반응', '상황과 정서 나눠 잡기'],
+           R_SITU, ['뜻을 설명할 수 없는 시어 · 개념어는 지문 위에', '고즈넉하다 · 관조하다 · 달관하다처럼 뜻을 설명할 수 없는 말은 지문 위에 바로 적어 둡니다.', '시어 · 개념어', '모르는 시어 뜻 적기']] },
+    '고전시가': { t: '대주제부터 잡고', why: '고전시가는 옛말과 한자어가 많아 낯설지만 주제가 풍류 · 한 · 기행 · 교훈으로 한정되어, 대주제를 먼저 잡지 않으면 해석이 흔들립니다.',
+      rx: [['첫 몇 줄에서 대주제(풍류 · 한 · 기행 · 교훈) 정하기', '대주제를 먼저 정하고, 모르는 구절은 그 대주제에 맞춰 뜻을 짐작하며 읽습니다.', '대주제', '풍류 · 한 · 기행 · 교훈 먼저'],
+           R_SITU, ['옛말 · 한자어는 뜻을 지문 위에 바로 적기', '모르는 옛말 · 한자어는 뜻을 지문 위에 적은 뒤 그 구절을 다시 읽습니다.', '옛말 · 한자어', '옛말 뜻을 지문 위에']] },
+    '수필': { t: '경험과 깨달음으로', why: '수필은 글쓴이의 경험과 깨달음이 섞여 나와, 둘을 나누지 않으면 중심 생각을 놓치기 쉽습니다.',
+      rx: [['경험과 깨달음을 나눠 적기', '상황(경험)과 반응(생각)을 두 축으로 정리합니다.', '경험 → 깨달음', '경험과 생각을 나눠 적기'], R_SITU, R_DOUBT] },
+    '극': { t: '장면과 심리로', why: '극은 대사와 지시문으로만 장면이 전개되어, 장면과 인물의 마음을 나눠 잡지 않으면 갈등의 흐름을 놓치기 쉽습니다.',
+      rx: [['대사 · 지시문 뒤에 숨은 심리 추론하기', '「이 말은 어떤 마음에서 나온 거지?」를 묻고, 지시문의 행동과 함께 읽습니다.', '심리 추론', '대사 · 지시문 뒤의 심리'],
+           ['장면마다 이름 붙이고 갈등 적기', '장면마다 「○○와 ○○가 갈등하는 장면」처럼 이름을 붙이고 인물의 마음 변화를 함께 적습니다.', '장면 나누기', '장면 이름 + 갈등'], R_DOUBT] }
   };
-  var RX_READ = { why: '독서 지문은 문단마다 하는 일이 달라, 역할을 놓치면 글 전체의 구조를 잃기 쉽습니다.', rx: [R_PARA, R_CORE, R_TERM] };
-  var RX_LIT = { why: '문학은 정서와 심리를 직접 말해 주지 않는 경우가 많아, 장면과 상황을 나눠 잡지 않으면 근거를 놓치기 쉽습니다.', rx: [R_SCENE, R_MIND, R_DOUBT] };
+  var RX_READ = { t: '문단 역할부터', why: '독서 지문은 문단마다 하는 일이 달라, 역할을 놓치면 글 전체의 구조를 잃기 쉽습니다.', rx: [R_CORE, R_TERM, R_DOUBT] };
+  var RX_LIT = { t: '장면과 정서로', why: '문학은 정서와 심리를 직접 말해 주지 않는 경우가 많아, 장면과 상황을 나눠 잡지 않으면 근거를 놓치기 쉽습니다.', rx: [RX['현대소설'].rx[1], R_SITU, R_DOUBT] };
   var ROUTINE = [['스톱워치는 켜되 제한 시간은 두지 않기', '시간은 빨리 풀려고가 아니라 몰입하려고 잽니다.'],
                  ['채점 직후 3단 오답정리 → 지문 장악 → 코칭 영상', '영상은 필기하지 말고 내 생각과 쌤 생각의 차이를 비교하며 봅니다.'],
                  ['필기노트 5~10분 복습', '필기노트는 내게 부족한 부분만 과제에 옮겨 적습니다.']];
@@ -134,9 +146,20 @@
       voc.push({ date: d, c: c, t: t });
     });
     voc.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : 0; });
-    M.voc = voc;
+    /* 20261219l — 어휘 테스트 = 가장 흔한 문항 수(보통 30)인 것만 · 평일 과제 안의 짧은 어휘 칸(4문항 등)은 섞지 않음 */
     var tc = {}; voc.forEach(function (v) { tc[v.t] = (tc[v.t] || 0) + 1; });
-    M.vocT = +Object.keys(tc).sort(function (p, q) { return tc[q] - tc[p]; })[0] || 0;
+    M.vocT = +Object.keys(tc).sort(function (p, q) { return tc[q] - tc[p] || q - p; })[0] || 0;
+    M.voc = M.vocT >= 10 ? voc.filter(function (v) { return v.t === M.vocT; }) : [];
+    /* 첫 석 달 · 최근 석 달 평균(맞힌 개수) — 제목 · 그래프 옆 숫자 · 전체 스탯 「어휘」가 모두 이 값 */
+    if (M.voc.length) {
+      var avgC = function (a) { return a.length ? r1(a.reduce(function (s, v) { return s + v.c; }, 0) / a.length) : null; };
+      var f0 = M.voc[0].date, fEnd = addMonths(f0.slice(0, 8) + '01', 3), rFrom = addMonths(end.slice(0, 8) + '01', -2);
+      M.vocA = avgC(M.voc.filter(function (v) { return v.date < fEnd; }));
+      M.vocR = avgC(M.voc.filter(function (v) { return v.date >= rFrom; }));
+      M.vocRN = M.voc.filter(function (v) { return v.date >= rFrom; }).length;
+      M.vocSame = fEnd > rFrom;                                  /* 기록이 석 달 남짓이면 처음 · 최근이 겹침 */
+      M.vocRate = M.vocR == null ? null : r1(100 * M.vocR / M.vocT);
+    }
     /* 영역 — 석 달(분기)마다 · 달마다 */
     var qOf = function (d) { return Math.floor((+d.slice(5, 7) - 1) / 3); };
     var qEnd = qOf(end), R = -1;
@@ -154,12 +177,14 @@
     });
     var cur = function (x) { return R >= 0 ? x.q[R] : { n: 0, v: null }; };
     var prev = function (x) { return R > 0 ? x.q[R - 1] : { n: 0, v: null }; };
-    M.cards = M.areas.filter(function (x) { return cur(x).v != null; }).map(function (x) {
+    /* 20261219l — 비교 기준 하나: 최근 석 달 지문 3개 이상인 영역만(영역 지도 · 처방 「N개 영역 중」 같은 수) · 모자란 영역은 M.out 에 이름만 */
+    M.out = M.areas.filter(function (x) { return R >= 0 && cur(x).n > 0 && cur(x).n < 3; }).map(function (x) { return x.a; });
+    M.cards = M.areas.filter(function (x) { return cur(x).n >= 3 && cur(x).v != null; }).map(function (x) {
       var c = cur(x).v, p = prev(x).v, dl = p == null ? null : c - p;
       return { a: x.a, k: x.k, v: c, n: cur(x).n, p: p, d: dl, dn: dl != null && dl <= -5, up: dl != null && dl >= 5, area: x };
     }).sort(function (p, q) { return q.v - p.v || q.n - p.n; });
     /* 처방 고르기 — 가장 낮은 영역 · 가장 많이 내려간 영역(없으면 두 번째로 낮은) · 최강점 1개 */
-    var el = M.cards.filter(function (c) { return c.n >= 3; });
+    var el = M.cards;
     var low = el.slice().sort(function (p, q) { return p.v - q.v || q.n - p.n; })[0] || null;
     var rest = el.filter(function (c) { return c !== low; });
     var drops = rest.filter(function (c) { return c.p != null && c.area.q[R - 1].n >= 3 && c.d <= -5; }).sort(function (p, q) { return p.d - q.d; });
@@ -190,7 +215,7 @@
     var dx = kind === 'drop'
       ? QL[R - 1] + ' ' + c.p + '%에서 ' + QL[R] + ' ' + c.v + '%로 내려왔습니다(지문 ' + c.n + '개' + (c.n < 8 ? '라 한두 지문의 영향일 수 있습니다' : '') + '). '
       : (c.p != null && c.p - c.v >= 3 ? QL[R - 1] + ' ' + c.p + '%에서 ' : '') + QL[R] + ' ' + c.v + '%로 ' + (cnt > 1 ? cnt + '개 영역 중 ' + (kind === 'low' ? '가장' : '두 번째로') + ' 낮습니다' : '정답률이 아직 높지 않습니다') + '(지문 ' + c.n + '개). ';
-    return { kind: kind, k: c.k, t: c.a + josa(c.a, '은', '는') + ' ' + (kind === 'drop' ? '다시 끌어올리기' : '영역별 읽기 기준부터'),
+    return { kind: kind, k: c.k, t: c.a + josa(c.a, '은', '는') + ' ' + B.t,
              ev: c.v, evu: '%', evs: kind === 'drop' ? QL[R - 1] + ' ' + c.p + '% → ' + QL[R] : QL[R] + ' 정답률' + (cnt > 1 ? ' · ' + cnt + '개 영역 중 ' + (kind === 'low' ? '가장' : '두 번째로') + ' 낮음' : ''),
              sp: { v: qs, l: ql, t: t, u: '%' }, dx: dx + B.why, rx: B.rx, g: { cur: c.v, tgt: t, u: '%', lo: Math.max(0, Math.min(c.v, t) - 20), hi: 100 }, wk: B.rx };
   }
@@ -218,9 +243,10 @@
     var A = M.rx.filter(function (r) { return r.wk; }), a = A[0] ? A[0].wk : null, b = A[1] ? A[1].wk : null;
     if (!a) return null;
     var w = function (x) { return [x[2], x[3]]; };
-    var used = [a[0], a[1], b ? b[0] : a[2], b ? b[1] : R_DOUBT];
-    var six = used.indexOf(R_DOUBT) < 0 ? R_DOUBT : used.indexOf(R_TERM) < 0 ? R_TERM : R_CORE;
-    var L = [w(used[0]), w(used[1]), w(used[2]), ['중간 점검', '러닝노트 영역별 정답률 확인', 1], w(used[3]), w(six), ['실전 점검', '주 1회 모의고사로 기준 확인'], ['결과 확인', '다음 정밀 분석에서 목표 달성 비교', 1]];
+    /* 고를 차례 — 처방 1 의 1 · 2 → 처방 2 의 1 · 2 → 남은 것 · 3단 오답정리 · 개념어 · 문단 역할 (8주 일정 머리가 겹치지 않게) */
+    var pool = [a[0], a[1], b ? b[0] : a[2], b ? b[1] : null, a[2], b ? b[2] : null, R_DOUBT, R_TERM, R_CORE].filter(Boolean), used = [], heads = {};
+    pool.forEach(function (x) { if (used.length < 5 && !heads[x[2]]) { heads[x[2]] = 1; used.push(x); } });
+    var L = [w(used[0]), w(used[1]), w(used[2]), ['중간 점검', '러닝노트 영역별 정답률 확인', 1], w(used[3]), w(used[4]), ['실전 점검', '주 1회 모의고사로 기준 확인'], ['결과 확인', '다음 정밀 분석에서 목표 달성 비교', 1]];
     return L.map(function (x, i) { return [(i + 1) + '주', x[0], x[1], x[2]]; });
   }
   /* 전체 속 위치 — 다른 학생 숫자(내림차순 · 나 빼고) + 내 숫자 */
@@ -365,14 +391,15 @@
     var who = (name ? name + ' ' : '') + '학습자님', h = '';
     /* 어휘 */
     if (M.voc.length >= 4) {
-      var V = M.voc, T = M.vocT || V[0].t, f = V.filter(function (v) { return v.date.slice(0, 7) === V[0].date.slice(0, 7); }), l = V.filter(function (v) { return v.date.slice(0, 7) === V[V.length - 1].date.slice(0, 7); });
-      var av = function (a) { return r1(a.reduce(function (s, v) { return s + v.c; }, 0) / a.length); }, a0 = av(f), a1 = av(l), same = f === l || V[0].date.slice(0, 7) === V[V.length - 1].date.slice(0, 7);
+      var V = M.voc, T = M.vocT, a0 = M.vocA, a1 = M.vocR, same = M.vocSame || a0 == null;
       var mx = V.reduce(function (s, v) { return Math.max(s, v.c); }, 0);
       var verb = a1 - a0 >= 1 ? '늘었습니다' : a0 - a1 >= 1 ? '줄었습니다' : '비슷하게 유지됐습니다';
+      /* 20261219l — 제목 · 숫자 · 전체 스탯 「어휘」 모두 같은 값(첫 석 달 · 최근 석 달 평균 맞힌 개수) */
       h += '<section class="sec fx" data-z="voc"><div class="w"><div class="lab">어휘력</div><h2>' + (same ? '어휘 테스트에서 ' + T + '문항 중 평균 ' + a1 + '개를 맞혔습니다' : '어휘 정답은 ' + T + '문항 중 평균 ' + a0 + '개에서 ' + a1 + '개로 ' + verb) + '</h2>' +
-        '<p class="d">' + esc(who) + josa('님', '이', '가') + ' 올해 치른 어휘 테스트 ' + V.length + '회의 맞힌 개수입니다. 점 하나가 한 번의 테스트입니다.</p>' +
+        '<p class="d">' + esc(who) + josa('님', '이', '가') + ' 올해 치른 어휘 테스트 ' + V.length + '회의 맞힌 개수입니다. 점 하나가 한 번의 테스트입니다.' + (same ? '' : ' 처음 석 달 평균과 최근 석 달 평균을 비교했습니다.') + '</p>' +
         '<div class="grid2"><div class="chart" id="cVoc"><svg id="vocSvg" role="img" aria-label="어휘 테스트 맞힌 개수 추이"></svg><div class="tip"></div></div><div>' +
-        (same ? '' : '<div class="fact"><b class="num">' + a0 + ' → ' + a1 + '</b><span>' + (+V[0].date.slice(5, 7)) + '월 평균 → ' + (+V[V.length - 1].date.slice(5, 7)) + '월 평균 (' + T + '문항 중)</span></div>') +
+        (same ? '' : '<div class="fact"><b class="num">' + a0 + ' → ' + a1 + '</b><span>처음 석 달 평균 → 최근 석 달 평균 (' + T + '문항 중)</span></div>') +
+        '<div class="fact"><b class="num">' + M.vocRate + '%</b><span>최근 석 달 정답률 (평균 ' + a1 + '개 ÷ ' + T + '문항)</span></div>' +
         '<div class="fact"><b class="num">' + mx + '개</b><span>올해 가장 많이 맞힌 개수 (' + T + '문항 중)</span></div></div></div></div></section>';
     }
     /* 정답률 흐름 */
@@ -390,7 +417,7 @@
       var R = M.R, hi = M.cards.filter(function (c) { return c.v >= 85; }).map(function (c) { return c.a; }), lo = M.cards[M.cards.length - 1];
       var h2 = '최근 석 달(' + QL[R] + '), ' + (hi.length ? hi.slice(0, 2).join('·') + josa(hi.slice(0, 2).join('·'), '은', '는') + ' 85% 이상, ' : M.cards[0].a + josa(M.cards[0].a, '은', '는') + ' ' + M.cards[0].v + '%, ') + lo.a + josa(lo.a, '은', '는') + ' ' + lo.v + '%입니다';
       h += '<section class="sec fx" data-z="area"><div class="w"><div class="lab">가장 큰 발견 · 영역 지도</div><h2>' + esc(h2) + '</h2>' +
-        '<p class="d">' + M.cards.length + '개 영역의 정답률을 석 달 단위 그래프로 나란히 놓았습니다. 한 점에 지문이 몇 개뿐이면 점 하나는 흔들릴 수 있으니, 선이 이어지는 방향을 봐 주세요.</p>' +
+        '<p class="d">' + M.cards.length + '개 영역의 정답률을 석 달 단위 그래프로 나란히 놓았습니다.' + (M.out.length ? ' ' + M.out.join(' · ') + josa(M.out[M.out.length - 1], '은', '는') + ' 최근 석 달 지문이 3개 미만이라 비교에서 뺐습니다.' : '') + ' 한 점에 지문이 몇 개뿐이면 점 하나는 흔들릴 수 있으니, 선이 이어지는 방향을 봐 주세요.</p>' +
         '<div class="rdw' + (M.cards.length >= 3 ? '' : ' solo') + '">' + (M.cards.length >= 3 ? '<div><svg id="radar" role="img" aria-label="영역별 정답률 레이더"></svg><div class="rleg"><i style="background:var(--grey);opacity:.6"></i>올해 평균 정답률 &nbsp; <i style="background:var(--pu)"></i>최근 석 달(' + QL[R] + ') 정답률</div></div>' : '') +
         '<div><h4 style="margin:0 0 12px;font-size:17px">전체 스탯</h4><div class="st" id="stats"></div></div></div>' +
         '<p class="amleg">영역마다 석 달 단위 정답률의 흐름입니다. 점선은 올해 전체 평균 ' + M.acc + '%. 최근 석 달 정답률이 높은 순서이고, 빨간색은 직전 석 달보다 5%p 이상 내려간 영역입니다. 카드를 누르면 달별 정답률이 아래에 펼쳐집니다.</p>' +
@@ -659,12 +686,13 @@
     if (!st) return;
     var ST = [['꾸준함', M.rate, '평일 과제 낸 비율']];
     if (M.total) ST.push(['정시', M.onTime, '정시 제출 비율']);
-    var V3 = M.voc.filter(function (v) { return v.date >= addMonths(M.end, -3); });
-    if (V3.length >= 2) { var vAvg = r1(V3.reduce(function (s2, v) { return s2 + v.c / v.t; }, 0) / V3.length * 100); ST.push(['어휘', vAvg, '최근 3개월 맞힌 비율']); }
+    /* 20261219l — 어휘 = 어휘 그래프와 같은 값(최근 석 달 평균 맞힌 개수 ÷ 문항 수) */
+    var vOn = M.voc.length >= 4 && M.vocRate != null;
+    if (vOn) ST.push(['어휘', M.vocRate, '최근 석 달 평균 ' + M.vocR + '개 / ' + M.vocT + '문항']);
     if (M.read != null) ST.push(['독서', M.read, '올해 정답률']);
     if (M.lit != null) ST.push(['문학', M.lit, '올해 정답률']);
     st.innerHTML = ST.map(function (x) { return '<div title="' + x[2] + '"><b>' + x[0] + '</b><i><em style="width:' + x[1] + '%"></em></i><span><span class="cu">' + x[1] + '</span>%</span></div>'; }).join('') +
-      '<p class="note" style="margin:4px 0 0">꾸준함 · 정시' + (V3.length >= 2 ? ' · 어휘' : '') + '는 100%에 가까울수록, 독서 · 문학은 정답률이 높을수록 좋습니다.</p>';
+      '<p class="note" style="margin:4px 0 0">꾸준함 · 정시' + (vOn ? ' · 어휘' : '') + '는 100%에 가까울수록, 독서 · 문학은 정답률이 높을수록 좋습니다.</p>';
   }
   function addMonths(d, n) { var x = new Date(d + 'T00:00:00Z'); x.setUTCMonth(x.getUTCMonth() + n); return x.toISOString().slice(0, 10); }
   function drill(k) {
@@ -876,6 +904,8 @@
   /* ============================================================
      열기 · 닫기
      ============================================================ */
+  var FAIL = { fail: 1 }, CALL_MS = 8000;
+  function LATER(what) { return '<section class="sec"><div class="w"><p class="empty dp-later">' + what + josa(what, '을', '를') + ' 지금 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p></div></section>'; }
   function open(o) {
     close(true);
     o = o || {};
@@ -897,22 +927,32 @@
     var x = root.querySelector('[data-dp-close]'); if (x) x.focus();
     var today = o.today || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), Y = +o.year || +today.slice(0, 4);
     var pd = Promise.resolve().then(function () { return o.data ? o.data() : null; }).catch(function () { return null; });
-    var pq = Promise.resolve().then(function () { return o.rpc ? o.rpc('hub_deep', { p_code: o.code, p_year: Y }) : null; }).catch(function () { return null; });
-    return Promise.all([pd, pq]).then(function (r) {
+    /* 20261219l — 사진 · 장면(hub_deep_photos)과 전체 속 위치(hub_deep_peer)를 따로 부름 · 하나가 실패해도 나머지는 그대로 · 실패 = FAIL(그 칸만 「잠시 뒤」) · null = 없음(숨김) */
+    var call = function (fn) {
+      if (!o.rpc) return Promise.resolve(null);
+      return new Promise(function (ok) {
+        var t = setTimeout(function () { ok(FAIL); }, CALL_MS);
+        Promise.resolve().then(function () { return o.rpc(fn, { p_code: o.code, p_year: Y }); })
+          .then(function (v) { clearTimeout(t); ok(v && typeof v === 'object' && v.ok === false ? FAIL : v); }, function () { clearTimeout(t); ok(FAIL); });
+      });
+    };
+    return Promise.all([pd, call('hub_deep_photos'), call('hub_deep_peer')]).then(function (r) {
       if (S !== my) return;
-      render(r[0], r[1], today, Y);
+      render(r[0], { ph: r[1], pr: r[2] }, today, Y);
     });
   }
   function render(data, deep, today, Y) {
     var M = compute(data, today, Y), name = S.o.name || '';
     S.M = M;
     if (!M.ok) { S.root.querySelector('.wait').textContent = '기록이 쌓이면 보여 드려요.'; return; }
-    deep = deep && deep.ok ? deep : null;
+    deep = deep || {};
+    var phFail = deep.ph === FAIL, prFail = deep.pr === FAIL, peer = deep.pr && deep.pr.ok ? deep.pr : null;
+    deep = deep.ph && deep.ph.ok ? deep.ph : null;
     var files = {};
     ((deep && deep.files) || []).forEach(function (f) { if (f && f.id != null && valid(f.day)) files[f.id] = f; });
     var pr = null;
-    if (deep && deep.peer && Array.isArray(deep.peer.days)) {
-      pr = { days: rank(M.total, deep.peer.days), streak: rank(M.streak, deep.peer.streak || []) };
+    if (peer && Array.isArray(peer.days)) {
+      pr = { days: rank(M.total, peer.days), streak: rank(M.streak, peer.streak || []) };
       if (pr.days.N < 20) pr = null;
     }
     S.D = { deep: deep || { files: [] }, files: files, pr: pr };
@@ -921,6 +961,8 @@
     $('dpMoments').innerHTML = momentsHtml(M, S.D, name);
     $('dpGal').innerHTML = galHtml(M, S.D);
     $('dpPeer').innerHTML = peerHtml(M, pr);
+    if (phFail) { $('dpMoments').innerHTML = LATER('필기 사진'); $('dpGal').innerHTML = ''; }
+    if (prFail) $('dpPeer').innerHTML = LATER('전체 속 위치');
     if (!M.base && !M.total) { var cb = $('dpCalBox'); if (cb) cb.remove(); }
     $('dpSecs').innerHTML = secsHtml(M, name);
     $('dpRx').innerHTML = rxHtml(M, name) || (M.monthsN < 2 && M.total ? '<div class="w"><p class="empty">다음 8주 처방은 두 달 이상 기록이 쌓이면 보여 드려요.</p></div>' : '');
