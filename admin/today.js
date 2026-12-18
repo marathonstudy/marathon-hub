@@ -468,16 +468,26 @@
     Promise.resolve(sb().rpc('app_sync_late')).then(function (r) { LATE.v = r && !r.error && r.data && typeof r.data === 'object' ? r.data : null; },
       function () { LATE.v = null; }).then(function () { LATE.busy = false; LATE.at = Date.now(); paintStamp(); });
   }
+  /* 최근 자동 복구 (20261218c · migration-169 app_sync_heal) — 「최근 자동 복구: HH:MM ○○」 · 24시간 안 · 한 일 코드만 글로 */
+  var HEAL_W = { cron: '예약 다시 켬', kick: '막힘 풀고 다시 받음', unmark: '', unlock: '', cap80: '80명씩 받기', cap40: '40명으로 되돌림',
+                 alert: '원장 알림', alert_ok: '해결 알림', hold: '알림 보류(밤)', hold_ok: '', nophone: '알림 번호 없음', cron_err: '예약 다시 켜기 실패', kick_err: '다시 부르기 실패' };
+  function healText(v) {
+    if (!v || !v.heal_at || !Array.isArray(v.heal) || !v.heal.length) return '';
+    var w = [];
+    v.heal.forEach(function (k) { var t = HEAL_W[k]; if (t && w.indexOf(t) < 0) w.push(t); });
+    return w.length ? '최근 자동 복구: ' + hhmm(v.heal_at) + ' ' + w.join(' · ') : '';
+  }
   function lateHtml() {
     var v = LATE.v;
     if (!v) return '';
     var lc = v.last_cron ? Date.parse(v.last_cron) : NaN, stop = v.job === false || (isFinite(lc) && Date.now() - lc > 30 * 60000);
-    var n = +v.late6 || 0;
-    if (!n && !stop) return '';
+    var n = +v.late6 || 0, ht = healText(v), ha = v.heal_at ? Date.parse(v.heal_at) : NaN;
+    if (!n && !stop) return ht && isFinite(ha) && Date.now() - ha < 2 * 3600000 ? '<span class="td-applate num" id="tdAppLate"> · <span id="tdAppHeal">' + esc(ht) + '</span></span>' : '';
     var tip = '지금 반 학생 ' + (+v.cur || 0) + '명 중 6시간 넘게 앱 기록이 갱신되지 않은 학생 ' + n + '명 (24시간 넘음 ' + (+v.late24 || 0) + '명)' +
               (v.last_cron ? ' · 마지막 자동 받기 ' + hhmm(v.last_cron) : '') + ' · 최근 1시간 자동 받기 ' + (+v.cron_1h || 0) + '번';
     return '<span class="td-applate num" id="tdAppLate" title="' + esc(tip) + '"> · ' +
-      (n ? '앱 기록 갱신 늦음 ' + n + '명' : '') + (stop ? (n ? ' · ' : '') + '자동 받기 멈춤' : '') + '</span>';
+      (n ? '앱 기록 갱신 늦음 ' + n + '명' : '') + (stop ? (n ? ' · ' : '') + '자동 받기 멈춤' : '') +
+      (ht ? ' · <span id="tdAppHeal">' + esc(ht) + '</span>' : '') + '</span>';
   }
 
   /* 반 카드 오른쪽 위 「과제 10:35 기준 · 새로고침」 */
