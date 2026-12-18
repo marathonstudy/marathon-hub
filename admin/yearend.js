@@ -866,7 +866,7 @@
     var sum = { total: x.total, streak: x.streak, strong: x.strong, weak: x.weak }, c = S.cfg || {};
     return targets(p).map(function (t) {
       if (S.ch === 'kt') return '— ' + (t === 'parent' ? '학부모' : '학생') + ' 알림톡 —\n' + Y.ktFill('y' + t.charAt(0) + '_' + caseOf(p), h.name, sum, S.year) + '\n\n[레포트 보기] 버튼';
-      return '— ' + (t === 'parent' ? '학부모' : '학생') + ' 문자 —\n' + Y.smsText(t, h.name, S.year, x.total + '일', Y.linkOf('(링크코드)', S.year, 'sms'), c.apply || '(신청 링크)', c.deadline || '(마감일)', c.optout || '(080)', c.smsTpl);
+      return '— ' + (t === 'parent' ? '학부모' : '학생') + ' 문자 —\n' + Y.smsText(t, h.name, S.year, x.total + '일', Y.linkOf('(링크코드)', S.year, 'sms'), c.apply || '(신청 링크)', c.deadline || '(마감일)', c.optout || '(080)', c.smsTpl, x.strong);   /* 20261218d — 강점 변수(서버와 같은 규칙) */
     }).join('\n\n');
   }
   function rowHtml(p) {
@@ -963,11 +963,15 @@
     var Y = YS(), c = S.cfg || {}, cur = c.smsTpl || {}, inn = S.smsTplIn || {};
     var box = function (k, label) {
       var v = inn[k] != null ? inn[k] : (cur[k] || Y.SMS_DEFAULT[k]), bad = !Y.smsOk(v);
+      var one = function (strong) { return Y.smsText(k, '가짜이름', S.year, 120, Y.linkOf('(링크코드)', S.year, 'sms'), c.apply || '(신청 링크)', c.deadline || '(마감일)', c.optout || '(080)', { student: k === 'student' ? v : '', parent: k === 'parent' ? v : '' }, strong); };
+      var hasSt = /\{강점(영역|정답률)\}/.test(v);       /* 20261218d — 강점 변수를 쓰면 미리보기 둘(강점 있음 · 없음) */
       return '<label class="ye-smst"><span>' + label + (bad ? ' <b class="orp-warn">(광고)로 시작하고 「무료수신거부 {수신거부}」가 있어야 해요</b>' : '') + '</span>' +
         '<textarea class="input" rows="7" data-ye-smst="' + k + '" aria-label="' + label + ' 문구">' + esc(v) + '</textarea></label>' +
-        '<pre class="orp-text" aria-label="' + label + ' 미리보기">' + esc(Y.smsText(k, '가짜이름', S.year, 120, Y.linkOf('(링크코드)', S.year, 'sms'), c.apply || '(신청 링크)', c.deadline || '(마감일)', c.optout || '(080)', { student: k === 'student' ? v : '', parent: k === 'parent' ? v : '' })) + '</pre>';
+        (hasSt ? '<p class="muted-note">강점 있음(예: 독서-인문 85%)</p>' : '') +
+        '<pre class="orp-text" aria-label="' + label + ' 미리보기">' + esc(one('독서-인문(정답률 85%)')) + '</pre>' +
+        (hasSt ? '<p class="muted-note">강점 없음 · 기타 · 정답률 ' + Y.SMS_STRONG_MIN + '% 미만 — 강점이 든 줄은 이 문장으로</p><pre class="orp-text" aria-label="' + label + ' 미리보기(강점 없음)">' + esc(one('')) + '</pre>' : '');
     };
-    return '<div class="ye-smstpl"><h3 class="orp-th">1월 신청 문자(광고) 문구</h3><p class="muted-note">변수 ' + Y.SMS_VARS.join(' ') + ' · 비우면 처음 문구 · 학생은 「이름 학습자님」, 학부모는 「이름 학생 학부모님,」</p>' +
+    return '<div class="ye-smstpl"><h3 class="orp-th">1월 신청 문자(광고) 문구</h3><p class="muted-note">변수 ' + Y.SMS_VARS.join(' ') + ' · {강점정답률}은 숫자만(「정답률 {강점정답률}%」처럼) · 강점이 없거나 기타 · ' + Y.SMS_STRONG_MIN + '% 미만이면 강점이 든 줄 전체를 「기록은 레포트에 그대로 남아 있습니다」 문장으로 · 비우면 처음 문구 · 학생은 「이름 학습자님」, 학부모는 「이름 학생 학부모님,」</p>' +
       (S.smsTplErr ? '<p class="orp-err">' + esc(S.smsTplErr) + '</p>' : '') + box('student', '학생 문자') + box('parent', '학부모 문자') +
       '<button type="button" class="btn btn--sm" data-ye-smstsave>문구 저장</button> <button type="button" class="btn btn--sm btn--ghost" data-ye-smstreset>처음 문구로</button></div>';
   }

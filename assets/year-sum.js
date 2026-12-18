@@ -191,12 +191,28 @@
     student: '(광고)[마라톤국어] 1월 윈터 마라톤 신청이 열렸습니다.\n{이름} 학습자님은 2026년 {날수}일을 달렸습니다. 올해 기록은 아래 레포트에서 볼 수 있습니다.\n레포트: {레포트링크}\n{마감일}까지 신청하면 국어 정밀 진단과 1:1 분석 리포트를 드립니다.\n신청하기: {신청링크}\n무료수신거부 {수신거부}',
     parent: '(광고)[마라톤국어] 1월 윈터 마라톤 신청이 열렸습니다.\n{이름} 학생 학부모님, {이름} 학생은 2026년 {날수}일을 달렸습니다. 올해 기록은 아래 레포트에서 보실 수 있습니다.\n레포트: {레포트링크}\n{마감일}까지 신청하시면 국어 정밀 진단과 1:1 분석 리포트를 드립니다.\n신청하기: {신청링크}\n무료수신거부 {수신거부}'
   };
-  var SMS_VARS = ['{이름}', '{날수}', '{레포트링크}', '{신청링크}', '{마감일}', '{수신거부}'];
+  var SMS_VARS = ['{이름}', '{날수}', '{레포트링크}', '{신청링크}', '{마감일}', '{수신거부}', '{강점영역}', '{강점정답률}'];
   function smsOk(t) { t = String(t == null ? '' : t); return /^\(광고\)/.test(t) && t.indexOf('무료수신거부 {수신거부}') >= 0 && t.length <= 1000 && !/[<>]/.test(t); }
   function smsTplOf(target, tpl) { var k = target === 'student' ? 'student' : 'parent', t = tpl && typeof tpl === 'object' ? String(tpl[k] || '').replace(/\r/g, '').trim() : ''; return smsOk(t) ? t : SMS_DEFAULT[k]; }
-  function smsText(target, name, year, total, link, apply, deadline, optout, tpl) {
-    var v = { '{이름}': name || '', '{날수}': String(total == null ? '' : total).replace(/일$/, ''), '{레포트링크}': link || '', '{신청링크}': apply || '', '{마감일}': deadline || '', '{수신거부}': optout || '' };
-    return SMS_VARS.reduce(function (t, k) { return t.split(k).join(v[k]); }, smsTplOf(target, tpl));
+  /* 20261218d · migration-170 — 강점 변수 {강점영역} {강점정답률}(숫자만 · 「정답률 {강점정답률}%」처럼 씀) — 결산 숫자 strong 글 「영역(정답률 n%)」 그대로
+     쓸 수 있는 강점: 영역 이름이 있고 · 기타(분류 없음)가 아니고 · 광고로 보일 말(BAN · SQL _yearend_bad)이 없고 · 정답률 70% 이상
+     아니면 「{강점영역}」 또는 「{강점정답률}」이 든 줄 전체를 아래 문장으로(줄 단위) — SQL _yearend_sms_strong · _yearend_sms_text 와 글자까지 같음 */
+  var SMS_STRONG_MIN = 70;
+  var SMS_NO_STRONG = { student: '{이름} 학습자님, 올해 쌓은 기록은 레포트에 그대로 남아 있습니다.', parent: '{이름} 학생 학부모님, {이름} 학생이 올해 쌓은 기록은 레포트에 그대로 남아 있습니다.' };
+  function smsStrong(strong) {
+    var s = String(strong || ''), m = /\(정답률\s*([0-9]+)%\)/.exec(s);
+    if (!m) return null;
+    var name = s.split('(정답률')[0].replace(/^ +| +$/g, ''), rate = +m[1], n = name.replace(/\s+/g, '');
+    if (!n || /^(기타|분류없음|미분류|없음)/.test(n) || BAN.test(s) || rate < SMS_STRONG_MIN) return null;
+    return { name: name, rate: rate };
+  }
+  function smsText(target, name, year, total, link, apply, deadline, optout, tpl, strong) {
+    var k = target === 'student' ? 'student' : 'parent', st = smsStrong(strong);
+    var v = { '{이름}': name || '', '{날수}': String(total == null ? '' : total).replace(/일$/, ''), '{레포트링크}': link || '', '{신청링크}': apply || '', '{마감일}': deadline || '', '{수신거부}': optout || '',
+              '{강점영역}': st ? st.name : '', '{강점정답률}': st ? String(st.rate) : '' };
+    var t = smsTplOf(k, tpl);
+    if (!st) t = t.split('\n').map(function (l) { return l.indexOf('{강점영역}') >= 0 || l.indexOf('{강점정답률}') >= 0 ? SMS_NO_STRONG[k] : l; }).join('\n');
+    return SMS_VARS.reduce(function (t, k) { return t.split(k).join(v[k]); }, t);
   }
   function linkOf(code, year, src) { return SITE + '/me/?c=' + code + '&y=' + year + '&src=' + src; }
 
@@ -271,6 +287,6 @@
   }
 
   global.YearSum = { nowOrNext: nowOrNext, nowOrNextTitle: nowOrNextTitle, BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords, skipParse: skipParse, skipHit: skipHit,
-    ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, smsOk: smsOk, smsTplOf: smsTplOf, SMS_DEFAULT: SMS_DEFAULT, SMS_VARS: SMS_VARS, ya: ya, linkOf: linkOf,
+    ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, smsStrong: smsStrong, SMS_NO_STRONG: SMS_NO_STRONG, SMS_STRONG_MIN: SMS_STRONG_MIN, smsOk: smsOk, smsTplOf: smsTplOf, SMS_DEFAULT: SMS_DEFAULT, SMS_VARS: SMS_VARS, ya: ya, linkOf: linkOf,
     bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText, etcName: etcName, etcText: etcText, hasTalk: hasTalk };
 })(typeof window !== 'undefined' ? window : globalThis);
