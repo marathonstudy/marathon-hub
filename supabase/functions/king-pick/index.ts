@@ -455,6 +455,11 @@ async function handle(req: Request, cors: Record<string, string>) {
   /* 이번 주 우수자 보고서 다시 계산(173) — lesson = 그 주 토요일 · 승인 · 「이번 주 없음」은 그대로 */
   if (body.report === true) {
     if (new Date(lesson + "T00:00:00Z").getUTCDay() !== 6) return json({ ok: false, reason: "input", message: "보고서는 토요일 날짜로만 다시 계산합니다." }, cors, 400);
+    /* 20261218l(migration-174) — [지금 만들기]는 원장만 · 그 주 보고서 대상 반만(king_report_targets) */
+    let tg: Any = null;
+    try { tg = await rpc("king_report_targets", { p_sat: lesson }, auth, apikey); } catch { tg = null; }
+    if (!Array.isArray(tg)) return json({ ok: false, reason: "auth", message: "원장 계정만 지금 만들 수 있습니다(migration-174 확인)." }, cors, 403);
+    if (!tg.some((x: Any) => x && x.class === cls)) return json({ ok: false, reason: "class", message: "이번 주 보고서 대상 반이 아닙니다." }, cors, 400);
     return json(await runReport(key, cls, lesson, started), cors);
   }
   if (!key) return json({ ok: false, reason: "nokey", message: "AI 연결이 아직 설정되지 않았습니다 (ANTHROPIC_API_KEY)." }, cors);

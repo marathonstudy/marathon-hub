@@ -343,16 +343,61 @@
       else toast('사진 ' + rows.length + '장을 받았어요 (파일 이름 = 학생 이름.png)', 'good');
     });
   }
+  /* ---------- [지금 만들기] (원장만 · 20261218l · migration-174) — 이번 주(월 ~ 금) 보고서를 지금 · 대상 반을 하나씩 끝까지
+     승인 안 된 초안만 새로 계산해 덮어씀 · 승인됨 · 이번 주 없음 · 축하 문자 보낸 줄은 그대로 · 토요일 0시 자동 실행이 그날 제출분까지 넣어 다시 만듦 ---------- */
+  var mk = { busy: false, msg: '', err: false };
+  /* 이번 주 토요일 — 월 ~ 금이면 다가오는 토요일 · 토요일이면 오늘 · 일요일이면 어제 (KST) */
+  function thisSat() {
+    var t = new Date(Date.now() + 9 * 3600000), dow = t.getUTCDay();
+    var add = dow === 6 ? 0 : dow === 0 ? -1 : 6 - dow;
+    return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + add)).toISOString().slice(0, 10);
+  }
+  function mkHtml() {
+    if (!st.owner) return '';
+    var sat = thisSat(), from = new Date(Date.parse(sat + 'T00:00:00Z') - 5 * 864e5).toISOString().slice(0, 10), fri = new Date(Date.parse(sat + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
+    return '<div class="kr-mk"><button type="button" class="btn btn--sm" data-kr-make' + (mk.busy ? ' disabled' : '') + '>' + (mk.busy ? '만드는 중…' : '지금 만들기') + '</button>' +
+      '<span class="muted-note num">원장만 · ' + md(from) + '~' + md(fri) + ' 주 · 승인 안 된 초안만 새로 · 토요일 0시에 그날 제출분까지 넣어 다시 만들어요</span>' +
+      (mk.msg ? '<p class="' + (mk.err ? 'cs-err' : 'fa-fs__res') + '" role="status">' + esc(mk.msg) + '</p>' : '') + '</div>';
+  }
+  function makeNow() {
+    var fns = sb() && sb().functions;
+    if (!fns || mk.busy || !st.owner) return;
+    var sat = thisSat();
+    mk.busy = true; mk.err = false; mk.msg = '대상 반 찾는 중…'; rp.open = true; paint();
+    Promise.resolve(sb().rpc('king_report_targets', { p_sat: sat })).then(function (r) {
+      var list = r && !r.error && Array.isArray(r.data) ? r.data : null;
+      if (!list) { mk.busy = false; mk.err = true; mk.msg = '대상 반을 찾지 못했습니다 — migration-174 SQL 을 먼저 실행해 주세요(원장 계정만)'; paint(); return; }
+      if (!list.length) { mk.busy = false; mk.msg = '이번 주 보고서 대상 반이 없어요(이달 관리 대상 온라인 마라톤 반)'; paint(); return; }
+      var done = 0, fail = 0, aiFail = '';
+      (function next(k) {
+        var c = list[k];
+        if (!c) {
+          mk.busy = false; mk.err = !!fail;
+          mk.msg = '다 만들었어요 — 반 ' + done + '개' + (fail ? ' · 실패 ' + fail + '개(한 번 더 누르면 그 반만 다시)' : '') + (aiFail ? ' · AI 일부 실패(' + aiFail + ') — 정시 · 앱 점수 · 빼곡함으로만 만든 줄이 있어요' : '');
+          toast(mk.msg, fail ? 'bad' : 'good');
+          load(); return;
+        }
+        mk.msg = (k + 1) + ' / ' + list.length + ' 반 만드는 중 — ' + c.class; paint();
+        fns.invoke('king-pick', { body: { action: 'calc', class: c.class, lesson: sat, report: true } }).then(function (x) {
+          var d = (x && x.data) || {};
+          if (d.ok) { done++; if (d.aiFail) aiFail = d.aiFail; } else fail++;
+          next(k + 1);
+        }, function () { fail++; next(k + 1); });
+      })(0);
+    }, function () { mk.busy = false; mk.err = true; mk.msg = '대상 반을 찾지 못했습니다'; paint(); });
+  }
   function reportHtml() {
     var w = st.sql ? reportWeek() : null;
-    if (!w) return '<section class="kr" id="krHost" hidden></section>';
+    if (!w) return st.sql && st.owner ? '<section class="kr" id="krHost" aria-label="이번 주 우수자 보고서"><details class="kr-d"' + (rp.open ? ' open' : '') + '><summary class="kr-s">🏆 이번 주 우수자 보고서 <span class="kg-s__n">아직 없음 · 토요일 0시에 자동</span></summary><div class="kr-b">' + mkHtml() + '</div></details></section>'
+      : '<section class="kr" id="krHost" hidden></section>';
     var pend = w.rows.filter(function (r) { return r.status === 'open' || r.status === 'none'; }).length;
     var open = rp.open == null ? !!pend : rp.open;
     return '<section class="kr" id="krHost" aria-label="이번 주 우수자 보고서"><details class="kr-d"' + (open ? ' open' : '') + '><summary class="kr-s">🏆 이번 주 우수자 보고서 <span class="kg-s__n num">' + md(w.from) + '~' + md(w.to) + '(월~금) · 반 ' + w.classes.length + '개</span>' +
       (pend ? ' <span class="kg-need">승인 필요 ' + pend + '</span>' : ' <span class="kg-done">✓ 모두 정함</span>') + '</summary>' +
       '<div class="kr-b"><p class="panel__hint kr-hint">토요일 0시에 AI 가 만든 초안이에요 — 사람이 승인하기 전엔 학생에게 아무것도 가지 않아요. 점수 = 정시 제출 꾸준함(가장 큼) + 앱 두 점수(100 이 흔해 보조) + 사진 빼곡함 + AI(오답정리 1 · 2단계 필수 · 3단계 가산) · 한 번도 안 받은 학생 → 가장 오래전 수상자 순 · 한 주에 한 학생 한 상.</p>' +
-      w.classes.map(classBlock).join('') + '</div></details></section>';
+      mkHtml() + w.classes.map(classBlock).join('') + '</div></details></section>';
   }
+
   function loadKids(cls) {
     if (rp.kids[cls] || rp.kidsBusy[cls] || !sb()) return;
     rp.kidsBusy[cls] = true;
@@ -429,6 +474,7 @@
     if ((b = t.closest('[data-kr-send]'))) { smsSend(b.getAttribute('data-kr-send')); return; }
     if ((b = t.closest('[data-kr-post]'))) { var pn = b.getAttribute('data-kr-post'); post[pn] = !post[pn]; paint(pn); return; }
     if ((b = t.closest('[data-kr-copy]'))) { copyPost(b.getAttribute('data-kr-copy')); return; }
+    if (t.closest('[data-kr-make]')) { makeNow(); return; }
     if ((b = t.closest('[data-kr-photo]'))) { getPhotos(b.getAttribute('data-kr-photo')); return; }
   });
   document.addEventListener('change', function (e) {

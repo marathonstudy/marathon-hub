@@ -5567,3 +5567,6 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .ye-now__good { display: flex; align-items: center; gap: 4px; }
 .ye-now__list { margin-top: 4px; }
 .ye-good { margin: 14px 0 6px; font-size: 13px; }
+/* 이번 주 우수자 보고서 [지금 만들기] (kings.js · 20261218l) — 원장만 */
+.kr-mk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.kr-mk p { flex-basis: 100%; margin: 0; }
