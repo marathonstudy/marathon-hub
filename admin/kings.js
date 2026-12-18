@@ -26,7 +26,13 @@
     return Promise.resolve(sb().rpc('king_list', { p_days: 21 })).then(function (r) {
       if (r.error || !r.data) { st.sql = false; paint(); return; }
       st.sql = true; st.rows = r.data.rows || []; st.cfg = r.data.cfg || st.cfg; st.owner = !!r.data.owner; st.tpl = r.data.sms_tpl || '';
-      paint();
+      /* 20261219e(migration-178) — 자동 발송 설정 · 보낸 기록 · 없으면(178 전) 예전처럼 수동 */
+      return Promise.all([Promise.resolve(sb().rpc('king_send_cfg_get')).then(function (x) { return x && !x.error ? x.data : null; }, function () { return null; }),
+                          Promise.resolve(sb().rpc('king_send_list', { p_days: 21 })).then(function (x) { return x && !x.error ? x.data : null; }, function () { return null; })]).then(function (a) {
+        st.scfg = a[0] || null; st.sends = {};
+        (a[1] || []).forEach(function (x) { (st.sends[String(x.week)] = st.sends[String(x.week)] || {})[x.target] = x; });
+        paint();
+      });
     }, function () { st.sql = false; paint(); });
   }
   /* 그 반 가장 최근 수업일의 두 줄 — 이번 주 우수자 보고서 줄(report · 173)은 「오늘」 맨 위 보고서에서만 */
@@ -230,13 +236,77 @@
       '<button type="button" class="btn btn--sm btn--primary" data-kr-send="' + esc(c.cls) + '"' + (todo.length && tested && !night && !S.busy ? '' : ' disabled title="먼저 시험 발송을 해 보세요 (밤 9시 ~ 아침 8시는 막힘)"') + '>실제 발송 (' + todo.length + '명)</button></div>';
     return h + '</div>';
   }
+  /* ---------- 20261219e(migration-178) — 축하 문자 · 기프티콘 자동 발송 (월 11:00 원장 시험 번호로 반마다 1통 → 12:00 [보류] 없으면 수상자 전원) ---------- */
+  var TG = { student: '학생', parent1: '학부모', parent2: '학부모2', gift: '🎁 기프티콘', test: '시험 발송' };
+  function autoOn() { return !!(st.scfg && (st.scfg.sms_auto || st.scfg.gift_auto)); }
+  function sendsOf(r) { return (st.sends || {})[String(r.id)] || {}; }
+  function sendChip(x, t) {
+    if (!x) return '';
+    var ok = x.status === 'ok', cls = ok ? 'kg-done' : x.status === 'skip' ? 'kr-skip' : x.status === 'pending' ? 'muted-note' : 'kg-need';
+    var tail = t === 'gift' && ok && x.coupon4 ? ' 끝 ' + esc(x.coupon4) : (!ok && x.error ? ' ' + esc(x.error) : '');
+    return '<span class="' + cls + '">' + TG[t] + ' ' + (ok ? '✓' : x.status === 'skip' ? '—' : x.status === 'pending' ? '보내는 중' : '✕') + tail + '</span>';
+  }
+  function autoHtml(c) {
+    var cfg = st.scfg || {}, rows = pickedOf(c), held = [c.rows.wrong, c.rows.text].some(function (r) { return r && r.x && r.x.hold; });
+    var heldBy = ([c.rows.wrong, c.rows.text].find(function (r) { return r && r.x && r.x.hold; }) || { x: {} }).x.hold_by || '';
+    var anySent = rows.some(function (r) { var S = sendsOf(r); return ['student', 'parent1', 'parent2', 'gift'].some(function (t) { return S[t] && S[t].status === 'ok'; }); });
+    var test = rows.map(function (r) { return sendsOf(r).test; }).find(Boolean);
+    var lesson = (c.rows.wrong || c.rows.text || {}).lesson;
+    var h = '<div class="kr-sms kr-auto"><p class="kr-swap__t">🤖 자동 발송 — ' + (cfg.sms_auto ? '축하 문자(학생 · 학부모 · 카드 첨부)' : '') + (cfg.sms_auto && cfg.gift_auto ? ' + ' : '') + (cfg.gift_auto ? '기프티콘(학생)' : '') +
+      ' · 월 11:00 원장 시험 번호로 1통 → 12:00 보류가 없으면 승인된 수상자 전원</p>';
+    if (cfg.gift_auto && !cfg.gift_goods) h += '<p class="kg-need">🎁 기프티콘 미설정 — 원장 설정에서 상품 코드를 넣어 주세요</p>';
+    if (test) h += '<p class="muted-note">시험 발송: ' + sendChip(test, 'test') + ' <small>' + esc(ago(test.at)) + '</small></p>';
+    h += '<ul class="kr-sms__to">' + rows.map(function (r) {
+      var S = sendsOf(r), chips = ['student', 'parent1', 'parent2', 'gift'].map(function (t) { return sendChip(S[t], t); }).filter(Boolean).join(' · ');
+      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (chips || (r.sms_n > 0 ? '<span class="kg-done">✓ 이미 보냄</span>' : '<span class="muted-note">아직 안 보냄</span>')) + '</li>';
+    }).join('') + '</ul>';
+    if (!anySent && lesson) h += '<div class="kr-after">' + (held ? '<span class="kg-need">⏸ 보류 중' + (heldBy ? ' (' + esc(heldBy) + ')' : '') + ' — 자동으로 안 나가요</span> <button type="button" class="btn btn--sm" data-kr-hold="' + esc(c.cls) + '" data-kr-on="0">보류 풀기</button>'
+      : '<button type="button" class="btn btn--sm btn--ghost" data-kr-hold="' + esc(c.cls) + '" data-kr-on="1">⏸ 보류</button> <span class="muted-note">12:00 전에 누르면 이 반은 자동으로 안 나가요</span>') + '</div>';
+    return h + '</div>';
+  }
   function afterHtml(c) {
     var rows = pickedOf(c);
     if (!rows.length) return '';
-    var S = sm[c.cls] || {}, sent = rows.filter(function (r) { return r.sms_n > 0; }).length;
+    var S = sm[c.cls] || {}, sent = rows.filter(function (r) { return r.sms_n > 0; }).length, auto = autoOn();
+    /* 자동이 켜지면 수동 [축하 문자 보내기]는 숨김 — 자동이 실패한 학생이 있을 때만 「실패분 수동 발송」 */
+    var failed = auto && st.scfg.sms_auto && rows.some(function (r) { var x = sendsOf(r).student; return x && x.status === 'fail' && !(r.sms_n > 0); });
+    var manual = !auto || !st.scfg.sms_auto || failed;
     return '<div class="kr-afterbox"><div class="kr-after"><span class="kr-swap__t">승인 뒤</span>' +
-      '<button type="button" class="btn btn--sm" data-kr-sms="' + esc(c.cls) + '" aria-expanded="' + String(!!S.open) + '">🎉 축하 문자 보내기' + (sent ? ' <small class="num">(' + sent + '/' + rows.length + ' 보냄)</small>' : '') + '</button>' +
-      postBtns(c) + '</div>' + postPanel(c) + cardPanel(c) + (S.open ? smsPanel(c) : '') + '</div>';
+      (manual ? '<button type="button" class="btn btn--sm" data-kr-sms="' + esc(c.cls) + '" aria-expanded="' + String(!!S.open) + '">' + (failed ? '🎉 실패분 수동 발송' : '🎉 축하 문자 보내기') + (sent ? ' <small class="num">(' + sent + '/' + rows.length + ' 보냄)</small>' : '') + '</button>'
+        : (sent === rows.length ? '<span class="kg-done">✓ 축하 문자 이미 보냄</span>' : '')) +
+      postBtns(c) + '</div>' + (auto ? autoHtml(c) : '') + postPanel(c) + cardPanel(c) + (manual && S.open ? smsPanel(c) : '') + '</div>';
+  }
+  /* 원장 설정 — 「축하 문자 자동」 · 「기프티콘 자동」(둘 다 기본 꺼짐) · 상품 코드 · 금액 */
+  var acfg = { open: false };
+  function autoCfgHtml() {
+    if (!st.owner || !st.scfg) return '';
+    var c = st.scfg;
+    return '<details class="kr-acfg"' + (acfg.open ? ' open' : '') + '><summary>⚙ 자동 발송 설정 (원장) <span class="muted-note">축하 문자 ' + (c.sms_auto ? '<b>켜짐</b>' : '꺼짐') + ' · 기프티콘 ' + (c.gift_auto ? '<b>켜짐</b>' : '꺼짐') + (c.gift_auto && !c.gift_goods ? ' (미설정)' : '') + '</span></summary>' +
+      '<div class="kr-acfg__b"><label class="kr-tg"><input type="checkbox" data-kr-acfg="sms_auto"' + (c.sms_auto ? ' checked' : '') + '> 축하 문자 자동 — 학생 · 학부모 · 카드 첨부 · 월 11:00 시험 → 12:00 발송</label>' +
+      '<label class="kr-tg"><input type="checkbox" data-kr-acfg="gift_auto"' + (c.gift_auto ? ' checked' : '') + '> 기프티콘 자동 — 학생 번호로 1장 · 12:00</label>' +
+      '<label class="field__label" for="krGoods">기프티쇼 상품 코드 <span class="muted-note">편의점 상품권 등 · 비우면 기프티콘은 「미설정」</span></label><input class="input" id="krGoods" data-kr-acfg="gift_goods" maxlength="40" value="' + esc(c.gift_goods || '') + '">' +
+      '<label class="field__label" for="krPrice">금액(원) <span class="muted-note">기록용</span></label><input class="input" id="krPrice" type="number" min="0" max="100000" step="100" data-kr-acfg="gift_price" value="' + (+c.gift_price || 0) + '">' +
+      (c.gift_stop ? '<p class="kg-need">' + md(c.gift_stop) + ' 주 기프티콘 — 잔액 부족으로 멈춤</p>' : '') +
+      '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-acfgsave>저장</button></div></div></details>';
+  }
+  function autoCfgSave() {
+    var g = function (k) { return document.querySelector('[data-kr-acfg="' + k + '"]'); };
+    var p = { sms_auto: !!(g('sms_auto') && g('sms_auto').checked), gift_auto: !!(g('gift_auto') && g('gift_auto').checked), gift_goods: g('gift_goods') ? g('gift_goods').value.trim() : '', gift_price: g('gift_price') ? +g('gift_price').value || 0 : 0 };
+    Promise.resolve(sb().rpc('king_send_cfg_set', { p: p })).then(function (x) {
+      var d = x && x.data;
+      if (x.error || !d || !d.ok) { toast(d && d.reason === 'goods' ? '상품 코드는 영문 · 숫자만 넣어 주세요' : '설정을 저장하지 못했습니다 (원장 계정 · migration-178 확인)', 'bad'); return; }
+      acfg.open = true; toast('자동 발송 설정을 저장했습니다 — 축하 문자 ' + (d.sms_auto ? '켜짐' : '꺼짐') + ' · 기프티콘 ' + (d.gift_auto ? '켜짐' : '꺼짐'), 'good');
+      return load();
+    });
+  }
+  function holdSet(name, on) {
+    var c = clsOf(name), r = c && (c.rows.wrong || c.rows.text);
+    if (!r) return;
+    Promise.resolve(sb().rpc('king_hold', { p_class: name, p_sat: String(r.lesson).slice(0, 10), p_on: on })).then(function (x) {
+      if (x.error || !x.data || !x.data.ok) { toast('보류를 바꾸지 못했습니다', 'bad'); return; }
+      toast(on ? '보류했습니다 — 이 반은 자동으로 안 나가요' : '보류를 풀었습니다 — 12:00 이후 다음 자동 실행 때 나가요', 'good');
+      return load();
+    });
   }
   function clsOf(name) { var w = reportWeek(); return w && w.classes.find(function (c) { return c.cls === name; }); }
   function smsCall(body) {
@@ -616,7 +686,7 @@
     return '<section class="kr" id="krHost" aria-label="이번 주 우수자 보고서"><details class="kr-d"' + (open ? ' open' : '') + '><summary class="kr-s">🏆 이번 주 우수자 보고서 <span class="kg-s__n num">' + md(w.from) + '~' + md(w.to) + '(월~금) · 반 ' + w.classes.length + '개</span>' +
       (pend ? ' <span class="kg-need">승인 필요 ' + pend + '</span>' : ' <span class="kg-done">✓ 모두 정함</span>') + '</summary>' +
       '<div class="kr-b"><p class="panel__hint kr-hint">토요일 0시에 AI 가 만든 초안이에요 — 사람이 승인하기 전엔 학생에게 아무것도 가지 않아요. 점수 = 정시 제출 꾸준함(가장 큼) + 앱 두 점수(100 이 흔해 보조) + 사진 빼곡함 + AI(오답정리 1 · 2단계 필수 · 3단계 가산) · 한 번도 안 받은 학생 → 가장 오래전 수상자 순 · 한 주에 한 학생 한 상.</p>' +
-      mkHtml() + w.classes.map(classBlock).join('') + '</div></details></section>';
+      mkHtml() + autoCfgHtml() + w.classes.map(classBlock).join('') + '</div></details></section>';
   }
 
   function loadKids(cls) {
@@ -651,7 +721,7 @@
       var why = x.data && x.data.reason;
       if (x.error || !x.data || !x.data.ok) { toast((r && r.report ? '승인하지 못했습니다' : '확정하지 못했습니다') + (why === 'class' ? ' — 그 반 학생만 고를 수 있어요' : why === 'dup' ? ' — 같은 주에 다른 상을 받은 학생이에요(한 주에 한 상만)' : ''), 'bad'); return; }
       st.other[String(id)] = false; rp.swap[String(id)] = false;
-      if (r && r.report) toast(sid ? '승인했습니다 — 학생 러닝노트에 수상 기록이 생겨요 (축하 문자는 [축하 문자 보내기]로 따로)' : '승인을 풀었습니다', 'good');
+      if (r && r.report) toast(sid ? '승인했습니다 — 학생 러닝노트에 수상 기록이 생겨요 (축하 문자는 ' + (st.scfg && st.scfg.sms_auto ? '월요일 12:00 자동' : '[축하 문자 보내기]로 따로') + ')' : '승인을 풀었습니다', 'good');
       else toast(sid ? '확정했습니다 — 학생 러닝노트 「내 배지」에 쌓여요 (문자는 가지 않아요)' : '확정을 풀었습니다', 'good');
       return load().then(function () { if (sid && r && r.report) return cardAfterPick(id); });
     }).then(function () { if (r) paint(r.class); });
@@ -708,6 +778,8 @@
     if ((b = t.closest('[data-kr-post]'))) { var pn = b.getAttribute('data-kr-post'); post[pn] = !post[pn]; paint(pn); return; }
     if ((b = t.closest('[data-kr-copy]'))) { copyPost(b.getAttribute('data-kr-copy')); return; }
     if (t.closest('[data-kr-make]')) { makeNow(); return; }
+    if ((b = t.closest('[data-kr-hold]'))) { holdSet(b.getAttribute('data-kr-hold'), b.getAttribute('data-kr-on') === '1'); return; }
+    if (t.closest('[data-kr-acfgsave]')) { autoCfgSave(); return; }
     if ((b = t.closest('[data-kr-photo]'))) { getPhotos(b.getAttribute('data-kr-photo')); return; }
     if ((b = t.closest('[data-kr-card]'))) { var cc = b.getAttribute('data-kr-card'); cardOpen[cc] = !cardOpen[cc]; paint(cc); return; }
     if ((b = t.closest('[data-kr-cardcls]'))) { cardClassGet(b.getAttribute('data-kr-cardcls')); return; }
