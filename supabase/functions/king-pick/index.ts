@@ -12,6 +12,10 @@
 //  결과 — 반 · 수업일 · 종류마다 1~3위 { sid, score, why(근거 한 줄), img(가장 잘 보이는 사진 주소) } → king_save
 //    사진이 하나도 없는 종류는 「none」(사람이 고름) · 문자 · 알림톡은 보내지 않는다
 //
+//  20261218j(migration-173) — 온라인 월별 마라톤 반은 「이번 주 우수자 보고서」(runReport · 토요일 0시 · 그 주 월 ~ 금)
+//    정시 꾸준함 · 앱 두 점수 · 미리보기 잉크 면적 · 수상 이력 · AI(오답정리 1 · 2단계 필수 · 3단계 가산) → 초안 1 + 예비 2 · 한 줄 이유 · 이상 표시
+//    AI 키가 없거나 실패해도 보고서는 만든다(AI 칸만 빔) · 승인은 코치룸에서 사람이
+//
 //  부르는 길
 //    1) 15분마다 자동 — 헤더 x-cron-key(DB 에만 있는 값 · 필기 알림과 같음) · king_auto(설정한 시간이 지나면 1위 자동 확정 · 기본 끔) → king_due 반 2개까지
 //    2) 코치룸 [후보 다시 계산] { action: "calc", class, lesson } — 로그인한 운영진
@@ -205,6 +209,208 @@ export async function runClass(key: string, cls: string, lesson: string, started
   return { ok: true, class: cls, lesson, students: studs.length, photos: withPhoto.length, scored: rows.length, failed, cost: c };
 }
 
+/* ============================================================
+   이번 주 우수자 보고서 (20261218j · migration-173) — 온라인 월별 마라톤 반 · 토요일 0시 · 그 주 월 ~ 금
+   반마다 오답정리왕 · 지문장악왕 초안 1명 + 예비 2명 · 학생마다 한 줄 이유 · 이상 표시 → king_report_save(사람이 코치룸에서 승인)
+   점수(0 ~ 100) = 정시 꾸준함 50 + 앱 점수 15(100 이 흔해 보조) + 사진 빼곡함 20(미리보기 잉크 면적 · 반에서 가장 빼곡한 학생 = 100) + AI 15
+   순서 = 기준을 넘은 학생(정시 60% 이상 · 점수 50 이상 · 오답정리는 1 · 2단계) → 한 번도 안 받은 학생 → 가장 오래전 수상자 → 점수
+   같은 학생이 두 상 초안에 오르지 않게 · 문자 · 알림톡은 보내지 않는다 · 이름 · 번호는 AI 에 안 감
+   ============================================================ */
+const THUMB_BUCKET = "sub-thumbs", INK_LOW = 0.03, INK_HIGH = 0.15, AI_MAX = 8, INK_PER = 6;
+async function IS(): Promise<Any> { return (globalThis as Any).__imagescript ?? await import("https://deno.land/x/imagescript@1.3.0/mod.ts"); }
+/* 잉크 면적 — 코치룸 PDF 대표 쪽 고르기(assets/sub-view.js inkOf)와 같은 셈: 네 점마다 하나 · R+G+B < 360 이면 어두운 점 */
+export function inkOfRgba(d: ArrayLike<number>): number {
+  let n = 0, all = 0;
+  for (let i = 0; i + 2 < d.length; i += 16) { all++; if (d[i] + d[i + 1] + d[i + 2] < 360) n++; }
+  return all ? n / all : 0;
+}
+async function inkOfThumb(path: string): Promise<number | null> {
+  try {
+    const key = env("SUPABASE_SERVICE_ROLE_KEY");
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 10000);
+    const r = await fetch(`${env("SUPABASE_URL")}/storage/v1/object/${THUMB_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: { apikey: key, Authorization: "Bearer " + key }, signal: ctl.signal });
+    clearTimeout(t);
+    if (!r.ok) return null;
+    const img: Any = await (await IS()).decode(new Uint8Array(await r.arrayBuffer()));
+    return img && img.bitmap ? Math.round(inkOfRgba(img.bitmap) * 10000) / 10000 : null;
+  } catch { return null; }
+}
+
+export const PROMPT2 = `아래 사진들은 한 학생이 이번 주(월 ~ 금) 낸 국어 과제 사진입니다. 학생 이름은 모릅니다. 두 가지를 0~100 점으로 매겨 주세요.
+
+1) 오답정리(wrong) — 세 단계가 있는지 보세요.
+   1단계(나의 생각): 틀린 문제에서 내가 그 답을 고른 이유 · 정답이 정답인 이유를 내 말로 적었는지 (s1)
+   2단계(해설지의 생각): 해설지 · 선생님 풀이의 근거를 옮기거나 정리했는지 (s2)
+   3단계(앞으로의 행동 기준): 둘을 비교해 다음에 어떻게 읽고 풀지 기준을 적었는지 (s3 · 있으면 가산)
+   1 · 2단계가 모두 있으면 70 이상, 3단계까지 구체적이면 90~100. 1 · 2단계 중 하나라도 없으면 50 이하. 오답정리가 안 보이면 0.
+   손글씨를 다 읽을 수 없으면 readable=false 로 두고, 정리의 빼곡함 · 정성(색 구분 · 여백 활용 · 줄 맞춤 등 형태)으로 점수를 주세요.
+2) 지문 장악(text): 지문 위 밑줄 · 동그라미 · 네모 · 화살표 · 여백 메모 같은 학생 표시가 지문 전체에 걸쳐 빼곡한지 — 모양만 보고 판단.
+   처음부터 끝까지 고르게 빼곡하면 80~100, 일부만이면 중간, 거의 없으면 낮게. 인쇄된 밑줄 · 기호는 학생 표시가 아닙니다. 지문 사진이 없으면 0.
+
+근거(why)는 40자 이내 한 줄로, 학생이 쓴 글을 그대로 옮기지 말고 무엇이 좋았는지만 적어 주세요. best 는 그 점수를 가장 잘 보여 주는 사진 번호(1부터)입니다.
+JSON 하나만 답하세요:
+{"wrong":{"score":0,"s1":false,"s2":false,"s3":false,"readable":true,"why":"","best":1},"text":{"score":0,"why":"","best":1}}`;
+
+export function parseAi2(text: string): Any {
+  const m = /\{[\s\S]*\}/.exec(String(text || ""));
+  if (!m) return null;
+  try {
+    const j = JSON.parse(m[0]);
+    const sc = (v: unknown) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+    const why = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+    const w = j.wrong || {}, t = j.text || {};
+    const s1 = w.s1 === true, s2 = w.s2 === true, s3 = w.s3 === true, readable = w.readable !== false;
+    let ws = sc(w.score);
+    if (readable && !(s1 && s2)) ws = Math.min(ws, 50);          /* 1 · 2단계 필수 — 읽을 수 있는데 빠지면 50 이하 */
+    return { wrong: { score: ws, s1, s2, s3, readable, why: why(w.why), best: Math.max(1, Math.round(Number(w.best) || 1)) },
+             text: { score: sc(t.score), why: why(t.why), best: Math.max(1, Math.round(Number(t.best) || 1)) } };
+  } catch { return null; }
+}
+async function scoreWeek(key: string, urls: string[], docUrls: string[]): Promise<{ r: Any; cost: number; used: string[] }> {
+  const imgs: { url: string; img: { type: string; data: string } }[] = [];
+  for (const u of urls) { const img = await loadImage(u); if (img) imgs.push({ url: u, img }); }
+  const docs: { url: string; data: string }[] = [];
+  for (const u of docUrls) { const d = await loadDoc(u); if (d) docs.push({ url: u, data: d }); }
+  if (!imgs.length && !docs.length) return { r: null, cost: 0, used: [] };
+  const content: Any[] = [];
+  imgs.forEach((x, i) => { content.push({ type: "text", text: "사진 " + (i + 1) }); content.push({ type: "image", source: { type: "base64", media_type: x.img.type, data: x.img.data } }); });
+  docs.forEach((x, i) => { content.push({ type: "text", text: "문서 " + (i + 1) }); content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: x.data } }); });
+  content.push({ type: "text", text: PROMPT2 });
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 300, messages: [{ role: "user", content }] }),
+  });
+  const body: Any = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(res.status === 401 ? "badkey" : "ai" + res.status);
+  const text = (body?.content || []).filter((c: Any) => c?.type === "text").map((c: Any) => c.text).join("\n");
+  const inTok = Number(body?.usage?.input_tokens) || 0, outTok = Number(body?.usage?.output_tokens) || 0;
+  return { r: parseAi2(text), cost: inTok * PRICE_IN + outTok * PRICE_OUT, used: imgs.map((x) => x.url) };
+}
+
+const KNAME: Record<string, string> = { wrong: "오답정리", text: "지문 장악" };
+const avg = (xs: number[]) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+const isNum = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+function mdOf(d: string) { return /^\d{4}-\d{2}-\d{2}$/.test(d) ? (+d.slice(5, 7)) + "/" + (+d.slice(8, 10)) : ""; }
+
+/* 학생 한 명 — 입력(king_report_inputs 한 줄) → 정시 · 앱 점수 · 이상 표시 · 사진 (AI · 잉크는 나중에 채움) */
+export function statOf(s: Any): Any {
+  const cal: Any[] = Array.isArray(s?.cal) ? s.cal : [], hist: Any[] = Array.isArray(s?.hist) ? s.hist : [], subs: Any[] = Array.isArray(s?.subs) ? s.subs : [];
+  let days = cal.length, on = cal.filter((c) => c?.status === "onTime").length;
+  if (!days && hist.length) {
+    const by: Record<string, boolean> = {};
+    hist.forEach((h) => { const d = String(h?.at ?? "").slice(0, 10); if (d) by[d] = by[d] || !h.late; });
+    days = Object.keys(by).length; on = Object.values(by).filter(Boolean).length;
+  }
+  const sent = hist.length || subs.length || cal.some((c) => c?.status === "onTime" || c?.status === "late");
+  const wa = hist.map((h) => h?.wa).filter(isNum) as number[], tc = hist.map((h) => h?.tc).filter(isNum) as number[];
+  const ungraded = hist.filter((h) => !h?.rj && !isNum(h?.wa) && !isNum(h?.tc)).length, rejected = hist.filter((h) => h?.rj).length;
+  const thumbs: Any[] = (Array.isArray(s?.thumbs) ? s.thumbs : []).filter((f: Any) => f && f.path);
+  return {
+    sid: String(s?.sid ?? ""), days, on, late: hist.filter((h) => h?.late).length, sent: !!sent, rate: days ? on / days : 0,
+    app: { wrong: avg(wa), text: avg(tc) }, has100: { wrong: wa.includes(100), text: tc.includes(100) }, has0: { wrong: wa.includes(0), text: tc.includes(0) },
+    ungraded, rejected, thumbs, subs, urls: photosOf(subs), docs: docsOf(subs),
+    last: /^\d{4}-\d{2}-\d{2}$/.test(String(s?.award?.last ?? "")) ? String(s.award.last) : null, times: Math.max(0, Number(s?.award?.times) || 0),
+    ink: null as number | null, ai: null as Any,
+  };
+}
+/* 이상 표시 — 종류마다 · 짧은 글 */
+export function flagsOf(x: Any, kind: "wrong" | "text"): string[] {
+  const f: string[] = [];
+  if (x.has100[kind] && x.ink != null && x.ink < INK_LOW) f.push("100점인데 사진 흔적이 거의 없음");
+  if (x.has0[kind] && x.ink != null && x.ink >= INK_HIGH) f.push("0점인데 빼곡함");
+  if (x.ungraded) f.push("채점 전 " + x.ungraded + "건");
+  if (x.rejected) f.push("반려 " + x.rejected + "건");
+  if (x.sent && !x.thumbs.length) f.push("미리보기 없음(빼곡함 못 잼)");
+  return f.slice(0, 5);
+}
+/* 반 전체 → 종류마다 순서 · 초안 1명 + 예비 2명 */
+export function rankReport(stats: Any[]): Any {
+  const pool = stats.filter((x) => x.sent && x.days > 0);
+  const maxInk = Math.max(0, ...pool.map((x) => x.ink ?? 0));
+  const out: Any = {};
+  const scoreOf = (x: Any, kind: "wrong" | "text") => {
+    const app = x.app[kind], ai = x.ai ? x.ai[kind].score : null;
+    const inkN = x.ink != null && maxInk > 0 ? x.ink / maxInk : 0;
+    const appN = app != null ? app / 100 : 0.5, aiN = ai != null ? ai / 100 : appN;
+    return Math.round(50 * x.rate + 15 * appN + 20 * inkN + 15 * aiN);
+  };
+  const qual = (x: Any, kind: "wrong" | "text", sc: number) => x.rate >= 0.6 && sc >= 50
+    && (kind !== "wrong" || !x.ai || !x.ai.wrong.readable || (x.ai.wrong.s1 && x.ai.wrong.s2));
+  (["wrong", "text"] as const).forEach((kind) => {
+    out[kind] = pool.map((x) => { const sc = scoreOf(x, kind); return { x, sc, q: qual(x, kind, sc) }; })
+      .sort((a, b) => (Number(b.q) - Number(a.q)) || (Number(!b.x.last) - Number(!a.x.last)) || String(a.x.last || "").localeCompare(String(b.x.last || "")) || (b.sc - a.sc));
+  });
+  /* 같은 학생이 두 상 초안에 오르면 — 그 학생 점수가 더 높은 쪽에 두고 다른 쪽은 다음 학생 */
+  let w = out.wrong[0], t = out.text[0];
+  if (w && t && w.x.sid === t.x.sid) {
+    if (w.sc >= t.sc) t = out.text.find((y: Any) => y.x.sid !== w.x.sid); else w = out.wrong.find((y: Any) => y.x.sid !== t.x.sid);
+  }
+  const taken = [w, t].filter(Boolean).map((y: Any) => y.x.sid);
+  const cand = (y: Any, kind: "wrong" | "text") => {
+    const x = y.x, app = x.app[kind], ai = x.ai ? x.ai[kind] : null;
+    const best = x.thumbs.slice().sort((a: Any, b: Any) => (b.ink ?? -1) - (a.ink ?? -1))[0];
+    const img = best ? absUrl(best.src) : (x.urls[0] || "");
+    const inkPct = x.ink != null && maxInk > 0 ? Math.round(100 * x.ink / maxInk) : null;
+    const steps = kind === "wrong" && ai && ai.readable ? " · 1단계 " + (ai.s1 ? "✓" : "✕") + " 2단계 " + (ai.s2 ? "✓" : "✕") + " 3단계 " + (ai.s3 ? "✓" : "✕") : "";
+    const why = ("정시 " + x.on + "/" + x.days + "일" + (app != null ? " · 앱 " + KNAME[kind] + " " + Math.round(app) + "점" : "") +
+      (inkPct != null ? " · 빼곡함 " + inkPct + "%" : "") + (x.times ? " · 수상 " + x.times + "회(마지막 " + mdOf(x.last) + ")" : " · 첫 수상") + steps +
+      (ai && ai.why ? " — " + ai.why : "")).slice(0, 160);
+    return { sid: x.sid, score: y.sc, why, img, fid: best ? best.id : null, on: x.on, days: x.days, app: app != null ? Math.round(app) : null,
+             ink: inkPct, ai: ai ? ai.score : null, last: x.last, times: x.times, flags: flagsOf(x, kind) };
+  };
+  const res: Any = {};
+  (["wrong", "text"] as const).forEach((kind) => {
+    const d = kind === "wrong" ? w : t;
+    res[kind] = { draft: d ? [cand(d, kind)] : [], spares: out[kind].filter((y: Any) => !taken.includes(y.x.sid)).slice(0, 2).map((y: Any) => cand(y, kind)) };
+  });
+  return res;
+}
+
+/* 반 하나 · 토요일 — 입력 → 잉크(없는 것만 재서 남김) → AI(앞선 학생 8명까지) → 순서 → 저장 */
+export async function runReport(key: string, cls: string, sat: string, started = Date.now()) {
+  const inp: Any = await rpc("king_report_inputs", { p_class: cls, p_sat: sat });
+  const stats: Any[] = (inp?.students || []).map(statOf);
+  const pool = stats.filter((x) => x.sent && x.days > 0);
+  /* 잉크 — 학생마다 미리보기 6장까지 · 이미 잰 것은 그대로 */
+  const inkRows: Any[] = [];
+  for (const x of pool) {
+    const vals: number[] = [];
+    for (const f of x.thumbs.slice(0, INK_PER)) {
+      if (isNum(f.ink)) { vals.push(f.ink); continue; }
+      if (Date.now() - started > BUDGET_MS * 0.4) break;
+      const v = await inkOfThumb(String(f.path));
+      if (v != null) { f.ink = v; vals.push(v); inkRows.push({ id: f.id, ink: v }); }
+    }
+    x.ink = avg(vals);
+  }
+  if (inkRows.length) await rpc("king_ink_set", { p_rows: inkRows }).catch(() => 0);
+  /* AI — 수상 이력 · 정시 · 앱 점수 · 잉크 순으로 앞선 학생만(시간 · 비용) · 실패해도 보고서는 만든다 */
+  let cost = 0, aiN = 0, aiFail = "";
+  if (key) {
+    const pre = rankReport(pool);
+    const order: string[] = [];
+    (["wrong", "text"] as const).forEach((k) => [...pre[k].draft, ...pre[k].spares].forEach((c: Any) => { if (!order.includes(c.sid)) order.push(c.sid); }));
+    pool.slice().sort((a, b) => (Number(!b.last) - Number(!a.last)) || String(a.last || "").localeCompare(String(b.last || "")) || (b.rate - a.rate) || ((b.ink ?? 0) - (a.ink ?? 0)))
+      .forEach((x) => { if (!order.includes(x.sid)) order.push(x.sid); });
+    const pick = order.map((sid) => pool.find((x) => x.sid === sid)).filter((x: Any) => x && (x.urls.length || x.docs.length)).slice(0, AI_MAX);
+    for (let i = 0; i < pick.length; i += AT_ONCE) {
+      if (Date.now() - started > BUDGET_MS * 0.85) break;
+      const got = await Promise.all(pick.slice(i, i + AT_ONCE).map(async (x: Any) => {
+        try { return { x, ...(await scoreWeek(key, x.urls, x.docs)) }; } catch (e) { aiFail = String((e as Error).message || "ai"); return { x, r: null, cost: 0 }; }
+      }));
+      got.forEach((g: Any) => { cost += g.cost; if (g.r) { g.x.ai = g.r; aiN++; } });
+      if (aiFail === "badkey") break;
+    }
+  }
+  const res = rankReport(pool);
+  const c = Math.round(cost * 100000) / 100000;
+  await rpc("king_report_save", { p_class: cls, p_sat: sat, p_kind: "wrong", p_draft: res.wrong.draft, p_spares: res.wrong.spares, p_students: stats.length, p_cost: c });
+  await rpc("king_report_save", { p_class: cls, p_sat: sat, p_kind: "text", p_draft: res.text.draft, p_spares: res.text.spares, p_students: stats.length, p_cost: 0 });
+  return { ok: true, report: true, class: cls, lesson: sat, students: stats.length, pool: pool.length, ink: inkRows.length, ai: aiN, aiFail: aiFail || undefined, cost: c };
+}
+
 async function handle(req: Request, cors: Record<string, string>) {
   if (!env("SUPABASE_URL") || !env("SUPABASE_SERVICE_ROLE_KEY")) return json({ ok: false, reason: "config", message: "서버 설정을 읽지 못했습니다." }, cors);
   const body: Any = await req.json().catch(() => ({}));
@@ -221,12 +427,14 @@ async function handle(req: Request, cors: Record<string, string>) {
     if (!okKey) return json({ ok: false, reason: "auth" }, cors, 403);
     const now = typeof body.now === "string" && /^\d{4}-\d{2}-\d{2}T/.test(body.now) ? body.now : new Date().toISOString();
     const auto = await rpc("king_auto", { p_now: now }).catch(() => 0);
-    if (!key) return json({ ok: false, reason: "nokey", message: "설정 필요 — ANTHROPIC_API_KEY", auto }, cors);
     const due: Any[] = await rpc("king_due", { p_now: now, p_limit: CRON_CLASSES }) || [];
+    /* 이번 주 우수자 보고서(report · 173)는 AI 키가 없어도 정시 · 앱 점수 · 잉크로 만든다 · 현강 반 길은 예전처럼 AI 키가 있어야 */
+    if (!key && !due.some((d: Any) => d.report)) return json({ ok: false, reason: "nokey", message: "설정 필요 — ANTHROPIC_API_KEY", auto }, cors);
     const done: Any[] = [];
     for (const d of due) {
       if (Date.now() - started > BUDGET_MS) break;
-      try { done.push(await runClass(key, String(d.class), String(d.lesson), started)); } catch (e) {
+      if (!d.report && !key) continue;
+      try { done.push(d.report ? await runReport(key, String(d.class), String(d.lesson), started) : await runClass(key, String(d.class), String(d.lesson), started)); } catch (e) {
         if (String((e as Error).message) === "badkey") return json({ ok: false, reason: "badkey", auto }, cors);
         done.push({ ok: false, class: d.class, reason: "error" });
       }
@@ -244,6 +452,11 @@ async function handle(req: Request, cors: Record<string, string>) {
   if (body.action !== "calc") return json({ ok: false, reason: "input" }, cors, 400);
   const cls = String(body.class ?? "").trim().slice(0, 60), lesson = String(body.lesson ?? "");
   if (!cls || !/^\d{4}-\d{2}-\d{2}$/.test(lesson)) return json({ ok: false, reason: "input", message: "반과 수업일이 필요합니다." }, cors, 400);
+  /* 이번 주 우수자 보고서 다시 계산(173) — lesson = 그 주 토요일 · 승인 · 「이번 주 없음」은 그대로 */
+  if (body.report === true) {
+    if (new Date(lesson + "T00:00:00Z").getUTCDay() !== 6) return json({ ok: false, reason: "input", message: "보고서는 토요일 날짜로만 다시 계산합니다." }, cors, 400);
+    return json(await runReport(key, cls, lesson, started), cors);
+  }
   if (!key) return json({ ok: false, reason: "nokey", message: "AI 연결이 아직 설정되지 않았습니다 (ANTHROPIC_API_KEY)." }, cors);
   try { return json(await runClass(key, cls, lesson, started), cors); } catch (e) {
     if (String((e as Error).message) === "badkey") return json({ ok: false, reason: "badkey", message: "AI 키가 맞지 않습니다." }, cors);
