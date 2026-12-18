@@ -218,6 +218,7 @@ export async function runClass(key: string, cls: string, lesson: string, started
    ============================================================ */
 /* 20261219a(migration-175) — 단계형: 한 번 부를 때 학생 STEP_STUDENTS 명만 사진을 봄(작은 미리보기 THUMBS_PER 장 · 한 장씩 받고 바로 버림)
    사진을 볼 학생 = 정시 · 앱 점수 · 수상 이력으로만 매긴 순서에서 상 종류마다 앞 FOCUS 명 · 원본 사진 · PDF 는 받지 않음 */
+const AI_TRIES = 2;      /* 20261219f — AI 실패는 두 번까지 다시 */
 const THUMB_BUCKET = "sub-thumbs", INK_LOW = 0.03, INK_HIGH = 0.15, FOCUS = 8, STEP_STUDENTS = 2, THUMBS_PER = 3, THUMB_MAX = 1_500_000, STEP_MS = 60000;
 async function IS(): Promise<Any> { return (globalThis as Any).__imagescript ?? await import("https://deno.land/x/imagescript@1.3.0/mod.ts"); }
 /* 잉크 면적 — 코치룸 PDF 대표 쪽 고르기(assets/sub-view.js inkOf)와 같은 셈: 네 점마다 하나 · R+G+B < 360 이면 어두운 점 */
@@ -297,10 +298,17 @@ async function scoreImgs(key: string, imgs: string[]): Promise<{ r: Any; cost: n
     body: JSON.stringify({ model: MODEL, max_tokens: 600, messages: [{ role: "user", content }] }),
   });
   const body: Any = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(res.status === 401 ? "badkey" : "ai" + res.status);
+  if (!res.ok) {
+    /* 20261219f — 실패 이유를 남김(로그 · 내부 근거) · 키 값은 남기지 않음 */
+    const why = res.status === 401 ? "badkey" : "ai" + res.status + (body?.error?.message ? " " + String(body.error.message).replace(/\s+/g, " ").slice(0, 80) : "");
+    console.error("king-pick ai", why);
+    throw new Error(why);
+  }
   const text = (body?.content || []).filter((c: Any) => c?.type === "text").map((c: Any) => c.text).join("\n");
   const inTok = Number(body?.usage?.input_tokens) || 0, outTok = Number(body?.usage?.output_tokens) || 0;
-  return { r: parseAi2(text), cost: inTok * PRICE_IN + outTok * PRICE_OUT };
+  const r = parseAi2(text);
+  if (!r) { console.error("king-pick ai parse"); throw new Error("AI 답을 읽지 못함"); }
+  return { r, cost: inTok * PRICE_IN + outTok * PRICE_OUT };
 }
 
 const KNAME: Record<string, string> = { wrong: "오답정리", text: "지문 장악" };
@@ -394,7 +402,8 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
              skip: list.slice(0, Math.max(0, i)).filter((z: Any) => z.x.sid !== win[kind]).slice(0, 5).map((z: Any) => ({ sid: z.x.sid, rank: list.indexOf(z) + 1, why: skipWhy(z, kind, other, sat) })),
              hist: h, nth: h.filter((a: Any) => a && a.k === kind).length + 1,
              next: pool.filter((p) => p.sid !== y.x.sid && !(Array.isArray(hist[p.sid]) ? hist[p.sid] : []).some((a: Any) => a && a.k === kind)).length,
-             note: ai && ai.note ? String(ai.note).slice(0, 60) : "" };
+             note: ai && ai.note ? String(ai.note).slice(0, 60) : "",
+             photos: y.x.thumbs.length, aiWhy: y.x.aiWhy ? String(y.x.aiWhy).slice(0, 100) : "" };
   };
   const cand = (y: Any, kind: "wrong" | "text") => {
     const x = y.x, app = x.app[kind], ai = x.ai ? x.ai[kind] : null;
@@ -405,7 +414,7 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
     const why = ("정시 " + x.on + "/" + x.days + "일" + (app != null ? " · 앱 " + KNAME[kind] + " " + Math.round(app) + "점" : "") +
       (inkPct != null ? " · 빼곡함 " + inkPct + "%" : "") + (x.times ? " · 수상 " + x.times + "회(마지막 " + mdOf(x.last) + ")" : " · 첫 수상") + steps +
       (ai && ai.why ? " — " + ai.why : "")).slice(0, 160);
-    const mode = ai ? (ai.readable === false ? "shape" : "content") : "score";
+    const mode = ai ? (ai.readable === false ? "shape" : "content") : (x.thumbs.length && (x.aiWhy || x.photoFail || x.aiFail)) ? "fail" : "score";
     return { sid: x.sid, score: y.sc, why, img, fid: best ? best.id : null, on: x.on, days: x.days, app: app != null ? Math.round(app) : null,
              ink: inkPct, ai: ai ? ai.score : null, last: x.last, times: x.times, flags: flagsOf(x, kind),
              mode, ext: extOf(x, kind, ai, mode), int: intOf(y, kind, ai) };
@@ -443,14 +452,24 @@ export async function runReport(key: string, cls: string, sat: string, started =
     x.thumbs = x.thumbs.slice(0, THUMBS_PER);
     x.thumbs.forEach((t: Any) => { if (t.ink === -2) { t.ink = -1; fix.push({ id: t.id, ink: -1 }); } });
     const ids = x.thumbs.map((t: Any) => String(t.id)), c = cache[x.sid];
-    if (c && c.trying) { x.aiFail = true; await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { fail: true, used: ids }, p_cost: 0 }).catch(() => 0); }
-    else if (c && c.fail && sameIds(c.used, ids)) x.aiFail = true;
+    /* 20261219f — 실패는 이유 · 횟수를 남기고 AI_TRIES 번까지 다시 봄(한 번 실패로 그 주 내내 「사진 없음」이 되지 않게) */
+    if (c && c.trying) {
+      const n = (Number(c.n) || 0) + 1;
+      x.aiWhy = "AI 계산 중 멈춤"; x.aiTries = n; if (n >= AI_TRIES) x.aiFail = true;
+      await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { fail: true, used: ids, n, why: x.aiWhy }, p_cost: 0 }).catch(() => 0);
+    } else if (c && c.fail && sameIds(c.used, ids)) { x.aiTries = Number(c.n) || 1; x.aiWhy = String(c.why || "AI 실패"); if (x.aiTries >= AI_TRIES) x.aiFail = true; }
     else if (c && c.r && c.r.v === 2 && sameIds(c.used, ids)) x.ai = c.r;      /* 20261219c — 예전 형식(외부용 이유 없음)은 다시 봄 */
+    if (!key && x.thumbs.length) x.aiWhy = "AI 키 없음(ANTHROPIC_API_KEY)";
   }
   if (fix.length) await rpc("king_ink_set", { p_rows: fix }).catch(() => 0);
   const inkOf = (x: Any) => { x.ink = avg(x.thumbs.map((t: Any) => t.ink).filter((v: unknown) => isNum(v) && (v as number) >= 0)); x.inkFail = x.thumbs.some((t: Any) => t.ink === -1); };
   pool.forEach(inkOf);
+  /* 볼 학생 = 사진 볼 순서(focus) + 지금 순위의 초안 · 예비(사진이 있으면 AI 를 반드시 봄) */
   const focus = focusOf(pool);
+  try {
+    const pre = rankReport(pool);
+    (["wrong", "text"] as const).forEach((k) => [...pre[k].draft, ...pre[k].spares].forEach((c: Any) => { const x = pool.find((p) => p.sid === c.sid); if (x && !focus.includes(x)) focus.push(x); }));
+  } catch { /* 그대로 */ }
   const needInk = (x: Any) => x.thumbs.some((t: Any) => !isNum(t.ink));
   const needAi = (x: Any) => !!key && x.thumbs.length > 0 && !x.ai && !x.aiFail;
   const need = (x: Any) => needInk(x) || needAi(x);
@@ -462,7 +481,7 @@ export async function runReport(key: string, cls: string, sat: string, started =
         if (!need(x)) continue;
         worked++;
         const wantAi = needAi(x) && aiFail !== "badkey", imgs: string[] = [], ids = x.thumbs.map((t: Any) => String(t.id));
-        if (wantAi) await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { trying: true, used: ids }, p_cost: 0 });
+        if (wantAi) await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { trying: true, used: ids, n: x.aiTries || 0 }, p_cost: 0 });
         for (const t of x.thumbs) {
           const wantInk = !isNum(t.ink);
           if (!wantInk && !wantAi) continue;
@@ -479,11 +498,14 @@ export async function runReport(key: string, cls: string, sat: string, started =
         inkOf(x);
         if (wantAi) {
           let r: Any = null, c = 0;
-          try { const g = await scoreImgs(key, imgs); r = g.r; c = g.cost; } catch (e) { aiFail = String((e as Error).message || "ai"); }
+          let why = "";
+          if (!imgs.length) why = "미리보기를 받지 못함";
+          else { try { const g = await scoreImgs(key, imgs); r = g.r; c = g.cost; } catch (e) { why = String((e as Error).message || "ai"); aiFail = why; } }
           imgs.length = 0;
           cost += c;
-          if (r) { x.ai = r; aiN++; } else x.aiFail = true;
-          await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: r ? { r, used: ids } : { fail: true, used: ids }, p_cost: c });
+          const n = (x.aiTries || 0) + 1;
+          if (r) { x.ai = r; x.aiWhy = ""; aiN++; } else { x.aiWhy = why === "badkey" ? "AI 키가 맞지 않음" : why; x.aiTries = n; if (n >= AI_TRIES || why === "badkey") x.aiFail = true; }
+          await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: r ? { r, used: ids } : { fail: true, used: ids, n, why: x.aiWhy }, p_cost: c });
         }
       }
     } catch { crashed = true; }
@@ -498,7 +520,7 @@ export async function runReport(key: string, cls: string, sat: string, started =
   await rpc("king_report_save", { p_class: cls, p_sat: sat, p_kind: "wrong", p_draft: res.wrong.draft, p_spares: res.wrong.spares, p_students: stats.length, p_cost: c });
   await rpc("king_report_save", { p_class: cls, p_sat: sat, p_kind: "text", p_draft: res.text.draft, p_spares: res.text.spares, p_students: stats.length, p_cost: 0 });
   await rpc("king_report_left", { p_class: cls, p_sat: sat, p_left: left }).catch(() => 0);
-  return { ok: true, report: true, class: cls, lesson: sat, students: stats.length, pool: pool.length, focus: focus.length, worked, ink: inkN, ai: aiN,
+  return { ok: true, report: true, class: cls, lesson: sat, students: stats.length, pool: pool.length, focus: focus.length, worked, ink: inkN, ai: aiN, nokey: !key || undefined,
            left, done: left === 0, finish: finish || undefined, aiFail: aiFail || undefined, cost: c };
 }
 

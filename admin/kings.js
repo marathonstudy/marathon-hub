@@ -120,7 +120,7 @@
   }
   function awardTxt(a) { return a && a.times ? '수상 ' + a.times + '회 · 마지막 ' + md(a.last) : '첫 수상'; }
   /* ---------- 20261219c(migration-176) — 선정 이유 외부용(발표 글 · 카드 · 축하 문자) · 내부 근거(코치룸만) ---------- */
-  var MODE = { content: ['🔎', '내용 확인'], shape: ['🖼', '형태만 확인'], score: ['📊', '사진 없음 · 점수만'] };
+  var MODE = { content: ['🔎', '내용 확인'], shape: ['🖼', '형태만 확인'], score: ['📊', '사진 없음 · 점수만'], fail: ['⚠', '사진 계산 실패'] };
   function nameOf(sid) {
     var n = '';
     st.rows.some(function (r) { return (r.cands || []).concat(r.spares || []).some(function (c) { if (c.sid === sid && c.name) { n = c.name; return true; } return false; }) || (r.picked === sid && r.picked_name && (n = r.picked_name)); });
@@ -145,6 +145,7 @@
     var nx = +I.next || 0;
     return '<details class="kr-int"><summary>내부 근거 ▾</summary><div class="kr-int__b">' +
       '<p>이번 주 점수 순위 <b class="num">' + I.rank + '위</b> / ' + (I.of || 0) + '명' + (I.note ? ' · AI 메모: ' + esc(I.note) : '') + '</p>' +
+      (I.aiWhy ? '<p class="kg-need">⚠ 사진 판단 실패 이유: ' + esc(I.aiWhy) + '</p>' : '') +
       (sk ? '<p>이 학생보다 위였는데 뽑히지 않은 학생</p><ul>' + sk + '</ul>' : '<p>이 학생보다 위인 학생 없음</p>') +
       '<p>수상 이력: ' + (h || '첫 수상') + ' · 이번이 ' + K[1] + ' <b class="num">' + (I.nth || 1) + '번째</b></p>' +
       '<p>다음 차례 예상: ' + (nx ? '이 상을 아직 못 받은 학생(이번 주 제출) ' + nx + '명이 먼저 받은 뒤 다시 차례 → 빨라야 약 ' + (nx + 1) + '주 뒤' : '이번 주 낸 학생이 모두 한 번씩 받았어요 — 가장 오래전 수상자 순') + '</p>' +
@@ -152,8 +153,9 @@
   }
   function chipsHtml(c) {
     var M = MODE[c.mode] || (c.int ? MODE.score : null), I = c.int || {};
+    if (c.mode === 'score' && I.photos) M = ['📊', '점수만(사진 안 봄)'];
     return (M ? '<span class="kr-mode kr-mode--' + esc(c.mode || 'score') + '">' + M[0] + ' ' + M[1] + '</span>' : '') +
-      ((c.flags || []).indexOf('사진 계산 실패') >= 0 ? '<span class="kr-mode kr-mode--fail">⚠ 사진 계산 실패</span>' : '') +
+      (c.mode !== 'fail' && (c.flags || []).indexOf('사진 계산 실패') >= 0 ? '<span class="kr-mode kr-mode--fail">⚠ 사진 계산 실패</span>' : '') +
       (I.rank ? '<span class="kr-rank num">' + I.rank + '위 / ' + (I.of || 0) + '명</span>' : '');
   }
   function candHtml(c, r, role) {
@@ -654,13 +656,15 @@
       var list = r && !r.error && Array.isArray(r.data) ? r.data : null;
       if (!list) { mk.busy = false; mk.err = true; mk.msg = '대상 반을 찾지 못했습니다 — migration-174 SQL 을 먼저 실행해 주세요(원장 계정만)'; paint(); return; }
       if (!list.length) { mk.busy = false; mk.msg = '이번 주 보고서 대상 반이 없어요(이달 관리 대상 온라인 마라톤 반)'; paint(); return; }
-      var done = 0, fail = 0, aiFail = '', photoFail = 0;
+      var done = 0, fail = 0, aiFail = '', photoFail = 0, nokey = false;
       (function next(k) {
         var c = list[k];
         if (!c) {
           mk.busy = false; mk.err = !!fail;
-          mk.msg = '다 만들었어요 — 반 ' + done + '개' + (fail ? ' · 실패 ' + fail + '개(한 번 더 누르면 그 반만 다시)' : '') + (photoFail ? ' · 사진 계산 실패로 정시 · 앱 점수만 본 반 ' + photoFail + '개(⚠ 표시)' : '') + (aiFail ? ' · AI 일부 실패(' + aiFail + ') — 정시 · 앱 점수 · 빼곡함으로만 만든 줄이 있어요' : '');
-          toast(mk.msg, fail ? 'bad' : 'good');
+          mk.msg = '다 만들었어요 — 반 ' + done + '개' + (fail ? ' · 실패 ' + fail + '개(한 번 더 누르면 그 반만 다시)' : '') + (photoFail ? ' · 사진 계산 실패로 정시 · 앱 점수만 본 반 ' + photoFail + '개(⚠ 표시)' : '') + (aiFail ? ' · AI 일부 실패(' + aiFail + ') — ⚠ 표시된 학생은 내부 근거에 이유가 있어요' : '') +
+            (nokey ? ' · ⚠ AI 키(ANTHROPIC_API_KEY)가 함수에 없어 사진 판단을 못 했어요 — Supabase → Edge Functions → Secrets 확인' : '');
+          if (nokey) mk.err = true;
+          toast(mk.msg, fail || nokey ? 'bad' : 'good');
           load(); return;
         }
         /* 20261219a — 반 하나를 여러 단계로(한 번에 학생 2명씩 사진) · done 이 될 때까지 · 단계가 실패하면 그 반은 마무리(정시 · 앱 점수 · 「사진 계산 실패」) */
@@ -669,6 +673,7 @@
           mk.msg = (k + 1) + ' / ' + list.length + ' 반 만드는 중 — ' + c.class + (n ? ' · 사진 보는 중 ' + n + '단계' : ''); paint();
           call(false).then(function (d) {
             if (d.ok && d.aiFail) aiFail = d.aiFail;
+            if (d.ok && d.nokey) nokey = true;      /* 20261219f — AI 키가 없으면 분명히 알림 */
             if (d.ok && (d.done || n >= 40)) { if (d.done) { done++; next(k + 1); } else call(true).then(function (e) { if (e.ok) done++; else fail++; next(k + 1); }); return; }
             if (d.ok) { step(n + 1); return; }
             call(true).then(function (e) { if (e.ok) { done++; photoFail++; } else fail++; next(k + 1); });     /* 계산 한도 등으로 실패 → 사진 없이 마무리 */
