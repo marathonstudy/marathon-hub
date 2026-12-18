@@ -368,21 +368,26 @@
       var list = r && !r.error && Array.isArray(r.data) ? r.data : null;
       if (!list) { mk.busy = false; mk.err = true; mk.msg = '대상 반을 찾지 못했습니다 — migration-174 SQL 을 먼저 실행해 주세요(원장 계정만)'; paint(); return; }
       if (!list.length) { mk.busy = false; mk.msg = '이번 주 보고서 대상 반이 없어요(이달 관리 대상 온라인 마라톤 반)'; paint(); return; }
-      var done = 0, fail = 0, aiFail = '';
+      var done = 0, fail = 0, aiFail = '', photoFail = 0;
       (function next(k) {
         var c = list[k];
         if (!c) {
           mk.busy = false; mk.err = !!fail;
-          mk.msg = '다 만들었어요 — 반 ' + done + '개' + (fail ? ' · 실패 ' + fail + '개(한 번 더 누르면 그 반만 다시)' : '') + (aiFail ? ' · AI 일부 실패(' + aiFail + ') — 정시 · 앱 점수 · 빼곡함으로만 만든 줄이 있어요' : '');
+          mk.msg = '다 만들었어요 — 반 ' + done + '개' + (fail ? ' · 실패 ' + fail + '개(한 번 더 누르면 그 반만 다시)' : '') + (photoFail ? ' · 사진 계산 실패로 정시 · 앱 점수만 본 반 ' + photoFail + '개(⚠ 표시)' : '') + (aiFail ? ' · AI 일부 실패(' + aiFail + ') — 정시 · 앱 점수 · 빼곡함으로만 만든 줄이 있어요' : '');
           toast(mk.msg, fail ? 'bad' : 'good');
           load(); return;
         }
-        mk.msg = (k + 1) + ' / ' + list.length + ' 반 만드는 중 — ' + c.class; paint();
-        fns.invoke('king-pick', { body: { action: 'calc', class: c.class, lesson: sat, report: true } }).then(function (x) {
-          var d = (x && x.data) || {};
-          if (d.ok) { done++; if (d.aiFail) aiFail = d.aiFail; } else fail++;
-          next(k + 1);
-        }, function () { fail++; next(k + 1); });
+        /* 20261219a — 반 하나를 여러 단계로(한 번에 학생 2명씩 사진) · done 이 될 때까지 · 단계가 실패하면 그 반은 마무리(정시 · 앱 점수 · 「사진 계산 실패」) */
+        var call = function (fin) { return fns.invoke('king-pick', { body: { action: 'calc', class: c.class, lesson: sat, report: true, finish: !!fin } }).then(function (x) { return (x && x.data) || {}; }, function () { return {}; }); };
+        (function step(n) {
+          mk.msg = (k + 1) + ' / ' + list.length + ' 반 만드는 중 — ' + c.class + (n ? ' · 사진 보는 중 ' + n + '단계' : ''); paint();
+          call(false).then(function (d) {
+            if (d.ok && d.aiFail) aiFail = d.aiFail;
+            if (d.ok && (d.done || n >= 40)) { if (d.done) { done++; next(k + 1); } else call(true).then(function (e) { if (e.ok) done++; else fail++; next(k + 1); }); return; }
+            if (d.ok) { step(n + 1); return; }
+            call(true).then(function (e) { if (e.ok) { done++; photoFail++; } else fail++; next(k + 1); });     /* 계산 한도 등으로 실패 → 사진 없이 마무리 */
+          });
+        })(0);
       })(0);
     }, function () { mk.busy = false; mk.err = true; mk.msg = '대상 반을 찾지 못했습니다'; paint(); });
   }

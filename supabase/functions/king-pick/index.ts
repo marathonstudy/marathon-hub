@@ -216,7 +216,9 @@ export async function runClass(key: string, cls: string, lesson: string, started
    순서 = 기준을 넘은 학생(정시 60% 이상 · 점수 50 이상 · 오답정리는 1 · 2단계) → 한 번도 안 받은 학생 → 가장 오래전 수상자 → 점수
    같은 학생이 두 상 초안에 오르지 않게 · 문자 · 알림톡은 보내지 않는다 · 이름 · 번호는 AI 에 안 감
    ============================================================ */
-const THUMB_BUCKET = "sub-thumbs", INK_LOW = 0.03, INK_HIGH = 0.15, AI_MAX = 8, INK_PER = 6;
+/* 20261219a(migration-175) — 단계형: 한 번 부를 때 학생 STEP_STUDENTS 명만 사진을 봄(작은 미리보기 THUMBS_PER 장 · 한 장씩 받고 바로 버림)
+   사진을 볼 학생 = 정시 · 앱 점수 · 수상 이력으로만 매긴 순서에서 상 종류마다 앞 FOCUS 명 · 원본 사진 · PDF 는 받지 않음 */
+const THUMB_BUCKET = "sub-thumbs", INK_LOW = 0.03, INK_HIGH = 0.15, FOCUS = 8, STEP_STUDENTS = 2, THUMBS_PER = 3, THUMB_MAX = 1_500_000, STEP_MS = 60000;
 async function IS(): Promise<Any> { return (globalThis as Any).__imagescript ?? await import("https://deno.land/x/imagescript@1.3.0/mod.ts"); }
 /* 잉크 면적 — 코치룸 PDF 대표 쪽 고르기(assets/sub-view.js inkOf)와 같은 셈: 네 점마다 하나 · R+G+B < 360 이면 어두운 점 */
 export function inkOfRgba(d: ArrayLike<number>): number {
@@ -224,7 +226,8 @@ export function inkOfRgba(d: ArrayLike<number>): number {
   for (let i = 0; i + 2 < d.length; i += 16) { all++; if (d[i] + d[i + 1] + d[i + 2] < 360) n++; }
   return all ? n / all : 0;
 }
-async function inkOfThumb(path: string): Promise<number | null> {
+/* 미리보기 한 장 받기(서버 키 · 작은 JPEG) — 실패하면 null */
+async function thumbBytes(path: string): Promise<Uint8Array | null> {
   try {
     const key = env("SUPABASE_SERVICE_ROLE_KEY");
     const ctl = new AbortController();
@@ -232,7 +235,13 @@ async function inkOfThumb(path: string): Promise<number | null> {
     const r = await fetch(`${env("SUPABASE_URL")}/storage/v1/object/${THUMB_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: { apikey: key, Authorization: "Bearer " + key }, signal: ctl.signal });
     clearTimeout(t);
     if (!r.ok) return null;
-    const img: Any = await (await IS()).decode(new Uint8Array(await r.arrayBuffer()));
+    const buf = new Uint8Array(await r.arrayBuffer());
+    return buf.byteLength && buf.byteLength <= THUMB_MAX ? buf : null;
+  } catch { return null; }
+}
+async function inkOfBytes(bytes: Uint8Array): Promise<number | null> {
+  try {
+    const img: Any = await (await IS()).decode(bytes);
     return img && img.bitmap ? Math.round(inkOfRgba(img.bitmap) * 10000) / 10000 : null;
   } catch { return null; }
 }
@@ -267,15 +276,11 @@ export function parseAi2(text: string): Any {
              text: { score: sc(t.score), why: why(t.why), best: Math.max(1, Math.round(Number(t.best) || 1)) } };
   } catch { return null; }
 }
-async function scoreWeek(key: string, urls: string[], docUrls: string[]): Promise<{ r: Any; cost: number; used: string[] }> {
-  const imgs: { url: string; img: { type: string; data: string } }[] = [];
-  for (const u of urls) { const img = await loadImage(u); if (img) imgs.push({ url: u, img }); }
-  const docs: { url: string; data: string }[] = [];
-  for (const u of docUrls) { const d = await loadDoc(u); if (d) docs.push({ url: u, data: d }); }
-  if (!imgs.length && !docs.length) return { r: null, cost: 0, used: [] };
+/* AI — 미리보기(작은 JPEG) 몇 장만 · 한 학생씩 */
+async function scoreImgs(key: string, imgs: string[]): Promise<{ r: Any; cost: number }> {
+  if (!imgs.length) return { r: null, cost: 0 };
   const content: Any[] = [];
-  imgs.forEach((x, i) => { content.push({ type: "text", text: "사진 " + (i + 1) }); content.push({ type: "image", source: { type: "base64", media_type: x.img.type, data: x.img.data } }); });
-  docs.forEach((x, i) => { content.push({ type: "text", text: "문서 " + (i + 1) }); content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: x.data } }); });
+  imgs.forEach((d, i) => { content.push({ type: "text", text: "사진 " + (i + 1) }); content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: d } }); });
   content.push({ type: "text", text: PROMPT2 });
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -286,7 +291,7 @@ async function scoreWeek(key: string, urls: string[], docUrls: string[]): Promis
   if (!res.ok) throw new Error(res.status === 401 ? "badkey" : "ai" + res.status);
   const text = (body?.content || []).filter((c: Any) => c?.type === "text").map((c: Any) => c.text).join("\n");
   const inTok = Number(body?.usage?.input_tokens) || 0, outTok = Number(body?.usage?.output_tokens) || 0;
-  return { r: parseAi2(text), cost: inTok * PRICE_IN + outTok * PRICE_OUT, used: imgs.map((x) => x.url) };
+  return { r: parseAi2(text), cost: inTok * PRICE_IN + outTok * PRICE_OUT };
 }
 
 const KNAME: Record<string, string> = { wrong: "오답정리", text: "지문 장악" };
@@ -318,6 +323,7 @@ export function statOf(s: Any): Any {
 /* 이상 표시 — 종류마다 · 짧은 글 */
 export function flagsOf(x: Any, kind: "wrong" | "text"): string[] {
   const f: string[] = [];
+  if (x.photoFail) f.push("사진 계산 실패");
   if (x.has100[kind] && x.ink != null && x.ink < INK_LOW) f.push("100점인데 사진 흔적이 거의 없음");
   if (x.has0[kind] && x.ink != null && x.ink >= INK_HIGH) f.push("0점인데 빼곡함");
   if (x.ungraded) f.push("채점 전 " + x.ungraded + "건");
@@ -350,7 +356,7 @@ export function rankReport(stats: Any[]): Any {
   const taken = [w, t].filter(Boolean).map((y: Any) => y.x.sid);
   const cand = (y: Any, kind: "wrong" | "text") => {
     const x = y.x, app = x.app[kind], ai = x.ai ? x.ai[kind] : null;
-    const best = x.thumbs.slice().sort((a: Any, b: Any) => (b.ink ?? -1) - (a.ink ?? -1))[0];
+    const best = x.thumbs.slice(0, THUMBS_PER).sort((a: Any, b: Any) => (b.ink ?? -1) - (a.ink ?? -1))[0];
     const img = best ? absUrl(best.src) : (x.urls[0] || "");
     const inkPct = x.ink != null && maxInk > 0 ? Math.round(100 * x.ink / maxInk) : null;
     const steps = kind === "wrong" && ai && ai.readable ? " · 1단계 " + (ai.s1 ? "✓" : "✕") + " 2단계 " + (ai.s2 ? "✓" : "✕") + " 3단계 " + (ai.s3 ? "✓" : "✕") : "";
@@ -365,50 +371,108 @@ export function rankReport(stats: Any[]): Any {
     const d = kind === "wrong" ? w : t;
     res[kind] = { draft: d ? [cand(d, kind)] : [], spares: out[kind].filter((y: Any) => !taken.includes(y.x.sid)).slice(0, 2).map((y: Any) => cand(y, kind)) };
   });
+  res.order = { wrong: out.wrong.map((y: Any) => y.x.sid), text: out.text.map((y: Any) => y.x.sid) };
   return res;
 }
 
-/* 반 하나 · 토요일 — 입력 → 잉크(없는 것만 재서 남김) → AI(앞선 학생 8명까지) → 순서 → 저장 */
-export async function runReport(key: string, cls: string, sat: string, started = Date.now()) {
+/* 사진을 볼 학생 — 정시 · 앱 점수 · 수상 이력으로만 매긴 순서(사진 결과와 상관없이 늘 같음)에서 상마다 앞 FOCUS 명 · 번갈아 */
+export function focusOf(pool: Any[]): Any[] {
+  const o = rankReport(pool.map((x) => ({ ...x, ink: null, ai: null, photoFail: false }))).order, ids: string[] = [];
+  for (let i = 0; i < FOCUS; i++) [o.wrong[i], o.text[i]].forEach((sid) => { if (sid && !ids.includes(sid)) ids.push(sid); });
+  return ids.map((sid) => pool.find((x) => x.sid === sid)).filter(Boolean);
+}
+const sameIds = (a: unknown, b: string[]) => Array.isArray(a) && a.length === b.length && a.every((v, i) => String(v) === b[i]);
+
+/* 반 하나 · 토요일 · 한 단계 (20261219a · migration-175)
+   ① 입력 · 보관된 잉크 · AI 결과를 붙임(계산 중 표시(-2 · trying)가 남아 있으면 지난 단계가 죽은 것 → 실패로 보고 넘어감)
+   ② 사진을 볼 학생 중 아직 못 본 학생 STEP_STUDENTS 명만 — 미리보기 THUMBS_PER 장을 한 장씩 받아 잉크를 재고(받은 바이트는 바로 버림) AI 는 그 몇 장으로
+   ③ 매번 초안을 저장(정시 · 앱 점수만으로도) · 남은 학생 수(calc_left)를 남김 → 코치룸 [지금 만들기] · 15분 예약이 이어 부름
+   opt.finish — 사진은 더 안 보고 지금 있는 것으로 마무리 · 못 본 학생은 「사진 계산 실패」 */
+export async function runReport(key: string, cls: string, sat: string, started = Date.now(), opt: Any = {}) {
   const inp: Any = await rpc("king_report_inputs", { p_class: cls, p_sat: sat });
   const stats: Any[] = (inp?.students || []).map(statOf);
   const pool = stats.filter((x) => x.sent && x.days > 0);
-  /* 잉크 — 학생마다 미리보기 6장까지 · 이미 잰 것은 그대로 */
-  const inkRows: Any[] = [];
+  let cache: Any = {};
+  try { cache = (await rpc("king_ai_get", { p_class: cls, p_sat: sat })) || {}; } catch { cache = {}; }
+  const fix: Any[] = [];
   for (const x of pool) {
-    const vals: number[] = [];
-    for (const f of x.thumbs.slice(0, INK_PER)) {
-      if (isNum(f.ink)) { vals.push(f.ink); continue; }
-      if (Date.now() - started > BUDGET_MS * 0.4) break;
-      const v = await inkOfThumb(String(f.path));
-      if (v != null) { f.ink = v; vals.push(v); inkRows.push({ id: f.id, ink: v }); }
-    }
-    x.ink = avg(vals);
+    x.thumbs = x.thumbs.slice(0, THUMBS_PER);
+    x.thumbs.forEach((t: Any) => { if (t.ink === -2) { t.ink = -1; fix.push({ id: t.id, ink: -1 }); } });
+    const ids = x.thumbs.map((t: Any) => String(t.id)), c = cache[x.sid];
+    if (c && c.trying) { x.aiFail = true; await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { fail: true, used: ids }, p_cost: 0 }).catch(() => 0); }
+    else if (c && c.fail && sameIds(c.used, ids)) x.aiFail = true;
+    else if (c && c.r && sameIds(c.used, ids)) x.ai = c.r;
   }
-  if (inkRows.length) await rpc("king_ink_set", { p_rows: inkRows }).catch(() => 0);
-  /* AI — 수상 이력 · 정시 · 앱 점수 · 잉크 순으로 앞선 학생만(시간 · 비용) · 실패해도 보고서는 만든다 */
-  let cost = 0, aiN = 0, aiFail = "";
-  if (key) {
-    const pre = rankReport(pool);
-    const order: string[] = [];
-    (["wrong", "text"] as const).forEach((k) => [...pre[k].draft, ...pre[k].spares].forEach((c: Any) => { if (!order.includes(c.sid)) order.push(c.sid); }));
-    pool.slice().sort((a, b) => (Number(!b.last) - Number(!a.last)) || String(a.last || "").localeCompare(String(b.last || "")) || (b.rate - a.rate) || ((b.ink ?? 0) - (a.ink ?? 0)))
-      .forEach((x) => { if (!order.includes(x.sid)) order.push(x.sid); });
-    const pick = order.map((sid) => pool.find((x) => x.sid === sid)).filter((x: Any) => x && (x.urls.length || x.docs.length)).slice(0, AI_MAX);
-    for (let i = 0; i < pick.length; i += AT_ONCE) {
-      if (Date.now() - started > BUDGET_MS * 0.85) break;
-      const got = await Promise.all(pick.slice(i, i + AT_ONCE).map(async (x: Any) => {
-        try { return { x, ...(await scoreWeek(key, x.urls, x.docs)) }; } catch (e) { aiFail = String((e as Error).message || "ai"); return { x, r: null, cost: 0 }; }
-      }));
-      got.forEach((g: Any) => { cost += g.cost; if (g.r) { g.x.ai = g.r; aiN++; } });
-      if (aiFail === "badkey") break;
-    }
+  if (fix.length) await rpc("king_ink_set", { p_rows: fix }).catch(() => 0);
+  const inkOf = (x: Any) => { x.ink = avg(x.thumbs.map((t: Any) => t.ink).filter((v: unknown) => isNum(v) && (v as number) >= 0)); x.inkFail = x.thumbs.some((t: Any) => t.ink === -1); };
+  pool.forEach(inkOf);
+  const focus = focusOf(pool);
+  const needInk = (x: Any) => x.thumbs.some((t: Any) => !isNum(t.ink));
+  const needAi = (x: Any) => !!key && x.thumbs.length > 0 && !x.ai && !x.aiFail;
+  const need = (x: Any) => needInk(x) || needAi(x);
+  let cost = 0, aiN = 0, inkN = 0, aiFail = "", worked = 0, crashed = false;
+  if (!opt.finish) {
+    try {
+      for (const x of focus) {
+        if (worked >= STEP_STUDENTS || Date.now() - started > STEP_MS) break;
+        if (!need(x)) continue;
+        worked++;
+        const wantAi = needAi(x) && aiFail !== "badkey", imgs: string[] = [], ids = x.thumbs.map((t: Any) => String(t.id));
+        if (wantAi) await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { trying: true, used: ids }, p_cost: 0 });
+        for (const t of x.thumbs) {
+          const wantInk = !isNum(t.ink);
+          if (!wantInk && !wantAi) continue;
+          if (wantInk) await rpc("king_ink_set", { p_rows: [{ id: t.id, ink: -2 }] });
+          let bytes: Uint8Array | null = await thumbBytes(String(t.path));
+          if (wantInk) {
+            const v = bytes ? await inkOfBytes(bytes) : null;
+            t.ink = v ?? -1; inkN++;
+            await rpc("king_ink_set", { p_rows: [{ id: t.id, ink: t.ink }] });
+          }
+          if (wantAi && bytes) imgs.push(b64(bytes.buffer as ArrayBuffer));
+          bytes = null;
+        }
+        inkOf(x);
+        if (wantAi) {
+          let r: Any = null, c = 0;
+          try { const g = await scoreImgs(key, imgs); r = g.r; c = g.cost; } catch (e) { aiFail = String((e as Error).message || "ai"); }
+          imgs.length = 0;
+          cost += c;
+          if (r) { x.ai = r; aiN++; } else x.aiFail = true;
+          await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: r ? { r, used: ids } : { fail: true, used: ids }, p_cost: c });
+        }
+      }
+    } catch { crashed = true; }
   }
+  const finish = !!opt.finish || crashed;
+  const left = finish ? 0 : focus.filter(need).length;
+  pool.forEach((x) => { x.photoFail = x.inkFail || (finish && focus.includes(x) && need(x)); });
   const res = rankReport(pool);
   const c = Math.round(cost * 100000) / 100000;
   await rpc("king_report_save", { p_class: cls, p_sat: sat, p_kind: "wrong", p_draft: res.wrong.draft, p_spares: res.wrong.spares, p_students: stats.length, p_cost: c });
   await rpc("king_report_save", { p_class: cls, p_sat: sat, p_kind: "text", p_draft: res.text.draft, p_spares: res.text.spares, p_students: stats.length, p_cost: 0 });
-  return { ok: true, report: true, class: cls, lesson: sat, students: stats.length, pool: pool.length, ink: inkRows.length, ai: aiN, aiFail: aiFail || undefined, cost: c };
+  await rpc("king_report_left", { p_class: cls, p_sat: sat, p_left: left }).catch(() => 0);
+  return { ok: true, report: true, class: cls, lesson: sat, students: stats.length, pool: pool.length, focus: focus.length, worked, ink: inkN, ai: aiN,
+           left, done: left === 0, finish: finish || undefined, aiFail: aiFail || undefined, cost: c };
+}
+
+/* 15분 예약 — 반마다 한 단계씩 자기 자신을 새로 불러(단계마다 따로 계산 한도) 끝날 때까지 · 단계가 죽으면 그 반은 마무리(정시 · 앱 점수 · 「사진 계산 실패」) */
+async function stepSelf(cronKey: string, body: Any): Promise<Any> {
+  try {
+    const r = await fetch(`${env("SUPABASE_URL")}/functions/v1/king-pick`, { method: "POST", headers: { "Content-Type": "application/json", "x-cron-key": cronKey }, body: JSON.stringify(body) });
+    const j: Any = await r.json().catch(() => null);
+    return r.ok && j ? j : { ok: false, reason: "step", status: r.status };
+  } catch { return { ok: false, reason: "step" }; }
+}
+async function runReportCron(key: string, cronKey: string, cls: string, sat: string, started: number) {
+  let last: Any = null;
+  for (let i = 0; i < 40; i++) {
+    if (Date.now() - started > BUDGET_MS) return { ...(last || {}), ok: true, report: true, class: cls, lesson: sat, done: false, more: true };
+    last = await stepSelf(cronKey, { action: "step", class: cls, lesson: sat });
+    if (!last.ok) return await runReport(key, cls, sat, started, { finish: true });
+    if (last.done) return last;
+  }
+  return await runReport(key, cls, sat, started, { finish: true });
 }
 
 async function handle(req: Request, cors: Record<string, string>) {
@@ -425,6 +489,12 @@ async function handle(req: Request, cors: Record<string, string>) {
       return json({ ok: false, reason: "nosql", message: String((e as Error).message || e).slice(0, 160) }, cors);
     }
     if (!okKey) return json({ ok: false, reason: "auth" }, cors, 403);
+    /* 20261219a — 보고서 한 단계(예약이 자기 자신을 부름 · 단계마다 따로 계산 한도) */
+    if (body.action === "step") {
+      const sc = String(body.class ?? "").trim().slice(0, 60), sl = String(body.lesson ?? "");
+      if (!sc || !/^\d{4}-\d{2}-\d{2}$/.test(sl) || new Date(sl + "T00:00:00Z").getUTCDay() !== 6) return json({ ok: false, reason: "input" }, cors, 400);
+      return json(await runReport(key, sc, sl, started, { finish: body.finish === true }), cors);
+    }
     const now = typeof body.now === "string" && /^\d{4}-\d{2}-\d{2}T/.test(body.now) ? body.now : new Date().toISOString();
     const auto = await rpc("king_auto", { p_now: now }).catch(() => 0);
     const due: Any[] = await rpc("king_due", { p_now: now, p_limit: CRON_CLASSES }) || [];
@@ -434,7 +504,7 @@ async function handle(req: Request, cors: Record<string, string>) {
     for (const d of due) {
       if (Date.now() - started > BUDGET_MS) break;
       if (!d.report && !key) continue;
-      try { done.push(d.report ? await runReport(key, String(d.class), String(d.lesson), started) : await runClass(key, String(d.class), String(d.lesson), started)); } catch (e) {
+      try { done.push(d.report ? await runReportCron(key, cronKey, String(d.class), String(d.lesson), started) : await runClass(key, String(d.class), String(d.lesson), started)); } catch (e) {
         if (String((e as Error).message) === "badkey") return json({ ok: false, reason: "badkey", auto }, cors);
         done.push({ ok: false, class: d.class, reason: "error" });
       }
@@ -460,7 +530,8 @@ async function handle(req: Request, cors: Record<string, string>) {
     try { tg = await rpc("king_report_targets", { p_sat: lesson }, auth, apikey); } catch { tg = null; }
     if (!Array.isArray(tg)) return json({ ok: false, reason: "auth", message: "원장 계정만 지금 만들 수 있습니다(migration-174 확인)." }, cors, 403);
     if (!tg.some((x: Any) => x && x.class === cls)) return json({ ok: false, reason: "class", message: "이번 주 보고서 대상 반이 아닙니다." }, cors, 400);
-    return json(await runReport(key, cls, lesson, started), cors);
+    /* 20261219a — 한 번에 한 단계(학생 2명) · done 이 될 때까지 코치룸이 이어 부름 · finish = 사진 없이 마무리 */
+    return json(await runReport(key, cls, lesson, started, { finish: body.finish === true }), cors);
   }
   if (!key) return json({ ok: false, reason: "nokey", message: "AI 연결이 아직 설정되지 않았습니다 (ANTHROPIC_API_KEY)." }, cors);
   try { return json(await runClass(key, cls, lesson, started), cors); } catch (e) {
