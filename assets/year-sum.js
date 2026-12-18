@@ -193,6 +193,11 @@
   };
   var SMS_VARS = ['{이름}', '{날수}', '{레포트링크}', '{신청링크}', '{마감일}', '{수신거부}', '{강점영역}', '{강점정답률}'];
   function smsOk(t) { t = String(t == null ? '' : t); return /^\(광고\)/.test(t) && t.indexOf('무료수신거부 {수신거부}') >= 0 && t.length <= 1000 && !/[<>]/.test(t); }
+  /* 20261218g · migration-172 — 지금 수강 중 학생(직접 선택)용 문구 smsTplNow — 칸마다 규칙에 맞으면 그 글, 비었거나 안 맞으면 일반 신청 문자 문구(smsTpl → 처음 값) · SQL _yearend_sms_text_n 과 같음 */
+  function smsTplMix(tpl, now) {
+    var pick = function (k) { var t = now && typeof now === 'object' ? String(now[k] || '').replace(/\r/g, '').trim() : ''; return smsOk(t) ? t : (tpl && typeof tpl === 'object' ? tpl[k] || '' : ''); };
+    return { student: pick('student'), parent: pick('parent') };
+  }
   function smsTplOf(target, tpl) { var k = target === 'student' ? 'student' : 'parent', t = tpl && typeof tpl === 'object' ? String(tpl[k] || '').replace(/\r/g, '').trim() : ''; return smsOk(t) ? t : SMS_DEFAULT[k]; }
   /* 20261218d · migration-170 — 강점 변수 {강점영역} {강점정답률}(숫자만 · 「정답률 {강점정답률}%」처럼 씀) — 결산 숫자 strong 글 「영역(정답률 n%)」 그대로
      쓸 수 있는 강점: 영역 이름이 있고 · 기타(분류 없음)가 아니고 · 광고로 보일 말(BAN · SQL _yearend_bad)이 없고 · 정답률 70% 이상
@@ -287,6 +292,6 @@
   }
 
   global.YearSum = { nowOrNext: nowOrNext, nowOrNextTitle: nowOrNextTitle, BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords, skipParse: skipParse, skipHit: skipHit,
-    ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, smsStrong: smsStrong, SMS_NO_STRONG: SMS_NO_STRONG, SMS_STRONG_MIN: SMS_STRONG_MIN, smsOk: smsOk, smsTplOf: smsTplOf, SMS_DEFAULT: SMS_DEFAULT, SMS_VARS: SMS_VARS, ya: ya, linkOf: linkOf,
+    ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, smsStrong: smsStrong, SMS_NO_STRONG: SMS_NO_STRONG, SMS_STRONG_MIN: SMS_STRONG_MIN, smsOk: smsOk, smsTplOf: smsTplOf, smsTplMix: smsTplMix, SMS_DEFAULT: SMS_DEFAULT, SMS_VARS: SMS_VARS, ya: ya, linkOf: linkOf,
     bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText, etcName: etcName, etcText: etcText, hasTalk: hasTalk };
 })(typeof window !== 'undefined' ? window : globalThis);

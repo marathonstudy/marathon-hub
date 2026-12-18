@@ -584,6 +584,7 @@
   function whyOf(p, ign) {
     var h = p.hub;
     if ((p.now || p.jan) && !ign) return 'now';                                  /* 20261211g — 이번 달 · 다음 달(1월) 반에 있음 */
+    if (S.ch === 'sms' && p.jan) return 'jan';                                   /* 20261218g — 1월 신청 문자: 1월 반에 이미 있는 학생은 직접 선택도 못 함 */
     if (!h) return 'nolink';
     if (S.ch === 'kt' && ktSent(p)) return 'already';                  /* 결산 알림톡을 한 번이라도 받았으면 다시 고르지 않음 */
     if (!h.rec || !h.ready) return 'wait';
@@ -614,7 +615,7 @@
   }
   function keysOf(p) {
     var h = p.hub;
-    return targets(p).filter(function (t) { return !(h.sent || {})[sentKey(t)]; }).map(function (t) { return S.ch === 'kt' ? 'y' + t.charAt(0) + '_' + caseOf(p) : t.charAt(0); });
+    return targets(p).filter(function (t) { return !(h.sent || {})[sentKey(t)]; }).map(function (t) { return S.ch === 'kt' ? 'y' + t.charAt(0) + '_' + caseOf(p) : t.charAt(0) + (isNow(p) ? 'n' : ''); });   /* 20261218g — 수강 중 학생 문자는 sn · pn(따로 시험) */
   }
   function leftToday() { var c = S.cfg || {}; return Math.max(0, (+c.dailyMax || 0) - (S.ch === 'kt' ? +c.todayKt || 0 : +c.todaySms || 0)); }
   /* 고르기 — 보낼 수 있는 학생을 위에서부터 오늘 남은 통수만큼(넘으면 나머지는 내일) */
@@ -622,19 +623,22 @@
     S.pick = {}; var left = leftToday(), n = 0;
     sendable().forEach(function (p) { var m = msgsOf(p); if (n + m <= left) { S.pick[p.hub.id] = true; n += m; } });
   }
-  /* 고른 학생 — 보통 학생(S.pick) + 「지금 수강 중 학생 보기」에서 원장이 직접 체크한 학생(S.pickNow · 결산 알림톡만 · 저절로 고르지 않음) */
+  /* 고른 학생 — 보통 학생(S.pick) + 「지금 수강 중 학생 보기」에서 원장이 직접 체크한 학생(S.pickNow · 저절로 고르지 않음)
+     20261218g — 1월 신청 문자(광고)도: 이번 달 수강 중인데 1월 반에 없는 학생(1월 결제 전) · 수강 중 학생용 문구(smsTplNow) */
   function picked() {
     return eligible().filter(function (p) {
       if (!p.hub) return false;
       var id = p.hub.id;
       if (S.pick[id] && whyOf(p) === '') return true;
-      return S.ch === 'kt' && !!S.pickNow[id] && whyOf(p, true) === '';
+      return !!S.pickNow[id] && whyOf(p, true) === '';
     });
   }
-  /* ---------- 지금 수강 중 학생 보기 (20261216d · migration-163) ---------- */
+  /* ---------- 지금 수강 중 학생 보기 (20261216d · migration-163 · 20261218g 신청 문자도) ---------- */
   function isNow(p) { return !!(p.now || p.jan); }
-  function nowAll() { return S.ch === 'kt' ? eligible().filter(isNow) : []; }
-  function nowPicked() { return S.ch === 'kt' ? eligible().filter(function (p) { return isNow(p) && p.hub && S.pickNow[p.hub.id] && whyOf(p, true) === ''; }) : []; }
+  function nowAll() { return eligible().filter(isNow); }
+  function nowPicked() { return eligible().filter(function (p) { return isNow(p) && p.hub && S.pickNow[p.hub.id] && whyOf(p, true) === ''; }); }
+  /* 문자 문구 — 수강 중(직접 선택) 학생은 smsTplNow(칸이 비면 일반 신청 문자 문구) · 서버 _yearend_sms_text_n 과 같음 */
+  function smsTplFor(p) { var c = S.cfg || {}; return isNow(p) ? YS().smsTplMix(c.smsTpl, c.smsTplNow) : c.smsTpl; }
   function rateOf(p) { return (p.hub && p.hub.rate) || p.rateNow || null; }
   function onPct(p) { var r = rateOf(p); return r && +r.due > 0 ? Math.round(+r.on * 100 / +r.due) : null; }
   function goodDays() { return Math.max(0, +(S.good || {}).days || 0); }
@@ -664,13 +668,14 @@
     return list.map(nowRowHtml).join('');
   }
   function nowBoxHtml() {
-    if (S.ch !== 'kt') return '';                                       /* 1월 신청 문자(광고)는 지금처럼 수강 중 학생을 뺌 */
-    var all = nowAll(); if (!all.length) return '';
+    var all = nowAll(); if (!all.length) return '';                     /* 20261218g — 1월 신청 문자(광고)에도(1월 반에 이미 있는 학생은 고를 수 없음) */
     var np = nowPicked().length;
     var head = '<button type="button" class="btn btn--sm btn--ghost ye-now__t" data-ye-nowopen aria-expanded="' + !!S.nowOpen + '">' + (S.nowOpen ? '▾' : '▸') + ' 지금 수강 중 학생 보기 (' + all.length + '명' + (np ? ' · 체크 ' + np + '명' : '') + ')</button>';
     if (!S.nowOpen) return '<div class="ye-now">' + head + '</div>';
     return '<div class="ye-now">' + head +
-      '<p class="muted-note">이번 달 · 다음 달(1월) 반에 있어 기본으로 빠진 학생이에요 · <b>체크한 학생만 보내요(저절로 고르지 않아요)</b> · 이미 받음 · 번호 없음 · 숙제 기록 없음 · 템플릿 · 밤 · 하루 한도 · 잔액 확인은 그대로' +
+      (S.ch === 'sms'
+        ? '<p class="muted-note">이번 달 수강 중이라 기본으로 빠진 학생이에요 — 1월 결제를 아직 안 한 학생에게 보낼 때 · <b>체크한 학생만 보내요(저절로 고르지 않아요)</b> · <b>수강 중 학생용 문구</b>(⚙ 「신청 문자 — 지금 수강 중 학생용」 · 비우면 일반 신청 문자 문구) · 1월 반에 이미 있는 학생은 고를 수 없어요 · 이미 받음 · 번호 없음 · 숙제 기록 없음 · 밤 · 하루 한도 · 잔액 확인은 그대로'
+        : '<p class="muted-note">이번 달 · 다음 달(1월) 반에 있어 기본으로 빠진 학생이에요 · <b>체크한 학생만 보내요(저절로 고르지 않아요)</b> · 이미 받음 · 번호 없음 · 숙제 기록 없음 · 템플릿 · 밤 · 하루 한도 · 잔액 확인은 그대로') +
         (S.rateSql === false ? ' · 정시 · 정답률은 migration-163 SQL 뒤 ③을 누르면 저장돼요' : '') + '</p>' +
       '<div class="ye-now__bar"><input type="search" class="input input--sm" data-ye-nowq value="' + esc(S.nowQ) + '" placeholder="이름 검색" aria-label="지금 수강 중 학생 이름 검색">' +
         '<label class="ye-now__good"><input type="checkbox" data-ye-nowgood' + (S.nowGood ? ' checked' : '') + '> 기록 좋은 학생만 보기 <small>(낸 날 ' + goodDays() + '일 · 정시 ' + goodOn() + '% 이상)</small></label>' +
@@ -681,15 +686,19 @@
   function testKey(k) { return S.year + '|' + S.ch + '|' + k; }
   function untested(list) { return Object.keys(keysIn(list)).filter(function (k) { return !S.tested[testKey(k)]; }); }
   function smsReady() { var c = S.cfg || {}; return !!(c.apply && c.deadline && c.optout); }
-  function keyLabel(k) { return S.ch === 'kt' ? YS().KT_LABEL[k] || k : k === 's' ? '학생용' : '학부모용'; }
+  function keyLabel(k) { return S.ch === 'kt' ? YS().KT_LABEL[k] || k : (k.charAt(0) === 's' ? '학생용' : '학부모용') + (k.charAt(1) === 'n' ? '(수강 중)' : ''); }
 
   function test() {
     var pk = picked();
     if (!pk.length || S.busy || night()) return;
     var need = untested(pk), list = need.length ? pk.filter(function (p) { return keysOf(p).some(function (k) { return need.indexOf(k) >= 0; }); }) : pk;
     S.busy = 'test'; S.msg = '시험 발송 중…'; paint();
-    var ch = S.ch;
-    kakao({ kind: 'yearend', action: 'test', year: S.year, channel: ch, items: list.slice(0, 100).map(function (p) { return { id: p.hub.id }; }) }).then(function (res) {
+    var ch = S.ch, part = list.slice(0, 100);
+    /* 20261218g — 신청 문자 시험: 수강 중 직접 선택 학생이 있으면 「수강 중 직접 선택」 기록을 먼저(서버가 이 기록으로 수강 중 학생용 문구 · 견본을 따로 고름) */
+    pickPut(ch === 'sms' ? part.filter(isNow) : []).then(function (bad) {
+      if (bad) return { ok: false, message: bad.replace('보내지 않았어요', '시험 발송을 하지 않았어요') };
+      return kakao({ kind: 'yearend', action: 'test', year: S.year, channel: ch, items: part.map(function (p) { return { id: p.hub.id }; }) });
+    }).then(function (res) {
       S.busy = '';
       if (!res || !res.ok) { S.msg = '시험 발송 실패 — ' + ((res && res.message) || '보내지 못했어요') + skippedText(res); paint(); toast(S.msg, 'bad'); return; }
       (res.results || []).forEach(function (x) { if (x.ok) S.tested[S.year + '|' + ch + '|' + x.key] = true; });
@@ -734,11 +743,11 @@
         S.msg = '잔액 부족 — 충전 후 보내기 (잔액 ' + won(B.total) + ' · 이번 ' + n + '통 어림 ' + won(cost) + ')'; paint();
         return UI.confirmAsk('잔액 부족 — 충전 후 보내기', '솔라피 잔액 ' + won(B.total) + '로는 이번 ' + n + '통(1통 ' + won(price) + ' 어림 · ' + won(cost) + ')을 보낼 수 없어요.\n솔라피에서 충전한 뒤 다시 눌러 주세요.', '확인').then(function () { return null; });
       }
-      var nowIn = ch0 === 'kt' ? pk.filter(isNow) : [];
+      var nowIn = pk.filter(isNow);     /* 20261218g — 신청 문자도 */
       var text = S.year + '년 결산 ' + CH[ch0] + '을 학생 ' + pk.length + '명(' + n + '통)에게 보냅니다.\n' + (ch0 === 'kt' ? '정보성 알림톡 · 대체 문자 없음' : '광고 문자 · 1월 반에 이미 등록한 학생은 뺐어요') +
         '\n' + (B.ok ? '솔라피 잔액 ' + won(B.total) + ' · 이번 어림 ' + won(cost) + '(1통 ' + won(price) + ')' : '솔라피 잔액을 읽지 못했어요 — 모자라면 그 통만 「잔액 부족 실패」로 남아요') +
         (S.freshGone ? '\n방금 다시 확인해서 ' + S.freshGone + '명은 뺐어요(지금 수강 중 · 이미 보냄).' : '') +
-        (nowIn.length ? '\n\n수강 중 학생 ' + nowIn.length + '명 포함(직접 선택 · 보낸 기록에 「수강 중 직접 선택」): ' + nowIn.map(function (p) { return (p.hub && p.hub.name) || p.name || ''; }).join(', ') : '') +
+        (nowIn.length ? '\n\n수강 중 학생 ' + nowIn.length + '명 포함(직접 선택 · 보낸 기록에 「수강 중 직접 선택」' + (ch0 === 'sms' ? ' · 수강 중 학생용 문구' : '') + '): ' + nowIn.map(function (p) { return (p.hub && p.hub.name) || p.name || ''; }).join(', ') : '') +
         (sendable().length > pk.length ? '\n\n남은 ' + (sendable().length - pk.length) + '명은 이번에 고르지 않았어요(하루 한도 · 내일 이어서).' : '');
       return UI.confirmAsk(ch0 === 'kt' ? '결산 알림톡 보내기' : '1월 신청 문자 보내기', text, '보내기').then(function (ok) {
         if (!ok) return null;
@@ -866,13 +875,13 @@
     var sum = { total: x.total, streak: x.streak, strong: x.strong, weak: x.weak }, c = S.cfg || {};
     return targets(p).map(function (t) {
       if (S.ch === 'kt') return '— ' + (t === 'parent' ? '학부모' : '학생') + ' 알림톡 —\n' + Y.ktFill('y' + t.charAt(0) + '_' + caseOf(p), h.name, sum, S.year) + '\n\n[레포트 보기] 버튼';
-      return '— ' + (t === 'parent' ? '학부모' : '학생') + ' 문자 —\n' + Y.smsText(t, h.name, S.year, x.total + '일', Y.linkOf('(링크코드)', S.year, 'sms'), c.apply || '(신청 링크)', c.deadline || '(마감일)', c.optout || '(080)', c.smsTpl, x.strong);   /* 20261218d — 강점 변수(서버와 같은 규칙) */
+      return '— ' + (t === 'parent' ? '학부모' : '학생') + ' 문자 —\n' + Y.smsText(t, h.name, S.year, x.total + '일', Y.linkOf('(링크코드)', S.year, 'sms'), c.apply || '(신청 링크)', c.deadline || '(마감일)', c.optout || '(080)', smsTplFor(p), x.strong);   /* 20261218d — 강점 변수(서버와 같은 규칙) */
     }).join('\n\n');
   }
   function rowHtml(p) {
     var why = whyOf(p), id = p.hub ? p.hub.id : 'u' + p.uid, on = !why && !!S.pick[id], h = p.hub || {};
     var tags = Object.keys(h.sent || {}).filter(function (k) { return h.sent[k] && k.indexOf(S.ch + '_') === 0; }).map(function (k) { return '<span class="orp-tag is-warn">' + (k.slice(-6) === 'parent' ? '학부모' : '학생') + ' 보냄 ' + esc(hm(h.sent[k])) + '</span>'; }).join('');
-    if (why === 'now' && S.ch === 'kt' && p.hub && S.pickNow[id] && whyOf(p, true) === '') tags += '<span class="orp-tag is-ok">수강 중 직접 선택</span>';
+    if (why === 'now' && p.hub && S.pickNow[id] && whyOf(p, true) === '') tags += '<span class="orp-tag is-ok">수강 중 직접 선택</span>';
     else if (why && why !== 'already') tags += '<span class="orp-tag is-bad">' + esc(whyLabel(why)) + '</span>';
     else if (why === 'already' && !tags) tags += '<span class="orp-tag is-warn">이미 보냄</span>';
     return '<li class="orp-r' + (on ? ' is-on' : '') + (why ? ' is-off' : '') + '">' +
@@ -958,33 +967,43 @@
       '<p class="muted-note">① 대상 찾기 때 이 사람들은 제외 이유 「직원 · 제외 명단」으로 빼요 · 이름은 띄어쓰기 무시 · 숫자만 쓰면 앱 학생번호</p></div>';
   }
   /* ⚙ 최소 낸 날 (20261211g · migration-157 yearend_min_get / set) — 결산 숫자의 낸 날이 이보다 적으면 「낸 날 n일 미만」으로 뺌 */
-  /* 20261215f · migration-160 — 1월 신청 문자(광고) 문구 고치기(학생 · 학부모) · (광고)로 시작 · 「무료수신거부 {수신거부}」는 빼지 못함 */
-  function smsTplHtml() {
-    var Y = YS(), c = S.cfg || {}, cur = c.smsTpl || {}, inn = S.smsTplIn || {};
+  /* 20261215f · migration-160 — 1월 신청 문자(광고) 문구 고치기(학생 · 학부모) · (광고)로 시작 · 「무료수신거부 {수신거부}」는 빼지 못함
+     20261218g · migration-172 — 「신청 문자 — 지금 수강 중 학생용」 칸 두 개(smsTplNow) · 변수 · 검사 규칙 · 미리보기 · 강점 없음 대체 줄은 위와 똑같이 · 비우면 일반 신청 문자 문구 */
+  function smsTplHtml() { return smsTplBox(false) + smsTplBox(true); }
+  function smsBase(now, k) { var Y = YS(), c = S.cfg || {}; return now ? Y.smsTplOf(k, c.smsTpl) : Y.SMS_DEFAULT[k]; }      /* 칸이 비었을 때 쓰는 글 */
+  function smsTplBox(now) {
+    var Y = YS(), c = S.cfg || {}, cur = (now ? c.smsTplNow : c.smsTpl) || {}, inn = (now ? S.smsNowIn : S.smsTplIn) || {}, at = now ? 'data-ye-smsn' : 'data-ye-smst', err = now ? S.smsNowErr : S.smsTplErr;
     var box = function (k, label) {
-      var v = inn[k] != null ? inn[k] : (cur[k] || Y.SMS_DEFAULT[k]), bad = !Y.smsOk(v);
+      var v = inn[k] != null ? inn[k] : (cur[k] || smsBase(now, k)), bad = !Y.smsOk(v);
       var one = function (strong) { return Y.smsText(k, '가짜이름', S.year, 120, Y.linkOf('(링크코드)', S.year, 'sms'), c.apply || '(신청 링크)', c.deadline || '(마감일)', c.optout || '(080)', { student: k === 'student' ? v : '', parent: k === 'parent' ? v : '' }, strong); };
       var hasSt = /\{강점(영역|정답률)\}/.test(v);       /* 20261218d — 강점 변수를 쓰면 미리보기 둘(강점 있음 · 없음) */
       return '<label class="ye-smst"><span>' + label + (bad ? ' <b class="orp-warn">(광고)로 시작하고 「무료수신거부 {수신거부}」가 있어야 해요</b>' : '') + '</span>' +
-        '<textarea class="input" rows="7" data-ye-smst="' + k + '" aria-label="' + label + ' 문구">' + esc(v) + '</textarea></label>' +
+        '<textarea class="input" rows="7" ' + at + '="' + k + '" aria-label="' + label + ' 문구">' + esc(v) + '</textarea></label>' +
         (hasSt ? '<p class="muted-note">강점 있음(예: 독서-인문 85%)</p>' : '') +
         '<pre class="orp-text" aria-label="' + label + ' 미리보기">' + esc(one('독서-인문(정답률 85%)')) + '</pre>' +
         (hasSt ? '<p class="muted-note">강점 없음 · 기타 · 정답률 ' + Y.SMS_STRONG_MIN + '% 미만 — 강점이 든 줄은 이 문장으로</p><pre class="orp-text" aria-label="' + label + ' 미리보기(강점 없음)">' + esc(one('')) + '</pre>' : '');
     };
-    return '<div class="ye-smstpl"><h3 class="orp-th">1월 신청 문자(광고) 문구</h3><p class="muted-note">변수 ' + Y.SMS_VARS.join(' ') + ' · {강점정답률}은 숫자만(「정답률 {강점정답률}%」처럼) · 강점이 없거나 기타 · ' + Y.SMS_STRONG_MIN + '% 미만이면 강점이 든 줄 전체를 「기록은 레포트에 그대로 남아 있습니다」 문장으로 · 비우면 처음 문구 · 학생은 「이름 학습자님」, 학부모는 「이름 학생 학부모님,」</p>' +
-      (S.smsTplErr ? '<p class="orp-err">' + esc(S.smsTplErr) + '</p>' : '') + box('student', '학생 문자') + box('parent', '학부모 문자') +
-      '<button type="button" class="btn btn--sm" data-ye-smstsave>문구 저장</button> <button type="button" class="btn btn--sm btn--ghost" data-ye-smstreset>처음 문구로</button></div>';
+    var pre = now ? '수강 중 학생 ' : '';
+    return '<div class="ye-smstpl' + (now ? ' ye-smstpl--now' : '') + '"><h3 class="orp-th">' + (now ? '신청 문자 — 지금 수강 중 학생용' : '1월 신청 문자(광고) 문구') + '</h3><p class="muted-note">' +
+        (now ? '「지금 수강 중 학생 보기」에서 직접 고른 학생(이번 달 수강 중 · 1월 결제 전)에게 가는 글 · 비우면 위 일반 신청 문자 문구 · ' : '') +
+        '변수 ' + Y.SMS_VARS.join(' ') + ' · {강점정답률}은 숫자만(「정답률 {강점정답률}%」처럼) · 강점이 없거나 기타 · ' + Y.SMS_STRONG_MIN + '% 미만이면 강점이 든 줄 전체를 「기록은 레포트에 그대로 남아 있습니다」 문장으로 · ' + (now ? '' : '비우면 처음 문구 · ') + '학생은 「이름 학습자님」, 학부모는 「이름 학생 학부모님,」</p>' +
+      (err ? '<p class="orp-err">' + esc(err) + '</p>' : '') + box('student', pre + '학생 문자') + box('parent', pre + '학부모 문자') +
+      '<button type="button" class="btn btn--sm" ' + (now ? 'data-ye-smsnsave' : 'data-ye-smstsave') + '>문구 저장</button> <button type="button" class="btn btn--sm btn--ghost" ' + (now ? 'data-ye-smsnreset>일반 문구로' : 'data-ye-smstreset>처음 문구로') + '</button></div>';
   }
-  function saveSmsTpl(reset) {
-    var Y = YS(), c = S.cfg || {}, cur = c.smsTpl || {}, inn = S.smsTplIn || {};
-    var v = function (k) { var t = reset ? '' : String(inn[k] != null ? inn[k] : (cur[k] || '')).replace(/\r/g, '').trim(); return t === Y.SMS_DEFAULT[k] ? '' : t; };
-    var st = v('student'), pa = v('parent');
-    if ((st && !Y.smsOk(st)) || (pa && !Y.smsOk(pa))) { S.smsTplErr = '(광고)로 시작하고 「무료수신거부 {수신거부}」 줄이 있어야 저장돼요'; paint(); return Promise.resolve(); }
-    return rpc('yearend_sms_tpl_set', { p_student: st, p_parent: pa }).then(function () {
-      S.smsTplIn = null; S.smsTplErr = ''; c.smsTpl = { student: st, parent: pa }; S.cfg = c;
+  function saveSmsTpl(reset, now) {
+    var Y = YS(), c = S.cfg || {}, cur = (now ? c.smsTplNow : c.smsTpl) || {}, inn = (now ? S.smsNowIn : S.smsTplIn) || {};
+    var v = function (k) { var t = reset ? '' : String(inn[k] != null ? inn[k] : (cur[k] || '')).replace(/\r/g, '').trim(); return t === smsBase(now, k) ? '' : t; };
+    var st = v('student'), pa = v('parent'), setErr = function (m) { if (now) S.smsNowErr = m; else S.smsTplErr = m; };
+    if ((st && !Y.smsOk(st)) || (pa && !Y.smsOk(pa))) { setErr('(광고)로 시작하고 「무료수신거부 {수신거부}」 줄이 있어야 저장돼요'); paint(); return Promise.resolve(); }
+    return rpc(now ? 'yearend_sms_tpl_now_set' : 'yearend_sms_tpl_set', { p_student: st, p_parent: pa }).then(function () {
+      setErr('');
+      if (now) { S.smsNowIn = null; c.smsTplNow = { student: st, parent: pa }; } else { S.smsTplIn = null; c.smsTpl = { student: st, parent: pa }; }
+      S.cfg = c;
       Object.keys(S.tested).forEach(function (t) { if (t.split('|')[1] === 'sms') delete S.tested[t]; });     /* 글이 바뀌면 문자 시험 다시 */
-      S.msg = reset ? '처음 문구로 되돌렸어요' : '신청 문자 문구를 저장했어요 — 시험 발송으로 한 번 확인해 주세요'; paint();
-    }, function (e) { S.smsTplErr = '저장하지 못했어요 — ' + (needSql(e) ? 'migration-160 SQL 을 먼저 실행해 주세요' : errText(e)); paint(); });
+      S.msg = now ? (reset ? '수강 중 학생용 문구를 비웠어요 — 일반 신청 문자 문구로 가요' : '수강 중 학생용 신청 문자 문구를 저장했어요 — 시험 발송으로 한 번 확인해 주세요')
+        : reset ? '처음 문구로 되돌렸어요' : '신청 문자 문구를 저장했어요 — 시험 발송으로 한 번 확인해 주세요';
+      paint();
+    }, function (e) { setErr('저장하지 못했어요 — ' + (needSql(e) ? (now ? 'migration-172' : 'migration-160') + ' SQL 을 먼저 실행해 주세요' : errText(e))); paint(); });
   }
   function minHtml() {
     var v = S.minIn != null ? S.minIn : String(minDays());
@@ -1086,7 +1105,7 @@
     if (t.closest('[data-ye-applinkcopy]')) { appLinkCopy(); return; }
     if (t.closest('[data-ye-applink]')) { S.appLinkOpen = !S.appLinkOpen; paint(); return; }
     if (t.closest('[data-ye-sharere]')) { shareRe(); return; }
-    if ((b = t.closest('[data-ye-ch]'))) { S.ch = b.getAttribute('data-ye-ch'); S.msg = ''; defaultPick(); paint(); return; }
+    if ((b = t.closest('[data-ye-ch]'))) { S.ch = b.getAttribute('data-ye-ch'); S.msg = ''; defaultPick(); S.pickNow = {}; paint(); return; }   /* 20261218g — 탭을 바꾸면 직접 선택은 비움(기본은 아무도 안 고름) */
     if ((b = t.closest('[data-ye-why]'))) { var w = b.getAttribute('data-ye-why'); S.showWhy = S.showWhy === w ? '' : w; paint(); return; }
     if ((b = t.closest('[data-ye-see]'))) { var id = b.getAttribute('data-ye-see'); S.open[id] = !S.open[id]; paint(); return; }
     if (t.closest('[data-ye-all]')) { defaultPick(); paint(); return; }
@@ -1103,6 +1122,8 @@
     if (t.closest('[data-ye-minsave]')) { saveMin(); return; }
     if (t.closest('[data-ye-smstsave]')) { saveSmsTpl(false); return; }
     if (t.closest('[data-ye-smstreset]')) { saveSmsTpl(true); return; }
+    if (t.closest('[data-ye-smsnsave]')) { saveSmsTpl(false, true); return; }     /* 20261218g — 수강 중 학생용 문구 */
+    if (t.closest('[data-ye-smsnreset]')) { saveSmsTpl(true, true); return; }
     if ((b = t.closest('[data-ye-view]'))) {
       S.view = b.getAttribute('data-ye-view'); S.msg = '';
       if (S.view === 'log') loadLog().then(paint);
@@ -1125,6 +1146,7 @@
     if (t.hasAttribute('data-ye-goodo')) { S.goodIn = S.goodIn || {}; S.goodIn.on = t.value; }
     if (t.hasAttribute('data-ye-nowq')) { S.nowQ = t.value; var nl = dlg && dlg.querySelector('[data-ye-nowlist]'); if (nl) nl.innerHTML = nowListHtml(); }     /* 검색 — 목록만 다시(입력 칸 그대로) */
     if (t.hasAttribute('data-ye-smst')) { S.smsTplIn = S.smsTplIn || {}; S.smsTplIn[t.getAttribute('data-ye-smst')] = t.value; }
+    if (t.hasAttribute('data-ye-smsn')) { S.smsNowIn = S.smsNowIn || {}; S.smsNowIn[t.getAttribute('data-ye-smsn')] = t.value; }
     if (t.hasAttribute('data-ye-sms')) { S.smsIn = S.smsIn || {}; S.smsIn[t.getAttribute('data-ye-sms')] = t.value; }
   }
   /* 온라인 레포트 ⚙ 화면에 넣은 칸 — 그 창 안에서도 저장 · 입력 */
@@ -1163,5 +1185,6 @@
 
   global.YearEnd = { open: open, lineHtml: lineHtml, tplListHtml: tplListHtml, state: function () { return S; }, whyOf: whyOf, targets: targets, keysOf: keysOf, msgsOf: msgsOf,
     eligible: eligible, sendable: sendable, needFetch: needFetch, fetchRecs: fetchRecs, loadMin: loadMin, saveMin: saveMin, minDays: minDays, FETCH_PART: FETCH_PART, applySkip: applySkip, saveSkip: saveSkip, loadSkip: loadSkip, LINK_PART: LINK_PART, defaultPick: defaultPick, picked: picked, untested: untested, scan: scan, count: count, makeLinks: makeLinks, night: night, paint: paint, resend: resend, resendPlan: resendPlan, scan: scan, loadScan: loadScan, freshCheck: freshCheck, go: go, appLinkPairs: appLinkPairs, appLinkScript: appLinkScript, shareRe: shareRe, loadLog: loadLog, shareFix: shareFix,
-    nowAll: nowAll, nowShown: nowShown, nowPicked: nowPicked, nowCheckAll: nowCheckAll, nowBoxHtml: nowBoxHtml, good: good, onPct: onPct, rateRow: rateRow, loadGood: loadGood, saveGood: saveGood, isNow: isNow };
+    nowAll: nowAll, nowShown: nowShown, nowPicked: nowPicked, nowCheckAll: nowCheckAll, nowBoxHtml: nowBoxHtml, good: good, onPct: onPct, rateRow: rateRow, loadGood: loadGood, saveGood: saveGood, isNow: isNow,
+    test: test, textOf: textOf, smsTplFor: smsTplFor, saveSmsTpl: saveSmsTpl };   /* 20261218g — 시험용 */
 })(window);
