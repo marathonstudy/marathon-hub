@@ -25,7 +25,7 @@
     if (!sb()) return Promise.resolve();
     return Promise.resolve(sb().rpc('king_list', { p_days: 21 })).then(function (r) {
       if (r.error || !r.data) { st.sql = false; paint(); return; }
-      st.sql = true; st.rows = r.data.rows || []; st.cfg = r.data.cfg || st.cfg; st.owner = !!r.data.owner;
+      st.sql = true; st.rows = r.data.rows || []; st.cfg = r.data.cfg || st.cfg; st.owner = !!r.data.owner; st.tpl = r.data.sms_tpl || '';
       paint();
     }, function () { st.sql = false; paint(); });
   }
@@ -150,7 +150,105 @@
     var pend = rows.filter(function (r) { return r.status === 'open' || r.status === 'none'; }).length;
     var n = rows.length ? (rows[0].students || 0) : 0;
     return '<div class="kr-cls" data-kr-cls="' + esc(c.cls) + '"><p class="kr-cls__t"><b>' + esc(c.cls) + '</b> <span class="muted-note num">학생 ' + n + '명</span>' + (pend ? ' <span class="kg-need">승인 ' + pend + '개 남음</span>' : ' <span class="kg-done">✓ 다 정함</span>') + '</p>' +
-      '<div class="kr-kinds">' + (w ? kindBlock(w) : '') + (t ? kindBlock(t) : '') + '</div>' + (window.Kings && Kings.afterHtml ? Kings.afterHtml(c) : '') + '</div>';
+      '<div class="kr-kinds">' + (w ? kindBlock(w) : '') + (t ? kindBlock(t) : '') + '</div>' + afterHtml(c) + '</div>';
+  }
+
+  /* ---------- 승인 뒤 — [축하 문자 보내기] (자동 발송 없음 · 원장 번호 시험 발송 먼저 · 밤 9시 ~ 아침 8시 막음 · 하루 한도는 문자 함수가) ---------- */
+  var DEF_TPL = '[마라톤스터디] {이름} 학생, 이번 주 {상이름}으로 선정됐어요! 카카오채널 「JH국어연구소」로 「{상이름} 수상자입니다!」라고 보내 주면 기프티콘을 드려요.';
+  var sm = {};      /* 반마다 { open, busy, tested, msg, err, cfg, tpl } */
+  function tplNow() { return st.tpl || DEF_TPL; }
+  function kstHour() { return new Date(Date.now() + 9 * 3600000).getUTCHours(); }
+  function isNight() { var h = kstHour(); return h >= 21 || h < 8; }
+  function pickedOf(c) { return ['wrong', 'text'].map(function (k) { return c.rows[k]; }).filter(function (r) { return r && r.status === 'picked' && r.picked; }); }
+  function smsText(tpl, name, kind) { var a = RK[kind][1]; return String(tpl).replace(/\{이름\}/g, name || '').replace(/\{상이름\}/g, a); }
+  function smsBody(tpl, kind) { return String(tpl).replace(/\{이름\}/g, '{학생이름}').replace(/\{상이름\}/g, RK[kind][1]); }
+  function ago(iso) { if (!iso) return ''; var d = new Date(iso); var k = new Date(d.getTime() + 9 * 3600000); return (k.getUTCMonth() + 1) + '/' + k.getUTCDate() + ' ' + k.getUTCHours() + ':' + ('0' + k.getUTCMinutes()).slice(-2); }
+  function testedOk(rows) {
+    return rows.length && rows.every(function (r) { return r.sms_test_at && Date.now() - new Date(r.sms_test_at).getTime() < 24 * 3600000; });
+  }
+  function smsPanel(c) {
+    var S = sm[c.cls] || {}, rows = pickedOf(c), todo = rows.filter(function (r) { return !(r.sms_n > 0); });
+    var h = '<div class="kr-sms" data-kr-smsbox="' + esc(c.cls) + '"><p class="kr-swap__t">축하 문자 — 학생 본인 번호 · 자동으로는 안 나가요</p>';
+    h += '<ul class="kr-sms__to">' + rows.map(function (r) {
+      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b>' + (r.sms_n > 0 ? ' <span class="kg-done">✓ 보냄 (' + esc(r.sms_by || '') + ' · ' + ago(r.sms_at) + ')</span>' : '') + '</li>';
+    }).join('') + '</ul>';
+    var first = todo[0] || rows[0];
+    if (first) h += '<p class="fa-fs__msg kr-sms__pv"><small>미리보기 · ' + esc(first.picked_name || '') + '</small>' + esc(smsText(tplNow(), first.picked_name, first.kind)) + '</p>';
+    if (S.cfg) h += '<label class="field__label" for="krTpl">축하 문구 <span class="muted-note">{이름} · {상이름}(오답정리왕 / 지문장악왕) · 비우면 기본 문구</span></label>' +
+      '<textarea class="input" id="krTpl" rows="3" maxlength="500" data-kr-tpl>' + esc(st.tpl || '') + '</textarea>' +
+      '<div class="kr-after"><button type="button" class="btn btn--sm" data-kr-tplsave="' + esc(c.cls) + '">문구 저장</button></div>';
+    var tested = S.tested || testedOk(todo), night = isNight();
+    if (S.msg) h += '<p class="' + (S.err ? 'cs-err' : 'fa-fs__res') + '" role="' + (S.err ? 'alert' : 'status') + '">' + esc(S.msg) + '</p>';
+    if (night && todo.length) h += '<p class="muted-note">밤 9시 ~ 아침 8시에는 보내지 않아요 — 시험 발송만 할 수 있어요.</p>';
+    h += '<div class="kr-after"><button type="button" class="btn btn--sm btn--ghost" data-kr-cfg="' + esc(c.cls) + '">⚙ 문구</button>' +
+      '<button type="button" class="btn btn--sm" data-kr-test="' + esc(c.cls) + '"' + (todo.length && !S.busy ? '' : ' disabled') + '>원장님 번호로 시험 발송</button>' +
+      '<button type="button" class="btn btn--sm btn--primary" data-kr-send="' + esc(c.cls) + '"' + (todo.length && tested && !night && !S.busy ? '' : ' disabled title="먼저 시험 발송을 해 보세요 (밤 9시 ~ 아침 8시는 막힘)"') + '>실제 발송 (' + todo.length + '명)</button></div>';
+    return h + '</div>';
+  }
+  function afterHtml(c) {
+    var rows = pickedOf(c);
+    if (!rows.length) return '';
+    var S = sm[c.cls] || {}, sent = rows.filter(function (r) { return r.sms_n > 0; }).length;
+    return '<div class="kr-afterbox"><div class="kr-after"><span class="kr-swap__t">승인 뒤</span>' +
+      '<button type="button" class="btn btn--sm" data-kr-sms="' + esc(c.cls) + '" aria-expanded="' + String(!!S.open) + '">🎉 축하 문자 보내기' + (sent ? ' <small class="num">(' + sent + '/' + rows.length + ' 보냄)</small>' : '') + '</button>' +
+      (window.Kings && Kings.postBtns ? Kings.postBtns(c) : '') + '</div>' + (S.open ? smsPanel(c) : '') + '</div>';
+  }
+  function clsOf(name) { var w = reportWeek(); return w && w.classes.find(function (c) { return c.cls === name; }); }
+  function smsCall(body) {
+    if (window.Sms && Sms.invoke) return Promise.resolve(Sms.invoke(body));
+    var f = sb() && sb().functions;
+    return Promise.resolve(f.invoke('sms-send', { body: body })).then(function (r) { return (r && r.data) || { ok: false, message: '보내지 못했어요' }; });
+  }
+  function smsTest(name) {
+    var c = clsOf(name); if (!c) return;
+    var S = sm[name] = sm[name] || {}, rows = pickedOf(c).filter(function (r) { return !(r.sms_n > 0); }), x = rows[0];
+    if (!x || S.busy) return;
+    S.busy = true; S.msg = '시험 발송 중…'; S.err = false; paint(name);
+    smsCall({ action: 'test', items: [{ student_id: x.picked, to: 'student' }], body: smsBody(tplNow(), x.kind), purpose: 'king', kings: rows.map(function (r) { return r.id; }), label: '우수자 축하 시험 ' + x.lesson }).then(function (r) {
+      S.busy = false;
+      if (r && r.ok && r.sent) {
+        S.tested = true; S.msg = '✓ 원장님 시험 번호로 한 건 보냈어요(맨 앞 「[테스트]」). 받은 문자를 확인한 뒤 [실제 발송]을 누르세요.';
+        return Promise.resolve(sb().rpc('king_sms_mark', { p_ids: rows.map(function (r) { return r.id; }), p_test: true, p_n: 0 })).then(load, load);
+      }
+      S.err = true; S.msg = '시험 발송 실패 — ' + ((r && (r.message || (r.results && r.results[0] && r.results[0].error))) || '설정 → 문자에서 내 시험 번호를 확인해 주세요');
+      paint(name);
+    }, function () { S.busy = false; S.err = true; S.msg = '시험 발송 실패'; paint(name); });
+  }
+  function smsSend(name) {
+    var c = clsOf(name); if (!c) return;
+    var S = sm[name] = sm[name] || {}, rows = pickedOf(c).filter(function (r) { return !(r.sms_n > 0); });
+    if (!rows.length || S.busy) return;
+    if (isNight()) { S.err = true; S.msg = '밤 9시 ~ 아침 8시에는 보내지 않아요.'; paint(name); return; }
+    UI.confirmAsk('축하 문자 보내기', rows.map(function (r) { return RK[r.kind][1] + ' ' + (r.picked_name || ''); }).join(' · ') + ' — 학생 본인 번호로 보낼까요?', rows.length + '명에게 보내기').then(function (ok) {
+      if (!ok) return;
+      S.busy = true; S.err = false; S.msg = '보내는 중…'; paint(name);
+      var sent = 0, failed = 0, why = '', done = [];
+      (function next(i) {
+        var r = rows[i];
+        if (!r) {
+          S.busy = false; S.tested = false;
+          S.err = !!failed; S.msg = '보냈어요 — 접수 ' + sent + '건' + (failed ? ' · 실패 ' + failed + '건' + (why ? ' (' + why + ')' : '') : '');
+          toast('축하 문자 — 접수 ' + sent + '건' + (failed ? ' · 실패 ' + failed + '건' : ''), failed ? 'bad' : 'good');
+          var fin = function () { return load(); };
+          if (done.length) Promise.resolve(sb().rpc('king_sms_mark', { p_ids: done, p_test: false, p_n: 1 })).then(fin, fin); else fin();
+          return;
+        }
+        smsCall({ action: 'send', items: [{ student_id: r.picked, to: 'student' }], body: smsBody(tplNow(), r.kind), purpose: 'king', kings: [r.id], label: '우수자 축하 ' + r.lesson }).then(function (x) {
+          var good = x && x.ok && (x.results || []).some(function (y) { return y.ok; });
+          if (good) { sent++; done.push(r.id); } else { failed++; why = why || (x && (x.message || (x.results && x.results[0] && x.results[0].error))) || ''; }
+          next(i + 1);
+        }, function () { failed++; next(i + 1); });
+      })(0);
+    });
+  }
+  function tplSave(name) {
+    var ta = document.querySelector('[data-kr-tpl]'), v = ta ? ta.value.trim() : '';
+    Promise.resolve(sb().rpc('king_sms_tpl_set', { p_tpl: v })).then(function (r) {
+      var d = r && r.data;
+      if (r.error || !d || !d.ok) { toast(d && d.reason === 'name' ? '문구에 {이름} 을 꼭 넣어 주세요' : '문구를 저장하지 못했습니다', 'bad'); return; }
+      st.tpl = d.tpl; (sm[name] = sm[name] || {}).cfg = false;
+      toast(v ? '축하 문구를 저장했습니다' : '기본 문구로 돌렸습니다', 'good'); paint(name);
+    });
   }
   function reportHtml() {
     var w = st.sql ? reportWeek() : null;
@@ -231,6 +329,11 @@
       if (rp.swap[key]) loadKids(sr.class);
       paint(sr.class); return;
     }
+    if ((b = t.closest('[data-kr-sms]'))) { var sn = b.getAttribute('data-kr-sms'); sm[sn] = sm[sn] || {}; sm[sn].open = !sm[sn].open; paint(sn); return; }
+    if ((b = t.closest('[data-kr-cfg]'))) { var cn = b.getAttribute('data-kr-cfg'); sm[cn] = sm[cn] || {}; sm[cn].cfg = !sm[cn].cfg; paint(cn); return; }
+    if ((b = t.closest('[data-kr-tplsave]'))) { tplSave(b.getAttribute('data-kr-tplsave')); return; }
+    if ((b = t.closest('[data-kr-test]'))) { smsTest(b.getAttribute('data-kr-test')); return; }
+    if ((b = t.closest('[data-kr-send]'))) { smsSend(b.getAttribute('data-kr-send')); return; }
   });
   document.addEventListener('change', function (e) {
     var t = e.target;

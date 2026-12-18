@@ -10,6 +10,7 @@
 //                      화면은 학생 id 와 보낼 곳만 보낸다. 번호 · 링크 코드는 부른 직원의 로그인으로 DB 함수 sms_prepare 가 찾는다
 //                      (같은 번호는 한 번만 · 한 번 · 하루 상한 · 광고 문구). 보낸 결과는 sms_record 로 기록(번호는 뒤 4자리만).
 //    action "test"   — 같은 내용을 첫 사람 것으로 바꿔, 설정에 넣은 내 시험 번호에 한 건만. 맨 앞 「[테스트] 」 (사본 「[사본] 」과 구분 · 20261106g)
+//  20261218j — purpose "king"(코치룸 「이번 주 우수자 보고서」 [축하 문자 보내기] · body.kings = king_weeks id) — king_sms_check(승인 · 학생 본인 · 시험 먼저 · 밤 막음) 뒤 온라인 반에도
 //  20261114j — purpose "finish"(코치룸 완주증 [완주증 보내기])는 발송이 꺼진 온라인 반 학생에게도 보낸다 · 다른 발송은 그대로 막음
 //  사본 — 보낸 뒤 msg_copy_note 로 첫 사람 글을 맡긴다. 보내는 일은 note-remind 가 매분 한 곳에서 (migration-064 · 원래 발송과 따로)
 //  솔라피는 「접수」 결과만 바로 알려 준다 (실제 도착 여부는 솔라피 콘솔의 발송 내역에서 본다).
@@ -136,6 +137,19 @@ async function handle(req: Request, cors: Record<string, string>) {
     return json({ ok: false, reason: "nokeys", missing, message: "문자 키가 아직 다 들어가지 않았습니다 (" + missing.join(", ") + "). Supabase Secrets 에 넣어 주세요." }, cors, 200);
   }
 
+  /* 20261218j(migration-173) — 이번 주 우수자 축하 문자(purpose "king") — 승인된 학생 · 학생 본인 번호만 · 실제 발송은 시험 발송 먼저(24시간 안) · 밤 9시 ~ 아침 8시 막음 */
+  if (purpose === "king") {
+    const kids = (Array.isArray(body.kings) ? body.kings : []).map((x: unknown) => Math.round(Number(x))).filter((x: number) => x > 0).slice(0, 20);
+    if (!kids.length || items.some((x: Any) => x.to !== "student")) return json({ ok: false, reason: "input", message: "승인된 학생 본인에게만 보낼 수 있어요." }, cors, 400);
+    let kc: Any = null;
+    try { kc = await rpcAs(auth, apikey, "king_sms_check", { p_ids: kids, p_students: items.map((x: Any) => x.student_id), p_test: action === "test" }); } catch { kc = null; }
+    if (!kc?.ok) {
+      const KM: Record<string, string> = { night: "밤 9시 ~ 아침 8시에는 보내지 않아요.", test: "먼저 원장님 번호로 시험 발송을 해 주세요(24시간 안).",
+        notpicked: "승인이 끝난 상만 보낼 수 있어요.", student: "승인된 학생에게만 보낼 수 있어요." };
+      return json({ ok: false, reason: kc?.reason || "king", message: KM[kc?.reason] || "축하 문자를 보낼 수 없습니다(migration-173 확인)." }, cors, 200);
+    }
+  }
+
   /* 1) 보낼 줄 — 기록 줄을 먼저 만든다 */
   let prep: Any;
   const args: Record<string, unknown> = {
@@ -171,7 +185,8 @@ async function handle(req: Request, cors: Record<string, string>) {
   const quiet: Any = await rpcAs(auth, apikey, "send_quiet", {}).catch(() => null);
   const qS = new Set<string>((quiet?.students || []).map(String)), qP = new Set<string>((quiet?.phones || []).map(String));
   /* 20261114j — 코치룸 완주증 화면 [완주증 보내기](purpose "finish")만 온라인 반에도 나간다(원장님이 확인 창에서 누름 · 자동 발송은 계속 꺼짐) */
-  const isQuiet = (r: Any) => purpose !== "finish" && (qS.has(String(r.student_id)) || qP.has(String(r.to).replace(/\D/g, "")));
+  /* 20261218j — 이번 주 우수자 축하 문자(purpose "king" · 승인 · 시험 발송 먼저 · 밤 막음 확인 뒤)도 온라인 반 학생에게 나간다 */
+  const isQuiet = (r: Any) => purpose !== "finish" && purpose !== "king" && (qS.has(String(r.student_id)) || qP.has(String(r.to).replace(/\D/g, "")));
   const quietRows: Any[] = all.filter((r) => !leftOf(r.text).length && isQuiet(r));
   const rows: Any[] = all.filter((r) => !leftOf(r.text).length && !isQuiet(r));
 

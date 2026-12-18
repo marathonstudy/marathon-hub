@@ -3,6 +3,7 @@
 
      · 우수 오답정리 — 이 학생 제출 중 선생님 오답정리 점수 높은 것 3개(날짜 · 지문 제목 · 점수 · 제출 사진 · 선생님 한마디)
      · 우수 지문 장악 — 지문 장악 점수 높은 것 3개(같은 모양) · 20261121a: 카드에 스스로 칭찬 · 발전 · 퀴즈 답변(앱 기록에 있을 때만)
+     · 20261218j — 두 칸 맨 위에 내 수상 기록(오답정리왕 · 지문장악왕 · 사람이 승인한 것만 · 배지) · 내 점수 흐름(주마다 평균) — 「앱 연결 준비 중」 대신
      · 우수 질문 — 선생님과 주고받은 메시지에서 직원이 고른 것만(자동 공개 없음) · 앱이 아직 메시지를 안 보내면 「앱 연결 준비 중」
      · 이번 주 공부한 지문 — 월 ~ 일 날짜마다 지문 제목 · DAY · 제출 여부 (영상 · 필기노트 링크는 앱 연결 준비 중)
    서버: hub_best(링크 · 그 학생 것만 · 직원이 숨긴 항목 · 사진 빼고 · migration-120 · 126 지문 날짜 · 선정 이유)
@@ -59,9 +60,38 @@
       (x.fb ? '<p class="ob-fb"><span class="ob-fb__n">선생님 한마디</span>' + esc(x.fb) + '</p>' : '') +
       (x.need === false ? '' : x.reason ? '<p class="ob-why"><span class="ob-fb__n">선정 이유</span>' + esc(x.reason) + '</p>' : '<p class="ob-why is-wait">선정 이유 준비 중</p>') + '</li>';
   }
-  function listHtml(title, icon, list, kind, empty, data) {
-    return '<section class="card ob-sec"><h2 class="card-title">' + icon + ' ' + esc(title) + '</h2>' +
-      (list && list.length ? '<ol class="ob-list">' + list.map(function (x) { return itemHtml(x, kind, data); }).join('') + '</ol>' : '<p class="ob-empty">' + esc(empty) + '</p>') + '</section>';
+  function listHtml(title, icon, list, kind, empty, data, top) {
+    return '<section class="card ob-sec"><h2 class="card-title">' + icon + ' ' + esc(title) + '</h2>' + (top || '') +
+      (list && list.length ? '<ol class="ob-list">' + list.map(function (x) { return itemHtml(x, kind, data); }).join('') + '</ol>' : empty ? '<p class="ob-empty">' + esc(empty) + '</p>' : '') + '</section>';
+  }
+  /* 내 수상 기록 · 내 두 점수 흐름 (20261218j · migration-173) — 예전 「앱 연결 준비 중」 자리
+     · 수상 = 코치룸에서 사람이 승인한 「이번 주 오답정리왕 · 지문장악왕」만(hub_king_mine · 그 학생 것만 · 173 전이면 칸 없음)
+     · 점수 흐름 = 앱 기록의 선생님 점수(오답정리 wa · 지문 장악 tc) 주마다(월 ~ 금) 평균 · 최근 6주 · 다른 학생과 비교 없음 */
+  var AWARD = { wrong: ['📝', '오답정리왕'], text: ['🔍', '지문장악왕'] };
+  function kstDay(at) { var t = Date.parse(at); return isFinite(t) ? new Date(t + 9 * 3600000).toISOString().slice(0, 10) : ''; }
+  function trendOf(data, kind, today) {
+    var key = kind === 'wrong' ? 'wa' : 'tc', hist = [].concat((data && data.old && data.old.history) || [], (data && data.history) || []), out = [];
+    var mon0 = monday(today || todayKst());
+    for (var i = 5; i >= 0; i--) {
+      var mon = plus(mon0, -7 * i), fri = plus(mon, 4), v = [];
+      hist.forEach(function (h) { var d = h && kstDay(h.submittedAt); if (d && d >= mon && d <= fri && typeof h[key] === 'number' && isFinite(h[key])) v.push(h[key]); });
+      out.push({ mon: mon, n: v.length, avg: v.length ? Math.round(v.reduce(function (a, b) { return a + b; }, 0) / v.length) : null });
+    }
+    return out;
+  }
+  function trendHtml(data, kind, today) {
+    var w = trendOf(data, kind, today), lab = kind === 'wrong' ? '오답정리' : '지문 장악';
+    if (!w.some(function (x) { return x.avg != null; })) return '<p class="ob-empty ob-tr__none">아직 선생님 ' + lab + ' 점수가 매겨진 과제가 없어요</p>';
+    return '<div class="ob-tr"><p class="ob-tr__t">내 ' + lab + ' 점수 흐름 <small>주마다(월 ~ 금) 평균</small></p><ol class="ob-tr__w">' + w.map(function (x) {
+      return '<li class="ob-tr__i' + (x.avg == null ? ' is-none' : '') + '"><span class="ob-tr__d num">' + esc(md(x.mon)) + '주</span><b class="ob-tr__v num">' + (x.avg == null ? '–' : x.avg + '점') + '</b></li>';
+    }).join('') + '</ol></div>';
+  }
+  function mineHtml(kings, kind) {
+    if (!Array.isArray(kings)) return '';
+    var A = AWARD[kind], list = kings.filter(function (k) { return k && k.kind === kind; });
+    if (!list.length) return '<p class="ob-award ob-award--none">' + A[0] + ' 아직 ' + A[1] + ' 수상 기록이 없어요 · 매주 반에서 한 명을 뽑아요</p>';
+    return '<div class="ob-award"><p class="ob-award__b"><span class="ob-badge">' + A[0] + ' ' + A[1] + ' <b class="num">' + list.length + '회</b></span></p>' +
+      '<ul class="ob-award__l">' + list.slice(0, 12).map(function (k) { return '<li class="num">🏆 ' + esc(md(k.from)) + '~' + esc(md(k.to)) + ' 주 ' + A[1] + '</li>'; }).join('') + '</ul></div>';
   }
   function qHtml(q) {
     q = q || {};
@@ -102,8 +132,8 @@
     if (best === undefined) return '<div class="card app-wait"><p class="tw-loading"><i class="spin" aria-hidden="true"></i> 불러오는 중</p></div>';
     var fail = !best || best.__fail;
     var top = fail ? '<div class="empty errko" role="alert"><p>잠시 후 다시 시도해 주세요</p><button type="button" class="btn-ghost" data-ob-retry>다시 시도</button></div>'
-      : listHtml('우수 오답정리', '🏅', best.wrong, 'wrong', best.scores ? '아직 선생님 점수가 매겨진 오답정리가 없어요' : '선생님 점수는 ' + WAIT, data) +
-        listHtml('우수 지문 장악', '🔍', best.text, 'text', best.scores ? '아직 선생님 점수가 매겨진 지문 장악이 없어요' : '선생님 점수는 ' + WAIT, data) + qHtml(best.q);
+      : listHtml('우수 오답정리', '🏅', best.wrong, 'wrong', '', data, mineHtml(o.kings, 'wrong') + trendHtml(data, 'wrong', today)) +
+        listHtml('우수 지문 장악', '🔍', best.text, 'text', '', data, mineHtml(o.kings, 'text') + trendHtml(data, 'text', today)) + qHtml(best.q);   /* 우수 질문 칸은 그대로 */
     /* o.ended — 끝난 현강 반 완주 기록(20261216c): 「이번 주 공부한 지문」 없음(기간 뒤 「오늘 진행 중」 · 「아직」이 생기지 않게) */
     return '<div class="ob">' + top + (o.ended ? '' : weekHtml(data, today)) + '</div>';
   }
@@ -174,5 +204,5 @@
     });
     });
   }
-  global.OnlineBest = { html: html, itemHtml: itemHtml, weekRows: weekRows, isQuestion: isQuestion, mountPhotos: mountPhotos, WAIT: WAIT, APP_WAIT: APP_WAIT };
+  global.OnlineBest = { html: html, itemHtml: itemHtml, weekRows: weekRows, trendOf: trendOf, mineHtml: mineHtml, isQuestion: isQuestion, mountPhotos: mountPhotos, WAIT: WAIT, APP_WAIT: APP_WAIT };
 })(window);

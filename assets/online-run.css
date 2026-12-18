@@ -204,6 +204,21 @@
 .ob-fb__n { display: block; font-size: 11.5px; font-weight: 800; color: #5B42D6; margin-bottom: 2px; }
 .ob-empty { margin: 0; font-size: 13px; color: #8A90AC; }
 .ob-wait { color: #8A6A10; }
+/* 내 수상 기록 · 점수 흐름 (online-best.js · 20261218j) */
+.ob-award { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: #FFF8E1; font-size: 13px; }
+.ob-award--none { background: #F6F7FB; color: #6B7090; }
+.ob-award__b { margin: 0 0 4px; }
+.ob-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; background: #FFE7A3; color: #5C4300; font-weight: 800; font-size: 13.5px; }
+.ob-award__l { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 10px; color: #6B5313; font-size: 12.5px; }
+.ob-tr { margin: 0 0 10px; }
+.ob-tr__t { margin: 0 0 6px; font-size: 13px; font-weight: 800; color: #3B3F5C; }
+.ob-tr__t small { font-weight: 600; color: #8A90AC; margin-left: 4px; }
+.ob-tr__w { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.ob-tr__i { display: grid; gap: 2px; justify-items: center; padding: 6px 2px; border-radius: 10px; background: #F6F4FF; }
+.ob-tr__i.is-none { background: #F6F7FB; color: #A0A5BD; }
+.ob-tr__d { font-size: 11px; color: #8A90AC; }
+.ob-tr__v { font-size: 13px; color: #3B2E9A; }
+.ob-tr__none { margin-bottom: 10px; }
 .ob-q__h { margin: 0 0 4px; font-size: 12px; color: #8A90AC; }
 .ob-bub { margin: 4px 0; padding: 8px 12px; border-radius: 14px; font-size: 13.5px; max-width: 85%; overflow-wrap: anywhere; }
 .ob-bub--me { background: #FFF6DA; margin-right: auto; }

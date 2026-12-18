@@ -2016,8 +2016,10 @@
         if (!host || !global.OnlineBest) return;
         host.innerHTML = OnlineBest.html(undefined);
         Promise.all([Promise.resolve().then(function () { return rpc('hub_best', { p_code: h.code }); }).then(function (v) { return v && typeof v === 'object' ? v : { __fail: true }; }, function () { return { __fail: true }; }),
-                     appData(h.code)]).then(function (x) {
-          host.innerHTML = OnlineBest.html(x[0], x[1], { today: todayISO(), preview: !!PV, ended: !!END });
+                     appData(h.code),
+                     /* 내 수상 기록 (20261218j · migration-173 hub_king_mine · 코치룸에서 승인된 것만) — 173 전이면 null */
+                     Promise.resolve().then(function () { return rpc('hub_king_mine', { p_code: h.code }); }).then(function (v) { return Array.isArray(v) ? v : null; }, function () { return null; })]).then(function (x) {
+          host.innerHTML = OnlineBest.html(x[0], x[1], { today: todayISO(), preview: !!PV, ended: !!END, kings: x[2] });
           /* 사진 — 함수 online-best(앱 서명 주소 · 20261120d) · 미리보기는 코치룸이 직원 권한으로 · 직원(미리보기)에만 「앱 사진 연결 준비 중」 */
           OnlineBest.mountPhotos(host, PV ? '' : h.code, PV ? { staff: true, staffFiles: PV.bestFiles, subFetch: PV.bestSubs } : {});   /* 20261201a — 먼저 sub-view 작은 미리보기(DAY 상세와 같은 길) */
           host.onclick = function (e) {
