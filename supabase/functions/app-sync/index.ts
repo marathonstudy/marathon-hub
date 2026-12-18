@@ -25,6 +25,7 @@
 //  20261113b — 앱 반 목록 · 반 명단 { action: "app_classes" } · { action: "app_roster", classId } (직원만 · 앱에 주소가 없으면 noapi · 온라인 반 가져오기)
 //  20261114j — 온라인 반만 듣는 학생(app_sync_due 의 online · migration-114)은 1시간마다 · 받은 뒤 주간 배지 칸(app_online_weeks · 월~금 한 주)
 //    옛 기록 순서는 DB(app_old_due2)가 종강 반 → 현강 → 온라인 · 분당 28회 한도(hubGate)는 그대로
+//  20261219m — 앱 연결 채우기(runRosterLink · migration-182) — 하루 한 번 · 반 앱 명단 이름 · 번호가 확실할 때만 연결 · 애매하면 「연결 확인 필요」 · 명단을 열 때도
 //  20261203a — 온라인 반 명단 맞추기(runRosterAuto · migration-134 · 코치룸 스위치 기본 꺼짐) — 5분 자동 실행 안에서 하루 한 번
 //    적용 반의 앱 명단 → 허브에 없는 앱 학생번호만 그 반 학생으로 추가 · 기록은 숫자 · 종류만(roster_fix_log)
 //  20261203b — 빈 기록 다시 받기(runStaleAuto · migration-135 · 스위치 stale 기본 꺼짐) — 지문 목록 「기록 다시 받는 중」 학생을 하루 한 번씩 직원 [다시 받기]와 같은 길로
@@ -1119,6 +1120,26 @@ export async function runRosterAuto(started = Date.now()): Promise<Any> {
   return out;
 }
 
+/* 20261219m — 앱 연결 채우기(migration-182) — 하루 한 번 · 앱 반 번호가 있고 앱 연결이 빈 학생이 있는 반(현강 · 온라인 모두)
+   그 반 앱 명단(이름 · 번호)으로 · 확실하면 연결 · 애매하면 「연결 확인 필요」(코치룸 앱 연결 필요) · 기록은 숫자만 · 182 전이면 조용히 넘어감 */
+export async function runRosterLink(started = Date.now()): Promise<Any> {
+  let due: Any[] = [];
+  try { due = (await rpc("app_roster_link_due", {})) || []; } catch (e) { return { err: "due: " + short(e) }; }
+  if (!Array.isArray(due) || !due.length) return null;
+  const out = { classes: 0, linked: 0, check: 0, err: 0, left: 0, share: 0 };
+  for (const id of due.slice(0, 30)) {
+    if (Date.now() - started > BUDGET_MS * 0.85) { out.left++; continue; }
+    const r = await appRoster(Number(id));
+    if (!r.ok) { out.err++; continue; }
+    try {
+      const x: Any = await rpc("app_roster_link", { p_app_class: Number(id), p_rows: r.students });
+      if (x && x.ok) { out.classes++; out.linked += Number(x.linked) || 0; out.check += Number(x.check) || 0; }
+      if (x && Number(x.linked) > 0) out.share += await shareFill(r.students, Number(id));
+    } catch (e) { out.err++; console.error("app-sync roster link", short(e)); }
+  }
+  return out;
+}
+
 /* 빈 기록 다시 받기 (20261203b · migration-135 · 스위치 stale 기본 꺼짐) — 지문 목록 「기록 다시 받는 중」 줄이 있는 온라인 학생을 하루 한 번씩
    app_stale_due 가 고른 학생(오늘 아직 안 받은)만 · 직원 [다시 받기]와 같은 길(runList) · 기록은 숫자만(note_keep_log) · 135 전이면 함수가 없어 조용히 넘어간다 */
 export async function runStaleAuto(started = Date.now()): Promise<Any> {
@@ -1216,6 +1237,8 @@ async function handle(req: Request, cors: Record<string, string>) {
     let past: Any = null;
     if (hubKey() && Date.now() - started < BUDGET_MS * 0.52) past = await runSharePast(started).catch((e) => ({ err: "run: " + short(e) }));
     if (past) roster = { ...(roster || {}), past };
+    /* 앱 연결 채우기 — 하루 한 번 · 반 앱 명단 이름 · 번호 (182 · 20261219m) */
+    if (hubKey() && Date.now() - started < BUDGET_MS * 0.53) { const rl = await runRosterLink(started).catch((e) => ({ err: "run: " + short(e) })); if (rl) roster = { ...(roster || {}), link: rl }; }
     /* 빈 기록 다시 받기 — 하루 한 번 · 학생마다(스위치 stale · 20261203b) */
     if (Date.now() - started < BUDGET_MS * 0.55) stale = await runStaleAuto(started).catch((e) => ({ err: "run: " + short(e) }));
     /* 💬 학생 한마디 — 스위치 notes · 앱 통로가 없으면 조용히 건너뜀 (138 · 20261203e) */
@@ -1251,6 +1274,10 @@ async function handle(req: Request, cors: Record<string, string>) {
     if (!hubKey()) return json({ ok: false, reason: "nokey", message: "앱 읽기 열쇠(HUB_READ_KEY)가 아직 없습니다.", ver: APP_VER }, cors);
     const r = body.action === "app_classes" ? await appClasses() : await appRoster(body.classId);
     /* 명단을 볼 때마다 — 이미 연결된 학생의 빈 공유 토큰을 채움 (20261204c · 손으로 넣은 것은 그대로) */
+    /* 20261219m — 명단을 볼 때 그 반 빈 앱 연결도 채움(이름 · 번호가 확실할 때만 · 애매하면 「연결 확인 필요」 · 182 전이면 조용히 넘어감) */
+    if (body.action === "app_roster" && r && r.ok) {
+      try { const x: Any = await rpc("app_roster_link", { p_app_class: Number(body.classId), p_rows: r.students }); if (x && x.ok) { r.linked = Number(x.linked) || 0; r.linkCheck = Number(x.check) || 0; } } catch (e) { console.error("app-sync roster link", short(e)); }
+    }
     if (body.action === "app_roster" && r && r.ok) r.shareFilled = await shareFill(r.students, body.classId);
     /* 이어 듣는 학생 옮기기 — 명단을 열 때도 자동(버튼 없음 · 일지에만 · 20261204e · migration-142) · 142 전이면 조용히 넘어감 */
     if (body.action === "app_roster" && r && r.ok) {

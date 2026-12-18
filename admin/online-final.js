@@ -35,7 +35,9 @@
     if (!window.SubView || !SubView.batchThumbs) return;
     var d = today();
     try { if (localStorage.getItem(TKEY) === d) return; localStorage.setItem(TKEY, d); } catch (e) { /* 그대로 */ }
-    SubView.batchThumbs().then(function (out) { if (out && (out.ok || out.fail)) console.info('[online-final] 미리보기', out.ok, '만듦 ·', out.fail, '실패'); });
+    SubView.batchThumbs().then(function (out) { if (out && (out.ok || out.fail)) console.info('[online-final] 미리보기', out.ok, '만듦 ·', out.fail, '실패'); })
+      /* 20261219m — 정밀 분석 필기 보정본(deep-scan.js · migration-182) — 미리보기 다음 · 하루 한 번 */
+      .then(function () { if (window.DeepScan) return DeepScan.daily(); });
   }
   function boot() {
     if (!window.SB || !SB.getSession) return;

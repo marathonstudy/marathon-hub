@@ -22,10 +22,12 @@
     name_mismatch: ['이름 불일치', '번호는 앱에 있는데 이름이 달라요'],
     no_account: ['앱 계정 없음', '이름 + 번호로 앱 학생을 찾지 못했어요'],
     many: ['후보 여러 명', '같은 이름 · 번호의 앱 학생이 여럿이에요 · 맞는 번호를 골라 주세요'],
+    /* 반의 앱 명단으로 채우다 멈춘 학생 (20261219m · migration-182 app_roster_link) — 이름은 있는데 같은 사람인지 확실하지 않음 */
+    roster_check: ['연결 확인 필요', '앱 반 명단에 이름은 있는데 같은 사람인지 확실하지 않아요(번호가 다르거나 같은 이름이 여럿) · 맞는 앱 학생을 골라 주세요'],
     /* 끊긴 연결 (20261203a · migration-134 · 설정 「온라인 반 명단 맞추기」 ② 가 켜져 있을 때만 목록에 옴) */
     user_notfound: ['앱에서 계정을 찾을 수 없음', '탈퇴 · 재가입 가능 · 러닝노트는 마지막으로 받은 값을 그대로 보여 줘요']
   };
-  var ORDER = ['user_notfound', 'no_phone', 'phone_mismatch', 'name_mismatch', 'no_account', 'many'];
+  var ORDER = ['roster_check', 'user_notfound', 'no_phone', 'phone_mismatch', 'name_mismatch', 'no_account', 'many'];
   function mdOf(v) { var t = v ? new Date(v) : null; return t && !isNaN(t) ? (t.getMonth() + 1) + '월 ' + t.getDate() + '일' : ''; }
   var GUESS_T = '앱 응답만으로는 확실하지 않아 가장 가까운 이유로 적었어요';
   /* 이유 한 줄 — { state, why, guess, note } */

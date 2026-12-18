@@ -347,10 +347,17 @@ async function fetchOnce(code: string, base: string, headers: Record<string, str
     if (r.status === 404) return { ok: false, reason: "expired" };
     if (r.status === 429 || r.status === 503) return { ok: false, reason: "busy", status: r.status };
     if (!r.ok) return { ok: false, reason: "upstream", status: r.status };
-    return { ok: true, data: pick(await r.json()) };
+    return { ok: true, data: noText(pick(await r.json())) };
   } catch (e) {
     return { ok: false, reason: (e as Error)?.name === "AbortError" ? "timeout" : "upstream" };
   }
+}
+
+/* 20261219m — 학생이 쓴 글(msg · sp · im)은 이 실시간 길(저장본이 없을 때 · 링크 종류를 거르지 않음)로는 내보내지 않는다(저장 모양 pick 은 app-sync 와 같게 두고 응답에서만 뺌)
+   정밀 분석 「질문과 쌤 답변」 · 「성장 일기」는 저장본(hub_app_record · migration-182)이 학생 · 학부모 링크에 맞게 거른 값만 쓴다 */
+export function noText(d: Any): Any {
+  if (d && Array.isArray(d.history)) d.history = d.history.map((h: Any) => { if (!h || typeof h !== "object") return h; const { msg: _m, sp: _s, im: _i, ...rest } = h; return rest; });
+  return d;
 }
 
 Deno.serve(async (req: Request) => {
@@ -417,7 +424,7 @@ Deno.serve(async (req: Request) => {
     if (r.status === 404) return json({ ok: false, reason: "expired" }, 200, cors);
     if (!r.ok) return json({ ok: false, reason: "upstream" }, 502, cors);
     const data = await r.json();
-    return json({ ok: true, data: pick(data) }, 200, cors, "private, max-age=300");
+    return json({ ok: true, data: noText(pick(data)) }, 200, cors, "private, max-age=300");
   } catch {
     return json({ ok: false, reason: "upstream" }, 502, cors);
   }

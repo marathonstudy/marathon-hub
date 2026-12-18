@@ -476,7 +476,8 @@
       linkTd.innerHTML = (link.hubCode
           ? '<button class="btn btn--sm btn--parent" data-act="copylink" title="학부모 링크 복사 — 레포트 · 안내용 (보기 전용)">학부모 링크</button>'
           : '<button class="btn btn--sm btn--primary" data-act="issue" title="학부모 링크 · 학생 링크를 만듭니다">링크 만들기</button>') +
-        '<button class="btn btn--sm btn--student" data-act="copystudent" title="학생 링크 복사 — 복습테스트 · 필기 사진 입력용">학생 링크</button>';
+        '<button class="btn btn--sm btn--student" data-act="copystudent" title="학생 링크 복사 — 복습테스트 · 필기 사진 입력용">학생 링크</button>' +
+        ('<button class="btn btn--sm btn--ghost" data-act="diary" title="성장 일기(잘한 점 · 발전하고 싶은 점) — 러닝노트 정밀 분석에 나올 카드 숨기기 · 보이기 (deep-diary.js · 20261219m)">성장 일기</button>');
     }
     appTd.innerHTML = rosterAppCell(s, link);
   }

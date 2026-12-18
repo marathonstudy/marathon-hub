@@ -19,6 +19,8 @@
 //  부르는 길
 //    1) 15분마다 자동 — 헤더 x-cron-key(DB 에만 있는 값 · 필기 알림과 같음) · king_auto(설정한 시간이 지나면 1위 자동 확정 · 기본 끔) → king_due 반 2개까지
 //    2) 코치룸 [후보 다시 계산] { action: "calc", class, lesson } — 로그인한 운영진
+//    3) 20261219m — 예약 deep-sort(10분마다 · migration-182) { action: "sort" } + x-cron-key — 정밀 분석 사진 종류(지문 장악 · 오답정리 · 둘 다 · 기타)
+//       미리보기 한 장씩 · 사진마다 한 번만 · 하루 상한(SQL 설정 · 기본 1500장) · 한 장 약 0.0002달러(입력 약 1,500토큰 · 출력 약 30토큰)
 //  배포: Edge Functions → Deploy a new function → 이름 king-pick → 이 파일 전체 → Verify JWT 끄기
 // ============================================================
 
@@ -390,6 +392,59 @@ async function scoreImgs(key: string, imgs: string[]): Promise<{ r: Any; cost: n
   return { r, cost };
 }
 
+/* ---------- 20261219m — 「📊 정밀 분석」 사진 종류(지문 장악 / 오답정리) · 사진마다 한 번만 (migration-182) ----------
+   앱 제출 화면에 사진 칸이 하나뿐(종류 칸 없음) → 미리보기(긴 변 600px)를 이 함수와 같은 키 · 모델 · 도구 강제 방식으로 한 장씩 판별
+   차례 · 하루 상한은 SQL(deep_sort_due · 설정 deep_photo_cfg.sort_day · 기본 1500) · 결과는 네 값만(text · wrong · both · etc)
+   지시문의 기준은 원장 확정 문장 그대로 · 답 원문 · 학생 정보는 로그에 남기지 않음 */
+export const SORT_PROMPT = [
+  "이 사진은 국어 학원 학생이 과제를 내며 올린 필기 사진입니다. 아래 기준으로 종류를 하나 고르세요.",
+  "· 지문 장악: 지문 본문에 표시(밑줄 · 동그라미 · 메모)가 있거나, 지문 장악 빈칸에 문단 요약 · 구조도를 그린 사진.",
+  "· 오답정리: 틀린 문항 위 · 옆에 끄적이고 정리한 사진, 오답정리 칸을 채운 사진.",
+  "· 둘 다 있으면 「둘 다」, 둘 다 아니면 「기타」.",
+  "결과는 네 값 중 하나로만: 지문 장악 · 오답정리 · 둘 다 · 기타. report 도구로 답하세요.",
+].join("\n");
+const SORT_TOOL = {
+  name: "report",
+  description: "사진 종류 하나",
+  input_schema: { type: "object", properties: { kind: { type: "string", enum: ["지문 장악", "오답정리", "둘 다", "기타"] } }, required: ["kind"] },
+};
+const SORT_MAP: Record<string, string> = { "지문 장악": "text", "오답정리": "wrong", "둘 다": "both", "기타": "etc" };
+export function sortOf(input: Any): string | null { const k = input && typeof input.kind === "string" ? input.kind.trim() : ""; return SORT_MAP[k] || null; }
+async function sortOne(key: string, jpegB64: string): Promise<{ cls: string | null; cost: number }> {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 200, tools: [SORT_TOOL], tool_choice: { type: "tool", name: "report" },
+      messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: jpegB64 } }, { type: "text", text: SORT_PROMPT }] }] }),
+  });
+  const body: Any = await res.json().catch(() => null);
+  if (res.status === 401) throw new Error("badkey");
+  if (!res.ok) { console.error("king-pick sort ai", res.status); return { cls: null, cost: 0 }; }
+  const tool = (Array.isArray(body?.content) ? body.content : []).find((c: Any) => c?.type === "tool_use");
+  const cost = (Number(body?.usage?.input_tokens) || 0) * PRICE_IN + (Number(body?.usage?.output_tokens) || 0) * PRICE_OUT;
+  return { cls: sortOf(tool?.input), cost };
+}
+export async function runSort(key: string, started: number, budget = BUDGET_MS * 0.8): Promise<Any> {
+  const out = { done: 0, fail: 0, cost: 0, left: 0 };
+  for (let round = 0; round < 20; round++) {
+    if (Date.now() - started > budget) break;
+    const due: Any[] = await rpc("deep_sort_due", { p_limit: 12 }).catch(() => []) || [];
+    if (!Array.isArray(due) || !due.length) break;
+    const save: Any[] = [];
+    for (const f of due) {
+      if (Date.now() - started > budget) { out.left++; continue; }
+      const bytes = f && f.path ? await thumbBytes(String(f.path)) : null;
+      if (!bytes) { out.fail++; continue; }
+      const r = await sortOne(key, b64(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer));
+      out.cost += r.cost;
+      if (r.cls) save.push({ id: f.id, cls: r.cls }); else out.fail++;
+    }
+    if (save.length) out.done += Number(await rpc("deep_sort_save", { p_rows: save }).catch(() => 0)) || 0;
+  }
+  out.cost = Math.round(out.cost * 10000) / 10000;
+  return out;
+}
+
 const KNAME: Record<string, string> = { wrong: "오답정리", text: "지문 장악" };
 const avg = (xs: number[]) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 const isNum = (v: unknown) => typeof v === "number" && Number.isFinite(v);
@@ -677,6 +732,13 @@ async function handle(req: Request, cors: Record<string, string>) {
       return json({ ok: false, reason: "nosql", message: String((e as Error).message || e).slice(0, 160) }, cors);
     }
     if (!okKey) return json({ ok: false, reason: "auth" }, cors, 403);
+    /* 20261219m — 정밀 분석 사진 종류(예약 deep-sort · 10분마다 · migration-182) */
+    if (body.action === "sort") {
+      if (!key) return json({ ok: false, reason: "nokey" }, cors);
+      try { return json({ ok: true, sort: await runSort(key, started) }, cors); } catch (e) {
+        return json({ ok: false, reason: String((e as Error).message) === "badkey" ? "badkey" : "error" }, cors);
+      }
+    }
     /* 20261219a — 보고서 한 단계(예약이 자기 자신을 부름 · 단계마다 따로 계산 한도) */
     if (body.action === "step") {
       const sc = String(body.class ?? "").trim().slice(0, 60), sl = String(body.lesson ?? "");

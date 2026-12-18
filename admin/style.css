@@ -5581,3 +5581,14 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 /* 이번 주 우수자 보고서 [지금 만들기] (kings.js · 20261218l) — 원장만 */
 .kr-mk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .kr-mk p { flex-basis: 100%; margin: 0; }
+/* 성장 일기 카드 숨기기 · 보이기 (deep-diary.js · 20261219m) */
+.gd-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; max-height: 60vh; overflow: auto; }
+.gd-row { display: grid; grid-template-columns: auto auto 1fr auto; gap: 4px 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; }
+.gd-row--off { opacity: .55; }
+.gd-row--off .gd-t { text-decoration: line-through; }
+.gd-k { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.gd-k--sp { background: #dcfce7; color: #166534; }
+.gd-k--im { background: #ede9fe; color: #5b21b6; }
+.gd-d { font-size: 12px; color: var(--muted, #6b7280); white-space: nowrap; padding-top: 2px; }
+.gd-t { font-size: 13px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .gd-row { grid-template-columns: auto 1fr auto; } .gd-t { grid-column: 1 / -1; grid-row: 2; } }

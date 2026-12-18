@@ -6,13 +6,17 @@
    숫자 하나로 통일 — 「과제 낸 날」 = 올해 1월 1일 ~ 오늘 · 평일(월 ~ 금) · 앱 달력에서 정시 또는 늦게 낸 날
      (YearSum.compute · NoteStats 와 같은 셈 · 서버 _deep_stat 도 같은 셈) → 제목 · 카드 · 달력 · 레이스 · 순위 모두 이 값
    학생 화면에는 빼곡함 · 점수 · AI 같은 말을 쓰지 않는다 · 기록이 모자라면 칸을 숨긴다(가짜 숫자 없음)
+   20261219m(2차 · migration-182) — 순간 포착 4장면(지문 장악 · 오답정리 · 질문 · 다짐) · 갤러리는 사진 종류(c)로 · 판별 전 사진은 빼고 · 초점 나간 사진(b)은 뒤로
+     「질문과 쌤 답변」(학생: 원문 + 「부모님께도 보여 주기」 / 학부모: 쌤 답변 + 질문 번호 · 체크한 카드만 원문 — 서버(hub_app_record)가 거른 값 그대로)
+     「성장 일기」(잘한 점 · 발전하고 싶은 점 — 그때의 다짐 → 지금의 나 · 가장 많이 쓴 말 · 매일의 한 줄 · 코치룸이 숨긴 카드는 서버가 뺌)
+     크게 보기 = 보정본(sub-scan) · 없으면 앱 원본(긴 변 그대로) · 확대 · 이동
    ============================================================ */
 (function (global) {
   'use strict';
   var NS = 'http://www.w3.org/2000/svg';
   var LABEL = { '인문': '인문예술', '사회': '사회문화', '현대시': '현대시가' };
   var QL = ['1~3월', '4~6월', '7~9월', '10~12월'];
-  var BAN = /빼곡|점수|\bAI\b|인공지능/;
+  var BAN = /빼곡|점수|\bAI\b|인공지능|판별|보정/;
 
   /* ---------- 가이드북 처방 묶음 (20261219l) ----------
      근거: 「2026 국어 마라톤 학습법 가이드북」 8장 독서 영역별 접근 · 7장 문학 표 · 2장 3단 오답정리 / 지문 장악 · 5장 어휘
@@ -306,6 +310,115 @@
       '<text x="6" y="29" font-size="9" fill="' + m + '">0</text><text x="' + (W - 6) + '" y="29" text-anchor="end" font-size="9" fill="' + m + '">100%</text></svg>';
   }
 
+  /* ---------- 질문과 쌤 답변 · 성장 일기 (20261219m · 계산만 · AI 없음) ---------- */
+  /* 기록 한 줄 키 — 서버 _deep_key 와 같음(앱 숙제 id · 없으면 제출 시각) */
+  function keyOf(h) { return String(h.id != null && h.id !== '' ? h.id : (h.submittedAt || '')).slice(0, 60); }
+  /* 아주 짧은 인사만 — 서버 _deep_greet 와 같은 규칙(학부모 화면은 서버가 qg 로 알려 줌) */
+  var GREET = /^(과제|제출|완료|확인|감사|수고|안녕|잘부탁|늦어서죄송|죄송|늦게|오늘|열심히|했습니다|합니다|드립니다|드려요|해요|했어요|ㅎ|ㅋ)+(합니다|했습니다|드립니다|해요|했어요|요|니다)?$/;
+  function greet(t) { var s = String(t || '').replace(/[\s!~.,·^♡♥❤😊🙂🙏ㅠㅜ\-]+/g, ''); return s.length <= 14 && GREET.test(s); }
+  function hwList(data, Y, end) {
+    var AB = global.Ability, W = AB && AB.withOld ? AB.withOld(data) : data, a = Y + '-01-01', seen = {};
+    return ((W && W.history) || []).filter(function (h) {
+      if (!h || !h.submittedAt) return false;
+      var d = kstDay(h.submittedAt), k = keyOf(h);
+      if (!d || d < a || d > end || seen[k]) return false;
+      seen[k] = 1; return true;
+    }).map(function (h) { return { h: h, d: kstDay(h.submittedAt), k: keyOf(h) }; })
+      .sort(function (p, q) { return p.d < q.d ? -1 : p.d > q.d ? 1 : 0; });
+  }
+  function areaOf(M, d) { var x = (M.items || []).filter(function (i) { return i.date === d; })[0]; return x ? x.s : ''; }
+  /* 질문 카드 — 학생: 메시지(인사만 · 빈 것 뺌) + 쌤 답변(있으면) / 학부모: 쌤 답변이 있는 날만 · 질문은 번호 요약(qn) · 학생이 보여 주기로 한 카드만 원문 */
+  function qaCards(data, M, role) {
+    var par = role !== 'student';
+    return hwList(data, M.year, M.end).map(function (x) {
+      var h = x.h, msg = String(h.msg || '').trim(), qn = String(h.qn || ''), fb = String(h.fb || '').trim();
+      if (h.qg === 1 || (msg && greet(msg))) return null;
+      if (!msg && !qn) return null;
+      if (par && !fb) return null;
+      return { ref: x.k, d: x.d, s: areaOf(M, x.d), msg: msg, qn: msg ? '' : qn, fb: fb };
+    }).filter(Boolean);
+  }
+  /* 성장 일기 — 빈 칸 · 「없음」 · 5자 이하 · 흔한 다짐(「열심히 했다」 등) · 같은 글 반복은 뺌 */
+  var CLICHE = /^(딱히|특별히|별로|그냥)?(없|모르|몰라|글쎄)|^(오늘도|다음에도?|더|좀더|조금더|앞으로|계속|항상)?(열심히|최선|꾸준히|잘)(을다)?(했|하겠|하자|할게|할것|했어요|했습니다|하고싶|하기|해야|합니다)|^(다)?(맞았|맞춤|맞음|틀렸다|틀림)|^(성적|점수|등급)(올리|을올리|이오르)/;
+  function cliche(t) { var s = String(t || '').replace(/[\s!~.,·^♡♥❤😊🙂🙏ㅠㅜ\-]+/g, ''); return s.length <= 5 || (s.length <= 16 && CLICHE.test(s)); }
+  /* all = 같은 글이 여러 번이어도 모두(짝 찾기용 · 가장 늦은 「잘한 점」을 쓰려고) · 기본은 같은 글 한 번만(매일의 한 줄 · 가장 많이 쓴 말) */
+  function diaryList(data, M, all) {
+    var out = [], seen = {};
+    hwList(data, M.year, M.end).forEach(function (x) {
+      ['sp', 'im'].forEach(function (k) {
+        var t = String(x.h[k] || '').replace(/\s+/g, ' ').trim();
+        if (!t || cliche(t)) return;
+        var nk = t.replace(/\s/g, '');
+        if (seen[nk] && !all) return;
+        seen[nk] = 1;
+        out.push({ ref: x.k + ':' + k, k: k, d: x.d, s: areaOf(M, x.d), t: t });
+      });
+    });
+    return out;
+  }
+  /* 그때의 다짐 → 지금의 나 — 같은 주제(낱말 묶음) · 앞의 「발전하고 싶은 점」과 1주 이상 뒤의 「잘한 점」 · 주제가 겹치지 않게 3쌍까지 */
+  var TOPICS = [['선지', /선지|선택지|보기를|보기에서/], ['시간', /시간|속도|타이머|스톱워치|오래 ?걸/], ['지문 장악', /지문 ?장악|문단|요약|구조|중심 ?문장/],
+                ['오답정리', /오답|틀린|틀렸|실수/], ['어휘', /어휘|단어|개념어|한자|사자성어/], ['집중', /집중|몰입|딴생각|산만/], ['근거', /근거|해설/],
+                ['문학', /화자|정서|인물|심리|시어|소설|시가|작품/], ['꾸준함', /매일|꾸준|미루|밀리|밀려|제때|정시|빠짐없/], ['복습', /복습|필기 ?노트|영상/]];
+  function topicsOf(t) { return TOPICS.filter(function (x) { return x[1].test(t); }).map(function (x) { return x[0]; }); }
+  function pairs(list) {
+    var cand = [];
+    TOPICS.forEach(function (tp) {
+      var ims = list.filter(function (e) { return e.k === 'im' && tp[1].test(e.t); });
+      var sps = list.filter(function (e) { return e.k === 'sp' && tp[1].test(e.t); });
+      if (!ims.length || !sps.length) return;
+      var a = ims[0], later = sps.filter(function (e) { return tOf(e.d) - tOf(a.d) >= 7 * 864e5; });
+      if (!later.length) return;
+      var b = later[later.length - 1];
+      cand.push({ t: tp[0], a: a, b: b, gap: tOf(b.d) - tOf(a.d) });
+    });
+    cand.sort(function (p, q) { return q.gap - p.gap; });
+    var used = {}, out = [];
+    cand.forEach(function (c) { if (out.length < 3 && !used[c.a.ref] && !used[c.b.ref]) { used[c.a.ref] = used[c.b.ref] = 1; out.push(c); } });
+    return out.sort(function (p, q) { return p.a.d < q.a.d ? -1 : 1; });
+  }
+  /* 가장 많이 쓴 말 — 두 글자 이상 · 조사 · 끝말 떼고 · 흔한 말(열심히 · 오늘 등) 뺌 · 두 번 이상 쓴 말 5개 */
+  var STOP = ('열심히 오늘 내일 어제 이번 다음 정말 너무 조금 많이 그리고 그래서 하지만 그런데 그냥 계속 항상 매우 아주 진짜 다시 처음 생각 부분 문제 과제 공부 ' +
+    '이번주 저번 지난 앞으로 거의 모두 모든 같다 같은 하나 그것 이것 저것 때문 그래도 또한 혹시 제가 저는 나는 내가 우리 선생님 다만 좀더 조금더 것을 것이 ' +
+    '이었다 있었다 없었다 하는 했던 하는데 했는데 해서 하기 하고 했다 한다 있다 없다 된다 되었다 되는 되고 같아요 같습니다 잘한 잘했다 점은 점이 점을 싶다 싶은 싶어요 ' +
+    '좋겠다 좋았다 좋은 앞으론 이제 아직 벌써 오늘은 이번엔 다음엔 다음에 이번에 최대한 최선 꾸준히 확실히 제대로 스스로 자신 정도 이상 이하 모든 무엇 어떻게 왜냐하면').split(' ');
+  function stem(w) {
+    var s = w.replace(/(으로|에서|에게|한테|까지|부터|처럼|보다|이랑|라고|이라|은|는|이|가|을|를|에|로|와|과|도|만|의|랑)$/, '');
+    if (s.length < 2) s = w;
+    var v = s.replace(/(했습니다|했어요|하겠다|하겠습니다|했다|했고|하기|하는|하자|하고|해서|해야|하며|되었다|됐다|된다|었다|았다|겠다|습니다|어요|아요|한다|했던|하게|할|한|함|다)$/, '');
+    return v.length >= 2 ? v : s;
+  }
+  function topWords(list) {
+    var c = {}, first = {};
+    list.forEach(function (e, i) {
+      var seenIn = {};
+      (e.t.match(/[가-힣]{2,}/g) || []).forEach(function (w) {
+        var s = stem(w);
+        if (s.length < 2 || STOP.indexOf(s) >= 0 || STOP.indexOf(w) >= 0 || /^(않|못하|못했|했더|하니|해도|되니|하면|해서|해야)/.test(w) || seenIn[s]) return;
+        seenIn[s] = 1; c[s] = (c[s] || 0) + 1; if (first[s] == null) first[s] = i;
+      });
+    });
+    return Object.keys(c).filter(function (w) { return c[w] >= 2; }).sort(function (p, q) { return c[q] - c[p] || first[p] - first[q]; }).slice(0, 5).map(function (w) { return { w: w, n: c[w] }; });
+  }
+  /* 순간 포착 4장면 고르기 — 서로 다른 날 · 되도록 다른 영역 */
+  function pickScenes(M, D, qa, dl, role) {
+    var used = {}, areas = {}, out = {};
+    var pick = function (list) {
+      var ok = list.filter(function (x) { return x && x.d && !used[x.d]; });
+      var y = ok.filter(function (x) { return !x.s || !areas[x.s]; })[0] || ok[0];
+      if (y) { used[y.d] = 1; if (y.s) areas[y.s] = 1; }
+      return y || null;
+    };
+    var sc = (D.deep && D.deep.scenes) || {}, files = D.files || {};
+    var ph = function (ids) { return (Array.isArray(ids) ? ids : []).map(function (id) { var f = files[id]; return f && !f.b ? { id: f.id, d: f.day, s: areaOf(M, f.day) } : null; }); };
+    out.text = pick(ph(sc.text));
+    out.wrong = pick(ph(sc.wrong));
+    out.q = pick(qa.filter(function (x) { return x.fb && (role === 'student' ? x.msg : (x.msg || x.qn)); }).slice().sort(function (p, q) { return q.fb.length - p.fb.length; }));
+    out.diary = pick(dl.filter(function (x) { return x.t.length >= 15; }).slice().sort(function (p, q) { return q.t.length - p.t.length; }));
+    return out;
+  }
+  function cut(t, n) { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; }
+
   /* ---------- 화면 틀 ---------- */
   function shell(M, D, name) {
     var who = (name ? name + ' ' : '') + '학습자님', pr = D.pr, h = '';
@@ -318,7 +431,7 @@
     if (M.voc.length >= 4) parts.push(M.voc.length + '번의 어휘 테스트');
     h += '<p class="lede">' + esc(who) + josa('님', '이', '가') + ' 올해 ' + (parts.length ? '쌓은 ' + parts.join(', ') + ' 기록' : '과제를 낸 ' + M.total + '일의 기록') + '을 분석했습니다. 숫자가 보여 주는 강점' + (M.rx.length ? '과 다음 8주에 집중할 지점을' : '을') + ' 정리했습니다.</p>';
     h += '<div class="kpi" id="dpKpi"></div>';
-    h += '<div id="dpMoments"></div><div id="dpGal"></div><div id="dpPeer"></div>';
+    h += '<div id="dpMoments"></div><div id="dpGal"></div><div id="dpQa"></div><div id="dpDiary"></div><div id="dpPeer"></div>';
     h += '<div class="cal" id="dpCalBox"><div class="calh"><div><h3 id="calTitle"></h3><p class="note" style="margin:2px 0 0"><span class="lg" style="background:var(--pu)"></span>과제 낸 날 &nbsp; <span class="lg" style="background:var(--bg)"></span>제출 없음 · 평일(월~금)만' + (M.rest.length ? ' · 점선 칸 = 수강 안 한 달' : '') + ' · 칸을 누르면 그날 기록</p></div>' +
       '<div class="calc"><span class="num" id="calN"></span><button type="button" class="btn" id="replay">▶ 다시 달리기</button></div></div>' +
       '<div class="course"><div class="ch"><div><div class="note" style="margin:0 0 4px" id="kmLab"></div><div class="km num"><span id="kmN">0</span><small id="kmTot"></small></div></div><div class="cs" id="kmS"></div></div><svg id="courseSvg" role="img" aria-label="과제 낸 날 레이스"></svg></div>' +
@@ -341,36 +454,99 @@
     return cards.join('');
   }
 
-  /* 순간 포착 — 사진이 있는 장면만(질문 장면은 기록을 받지 않아 없음) */
+  /* 순간 포착 — 4장면까지(🔍 지문 장악 · 📝 오답정리 · 💬 질문 · ✍️ 다짐) · 서로 다른 날 · 되도록 다른 영역 · 기록이 없는 장면은 숨김 (20261219m) */
   function momentsHtml(M, D, name) {
-    var sc = (D.deep && D.deep.scene) || {}, files = D.files || {}, out = [];
-    var areaOn = function (day) { var x = M.items.filter(function (i) { return i.date === day; })[0]; return x ? x.s : ''; };
-    [['text', '🔍 지문 장악의 순간', '문단마다 핵심을 짚어 내고 글 전체의 구조를 남긴 필기'], ['wrong', '📝 오답정리의 순간', '「나의 생각」과 「해설지의 생각」을 나란히 비교한 기록']].forEach(function (x) {
-      var f = files[sc[x[0]]];
-      if (!f) return;
-      out.push('<div class="bc"><button type="button" class="ph" data-dp-ph="' + f.id + '" aria-label="' + esc(mdk(f.day)) + ' 필기 크게 보기"></button><div class="bd"><div class="k">' + x[1] + '</div><h3>' + esc(mdk(f.day) + (areaOn(f.day) ? ' · ' + areaOn(f.day) : '')) + '</h3><p>' + x[2] + '</p></div></div>');
+    var P = D.scenes || {}, out = [];
+    var head = function (x) { return esc(mdk(x.d) + (x.s ? ' · ' + x.s : '')); };
+    [['text', '🔍 지문 장악의 순간', '문단마다 핵심을 짚어 내고 글 전체의 구조를 남긴 필기'], ['wrong', '📝 오답정리의 순간', '틀린 문항 옆에 나의 생각과 정답의 근거를 정리한 기록']].forEach(function (x) {
+      var p = P[x[0]];
+      if (!p) return;
+      out.push('<div class="bc"><button type="button" class="ph" data-dp-ph="' + p.id + '" aria-label="' + esc(mdk(p.d)) + ' 필기 크게 보기"></button><div class="bd"><div class="k">' + x[1] + '</div><h3>' + head(p) + '</h3><p>' + x[2] + '</p></div></div>');
     });
+    if (P.q) {
+      var q = P.q, qt = q.msg ? '「' + esc(cut(q.msg, 120)) + '」' : esc(q.qn || '학생 질문');
+      out.push('<div class="bc bq"><div class="bd"><div class="k">💬 질문의 순간</div><h3>' + head(q) + '</h3><p class="qq">' + qt + '</p><p class="qa"><b>쌤 답변</b> ' + esc(cut(q.fb, 220)) + '</p></div></div>');
+    }
+    if (P.diary) {
+      var dy = P.diary;
+      out.push('<div class="bc bq bd-' + dy.k + '"><div class="bd"><div class="k">✍️ 다짐의 순간</div><h3>' + head(dy) + '</h3><p class="qq">「' + esc(cut(dy.t, 200)) + '」</p><p class="note" style="margin:6px 0 0">' + (dy.k === 'sp' ? '그날 스스로 잘한 점' : '그날 더 발전하고 싶은 점') + '</p></div></div>');
+    }
     if (!out.length) return '';
     var who = (name ? name + ' ' : '') + '학습자님';
-    return '<div class="moments"><div class="mh"><div class="lab2">순간 포착</div><h3>' + esc(who) + '의 올해, ' + (out.length === 1 ? '한 장면' : '두 장면') + '</h3></div>' +
+    return '<div class="moments"><div class="mh"><div class="lab2">순간 포착</div><h3>' + esc(who) + '의 올해, ' + ['', '한 장면', '두 장면', '세 장면', '네 장면'][out.length] + '</h3></div>' +
       '<p class="note" style="margin:0 0 12px">올해 쌓인 제출 기록 속에서 꺼낸 장면입니다. 사진을 누르면 크게 볼 수 있습니다.</p><div class="best n' + out.length + '">' + out.join('') + '</div></div>';
   }
 
-  /* 갤러리 — 지문 장악(올해 낸 필기 전부) / 오답정리(틀린 문항이 있던 날의 필기) */
+  /* 갤러리 — 사진 종류로(20261219m): 지문 장악 = 지문 장악 · 둘 다 / 오답정리 = 오답정리 · 둘 다 · 아직 안 나눈 사진 · 기타는 넣지 않음 · 초점이 나간 사진은 맨 뒤 */
   function galItems(M, D, kind) {
-    var wrongDay = {};
+    var wrongDay = {}, want = kind === 'j' ? ['text', 'both'] : ['wrong', 'both'];
     M.items.forEach(function (x) { if (x.r < 100) wrongDay[x.date] = (wrongDay[x.date] || 0) + Math.round(x.n * (100 - x.r) / 100); });
-    return (D.deep.files || []).filter(function (f) { return kind === 'j' || wrongDay[f.day] > 0; }).map(function (f) {
-      var s = M.items.filter(function (x) { return x.date === f.day; })[0];
-      return { id: f.id, day: f.day, s: s ? s.s : '', w: wrongDay[f.day] || 0 };
+    var xs = (D.deep.files || []).filter(function (f) { return want.indexOf(f.c) >= 0; });
+    return xs.filter(function (f) { return !f.b; }).concat(xs.filter(function (f) { return f.b; })).map(function (f) {
+      return { id: f.id, day: f.day, s: areaOf(M, f.day), w: wrongDay[f.day] || 0 };
     });
   }
   function galHtml(M, D) {
     if (!D.deep || !(D.deep.files || []).length) return '';
     var nj = galItems(M, D, 'j').length, no = galItems(M, D, 'o').length;
-    return '<div class="gal"><div class="gh"><b>올해 필기 갤러리</b>' + (no ? '<div class="seg" role="group" aria-label="갤러리 종류"><button type="button" data-gl="j" aria-pressed="true">지문 장악 ' + nj + '장</button><button type="button" data-gl="o" aria-pressed="false">오답정리 ' + no + '장</button></div>' : '') + '</div>' +
+    if (!nj && !no) return '';
+    if (!nj) S.gl = 'o';
+    return '<div class="gal"><div class="gh"><b>올해 필기 갤러리</b>' + (nj && no ? '<div class="seg" role="group" aria-label="갤러리 종류"><button type="button" data-gl="j" aria-pressed="true">지문 장악 ' + nj + '장</button><button type="button" data-gl="o" aria-pressed="false">오답정리 ' + no + '장</button></div>' : '<span class="note">' + (nj ? '지문 장악 ' + nj + '장' : '오답정리 ' + no + '장') + '</span>') + '</div>' +
       '<div class="strip' + (RM() ? ' rm' : '') + '" id="strip" tabindex="0" aria-label="필기 사진 목록"><div class="track2" id="track2"></div></div>' +
       '<p class="note" style="margin:8px 0 0">사진이 천천히 흘러갑니다. 손을 올리면 멈추고, 누르면 크게 열립니다.</p></div>';
+  }
+
+  /* 질문과 쌤 답변 (20261219m) — 날짜 순 · 천천히 흐름 · 그날 사진 작게 · 학생: 「부모님께도 보여 주기」(처음 한 번 안내) */
+  var NOTE_KEY = 'mh.dp.shareNote', SHARE_NOTE = '부모님께는 쌤 답변과 질문 번호만 보여요. 질문 전체를 보여 드리고 싶으면 체크해 주세요.';
+  function dayPhoto(D, d) {
+    var fs = (D.deep.files || []).filter(function (f) { return f.day === d; });
+    var f = fs.filter(function (x) { return x.c && x.c !== 'etc' && !x.b; })[0] || fs.filter(function (x) { return !x.b; })[0] || fs[0];
+    return f ? f.id : null;
+  }
+  function qaHtml(M, D, name) {
+    var qa = D.qa || [], stu = S.role === 'student';
+    if (!qa.length) return '';
+    var who = (name ? name + ' ' : '') + '학습자님', shared = S.shared || {};
+    var note = '';
+    try { note = stu && !localStorage.getItem(NOTE_KEY) ? '<div class="qnote" role="note"><span>' + SHARE_NOTE + '</span><button type="button" class="btn" data-dp-note>알겠어요</button></div>' : ''; } catch (e) { note = ''; }
+    var card = function (x) {
+      var pid = dayPhoto(D, x.d);
+      var q = x.msg ? '<p class="qq">' + esc(cut(x.msg, 260)) + '</p>' : '<p class="qq qn">' + esc(x.qn || '학생 질문') + '</p>';
+      return '<article class="qc"><div class="qh"><b>' + esc(md(x.d)) + '</b>' + (x.s ? ' · ' + esc(x.s) : '') + '</div>' +
+        (pid != null ? '<button type="button" class="qp" data-dp-tile="' + pid + '" aria-label="' + esc(mdk(x.d)) + ' 필기 크게 보기"><span class="im"></span></button>' : '') +
+        '<div class="qk">질문</div>' + q +
+        (x.fb ? '<div class="qk qk2">쌤 답변</div><p class="qf">' + esc(cut(x.fb, 400)) + '</p>' : '') +
+        (stu ? '<label class="qs"><input type="checkbox" data-dp-share="' + esc(x.ref) + '"' + (shared[x.ref] ? ' checked' : '') + '> 부모님께도 보여 주기</label>' : '') + '</article>';
+    };
+    return '<section class="sec fx" data-z="qa"><div class="w"><div class="lab">질문과 쌤 답변</div><h2>' + esc(who) + josa('님', '이', '가') + ' 남긴 질문 ' + qa.length + '개와 쌤의 답변</h2>' +
+      '<p class="note">과제를 내며 남긴 질문과 쌤의 답변을 날짜 순으로 모았습니다.' + (stu ? '' : ' 질문 내용은 학습자님이 보여 주기로 한 것만 보여요.') + '</p>' + note +
+      '<div class="strip qstrip' + (RM() ? ' rm' : '') + '" id="qstrip" tabindex="0" aria-label="질문과 쌤 답변 목록"><div class="track2" id="qtrack">' + qa.map(card).join('') + '</div></div></div></section>';
+  }
+  /* 성장 일기 (20261219m) — 5개 미만이면 숨김 */
+  function diaryHtml(M, D, name) {
+    var dl = D.diary || [];
+    if (dl.length < 5) return '';
+    var who = (name ? name + ' ' : '') + '학습자님', h = '';
+    var pr = pairs(D.diaryAll || dl), tw = topWords(dl);
+    h += '<section class="sec fx" data-z="diary"><div class="w"><div class="lab">성장 일기</div><h2>' + esc(who) + '의 성장 일기</h2><p class="note">매일 과제를 내며 쓴 잘한 점과 발전하고 싶은 점을 모았습니다.</p>';
+    if (pr.length) {
+      h += '<div class="gd"><h3>그때의 다짐 → 지금의 나</h3><div class="gdp">' + pr.map(function (p) {
+        return '<div class="gdc"><div class="gdt">' + esc(p.t) + '</div><div class="gda"><span class="gdl">그때의 다짐 · ' + esc(mdk(p.a.d)) + (p.a.s ? ' · ' + esc(p.a.s) : '') + '</span><p>「' + esc(cut(p.a.t, 140)) + '」</p></div>' +
+          '<div class="gdarr" aria-hidden="true">→</div><div class="gdb"><span class="gdl">지금의 나 · ' + esc(mdk(p.b.d)) + (p.b.s ? ' · ' + esc(p.b.s) : '') + '</span><p>「' + esc(cut(p.b.t, 140)) + '」</p></div></div>';
+      }).join('') + '</div></div>';
+    }
+    if (tw.length >= 3) {
+      var mx = tw[0].n, mn = tw[tw.length - 1].n;
+      h += '<div class="gd"><h3>1년 동안 가장 많이 쓴 말</h3><div class="gdw">' + tw.map(function (x, i) {
+        var k = mx === mn ? 0.5 : (x.n - mn) / (mx - mn);
+        return '<span class="w' + (i % 3) + '" style="font-size:' + Math.round(17 + k * 21) + 'px" title="' + x.n + '번">' + esc(x.w) + '<small>' + x.n + '번</small></span>';
+      }).join('') + '</div></div>';
+    }
+    h += '<div class="gd"><h3>매일의 한 줄</h3><p class="note" style="margin:0 0 8px"><span class="lg" style="background:var(--gn,#16a34a)"></span>잘한 점 &nbsp; <span class="lg" style="background:var(--pu)"></span>발전하고 싶은 점</p>' +
+      '<div class="strip dstrip' + (RM() ? ' rm' : '') + '" id="dstrip" tabindex="0" aria-label="매일의 한 줄 목록"><div class="track2" id="dtrack">' + dl.map(function (e) {
+        return '<div class="dc dc-' + e.k + '"><div class="qh"><b>' + esc(md(e.d)) + '</b>' + (e.s ? ' · ' + esc(e.s) : '') + '</div><p>' + esc(cut(e.t, 160)) + '</p></div>';
+      }).join('') + '</div></div></div>';
+    return h + '</div></section>';
   }
 
   function peerHtml(M, pr) {
@@ -732,7 +908,7 @@
     my.sign(my.code, ids).then(function (fs) {
       if (S !== my) return;
       var got = {};
-      (fs || []).forEach(function (f) { if (f && f.id != null) got[f.id] = { thumb: okThumb(f.thumb), open: okOpen(f.open) }; });
+      (fs || []).forEach(function (f) { if (f && f.id != null) got[f.id] = { thumb: okThumb(f.thumb), open: okOpen(f.open), big: okThumb(f.big) || okOpen(f.big) || okOpen(f.open) }; });
       ids.forEach(function (id) { my.img[id] = got[id] && got[id].thumb ? got[id] : false; paintImg(id); });
       if (S.q.length) S.qt = setTimeout(flush, 200);
     });
@@ -743,24 +919,51 @@
       if (g === false) { var ph = x.closest('.bc'); if (ph && x.matches('.ph')) ph.hidden = true; else x.textContent = '사진 없음'; return; }
       if (!g || x.querySelector('img')) return;
       x.textContent = '';
+      /* 순간 포착은 큰 사진(보정본 · 없으면 원본) — 미리보기를 먼저 보이고 큰 사진이 오면 바꿈 · 갤러리는 미리보기 그대로 */
       var im = document.createElement('img'); im.alt = ''; im.decoding = 'async'; im.src = g.thumb;
       im.onerror = function () { x.textContent = '사진 없음'; };
       x.appendChild(im);
+      if (x.matches('.ph') && g.big && g.big !== g.thumb) { var bi = new Image(); bi.decoding = 'async'; bi.onload = function () { im.src = g.big; }; bi.src = g.big; }
     });
     /* 순간 포착 사진이 모두 없으면 그 칸을 숨김 */
     var mo = S.root.querySelector('.moments');
     if (mo && !mo.querySelector('.bc:not([hidden])')) mo.hidden = true;
   }
+  /* 크게 보기 (20261219m) — 큰 사진(보정본 · 없으면 앱 원본) · 미리보기를 먼저 보이고 큰 사진이 오면 바꿈 · 확대(＋ · 휠 · 두 번 누르기 · 두 손가락) · 끌어서 이동 */
   function lightbox(id) {
     var g = S.img[id];
     if (!g) return;
     closeLb();
     var lb = document.createElement('div');
     lb.className = 'lb'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-label', '필기 크게 보기');
-    lb.innerHTML = '<img alt="필기 사진" src="' + esc(g.thumb) + '"><div class="lbb">' + (g.open ? '<a href="' + esc(g.open) + '" target="_blank" rel="noopener">앱에서 원본 보기 ↗</a>' : '') + '<button type="button" data-dp-lbx>닫기</button></div>';
-    lb.addEventListener('click', function (e) { if (e.target === lb || e.target.closest('[data-dp-lbx]')) closeLb(); });
+    lb.innerHTML = '<div class="lbv"><img alt="필기 사진" draggable="false" src="' + esc(g.thumb) + '"></div><div class="lbb"><button type="button" data-dp-z="-1" aria-label="작게">－</button><button type="button" data-dp-z="0">맞춤</button><button type="button" data-dp-z="1" aria-label="크게">＋</button>' +
+      (g.open ? '<a href="' + esc(g.open) + '" target="_blank" rel="noopener">앱에서 원본 보기 ↗</a>' : '') + '<button type="button" data-dp-lbx>닫기</button></div>';
+    var v = lb.querySelector('.lbv'), im = v.querySelector('img'), Z = { s: 1, x: 0, y: 0 }, pts = {}, d0 = 0, s0 = 1, last = 0;
+    var put = function () { Z.s = Math.max(1, Math.min(6, Z.s)); if (Z.s === 1) { Z.x = 0; Z.y = 0; } im.style.transform = 'translate(' + Z.x + 'px,' + Z.y + 'px) scale(' + Z.s + ')'; v.classList.toggle('zm', Z.s > 1); };
+    var zoom = function (k, cx, cy) {
+      var r = v.getBoundingClientRect(), px = (cx == null ? r.width / 2 : cx - r.left) - r.width / 2, py = (cy == null ? r.height / 2 : cy - r.top) - r.height / 2, s1 = Math.max(1, Math.min(6, Z.s * k));
+      Z.x = px - (px - Z.x) * s1 / Z.s; Z.y = py - (py - Z.y) * s1 / Z.s; Z.s = s1; put();
+    };
+    if (g.big && g.big !== g.thumb) { var bi = new Image(); bi.decoding = 'async'; bi.onload = function () { if (S && S.lb === lb) im.src = g.big; }; bi.src = g.big; }
+    v.addEventListener('wheel', function (e) { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+    v.addEventListener('dblclick', function (e) { if (Z.s > 1) { Z.s = 1; put(); } else zoom(2.5, e.clientX, e.clientY); });
+    v.addEventListener('pointerdown', function (e) { pts[e.pointerId] = { x: e.clientX, y: e.clientY }; try { v.setPointerCapture(e.pointerId); } catch (er) { /* 없음 */ } var k = Object.keys(pts); if (k.length === 2) { d0 = Math.hypot(pts[k[0]].x - pts[k[1]].x, pts[k[0]].y - pts[k[1]].y); s0 = Z.s; } });
+    v.addEventListener('pointermove', function (e) {
+      var p = pts[e.pointerId]; if (!p) return;
+      var k = Object.keys(pts);
+      if (k.length === 2) { pts[e.pointerId] = { x: e.clientX, y: e.clientY }; var d = Math.hypot(pts[k[0]].x - pts[k[1]].x, pts[k[0]].y - pts[k[1]].y); if (d0 > 0) { Z.s = s0 * d / d0; put(); } return; }
+      if (Z.s > 1) { Z.x += e.clientX - p.x; Z.y += e.clientY - p.y; put(); }
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+    });
+    var up = function (e) { delete pts[e.pointerId]; var t = Date.now(); if (e.pointerType === 'touch' && !Object.keys(pts).length && t - last < 300) { if (Z.s > 1) { Z.s = 1; put(); } else zoom(2.5, e.clientX, e.clientY); } last = t; };
+    v.addEventListener('pointerup', up); v.addEventListener('pointercancel', function (e) { delete pts[e.pointerId]; });
+    lb.addEventListener('click', function (e) {
+      var z = e.target.closest('[data-dp-z]');
+      if (z) { var k = +z.getAttribute('data-dp-z'); if (k === 0) { Z.s = 1; put(); } else zoom(k > 0 ? 1.5 : 1 / 1.5); return; }
+      if (e.target === lb || e.target.closest('[data-dp-lbx]')) closeLb();
+    });
     S.root.appendChild(lb); S.lb = lb;
-    var b = lb.querySelector('button'); if (b) b.focus();
+    var b = lb.querySelector('[data-dp-lbx]'); if (b) b.focus();
   }
   function closeLb() { if (S && S.lb) { S.lb.remove(); S.lb = null; } }
   function drawGal() {
@@ -770,29 +973,40 @@
     tr.innerHTML = items.map(function (x) {
       return '<button type="button" class="tile" data-dp-tile="' + x.id + '"><div class="im">사진</div><div class="cp"><b>' + esc(md(x.day) + (x.s ? ' · ' + x.s : '')) + '</b>' + (S.gl === 'j' ? '지문 장악' : '오답정리' + (x.w ? ' · ' + x.w + '문항' : '')) + '</div></button>';
     }).join('');
-    S.galX = 0; tr.style.transform = 'translateX(0)';
-    if (S.tio) S.tio.disconnect();
-    if ('IntersectionObserver' in global) {
-      S.tio = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) want(+e.target.getAttribute('data-dp-tile')); }); }, { rootMargin: '0px 400px 0px 400px' });
-      tr.querySelectorAll('.tile').forEach(function (t) { S.tio.observe(t); });
-    } else items.slice(0, 40).forEach(function (x) { want(x.id); });
+    fxOf('strip').x = 0; tr.style.transform = 'translateX(0)';
+    observeTiles(tr);
     items.forEach(function (x) { if (S.img[x.id] !== undefined) paintImg(x.id); });
   }
+  /* 사진 칸이 화면 가까이 오면 그때 서명 주소를 받음(갤러리 · 질문 카드 공통) */
+  function observeTiles(box) {
+    if (!box) return;
+    var ts = box.querySelectorAll('[data-dp-tile]');
+    if (!('IntersectionObserver' in global)) { [].slice.call(ts, 0, 40).forEach(function (t) { want(+t.getAttribute('data-dp-tile')); }); return; }
+    if (!S.tio) S.tio = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) want(+e.target.getAttribute('data-dp-tile')); }); }, { rootMargin: '0px 400px 0px 400px' });
+    ts.forEach(function (t) { S.tio.observe(t); });
+  }
+  /* 천천히 흐르기 — 갤러리 · 질문과 쌤 답변 · 매일의 한 줄 (20261219m 공통) · 손을 올리거나 · 누르고 있거나 · 화면 밖 · 다른 탭이면 멈춤 · 움직임 줄이기면 없음 */
+  var FLOWS = [['strip', 'track2', 0.35], ['qstrip', 'qtrack', 0.3], ['dstrip', 'dtrack', 0.3]];
+  function fxOf(id) { if (!S.fx[id]) S.fx[id] = { x: 0, vis: true, hold: false }; return S.fx[id]; }
   function galLoop() {
     cancelAnimationFrame(S.raf);
     if (RM()) return;
-    var tr = $('track2'), st = $('strip');
-    if (!tr || !st) return;
     var my = S;
     var step = function () {
       if (S !== my) return;
       S.raf = requestAnimationFrame(step);
-      if (!S.galVis || S.galHold || document.hidden || st.matches(':hover') || st.matches(':focus-within')) return;
-      S.galX -= 0.35;
-      var max = tr.scrollWidth - st.clientWidth;
-      if (max <= 0) { S.galX = 0; return; }
-      if (-S.galX > max) S.galX = 0;
-      tr.style.transform = 'translateX(' + S.galX + 'px)';
+      if (document.hidden) return;
+      FLOWS.forEach(function (fl) {
+        var st = $(fl[0]), tr = $(fl[1]);
+        if (!st || !tr) return;
+        var f = fxOf(fl[0]);
+        if (!f.vis || f.hold || st.matches(':hover') || st.matches(':focus-within')) return;
+        var max = tr.scrollWidth - st.clientWidth;
+        if (max <= 0) { if (f.x) { f.x = 0; tr.style.transform = 'translateX(0)'; } return; }
+        f.x -= fl[2];
+        if (-f.x > max) f.x = 0;
+        tr.style.transform = 'translateX(' + f.x + 'px)';
+      });
     };
     step();
   }
@@ -863,8 +1077,7 @@
       var co = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { co.disconnect(); setTimeout(replay, 300); } }, { threshold: 0.2 });
       co.observe(cal); S.obs.push(co);
     }
-    var strip = $('strip');
-    if (strip) { var go = new IntersectionObserver(function (es) { S.galVis = es[0].isIntersecting; }); go.observe(strip); S.obs.push(go); }
+    FLOWS.forEach(function (fl) { var st = $(fl[0]); if (!st) return; var go = new IntersectionObserver(function (es) { if (S === my) fxOf(fl[0]).vis = es[0].isIntersecting; }); go.observe(st); S.obs.push(go); });
     /* 10초마다 화면에 보이는 구역 하나씩 다시 — 스크롤 중 · 다른 탭이면 쉼 · 처방 글자는 다시 적지 않음 */
     var zones = function () { return [$('dpKpi'), cal].concat([].slice.call(root.querySelectorAll('.sec')), [rx]).filter(Boolean); };
     var seen = function (z) { var r = z.getBoundingClientRect(), vh = global.innerHeight, ov = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0)); return ov >= Math.min(r.height * 0.35, vh * 0.45); };
@@ -914,14 +1127,16 @@
     root.innerHTML = '<header class="top"><div class="w"><div class="brand">마라톤국어 러닝노트 · <b>정밀 분석</b></div><button type="button" class="dp-x" data-dp-close>✕ 닫기</button></div></header><div class="w wait">기록을 모으는 중입니다…</div>';
     document.body.appendChild(root);
     document.documentElement.classList.add('dp-lock');
-    S = { root: root, o: o, code: o.code || '', sign: o.sign || signDefault, img: {}, q: [], qt: 0, timers: [], obs: [], raf: 0, playing: 0, seen: {}, lastScroll: 0, galVis: true, galHold: false, gl: 'j', win: 20 };
+    S = { root: root, o: o, code: o.code || '', sign: o.sign || signDefault, img: {}, q: [], qt: 0, timers: [], obs: [], raf: 0, playing: 0, seen: {}, lastScroll: 0, fx: {}, gl: 'j', win: 20, role: 'parent', shared: {} };
     var my = S;
     root.addEventListener('scroll', function () { my.lastScroll = Date.now(); }, { passive: true });
     root.addEventListener('click', onClick);
     root.addEventListener('keydown', function (e) { var a = e.target.closest && e.target.closest('.amc[data-a]'); if (a && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); a.click(); } });
-    root.addEventListener('pointerdown', function (e) { if (e.target.closest && e.target.closest('#strip')) my.galHold = true; });
-    root.addEventListener('pointerup', function () { my.galHold = false; });
-    root.addEventListener('pointercancel', function () { my.galHold = false; });
+    root.addEventListener('pointerdown', function (e) { var st = e.target.closest && e.target.closest('.strip'); if (st && st.id && S === my) fxOf(st.id).hold = true; });
+    var unhold = function () { if (S === my) Object.keys(my.fx).forEach(function (k) { my.fx[k].hold = false; }); };
+    root.addEventListener('pointerup', unhold);
+    root.addEventListener('pointercancel', unhold);
+    root.addEventListener('change', onChange);
     S.onKey = function (e) { if (e.key === 'Escape') { if (my.lb) closeLb(); else close(); } };
     document.addEventListener('keydown', S.onKey);
     var x = root.querySelector('[data-dp-close]'); if (x) x.focus();
@@ -936,8 +1151,12 @@
           .then(function (v) { clearTimeout(t); ok(v && typeof v === 'object' && v.ok === false ? FAIL : v); }, function () { clearTimeout(t); ok(FAIL); });
       });
     };
-    return Promise.all([pd, call('hub_deep_photos'), call('hub_deep_peer')]).then(function (r) {
+    /* 20261219m — 링크 종류(학생 · 학부모)와 학생이 체크한 「부모님께도 보여 주기」 목록 · 실패하면 학부모 화면처럼(원문은 서버가 이미 거름) */
+    var marks = !o.rpc ? Promise.resolve(null) : Promise.resolve().then(function () { return o.rpc('hub_deep_marks', { p_code: o.code }); }).catch(function () { return null; });
+    return Promise.all([pd, call('hub_deep_photos'), call('hub_deep_peer'), marks]).then(function (r) {
       if (S !== my) return;
+      var mk = r[3];
+      if (mk && mk.ok) { my.role = mk.role === 'student' ? 'student' : 'parent'; (Array.isArray(mk.shared) ? mk.shared : []).forEach(function (x) { my.shared[x] = 1; }); }
       render(r[0], { ph: r[1], pr: r[2] }, today, Y);
     });
   }
@@ -956,19 +1175,27 @@
       if (pr.days.N < 20) pr = null;
     }
     S.D = { deep: deep || { files: [] }, files: files, pr: pr };
+    S.D.qa = qaCards(data, M, S.role);
+    S.D.diary = diaryList(data, M);
+    S.D.diaryAll = diaryList(data, M, true);
+    S.D.scenes = pickScenes(M, S.D, S.D.qa, S.D.diary, S.role);
     S.root.innerHTML = shell(M, S.D, name);
     $('dpKpi').innerHTML = kpiHtml(M, pr);
     $('dpMoments').innerHTML = momentsHtml(M, S.D, name);
     $('dpGal').innerHTML = galHtml(M, S.D);
+    $('dpQa').innerHTML = qaHtml(M, S.D, name);
+    $('dpDiary').innerHTML = diaryHtml(M, S.D, name);
     $('dpPeer').innerHTML = peerHtml(M, pr);
-    if (phFail) { $('dpMoments').innerHTML = LATER('필기 사진'); $('dpGal').innerHTML = ''; }
+    if (phFail) { $('dpGal').innerHTML = ''; if (!$('dpMoments').querySelector('.bq')) $('dpMoments').innerHTML = LATER('필기 사진'); }
     if (prFail) $('dpPeer').innerHTML = LATER('전체 속 위치');
     if (!M.base && !M.total) { var cb = $('dpCalBox'); if (cb) cb.remove(); }
     $('dpSecs').innerHTML = secsHtml(M, name);
     $('dpRx').innerHTML = rxHtml(M, name) || (M.monthsN < 2 && M.total ? '<div class="w"><p class="empty">다음 8주 처방은 두 달 이상 기록이 쌓이면 보여 드려요.</p></div>' : '');
     S.root.querySelectorAll('[data-dp-ph]').forEach(function (b) { want(+b.getAttribute('data-dp-ph')); });
     drawAll();
-    if ($('track2')) { drawGal(); galLoop(); }
+    if ($('track2')) drawGal();
+    observeTiles($('qtrack'));
+    galLoop();
     motion();
     if (global.ResizeObserver) {
       var w0 = S.root.clientWidth, rt = 0, my = S;
@@ -985,12 +1212,25 @@
     var ph = t.closest('[data-dp-ph]'); if (ph) { lightbox(+ph.getAttribute('data-dp-ph')); return; }
     var tl = t.closest('[data-dp-tile]'); if (tl) { lightbox(+tl.getAttribute('data-dp-tile')); return; }
     if (t.closest('#replay')) { replay(); return; }
+    if (t.closest('[data-dp-note]')) { try { localStorage.setItem(NOTE_KEY, '1'); } catch (er) { /* 없음 */ } var nb = t.closest('.qnote'); if (nb) nb.remove(); return; }
     var gl = t.closest('[data-gl]');
     if (gl) { S.gl = gl.getAttribute('data-gl'); S.root.querySelectorAll('[data-gl]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === gl)); }); drawGal(); return; }
     var wn = t.closest('[data-win]');
     if (wn) { S.win = +wn.getAttribute('data-win'); S.root.querySelectorAll('[data-win]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === wn)); }); var rw = $('rollW'); if (rw) rw.textContent = S.win; S.seen.rollSvg = 0; drawAll(); return; }
     var am = t.closest('.amc[data-a]');
     if (am) { var was = am.classList.contains('on'); S.root.querySelectorAll('.amc').forEach(function (x) { x.classList.remove('on'); }); if (!was) am.classList.add('on'); drill(am.getAttribute('data-a')); }
+  }
+  /* 「부모님께도 보여 주기」 — 학생 링크만(서버도 학생 링크만 받음) · 실패하면 되돌림 */
+  function onChange(e) {
+    var c = e.target;
+    if (!c || !c.matches || !c.matches('input[data-dp-share]') || !S || S.role !== 'student' || !S.o.rpc) return;
+    var ref = c.getAttribute('data-dp-share'), on = c.checked, my = S;
+    c.disabled = true;
+    Promise.resolve().then(function () { return S.o.rpc('hub_deep_share', { p_code: S.o.code, p_ref: ref, p_on: on }); }).then(function (r) {
+      if (S !== my) return;
+      c.disabled = false;
+      if (r && r.ok) { if (on) my.shared[ref] = 1; else delete my.shared[ref]; } else c.checked = !on;
+    }, function () { if (S === my) { c.disabled = false; c.checked = !on; } });
   }
   function close(silent) {
     if (!S) return;
@@ -1009,5 +1249,6 @@
   /* 월간 알림톡에 넣을 링크 형식 (발송 연결은 아직 없음) — 알림톡 변수 #{코드} 와 # 주소가 겹치지 않게 ?c= */
   function link(code) { return ((global.YearSum && YearSum.SITE) || 'https://marathonstudy.github.io/marathon-hub') + '/me/?c=' + encodeURIComponent(code) + '&v=deep'; }
 
-  global.Deep = { compute: compute, rank: rank, headline: headline, target: target, weeks: weeks, open: open, close: close, isOpen: isOpen, link: link, BAN: BAN, RX: RX };
+  global.Deep = { compute: compute, rank: rank, headline: headline, target: target, weeks: weeks, open: open, close: close, isOpen: isOpen, link: link, BAN: BAN, RX: RX,
+                  qaCards: qaCards, diaryList: diaryList, pairs: pairs, topWords: topWords, pickScenes: pickScenes, greet: greet, cliche: cliche, keyOf: keyOf, SHARE_NOTE: SHARE_NOTE };
 })(typeof window !== 'undefined' ? window : globalThis);

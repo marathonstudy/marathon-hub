@@ -10,6 +10,8 @@
 //    1) 예약 { action: "cron" } + x-cron-key — 미리보기 만들기
 //    2) 러닝노트 { action: "hub", code, from, to } — 그 학생 링크로만 · 그 학생 것만(hub_sub_list) · 점수 · 근거 없음 · 10분짜리 서명 주소
 //    2-1) 러닝노트 「📊 정밀 분석」 { action: "deep", code, ids } — 그 학생 사진만 · 화면에 보이는 것만 40장까지(hub_deep_rows · migration-180 · 20261219k)
+//         20261219m — big = 보정본(sub-scan · 10분 서명 · migration-182) · 없으면 앱 원본 주소 (순간 포착 · 크게 보기)
+//    3-1) 코치룸 { action: "scan_put", id, state, jpeg, w, h, blur, ow, oh } — 보정본 올리기(admin/deep-scan.js · 사진마다 한 번 · 원본은 그대로)
 //    3) 코치룸(로그인한 운영진 · 사용자 권한으로 부름)
 //         { action: "staff", student, from, to } · { action: "class", class, day } — 서명 주소
 //         { action: "pdf", id } — PDF 원본을 대신 받아 준다(앱 주소는 다른 사이트라 화면이 직접 못 읽음 · 15MB 까지)
@@ -20,6 +22,7 @@
 
 const ALLOWED_ORIGINS = ["https://marathonstudy.github.io"];
 const APP_BASE = "https://marathonstudy.com";
+const SCAN_BUCKET = "sub-scan", MAX_SCAN = 2_000_000;
 const BUCKET = "sub-thumbs", SIGN_SECONDS = 600, LONG = 600, MAX_SRC = 15_000_000, MAX_THUMB = 300_000, CRON_N = 10, BUDGET_MS = 100000;
 
 function corsHeaders(origin: string | null): Record<string, string> {
@@ -84,8 +87,8 @@ async function fetchBytes(url: string, max: number, ms = 15000): Promise<{ type:
     return { type: String(r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase(), buf };
   } catch { return null; }
 }
-async function upload(path: string, jpeg: Uint8Array): Promise<boolean> {
-  const r = await fetch(`${env("SUPABASE_URL")}/storage/v1/object/${BUCKET}/${path}`, {
+async function upload(path: string, jpeg: Uint8Array, bucket = BUCKET): Promise<boolean> {
+  const r = await fetch(`${env("SUPABASE_URL")}/storage/v1/object/${bucket}/${path}`, {
     method: "POST", headers: admin({ "Content-Type": "image/jpeg", "x-upsert": "true", "Cache-Control": "max-age=31536000" }), body: jpeg,
   });
   return r.ok;
@@ -120,6 +123,15 @@ export async function runThumbs(started = Date.now()) {
 }
 
 /* ---------- 보기 — 서명 주소 (보관함 경로는 화면에 보내지 않는다) ---------- */
+/* 경로 → 10분 서명 주소 (20261219m · 보정본) */
+async function signPaths(bucket: string, paths: string[]): Promise<Record<string, string>> {
+  const by: Record<string, string> = {};
+  if (!paths.length) return by;
+  const r = await fetch(`${env("SUPABASE_URL")}/storage/v1/object/sign/${bucket}`, { method: "POST", headers: admin({ "Content-Type": "application/json" }), body: JSON.stringify({ expiresIn: SIGN_SECONDS, paths }) });
+  const signed: Any[] = r.ok ? await r.json().catch(() => []) : [];
+  for (const x of signed) if (x?.signedURL) by[x.path] = `${env("SUPABASE_URL")}/storage/v1${x.signedURL}`;
+  return by;
+}
 async function signAll(rows: Any[]): Promise<Any[]> {
   const paths = rows.filter((x) => x && x.status === "ok" && x.path).map((x) => x.path);
   const by: Record<string, string> = {};
@@ -171,7 +183,10 @@ async function handle(req: Request, cors: Record<string, string>) {
     if (!validCode(body.code) || !ids.length) return json({ ok: false, reason: "input" }, cors, 400);
     const r: Any = await rpc("hub_deep_rows", { p_code: body.code, p_ids: ids });
     if (!Array.isArray(r)) return json({ ok: false, reason: "notfound" }, cors, 403);
-    return json({ ok: true, files: await signAll(r) }, cors);
+    /* 20261219m — 크게 보기 · 순간 포착: 보정본(sub-scan · 10분 서명) · 없으면 앱 원본 주소 */
+    const big = await signPaths(SCAN_BUCKET, r.map((x: Any) => x && x.scan).filter(Boolean));
+    const sg = await signAll(r.map((x: Any) => { const { scan: _s, ...y } = x || {}; return y; }));
+    return json({ ok: true, files: sg.map((x, i) => ({ ...x, big: (r[i] && r[i].scan && big[r[i].scan]) || x.open || "" })) }, cors);
   }
 
   /* 3) 코치룸 — 로그인한 운영진 (사용자 권한으로 부른다 · 함수 안에서도 운영진인지 본다) */
@@ -191,6 +206,25 @@ async function handle(req: Request, cors: Record<string, string>) {
     const out = [];
     for (const s of r) out.push({ sid: s.sid, name: s.name, files: await signStaff(s.files || []) });
     return json({ ok: true, students: out }, cors);
+  }
+  /* 20261219m — 정밀 분석 보정본 올리기(코치룸 브라우저 · 사진마다 한 번 · admin/deep-scan.js · migration-182)
+     { action: "scan_put", id, state: "ok" | "orig", jpeg?(base64 · 2MB 까지 · ok 일 때), w, h, blur(0~100), ow, oh } — 원본은 건드리지 않는다 */
+  if (body.action === "scan_put") {
+    const f: Any = await rpc("sub_file_get", { p_id: Number(body.id) || 0 }, auth, apikey);
+    if (!f || !f.id) return json({ ok: false, reason: "auth" }, cors, 403);
+    if (f.kind !== "image") return json({ ok: false, reason: "input" }, cors, 400);
+    const n = (v: unknown) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0);
+    const blur = Number.isFinite(Number(body.blur)) ? Math.max(0, Math.min(100, Number(body.blur))) : null;
+    if (body.state === "orig") {
+      await rpc("deep_scan_save", { p_id: f.id, p_state: "orig", p_path: "", p_w: null, p_h: null, p_blur: blur, p_ow: n(body.ow), p_oh: n(body.oh) });
+      return json({ ok: true }, cors);
+    }
+    const jpeg = fromB64(String(body.jpeg ?? ""));
+    if (body.state !== "ok" || !jpeg || jpeg.byteLength > MAX_SCAN || jpeg[0] !== 0xFF || jpeg[1] !== 0xD8) return json({ ok: false, reason: "input" }, cors, 400);
+    const path = `${f.sid}/${f.id}.jpg`;
+    if (!await upload(path, jpeg, SCAN_BUCKET)) return json({ ok: false, reason: "upload" }, cors);
+    await rpc("deep_scan_save", { p_id: f.id, p_state: "ok", p_path: path, p_w: n(body.w) || null, p_h: n(body.h) || null, p_blur: blur, p_ow: n(body.ow), p_oh: n(body.oh) });
+    return json({ ok: true }, cors);
   }
   if (body.action === "pdf" || body.action === "put" || body.action === "img") {
     const f: Any = await rpc("sub_file_get", { p_id: Number(body.id) || 0 }, auth, apikey);
