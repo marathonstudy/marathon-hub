@@ -255,7 +255,7 @@
       '<div class="tb-acts">' + acts + '</div></td>';
   }
 
-  /* 로그인 불가 · 반 없음 / 학생 번호 없음 — 학생이 /s/ 로 들어와 시험을 낼 수 없다 (app.js · 20261031s) */
+  /* 로그인 불가 · 반 없음 / 학생 번호 없음 — 학생에게 알림 문자가 안 간다 · 반이 없으면 시험 목록이 없다 (app.js · 20261031s · 20261218e 공용 입구 닫음) */
   function loginTag(sid) {
     var s = Store.getStudents().find(function (y) { return y.id === sid; });
     return s && window.UI && UI.loginTagHtml ? ' ' + UI.loginTagHtml(s) : '';

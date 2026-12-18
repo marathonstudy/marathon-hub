@@ -367,21 +367,13 @@
     if (window.Preview) Preview.open(C.sid, b.dataset.cdpv);
   });
   window.addEventListener('jt:welcome-sent', function () { if ($('#cardModal') && $('#cardModal').open) loadWelcome(); });
+  /* 20261218e — 학생 공용 입구(/s/) 를 닫아 「마지막 로그인」 표시는 뺐다 (웰컴 안내 보냄만) */
   function loadLogin() {
     loadWelcome();
-    var sid = C.sid;
-    sb().rpc('student_login_log', { p_student: sid }).then(function (r) {
-      var el = $('#cardLogin');
-      if (!el || !C || C.sid !== sid || r.error) return;
-      var last = (r.data || []).find(function (x) { return x.ok; });
-      var d = last ? new Date(last.at) : null;
-      el.textContent = d ? '마지막 로그인 ' + (d.getMonth() + 1) + '/' + d.getDate() : '아직 로그인 안 함';
-      el.title = d ? '학생 입구(/s/) 마지막 로그인 ' + fmtDT(last.at) : '학생 입구(/s/)로 로그인한 적이 없습니다';
-    }, function () {});
   }
 
-  /* ---------- 학생이 채운 「내 정보」 (학생 화면 /s/ 로그인 → 내 정보 · 읽기만 · 20261031c) ----------
-     학교 · 학년 · 학생 연락처는 위 기본 정보 · 명단과 같은 칸이다. 이 칸은 학생 화면에 보이지만,
+  /* ---------- 학생이 채운 「내 정보」 (학생 개인 링크 · 앱 러닝노트 상자 → 내 정보 · 읽기만 · 20261031c) ----------
+     학교 · 학년 · 학생 연락처는 위 기본 정보 · 명단과 같은 칸이다. 이 칸은 학생 화면에 보기만으로 보이고(20261218e · 고치기는 코치룸에서만),
      특이사항 · 성적 · 상담 기록은 학생 화면에 절대 나가지 않는다. */
   function renderMine() {
     var host = $('#cdMine');
@@ -391,7 +383,7 @@
     var rows = Profile.INFO.filter(function (f) { return String(info[f[0]] || '').trim(); });
     host.innerHTML = '<h3 class="cd-title">학생이 채운 내 정보 ' + (Profile.editedText(C.sid) ? '<span class="cd-mine-tag">' + esc(Profile.editedText(C.sid)) + '</span>' : '') + '</h3>' +
       (rows.length ? '<dl class="cd-mine">' + rows.map(function (f) { return '<dt>' + esc(f[1]) + '</dt><dd>' + esc(info[f[0]]) + '</dd>'; }).join('') + '</dl>'
-        : '<p class="panel__hint">아직 비어 있습니다. 학생이 학생 입구(/s/)로 로그인해 「내 정보」에서 직접 채웁니다 (학교 · 학년 · 연락처도 학생이 고칠 수 있음).</p>');
+        : '<p class="panel__hint">아직 비어 있습니다. 학생이 개인 링크(또는 마라톤 앱 러닝노트)의 「내 정보」에서 직접 채웁니다 (학교 · 학년 · 연락처는 학생 화면에서 보기만 · 바꾸기는 코치룸에서).</p>');
   }
   window.addEventListener('jt:profiles', function () { if (C && modal.open) renderMine(); });
 

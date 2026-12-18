@@ -295,33 +295,23 @@
     });
   }
 
-  /* ---------- 학생 공용 입구 /s/ (migration-024) ----------
-     로그인하면 그 학생의 학생 링크가 열리므로, 복사할 때 학생 링크가 없는 재원생에게 먼저 만들어 둔다 (보내지는 않는다) */
-  function entryUrl() { return CONFIG.siteUrl + '/s/'; }
+  /* ---------- 러닝노트 개인 링크 줄 (20261218e — 학생 공용 입구 /s/ 는 닫음 · 학생 · 학부모는 개인 링크 · 마라톤 앱으로만) ---------- */
   function noPhoneCount() {
     return Store.activeStudents().filter(function (s) { return Store.phoneDigits(s.studentPhone).length < 8; }).length;
-  }
-  function entryCopy(text, what) {
-    var ids = Store.activeStudents().map(function (s) { return s.id; });
-    ensureStudentLinks(ids).catch(function () { return 0; }).then(function (made) {
-      return copyText(text).then(function () {
-        var n = noPhoneCount();
-        toast(what + '을 복사했습니다' + (made ? ' · 학생 링크가 없던 ' + made + '명에게 새로 만들었습니다' : '') +
-              (n ? ' · 학생 휴대폰 번호가 없는 ' + n + '명은 로그인할 수 없습니다' : ''), n ? 'warn' : 'good');
-        updateEntryHint();
-      });
-    }).catch(function (e) { toast(e.message, 'bad'); });
   }
   function updateEntryHint() {
     var el = $('#entryHint');
     if (!el) return;
     var n = noPhoneCount();
-    el.textContent = n ? '학생 휴대폰 번호가 없는 재원생 ' + n + '명 — 「번호 한꺼번에 넣기」 → 학생 본인 번호' : '';
+    el.textContent = n ? '학생 휴대폰 번호가 없는 재원생 ' + n + '명 — 개인 링크 문자를 못 받아요 · 「번호 한꺼번에 넣기」 → 학생 본인 번호' : '';
   }
-  /* 학생 입구 — [학생 입구 주소 복사] · [입구 문자 보내기](welcome.js · 학생 본인 번호로 · 예전 「단톡방 안내 문구 복사」 자리 · 20261101e) */
-  if ($('#btnEntryCopy')) {
-    $('#btnEntryCopy').addEventListener('click', function () { entryCopy(entryUrl(), '학생 입구 주소'); });
-    $('#btnEntrySms').addEventListener('click', function () { if (window.Welcome) Welcome.openEntry(); });
+  /* [개인 링크 문자 보내기](welcome.js · 학생 본인 번호로 · {러닝노트주소} = 그 학생 개인 링크) — 보내기 전에 학생 링크가 없는 재원생에게 먼저 만들어 둔다 (보내지는 않는다) */
+  if ($('#btnEntrySms')) {
+    $('#btnEntrySms').addEventListener('click', function () {
+      ensureStudentLinks(Store.activeStudents().map(function (s) { return s.id; })).catch(function () { return 0; }).then(function () {
+        if (window.Welcome) Welcome.openEntry();
+      });
+    });
   }
 
   /* 링크가 없는 학생 여럿에게 한 번에 */
@@ -345,11 +335,11 @@
       return list.length;
     });
   }
-  /* 로그인 불가 · 반 없음 / 학생 번호 없음 — 명단 · 복습테스트 화면 (누르면 그 칸이 열린 학생 수정 창) */
+  /* 반 없음 / 학생 번호 없음 — 명단 · 복습테스트 화면 (누르면 그 칸이 열린 학생 수정 창 · 20261218e 「로그인 불가」 글은 뺌 — 공용 입구 닫음) */
   function loginTagHtml(s) {
     var k = Store.loginBlock(s);
     if (!k) return '';
-    return '<button type="button" class="login-no" data-login-fix="' + k + '" data-login-sid="' + escAttr(s.id) + '" title="학생 입구(/s/)로 로그인할 수 없습니다 — 누르면 고치는 칸이 열립니다">로그인 불가 · ' + (k === 'class' ? '반 없음' : '학생 번호 없음') + '</button>';
+    return '<button type="button" class="login-no" data-login-fix="' + k + '" data-login-sid="' + escAttr(s.id) + '" title="' + (k === 'class' ? '반이 없습니다' : '학생 휴대폰 번호가 없어 개인 링크 문자를 못 받습니다') + ' — 누르면 고치는 칸이 열립니다">' + (k === 'class' ? '반 없음' : '학생 번호 없음') + '</button>';
   }
   function escAttr(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
   document.addEventListener('click', function (e) {
@@ -600,7 +590,7 @@
         hrow.appendChild(wc);
         wrap.appendChild(hrow);
       } else wrap.appendChild(head);
-      /* 반마다 「학생 링크 모두 복사」 줄은 없앴다 — 학생은 /s/ 입구 주소 하나로 로그인한다 (위쪽 「학생 입구 주소 복사」 · 「입구 문자 보내기」 · 20261101e) */
+      /* 반마다 「학생 링크 모두 복사」 줄은 없앴다 — 학생 개인 링크는 위쪽 「개인 링크 문자 보내기」로 (20261101e · 20261218e 공용 입구 닫음) */
 
       /* 얼굴 사진으로 보기 — 사진과 이름 바둑판 (누르면 상담 카드) */
       if (faceView) {
@@ -668,15 +658,16 @@
       (g.info.length && g.photo.length ? '<span class="profile-hint__dot">·</span>' : '') +
       (g.photo.length ? '<span>사진 없는 학생 <b class="num">' + g.photo.length + '</b>명</span> <button type="button" class="btn btn--sm btn--ghost" data-prof-sms="photo">문자로 알리기</button>' : '');
   }
+  /* 20261218e — 공용 입구(/s/) 닫음 · 그 학생의 개인 링크(#{링크} = 학생 링크)로 바로 「내 정보」 탭 */
   var PROFILE_SMS = {
-    info: '#{이름} 학생, 러닝노트 「내 정보」를 채워 주세요.\n학생 입구: {주소}\n반과 이름을 고르고 휴대폰 번호에서 010을 뺀 8자리로 로그인 → 「내 정보」 탭',
-    photo: '#{이름} 학생, 러닝노트 「내 정보」에서 얼굴 사진을 올려 주세요. 선생님이 얼굴을 기억하는 데만 써요.\n학생 입구: {주소}\n반과 이름을 고르고 휴대폰 번호 8자리로 로그인 → 「내 정보」 탭'
+    info: '#{이름} 학생, 러닝노트 「내 정보」를 채워 주세요.\n내 러닝노트: #{링크}\n링크를 열고 「내 정보」 탭',
+    photo: '#{이름} 학생, 러닝노트 「내 정보」에서 얼굴 사진을 올려 주세요. 선생님이 얼굴을 기억하는 데만 써요.\n내 러닝노트: #{링크}\n링크를 열고 「내 정보」 탭'
   };
   if ($('#profileHint')) $('#profileHint').addEventListener('click', function (e) {
     var b = e.target.closest('[data-prof-sms]');
     if (!b || !window.Sms) return;
     var g = profileGaps(), k = b.dataset.profSms;
-    Sms.open({ students: g[k], from: 'roster', to: 'student', body: PROFILE_SMS[k].split('{주소}').join(entryUrl()) });
+    Sms.open({ students: g[k], from: 'roster', to: 'student', body: PROFILE_SMS[k] });
   });
   if ($('#btnFaceView')) $('#btnFaceView').addEventListener('click', function () {
     faceView = !faceView;
@@ -1852,8 +1843,6 @@
     ensureParentLink: function (sid) { var c = Store.linkOf(sid).hubCode; return c ? Promise.resolve(c) : issueLink(sid); },
     ensureStudentLink: ensureStudentLink,
     loginTagHtml: loginTagHtml,
-    entryUrl: entryUrl,
-    entryNotice: function () { return ENTRY_NOTICE.split('{주소}').join(entryUrl()); },
     getStudents: function () { return students; },
     /* week = 그 주 수업일 기준 (퇴원일 뒤 수업부터 빠짐 · 레포트 작성 · 공개 · 발송) · 없으면 오늘 기준 (20261031i) */
     activeStudents: function (week) { return students.filter(function (s) { return Store.isActiveOn(s, week); }); }

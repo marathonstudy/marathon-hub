@@ -842,7 +842,7 @@
     if (!st) return false;
     return st > t || (Date.parse(t) - Date.parse(st)) / 86400000 < 14;
   }
-  /* 학생 입구(/s/) 로그인을 못 하는 이유 (20261031s) — 'class' 반 없음 · 'phone' 학생 번호 없음 · '' 됨 */
+  /* 반 없음 · 학생 번호 없음 표시 (20261031s · 예전 학생 입구 /s/ 로그인 못 하는 이유 · 20261218e 입구 닫음) — 'class' 반 없음 · 'phone' 학생 번호 없음 · '' 됨 */
   function loginBlock(s) {
     if (!s || s.archived) return '';
     if (!String(s.className || '').trim()) return 'class';

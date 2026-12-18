@@ -1,8 +1,8 @@
 /* ============================================================
    welcome.js — 「입구 문자 보내기」 · 「신입생 웰컴 + 마라톤 앱 설치 안내」 (20261101e · migration-052 · sms-send)
 
-   입구 문자 — 학생 명단 위 「학생 입구」 줄 [입구 문자 보내기] (예전 「단톡방 안내 문구 복사」 자리)
-     · 받는 사람: 반 고르기(전체 / 반 여러 개) + 「아직 한 번도 로그인 안 한 학생만」(기본 켜짐) · 학생 본인 번호로만
+   개인 링크 문자 — 학생 명단 위 「러닝노트 개인 링크」 줄 [개인 링크 문자 보내기] (20261218e 전 「입구 문자」 · 공용 입구 /s/ 는 닫음)
+     · 받는 사람: 반 고르기(전체 / 반 여러 개) · 학생 본인 번호로만 · 글의 {러닝노트주소} = 그 학생의 개인 링크
      · 글은 「자주 쓰는 문구」의 「입구 안내」(없으면 기본 글) — 이 창에서 바로 고칠 수 있다
    신입생 웰컴 — 「자주 쓰는 문구」의 「신입생 웰컴(학생)」 · 「신입생 웰컴(학부모)」 (없으면 예전 「앱 안내(기본)」 글로)
      · 한 명 등록: 「웰컴 문자 보내기」(기본 켜짐)면 저장하는 순간 학생 본인 · 학부모 1 · 2 로 바로 (Welcome.sendNow)
@@ -18,7 +18,7 @@
      · 받는 사람 목록(이름 · 지난 수업 이후 밀린 날짜 모두 「10/27(월) 10/28(화) 10/30(목)」 · 체크를 빼면 제외 · 20261101h) · 「학생에게」 기본 켜짐 · 「학부모에게도」 기본 꺼짐
      · 「자주 쓰는 문구」의 「과제 독려(학생)」 · 「과제 독려(학부모)」 · {밀린날짜}는 학생마다 채워서 같은 글끼리 묶어 보낸다 (함수는 그대로)
    공통
-     · 칸: {학생이름} {반이름} {첫수업일}(수강 시작일) {앱입장코드}(반 설정 「앱 핀번호(입장코드)」) {러닝노트주소}(학생 입구 /s/)
+     · 칸: {학생이름} {반이름} {첫수업일}(수강 시작일) {앱입장코드}(반 설정 「앱 핀번호(입장코드)」) {러닝노트주소}(받는 사람의 개인 링크 · 20261218e · 예전 학생 입구 /s/ 는 닫음)
        — 예전 칸(#{이름} #{반} #{입장코드} #{앱 설치 링크})도 그대로 바뀐다. 실제 글은 서버(sms_prepare)가 똑같이 만든다
      · 퇴원한 학생 · 번호 없는 사람은 빼고 「번호 없음 n명」 · 오늘 같은 종류를 이미 보낸 사람은 「오늘 이미 보냄」으로 빼 둔다
      · 미리보기 1건 → [n명에게 보내기] → 「n명에게 보냅니다」 확인 → 「보냄 n건 · 실패 n건(이름)」
@@ -41,7 +41,7 @@
   var NOCLS = '(반 없음)';
   var CODE_RE = /^[A-Za-z0-9가-힣_-]{2,30}$/;
   var KIND = {
-    entry: { title: '입구 문자 보내기', label: '입구 안내', tpl: ['입구 안내'] },
+    entry: { title: '개인 링크 문자 보내기', label: '입구 안내', tpl: ['입구 안내'] },
     welcome: { title: '웰컴·앱 설치 안내', label: '웰컴 안내', tpl: ['신입생 웰컴(학생)', '신입생 웰컴(학부모)'] },
     nudge: { title: '과제 문자', label: '과제 독려', tpl: ['과제 독려(학생)', '과제 독려(학부모)'] }
   };
@@ -86,7 +86,8 @@
   var HW_DEF = { nudge: NUDGE_DEF, praise: PRAISE_DEF, nudgePa: NUDGE_PA_DEF, praisePa: PRAISE_PA_DEF };
   var HW_KINDS = ['nudge', 'praise', 'nudgePa', 'praisePa'];
   var DOWK = ['일', '월', '화', '수', '목', '금', '토'];
-  var ENTRY_BODY = '[마라톤국어] {학생이름} 학생, 러닝노트 입구입니다. {러닝노트주소} 반과 이름을 고르고 휴대폰 번호 010 뺀 8자리로 들어오세요. 홈 화면에 추가해 두면 앱처럼 바로 열려요.';
+  /* 20261218e — 공용 입구(/s/) 닫음 · {러닝노트주소} = 받는 사람의 개인 링크(학생 → 학생 링크 · 학부모 → 학부모 링크) · 링크가 없으면 칸이 남아 보내지 않음 */
+  var ENTRY_BODY = '[마라톤국어] {학생이름} 학생, 내 러닝노트 개인 링크입니다. {러닝노트주소} 이 링크로 바로 들어와요(로그인 없음). 홈 화면에 추가해 두면 앱처럼 바로 열려요.';
   /* 웰컴 · 입구 기본 글 끝 「홈 화면에 추가해 두면 앱처럼 바로 열려요.」 (20261101k · migration-057 과 같다) */
   /* 웰컴 기본 글 — 예전 「신입생 앱 안내」(sms.js 앱 안내(기본))와 같은 글 · 학부모용은 첫 줄만 바꾼다 (migration-052 와 같다) */
   var WEL_REST = '1) 앱 설치: #{앱 설치 링크}\n2) 앱에서 입장코드 입력: {앱입장코드}\n궁금한 점은 이 번호로 답장 주세요.\n홈 화면에 추가해 두면 앱처럼 바로 열려요.';
@@ -125,21 +126,26 @@
     var c = String((st && st.code) || ctx.codes[clsOf(s)] || '').trim();
     return CODE_RE.test(c) ? c : '';
   }
-  function entryUrl() { return CONFIG.siteUrl + '/s/'; }
+  /* {러닝노트주소} — 받는 사람의 개인 링크 (서버 sms_prepare · migration-171 과 같다) · 없으면 칸 그대로(→ 보내지 않음) */
+  function noteUrl(s, t) {
+    var l = Store.linkOf(s.id) || {};
+    var c = t === 'student' ? l.studentCode : l.hubCode;
+    return c ? CONFIG.siteUrl + '/me/#' + c : '{러닝노트주소}';
+  }
   function needCode(body) { return body.indexOf('{앱입장코드}') !== -1 || body.indexOf('#{입장코드}') !== -1; }
   function needApp(body) { return body.indexOf('#{앱 설치 링크}') !== -1; }
   /* 바뀌지 않은 칸 (20261101m) — 보내기 직전 글에 {밀린날짜} · #{링크} 같은 칸이 남으면 그 사람에게는 보내지 않는다 (sms-send · note-remind 와 같은 규칙) */
   function leftOf(text) { var out = []; (String(text || '').match(/#?\{[^{}\r\n]{1,20}\}/g) || []).forEach(function (m) { if (out.indexOf(m) === -1) out.push(m); }); return out; }
   function leftMsg(left) { return '바뀌지 않은 칸이 있어 보내지 않음: ' + left.join(' '); }
   /* 서버 sms_prepare(052) 와 같은 순서 · 같은 글 */
-  function fill(body, s) {
+  function fill(body, s, t) {
     var code = codeOf(s);
     return String(body)
       .split('#{이름}').join(s.name || '').split('#{반}').join((s.className || '').trim())
       .split('#{입장코드}').join(code).split('#{앱 설치 링크}').join(ctx.links || '')
       .split('{학생이름}').join(s.name || '').split('{반이름}').join((s.className || '').trim())
       .split('{첫수업일}').join(firstOf(s)).split('{앱입장코드}').join(code)
-      .split('{러닝노트주소}').join(entryUrl())
+      .split('{러닝노트주소}').join(noteUrl(s, t || 'student'))
       .split('{밀린날짜}').join(missOf(s));
   }
   /* {밀린날짜} — 과제 독려 (학생마다 「10/27(화)·10/29(목)」) · 모르면 칸을 그대로 둔다 → 보내지 않음 (20261101m) */
@@ -296,7 +302,7 @@
         if (needCode(body) && !codeOf(s)) { out.noCode.push({ s: s, t: t }); return; }
         var k = s.id + '|' + t;
         if (ctx.sent[k] && !st.again) { out.dup.push({ s: s, t: t, at: ctx.sent[k] }); return; }
-        var text = fill(body, s), b = bytes(text);
+        var text = fill(body, s, t), b = bytes(text);
         var lf = leftOf(text);
         if (lf.length) { out.left.push({ s: s, t: t, left: lf }); return; }     /* 바뀌지 않은 칸 — 보내지 않음 (20261101m) */
         var it = { s: s, t: t, d: d, text: text, bytes: b, kind: b <= 90 ? 'SMS' : 'LMS', again: !!ctx.sent[k] };
@@ -317,7 +323,6 @@
       var all = !Object.keys(st.classes).length;
       list = active().filter(function (s) { return (all || st.classes[clsOf(s)]) && (clsOf(s) === NOCLS || !Store.isArchivedClass(clsOf(s))); });
     }
-    if (st.kind === 'entry' && st.onlyNew) list = list.filter(function (s) { return !ctx.logged[s.id]; });
     if (st.kind === 'welcome' && st.onlyNoApp) list = list.filter(function (s) { return !(Store.linkOf(s.id) || {}).appCode; });
     return sortList(list);
   }
@@ -457,7 +462,7 @@
       '<label class="wc-to__opt' + (p ? ' is-on' : '') + '"><input type="checkbox" id="' + pre + 'ToPa"' + (p ? ' checked' : '') + '> 학부모에게도</label></div>';
   }
   function filterHtml() {
-    if (st.kind === 'entry') return '<label class="check-line wc-filter"><input type="checkbox" id="wcOnlyNew"' + (st.onlyNew ? ' checked' : '') + '> <span>아직 한 번도 로그인 안 한 학생만</span></label>';
+    if (st.kind === 'entry') return '';            /* 20261218e — 공용 입구 로그인이 없어져 「로그인 안 한 학생만」 거르기는 뺐다 */
     if (!st.ids) return '<label class="check-line wc-filter"><input type="checkbox" id="wcOnlyNoApp"' + (st.onlyNoApp ? ' checked' : '') + '> <span>아직 앱 링크 연결 안 된 학생만</span></label>';
     return '';
   }
@@ -521,7 +526,7 @@
         if (mine[d]) return;
         if (t === 'student' && st.pr.toPa && pa.indexOf(d) !== -1) return;
         mine[d] = 1;
-        var text = fill(prBody(s, t), s), b = bytes(text), lf = leftOf(text);
+        var text = fill(prBody(s, t), s, t), b = bytes(text), lf = leftOf(text);
         if (lf.length) { out.left.push({ s: s, t: t, left: lf }); return; }
         var it = { s: s, t: t, d: d, text: text, bytes: b, kind: b <= 90 ? 'SMS' : 'LMS', pr: true };
         it.no = noOf(it);
@@ -910,6 +915,6 @@
     },
     sentToday: sentToday,
     sendNow: sendNow, askAfterImport: askAfterImport, lastSent: lastSent,
-    fill: function (body, s) { return fill(body, s); }, defaults: { entry: ENTRY_BODY, student: WEL_ST, parent: WEL_PA }
+    fill: function (body, s, t) { return fill(body, s, t); }, defaults: { entry: ENTRY_BODY, student: WEL_ST, parent: WEL_PA }
   };
 })();

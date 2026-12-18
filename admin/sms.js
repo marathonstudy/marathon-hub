@@ -320,7 +320,7 @@
       .split('#{링크}').join(linkFor(s, t))
       .split('{학생이름}').join(s.name || '').split('{반이름}').join((s.className || '').trim())
       .split('{첫수업일}').join(firstOf(s)).split('{앱입장코드}').join(code)
-      .split('{러닝노트주소}').join(CONFIG.siteUrl + '/s/')
+      .split('{러닝노트주소}').join(linkFor(s, t) || '{러닝노트주소}')   /* 20261218e — 받는 사람의 개인 링크 (공용 입구 /s/ 닫음 · 서버 171 과 같다) */
       .split('{밀린날짜}').join(missFor(s));
     if (opt.ad) txt = '(광고)' + cfg().adName + '\n' + txt + '\n무료수신거부 ' + cfg().optout;
     return txt;

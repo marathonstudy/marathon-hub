@@ -1,10 +1,11 @@
 /* ============================================================
-   me-info.js — 학생 「내 정보」 탭 (학생 링크 · /s/ 로그인만 · 20261031c · migration-035)
+   me-info.js — 학생 「내 정보」 탭 (학생 개인 링크 · 앱 러닝노트 상자 · 20261031c · migration-035)
+   20261218e — 공용 입구(/s/) 닫음 · 학교 · 학년 · 내 휴대폰 번호는 보기만(코치룸에서 바꿈) · 「로그인 비밀번호」 안내 없음 · 나머지 칸은 그대로 입력
 
    학생이 기본 정보를 직접 채우고 · 고치고 · 지운다 → 코치룸 상담 카드에 바로 (「학생이 10/24 수정」)
      이름 · 반은 바꿀 수 없다 (코치룸에서만)
      학교 · 학년 · 내 휴대폰 번호 · 목표 대학·학과 · 선택과목 · 최근 모의고사 등급 · 다니는 학원 · 선생님께 하고 싶은 말
-     휴대폰 번호는 로그인 비밀번호(번호 뒤 8자리)와 같아서, 바꾸면 「로그인 비밀번호도 바뀝니다」를 먼저 묻는다
+     (20261218e 전) 휴대폰 번호는 공용 입구 로그인 비밀번호와 같아 바꾸면 먼저 물었다 — 지금은 학교 · 학년 · 번호 모두 보기만
    얼굴 사진 한 장 — 올리기 전에 「선생님이 얼굴을 기억하고 관리하는 데만 씁니다 …」
      정사각으로 가운데를 잘라 가로 400px(상담 카드) · 96px(명단 · 「오늘」) JPEG 로 줄여 저장 (공개 주소 없음 · 본인과 코치룸만)
    선생님 · 조교의 상담 기록 · 특이사항 · 성적 · 결석 기록은 이 화면에 오지 않는다 (함수가 주지 않는다)
@@ -27,7 +28,9 @@
     ['academy', '다니는 학원', '예) 수학 ○○학원', 100],
     ['message', '선생님께 하고 싶은 말', '공부하면서 힘든 점, 바라는 점을 편하게 적어 주세요', 500]
   ];
-  var REASON = { phone: '휴대폰 번호를 다시 확인해 주세요 (010으로 시작하는 번호)', long: '글이 너무 깁니다', notstudent: '학생 링크로 로그인해야 쓸 수 있습니다', photo: '사진을 저장하지 못했습니다' };
+  /* 20261218e — 학교 · 학년 · 내 휴대폰 번호는 보기만(바꾸기는 코치룸에서만 · migration-171 me_info_save 도 이 셋은 그대로 둠) */
+  var VIEW = { school: 1, grade: 1, phone: 1 };
+  var REASON = { phone: '휴대폰 번호를 다시 확인해 주세요 (010으로 시작하는 번호)', long: '글이 너무 깁니다', notstudent: '학생 개인 링크에서만 쓸 수 있습니다', photo: '사진을 저장하지 못했습니다' };
 
   function digits(v) { return String(v || '').replace(/\D/g, ''); }
   function phoneFmt(v) { var d = digits(v); return d.length === 11 ? d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7) : d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : d; }
@@ -76,12 +79,15 @@
           '<h2 class="card-title">🙋 내 정보</h2>' +
           '<p class="mi-sub">선생님이 나를 더 잘 알 수 있게 직접 채워 주세요. 언제든 고치거나 지울 수 있어요.</p>' +
           '<div class="mi-fixed"><span><b>이름</b> ' + esc(d.name) + '</span><span><b>반</b> ' + esc(d.class_name || '—') + '</span><span class="mi-muted">이름 · 반은 선생님께 말해 주세요</span></div>' +
-          '<form class="mi-form" data-mi-form>' + FIELDS.map(function (f) {
+          '<div class="mi-fixed mi-view" data-mi-view>' + FIELDS.filter(function (f) { return VIEW[f[0]]; }).map(function (f) {
+            return '<span data-mi-v="' + f[0] + '"><b>' + esc(f[1]) + '</b> ' + esc(val(f[0]) || '—') + '</span>';
+          }).join('') + '<span class="mi-muted">학교 · 학년 · 휴대폰 번호는 선생님께 말해 주세요</span></div>' +
+          '<form class="mi-form" data-mi-form>' + FIELDS.filter(function (f) { return !VIEW[f[0]]; }).map(function (f) {
             var v = val(f[0]);
             var input = f[0] === 'message'
               ? '<textarea class="mi-input" name="' + f[0] + '" rows="3" maxlength="' + f[3] + '" placeholder="' + esc(f[2]) + '">' + esc(v) + '</textarea>'
-              : '<input class="mi-input" name="' + f[0] + '" maxlength="' + f[3] + '" placeholder="' + esc(f[2]) + '" value="' + esc(v) + '"' + (f[0] === 'phone' ? ' inputmode="tel"' : '') + '>';
-            return '<label class="mi-field"><span class="mi-label">' + esc(f[1]) + (f[0] === 'phone' ? ' <small>로그인 비밀번호(번호 뒤 8자리)와 같아요</small>' : '') + '</span>' + input + '</label>';
+              : '<input class="mi-input" name="' + f[0] + '" maxlength="' + f[3] + '" placeholder="' + esc(f[2]) + '" value="' + esc(v) + '">';
+            return '<label class="mi-field"><span class="mi-label">' + esc(f[1]) + '</span>' + input + '</label>';
           }).join('') +
             '<div class="mi-warn" data-mi-warn hidden></div>' +
             '<div class="mi-actions"><button type="submit" class="hub-btn">저장</button>' + (d.student_at ? '<span class="mi-muted">마지막 저장 ' + esc(String(d.student_at).slice(5, 10).replace('-', '/')) + '</span>' : '') + '</div>' +
@@ -100,30 +106,23 @@
         '</div>';
     }
     function fields() {
-      var f = host.querySelector('[data-mi-form]'), out = {};
-      FIELDS.forEach(function (x) { out[x[0]] = f.elements[x[0]].value.trim(); });
+      var f = host.querySelector('[data-mi-form]'), out = {}, d = st.d || {};
+      FIELDS.forEach(function (x) { if (!VIEW[x[0]]) out[x[0]] = f.elements[x[0]].value.trim(); });
+      /* 보기만 칸은 지금 값을 그대로 — 171 전 서버(이 셋도 저장)에서도 바뀌거나 지워지지 않게 */
+      out.school = String(d.school || ''); out.grade = String(d.grade || ''); out.phone = digits(d.phone);
       return out;
     }
-    function save(force) {
+    function save() {
       if (st.busy) return;
       var out = fields();
       var warn = host.querySelector('[data-mi-warn]');
-      /* 번호를 바꾸면 로그인 비밀번호도 바뀐다 — 먼저 알린다 */
-      if (!force && digits(out.phone) !== digits(st.d.phone)) {
-        warn.hidden = false;
-        warn.innerHTML = '<b>로그인 비밀번호도 바뀝니다</b> — 다음 로그인부터 새 번호 뒤 8자리' + (digits(out.phone).length >= 8 ? '(' + esc(digits(out.phone).slice(-8)) + ')' : '') + '를 넣어야 해요. ' +
-          (digits(out.phone) ? '' : '번호를 비우면 학생 입구로 로그인할 수 없어요. ') +
-          '<button type="button" class="hub-btn hub-btn--sm" data-mi-go>그래도 저장</button> <button type="button" class="hub-btn hub-btn--sm hub-btn--ghost" data-mi-cancel>취소</button>';
-        return;
-      }
       st.busy = true;
       rpc('me_info_save', { p_code: code, p_fields: out }).then(function (r) {
         st.busy = false;
         if (!r || !r.ok) { warn.hidden = false; warn.textContent = (r && REASON[r.reason]) || '저장하지 못했습니다'; return; }
-        st.d.school = out.school; st.d.grade = out.grade; st.d.phone = digits(out.phone);
         st.d.info = {}; ['target', 'electives', 'mock', 'academy', 'message'].forEach(function (k) { if (out[k]) st.d.info[k] = out[k]; });
         st.d.student_at = new Date().toISOString();
-        draw(r.phone_changed ? '저장했습니다 · 다음 로그인부터 비밀번호는 새 번호 뒤 8자리입니다' : '저장했습니다 · 선생님 화면에 바로 보입니다');
+        draw('저장했습니다 · 선생님 화면에 바로 보입니다');
       }, function () { st.busy = false; warn.hidden = false; warn.textContent = '저장하지 못했습니다. 인터넷을 확인하고 다시 눌러 주세요.'; });
     }
     function savePhoto(p) {
@@ -137,10 +136,8 @@
       });
     }
     function alertMsg(m) { var w = host.querySelector('[data-mi-warn]'); if (w) { w.hidden = false; w.textContent = m; } }
-    host.addEventListener('submit', function (e) { if (e.target.matches('[data-mi-form]')) { e.preventDefault(); save(false); } });
+    host.addEventListener('submit', function (e) { if (e.target.matches('[data-mi-form]')) { e.preventDefault(); save(); } });
     host.addEventListener('click', function (e) {
-      if (e.target.closest('[data-mi-go]')) { save(true); return; }
-      if (e.target.closest('[data-mi-cancel]')) { var w = host.querySelector('[data-mi-warn]'); w.hidden = true; w.innerHTML = ''; return; }
       if (e.target.closest('[data-mi-del]')) savePhoto(null);
     });
     host.addEventListener('change', function (e) {
