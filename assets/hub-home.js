@@ -254,7 +254,7 @@
         card('rep', '🗞️', '주간 레포트', rT, '레포트 보기 ›', { go: 'report' }, rNew ? '<span class="gm-go__new">NEW</span>' : '') +
         card('photo', '📷', c.canWrite ? '필기 올리기' : '수업 필기', '수업 필기 사진', '필기 보기 ›', { go: 'video' }) +
         (c.mogoOn && c.mogoOn() ? card('mogo', '📝', '모의고사', mT, '모의고사 보기 ›', { go: 'mogo' }) : '') +
-      '</div></section>';
+      '</div>' + deepBtn() + '</section>';
     }
     var finT = fi.fresh ? fi.fresh.label + ' 도착' : '완주증 ' + fi.n + '장';            /* 배지 수는 「내 배지」에만 (20261217e) */
     return '<section class="gm-gos" id="gmGos" aria-label="바로가기"><div class="gm-gos__g">' +
@@ -263,8 +263,14 @@
       card('bdg', '🏅', '배지 · 완주증', finT, '배지 보기 ›', { go: 'best' }, fi.fresh ? '<span class="gm-go__new">NEW</span>' : '') +
       (link ? card('trace', '📝', '<span data-ap-title>' + esc(m + '풀이 흔적') + '</span>', '직접 푼 과제', '풀이 흔적 보기 ↗', { href: link.url })
             : card('trace', '📝', esc(m + '풀이 흔적'), '직접 푼 과제', '풀이 흔적 보기 ›', { go: 'app' })) +
-    '</div></section>' +
+    '</div>' + deepBtn() + '</section>' +
     (c.infoOn && c.infoOn() ? '<p class="gm-info"><button type="button" class="gm-link" data-gm-go="info">내 정보 ›</button></p>' : '');
+  }
+  /* 📊 정밀 분석 보기 (20261219k · deep.js) — 앱 과제 기록이 있을 때만 · 누르면 전체 화면(#코드/deep) */
+  function deepBtn() {
+    var d = H.data, AB = global.Ability;
+    if (!global.Deep || !d || !(AB && AB.submitted ? AB.submitted(d) : ((d.history || []).length))) return '';
+    return '<button type="button" class="gm-deep" id="gmDeep" data-gm-go="deep">📊 정밀 분석 보기 <small>1년 기록 한눈에 ›</small></button>';
   }
   /* 분석 · 배지 탭 내용 — 홈에서 옮겨 온 칸 (같은 부품 · 같은 id · 홈을 다시 그릴 때마다 같이) */
   function paintSide() {

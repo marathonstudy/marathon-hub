@@ -1640,7 +1640,8 @@
     /* N년 결산 (20261210c · migration-153) — ?c=코드&y=2026&src=kt|sms → 홈 맨 위 「2026 결산」 · src 는 신청 띠에만(kt 는 띠 없음) · 새로고침해도 이 탭에서는 그대로 */
     var yy = /[?&]y=(20\d{2})(?:&|$)/.exec(global.location.search || ''), sr = /[?&]src=(kt|sms)(?:&|$)/.exec(global.location.search || '');
     if (yy) { YE.y = +yy[1]; YE.src = sr ? sr[1] : ''; YE.code = m[1]; try { sessionStorage.setItem('hubYe', JSON.stringify({ y: YE.y, src: YE.src, c: m[1] })); } catch (e) { /* 저장 못 해도 이번 화면은 그대로 */ } }
-    var to = m[1] + (aw ? '/award/' + aw[1] : mo ? '/run/' + mo[1] : '');
+    var dv = /[?&]v=deep(?:&|$)/.test(global.location.search || '');                /* 월간 알림톡 「📊 정밀 분석」 ?c=코드&v=deep (20261219k) */
+    var to = m[1] + (aw ? '/award/' + aw[1] : mo ? '/run/' + mo[1] : dv ? '/deep' : '');
     try { history.replaceState(null, '', global.location.pathname + '#' + to); } catch (e) { global.location.hash = to; }
   }
 
@@ -2236,6 +2237,7 @@
           /* 학습 분석 — 오답정리 · 지문 장악 점수 숫자만 (migration-101 · 없으면 그 칸 없음 · 20261110l) */
           scoresP: SCP,
           go: function (v) {
+            if (v === 'deep') { navPush('deep'); openDeep(); return; }     /* 📊 정밀 분석 — 전체 화면 (20261219k) */
             if (v === 'report' || v === 'report-cats' || v === 'notice') { $('#tabReport').classList.remove('has-new'); select('report'); showLatest(); navPush('week'); }
             /* 현강 홈 「현강 공지」 (20261217g) — 레포트 탭 「선생님 공지」 칸까지 내려 줌(칸이 없으면 레포트 맨 위) */
             if (v === 'notice') {
@@ -2355,9 +2357,17 @@
 
       /* 뒤로가기 — 주소(#코드/보기)를 보고 그 화면으로
          예전 주소도 새 탭으로: #코드/notice · /week · /this-week → 레포트, /app → 과제 상세, /photo → 내 필기 */
+      /* 📊 정밀 분석 (20261219k · deep.js · migration-180) — #코드/deep · 알림톡 /me/?c=코드&v=deep · 닫으면 뒤로(홈) */
+      function openDeep() {
+        if (!global.Deep) return;
+        Deep.open({ code: h.code, name: st.name || '', today: todayISO(), rpc: rpc, data: function () { return appData(h.code); },
+          onClose: function () { if (nav.on && history.state && history.state.hub && history.state.hub.v === 'deep') history.back(); } });
+      }
       nav.code = h.code;
       nav.on = !PV;
       nav.apply = function (v, arg) {
+        if (v !== 'deep' && global.Deep) Deep.close(true);
+        if (v === 'deep') { select(homeOn ? 'home' : 'report'); if (!homeOn) showLatest(); openDeep(); return; }
         if (v === 'home') { select('home'); return; }
         if (v === 'report' && arg) {
           select('report');

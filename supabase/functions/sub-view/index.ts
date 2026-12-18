@@ -9,6 +9,7 @@
 //  부르는 길
 //    1) 예약 { action: "cron" } + x-cron-key — 미리보기 만들기
 //    2) 러닝노트 { action: "hub", code, from, to } — 그 학생 링크로만 · 그 학생 것만(hub_sub_list) · 점수 · 근거 없음 · 10분짜리 서명 주소
+//    2-1) 러닝노트 「📊 정밀 분석」 { action: "deep", code, ids } — 그 학생 사진만 · 화면에 보이는 것만 40장까지(hub_deep_rows · migration-180 · 20261219k)
 //    3) 코치룸(로그인한 운영진 · 사용자 권한으로 부름)
 //         { action: "staff", student, from, to } · { action: "class", class, day } — 서명 주소
 //         { action: "pdf", id } — PDF 원본을 대신 받아 준다(앱 주소는 다른 사이트라 화면이 직접 못 읽음 · 15MB 까지)
@@ -162,6 +163,15 @@ async function handle(req: Request, cors: Record<string, string>) {
     const r: Any = await rpc("hub_sub_list", { p_code: body.code, p_from: body.from, p_to: body.to });
     if (!r) return json({ ok: false, reason: "notfound" }, cors, 403);
     return json({ ok: true, files: await signAll(r.files || []), rep: r.rep || [] }, cors);
+  }
+
+  /* 2-1) 러닝노트 「📊 정밀 분석」 (20261219k · migration-180) — 그 학생 링크로만 · 화면에 보이는 사진 id 만(한 번에 40장) · 점수 · 빼곡함 없음 */
+  if (body.action === "deep") {
+    const ids = Array.isArray(body.ids) ? body.ids.map((x: unknown) => Number(x)).filter((x: number) => Number.isInteger(x) && x > 0).slice(0, 40) : [];
+    if (!validCode(body.code) || !ids.length) return json({ ok: false, reason: "input" }, cors, 400);
+    const r: Any = await rpc("hub_deep_rows", { p_code: body.code, p_ids: ids });
+    if (!Array.isArray(r)) return json({ ok: false, reason: "notfound" }, cors, 403);
+    return json({ ok: true, files: await signAll(r) }, cors);
   }
 
   /* 3) 코치룸 — 로그인한 운영진 (사용자 권한으로 부른다 · 함수 안에서도 운영진인지 본다) */
