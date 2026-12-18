@@ -218,7 +218,9 @@ export async function runClass(key: string, cls: string, lesson: string, started
    ============================================================ */
 /* 20261219a(migration-175) — 단계형: 한 번 부를 때 학생 STEP_STUDENTS 명만 사진을 봄(작은 미리보기 THUMBS_PER 장 · 한 장씩 받고 바로 버림)
    사진을 볼 학생 = 정시 · 앱 점수 · 수상 이력으로만 매긴 순서에서 상 종류마다 앞 FOCUS 명 · 원본 사진 · PDF 는 받지 않음 */
-const AI_TRIES = 2;      /* 20261219f — AI 실패는 두 번까지 다시 */
+const AI_TRIES = 2;
+const WILD_KEEP = 6, WILD_N = 2;   /* 20261219h — 오답정리왕: 사진 · AI 로 볼 8명 = 꾸준함 순 6명 + 와일드카드 2명 */
+const kstDay = (at: unknown) => { const t = Date.parse(String(at ?? "")); return Number.isFinite(t) ? new Date(t + 9 * 3600000).toISOString().slice(0, 10) : ""; };      /* 20261219f — AI 실패는 두 번까지 다시 */
 const THUMB_BUCKET = "sub-thumbs", INK_LOW = 0.03, INK_HIGH = 0.15, FOCUS = 8, STEP_STUDENTS = 2, THUMBS_PER = 3, THUMB_MAX = 1_500_000, STEP_MS = 60000;
 async function IS(): Promise<Any> { return (globalThis as Any).__imagescript ?? await import("https://deno.land/x/imagescript@1.3.0/mod.ts"); }
 /* 잉크 면적 — 코치룸 PDF 대표 쪽 고르기(assets/sub-view.js inkOf)와 같은 셈: 네 점마다 하나 · R+G+B < 360 이면 어두운 점 */
@@ -335,7 +337,13 @@ export function statOf(s: Any): Any {
   const wa = hist.map((h) => h?.wa).filter(isNum) as number[], tc = hist.map((h) => h?.tc).filter(isNum) as number[];
   const ungraded = hist.filter((h) => !h?.rj && !isNum(h?.wa) && !isNum(h?.tc)).length, rejected = hist.filter((h) => h?.rj).length;
   const thumbs: Any[] = (Array.isArray(s?.thumbs) ? s.thumbs : []).filter((f: Any) => f && f.path);
-  return {
+  /* 20261219h — 제출 일수(제때 · 늦게) · 대표 한 장(그 주 앱 오답정리 점수가 가장 높은 날 · 동점이면 빼곡함 → 늦은 날짜) */
+  let subDays = cal.filter((c) => c?.status === "onTime" || c?.status === "late").length;
+  if (!subDays) subDays = new Set(hist.filter((h) => !h?.rj).map((h) => kstDay(h?.at)).filter(Boolean)).size;
+  const inkDay = (d: string) => avg(thumbs.filter((t) => t.day === d).map((t) => t.ink).filter((v: unknown) => isNum(v) && (v as number) >= 0));
+  const reps = hist.filter((h) => isNum(h?.wa) && !h?.rj).map((h) => { const day = kstDay(h.at); return { day, wa: h.wa as number, ink: inkDay(day) }; }).filter((r) => r.day);
+  reps.sort((a, b) => (b.wa - a.wa) || ((b.ink ?? -1) - (a.ink ?? -1)) || b.day.localeCompare(a.day));
+  return { subDays, rep: reps[0] || null,
     sid: String(s?.sid ?? ""), days, on, late: hist.filter((h) => h?.late).length, sent: !!sent, rate: days ? on / days : 0,
     app: { wrong: avg(wa), text: avg(tc) }, has100: { wrong: wa.includes(100), text: tc.includes(100) }, has0: { wrong: wa.includes(0), text: tc.includes(0) },
     ungraded, rejected, thumbs, subs, urls: photosOf(subs), docs: docsOf(subs),
@@ -389,10 +397,35 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
   };
   const qual = (x: Any, kind: "wrong" | "text", sc: number) => x.rate >= 0.6 && sc >= 50
     && (kind !== "wrong" || !x.ai || !x.ai.wrong.readable || (x.ai.wrong.s1 && x.ai.wrong.s2));
-  (["wrong", "text"] as const).forEach((kind) => {
-    out[kind] = pool.map((x) => { const sc = scoreOf(x, kind); return { x, sc, q: qual(x, kind, sc) }; })
-      .sort((a, b) => (Number(b.q) - Number(a.q)) || (Number(!b.x.last) - Number(!a.x.last)) || String(a.x.last || "").localeCompare(String(b.x.last || "")) || (b.sc - a.sc));
-  });
+  const cmp = (a: Any, b: Any) => (Number(b.q) - Number(a.q)) || (Number(!b.x.last) - Number(!a.x.last)) || String(a.x.last || "").localeCompare(String(b.x.last || "")) || (b.sc - a.sc);
+  const rankOf = (xs: Any[], kind: "wrong" | "text") => xs.map((x) => { const sc = scoreOf(x, kind); return { x, sc, q: qual(x, kind, sc) }; }).sort(cmp);
+  /* 20261219h — 오답정리왕 와일드카드: 꾸준함 순(사진 · AI 없이 · 늘 같음) 앞 6명을 빼고 대표 한 장 점수가 높은 2명(미수상 우선) */
+  const base = rankOf(pool.map((x) => ({ ...x, ink: null, ai: null })), "wrong").slice(0, WILD_KEEP).map((y: Any) => y.x.sid);
+  const wild: string[] = pool.filter((x) => !base.includes(x.sid) && x.rep && x.rep.day)
+    .sort((a, b) => (Number(!b.last) - Number(!a.last)) || (b.rep.wa - a.rep.wa) || ((b.rep.ink ?? -1) - (a.rep.ink ?? -1)) || String(b.rep.day).localeCompare(String(a.rep.day)))
+    .slice(0, WILD_N).map((x) => x.sid);
+  out.text = rankOf(pool, "text");
+  {
+    const aw = (x: Any) => x.ai && x.ai.wrong ? x.ai.wrong : null;
+    /* 정석 3단계 충실 = 내용 확인 · 1 · 2 · 3단계 모두 */
+    const strong = (x: Any) => { const a = aw(x); return !!(a && a.readable && a.s1 && a.s2 && a.s3); };
+    /* 꾸준한 학생 중 「형태만 확인」이거나 1 · 2단계가 부실한 학생 */
+    const weak = (y: Any) => { const a = aw(y.x); return !y.q || !!(a && (a.readable === false || !(a.s1 && a.s2))); };
+    const better = (a: Any, b: Any) => (!a.last && !!b.last) || (!!a.last && !!b.last && a.last < b.last);
+    const same = (a: Any, b: Any) => String(a.last || "") === String(b.last || "");
+    const L = rankOf(pool.filter((x) => !wild.includes(x.sid)), "wrong");
+    const W = pool.filter((x) => wild.includes(x.sid)).map((x) => {
+      const sc = scoreOf(x, "wrong"), a = aw(x);
+      return { x, sc, wild: true, strong: strong(x), q: x.rep.wa >= 50 && (!a || !a.readable || (a.s1 && a.s2)) };
+    }).sort((a: Any, b: Any) => (Number(b.strong) - Number(a.strong)) || (b.sc - a.sc));
+    for (const y of W) {
+      /* 충실한 와일드카드 — 미수상 우선은 그대로 · 같은 수상 순서에서는 약한 꾸준한 학생보다 앞 · 나머지 와일드카드 — 꾸준한 학생 뒤 */
+      let i = !y.q ? L.length : y.strong ? L.findIndex((e: Any) => !e.q || better(y.x, e.x) || (same(y.x, e.x) && weak(e))) : L.findIndex((e: Any) => !e.q);
+      if (i < 0) i = L.length;
+      L.splice(i, 0, y);
+    }
+    out.wrong = L;
+  }
   /* 같은 학생이 두 상 초안에 오르면 — 그 학생 점수가 더 높은 쪽에 두고 다른 쪽은 다음 학생 */
   let w = out.wrong[0], t = out.text[0];
   if (w && t && w.x.sid === t.x.sid) {
@@ -401,7 +434,7 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
   const taken = [w, t].filter(Boolean).map((y: Any) => y.x.sid);
   const bySc: Any = {}, win: Any = { wrong: w ? w.x.sid : null, text: t ? t.x.sid : null };
   (["wrong", "text"] as const).forEach((kind) => { bySc[kind] = out[kind].slice().sort((a: Any, b: Any) => b.sc - a.sc); });
-  const intOf = (y: Any, kind: "wrong" | "text", ai: Any) => {
+  const intOf = (y: Any, kind: "wrong" | "text", ai: Any, repPhoto = false) => {
     const list = bySc[kind], i = list.findIndex((z: Any) => z.x.sid === y.x.sid), other = kind === "wrong" ? win.text : win.wrong;
     const h: Any[] = (Array.isArray(hist[y.x.sid]) ? hist[y.x.sid] : []).slice(0, 10);
     return { rank: i + 1, of: list.length,
@@ -409,11 +442,15 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
              hist: h, nth: h.filter((a: Any) => a && a.k === kind).length + 1,
              next: pool.filter((p) => p.sid !== y.x.sid && !(Array.isArray(hist[p.sid]) ? hist[p.sid] : []).some((a: Any) => a && a.k === kind)).length,
              note: ai && ai.note ? String(ai.note).slice(0, 60) : "",
-             photos: y.x.thumbs.length, aiWhy: y.x.aiWhy ? String(y.x.aiWhy).slice(0, 100) : "" };
+             photos: y.x.thumbs.length, aiWhy: y.x.aiWhy ? String(y.x.aiWhy).slice(0, 100) : "",
+             sub: y.x.subDays || 0, wild: kind === "wrong" && !!y.wild,
+             rep: kind === "wrong" && y.x.rep ? { day: y.x.rep.day, wa: Math.round(y.x.rep.wa), photo: repPhoto } : null };
   };
   const cand = (y: Any, kind: "wrong" | "text") => {
     const x = y.x, app = x.app[kind], ai = x.ai ? x.ai[kind] : null;
-    const best = x.thumbs.slice(0, THUMBS_PER).sort((a: Any, b: Any) => (b.ink ?? -1) - (a.ink ?? -1))[0];
+    /* 20261219h — 오답정리왕은 대표 한 장(그 날 사진) · 없으면 지금처럼 */
+    const repTs = kind === "wrong" && x.rep ? x.thumbs.filter((t: Any) => t.day === x.rep.day) : [];
+    const best = (repTs.length ? repTs : x.thumbs.slice(0, THUMBS_PER)).slice().sort((a: Any, b: Any) => (b.ink ?? -1) - (a.ink ?? -1))[0];
     const img = best ? absUrl(best.src) : (x.urls[0] || "");
     const inkPct = x.ink != null && maxInk > 0 ? Math.round(100 * x.ink / maxInk) : null;
     const steps = kind === "wrong" && ai && ai.readable ? " · 1단계 " + (ai.s1 ? "✓" : "✕") + " 2단계 " + (ai.s2 ? "✓" : "✕") + " 3단계 " + (ai.s3 ? "✓" : "✕") : "";
@@ -423,7 +460,7 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
     const mode = ai ? (ai.readable === false ? "shape" : "content") : (x.thumbs.length && (x.aiWhy || x.photoFail || x.aiFail)) ? "fail" : "score";
     return { sid: x.sid, score: y.sc, why, img, fid: best ? best.id : null, on: x.on, days: x.days, app: app != null ? Math.round(app) : null,
              ink: inkPct, ai: ai ? ai.score : null, last: x.last, times: x.times, flags: flagsOf(x, kind),
-             mode, ext: extOf(x, kind, ai, mode), int: intOf(y, kind, ai) };
+             mode, ext: extOf(x, kind, ai, mode), int: intOf(y, kind, ai, repTs.length > 0) };
   };
   const res: Any = {};
   (["wrong", "text"] as const).forEach((kind) => {
@@ -431,13 +468,16 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
     res[kind] = { draft: d ? [cand(d, kind)] : [], spares: out[kind].filter((y: Any) => !taken.includes(y.x.sid)).slice(0, 2).map((y: Any) => cand(y, kind)) };
   });
   res.order = { wrong: out.wrong.map((y: Any) => y.x.sid), text: out.text.map((y: Any) => y.x.sid) };
+  res.base = base; res.wild = wild;
   return res;
 }
 
 /* 사진을 볼 학생 — 정시 · 앱 점수 · 수상 이력으로만 매긴 순서(사진 결과와 상관없이 늘 같음)에서 상마다 앞 FOCUS 명 · 번갈아 */
 export function focusOf(pool: Any[]): Any[] {
-  const o = rankReport(pool.map((x) => ({ ...x, ink: null, ai: null, photoFail: false }))).order, ids: string[] = [];
-  for (let i = 0; i < FOCUS; i++) [o.wrong[i], o.text[i]].forEach((sid) => { if (sid && !ids.includes(sid)) ids.push(sid); });
+  const r = rankReport(pool.map((x) => ({ ...x, ink: null, ai: null, photoFail: false }))), o = r.order, ids: string[] = [];
+  /* 20261219h — 오답정리왕은 꾸준함 순 6명 + 와일드카드 2명 · 지문장악왕은 그대로 앞 8명 */
+  const wf = [...r.base, ...r.wild];
+  for (let i = 0; i < FOCUS; i++) [wf[i], o.text[i]].forEach((sid) => { if (sid && !ids.includes(sid)) ids.push(sid); });
   return ids.map((sid) => pool.find((x) => x.sid === sid)).filter(Boolean);
 }
 const sameIds = (a: unknown, b: string[]) => Array.isArray(a) && a.length === b.length && a.every((v, i) => String(v) === b[i]);
@@ -455,7 +495,8 @@ export async function runReport(key: string, cls: string, sat: string, started =
   try { cache = (await rpc("king_ai_get", { p_class: cls, p_sat: sat })) || {}; } catch { cache = {}; }
   const fix: Any[] = [];
   for (const x of pool) {
-    x.thumbs = x.thumbs.slice(0, THUMBS_PER);
+    /* 20261219h — 대표 한 장 날의 사진을 먼저 */
+    { const rd = x.rep ? x.thumbs.filter((t: Any) => t.day === x.rep.day) : []; x.thumbs = [...rd, ...x.thumbs.filter((t: Any) => !rd.includes(t))].slice(0, THUMBS_PER); }
     x.thumbs.forEach((t: Any) => { if (t.ink === -2) { t.ink = -1; fix.push({ id: t.id, ink: -1 }); } });
     const ids = x.thumbs.map((t: Any) => String(t.id)), c = cache[x.sid];
     /* 20261219f — 실패는 이유 · 횟수를 남기고 AI_TRIES 번까지 다시 봄(한 번 실패로 그 주 내내 「사진 없음」이 되지 않게) */

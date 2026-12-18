@@ -145,6 +145,8 @@
     var nx = +I.next || 0;
     return '<details class="kr-int"><summary>내부 근거 ▾</summary><div class="kr-int__b">' +
       '<p>이번 주 점수 순위 <b class="num">' + I.rank + '위</b> / ' + (I.of || 0) + '명' + (I.note ? ' · AI 메모: ' + esc(I.note) : '') + '</p>' +
+      (I.sub != null ? '<p>제출 <b class="num">' + (+I.sub || 0) + '/5일</b>' + (I.wild ? ' · 🃏 와일드카드(제출 일수와 상관없이 대표 한 장이 뛰어나 사진을 봄)' : '') + '</p>' : '') +
+      (I.rep && I.rep.day ? '<p>대표 한 장(' + md(I.rep.day) + ' · 앱 오답정리 ' + (+I.rep.wa || 0) + '점)으로 선정' + (I.rep.photo ? '' : ' — 그 날 사진이 없어 다른 날 사진') + '</p>' : '') +
       (I.aiWhy ? '<p class="kg-need">⚠ 사진 판단 실패 이유: ' + esc(I.aiWhy) + '</p>' : '') +
       (sk ? '<p>이 학생보다 위였는데 뽑히지 않은 학생</p><ul>' + sk + '</ul>' : '<p>이 학생보다 위인 학생 없음</p>') +
       '<p>수상 이력: ' + (h || '첫 수상') + ' · 이번이 ' + K[1] + ' <b class="num">' + (I.nth || 1) + '번째</b></p>' +
@@ -156,6 +158,7 @@
     if (c.mode === 'score' && I.photos) M = ['📊', '점수만(사진 안 봄)'];
     return (M ? '<span class="kr-mode kr-mode--' + esc(c.mode || 'score') + '">' + M[0] + ' ' + M[1] + '</span>' : '') +
       (c.mode !== 'fail' && (c.flags || []).indexOf('사진 계산 실패') >= 0 ? '<span class="kr-mode kr-mode--fail">⚠ 사진 계산 실패</span>' : '') +
+      (I.wild ? '<span class="kr-mode kr-mode--wild">🃏 와일드카드</span>' : '') +
       (I.rank ? '<span class="kr-rank num">' + I.rank + '위 / ' + (I.of || 0) + '명</span>' : '');
   }
   function candHtml(c, r, role) {
