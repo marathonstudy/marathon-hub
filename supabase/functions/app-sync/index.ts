@@ -375,7 +375,7 @@ async function fetchShare(share: string): Promise<Any> {
       const r = await fetch(APP_API + encodeURIComponent(share), { headers: { "Accept": "application/json" }, signal: ctl.signal });
       clearTimeout(t);
       if (r.status === 404) return { ok: false, reason: "expired" };
-      if (r.ok) { const raw = await r.json(); const data = pick(raw); const uid = num(raw?.student?.id); return { ok: true, src: "share", data, lite: lite(data), subs: subsOf(raw), ...(uid > 0 ? { uid } : {}) }; }
+      if (r.ok) { const raw = await r.json(); const data = pick(raw); const uid = num(raw?.student?.id); return { ok: true, src: "share", data, lite: lite(data), subs: subsOf(raw), ...(() => { const pstat = photoStat(); return { photos: photosOf(raw, pstat), pstat }; })(), ...(uid > 0 ? { uid } : {}) }; }
       last = { ok: false, reason: r.status === 429 || r.status === 503 ? "busy" : "upstream" };
     } catch (e) {
       last = { ok: false, reason: (e as Error)?.name === "AbortError" ? "timeout" : "upstream" };
@@ -422,7 +422,7 @@ export function fillParts(dst: Any, src: Any): number {
    시간이 모자라면 남은 학생은 다음 차례로 (next_try 10분) · 묶음마다 저장 (중간에 끊겨도 받은 것은 남는다) */
 export async function runList(list: Any[], started = Date.now()) {
   const out = { saved: 0, failed: 0, left: 0, reasons: {} as Record<string, number>, user: 0, fallback: 0, filled: 0, userWhy: {} as Record<string, number>,
-                parts: { tried: 0, got: 0, share: 0, user: 0 }, onlineWeeks: 0 };
+                parts: { tried: 0, got: 0, share: 0, user: 0 }, onlineWeeks: 0, photo: photoStat(), photoAdded: 0 };
   /* 20261209f — 앱 학생번호는 있는데 공유 토큰이 비어 있는 학생 · 그 학생 앱 반 번호(받은 기록의 classes) — 코치룸 [새로고침]이 그 반 명단에서 토큰을 채움(fillMissingShare)
      숨김 칸(펼치기 · 기록 · 응답에 안 나감 · 앱 번호만) */
   Object.defineProperty(out, "noShare", { value: [] as Any[], enumerable: false });
@@ -436,7 +436,7 @@ export async function runList(list: Any[], started = Date.now()) {
       if (!/^[A-Za-z0-9_-]{8,128}$/.test(String(x.share || ""))) return;
       out.parts.tried++;
       const s = await fetchShare(String(x.share));
-      if (s.ok) src = s.data;
+      if (s.ok) { src = s.data; if (Array.isArray(s.photos) && s.photos.length) r.photos = (Array.isArray(r.photos) ? r.photos : []).concat(s.photos); }   /* 20261220a — 공유 코드 사진도 쌓음 */
     } else {
       if (!(num(x.uid) > 0) || !hubKey() || userStop || /^http40[13]$/.test(why) || why === "busy") return;
       out.parts.tried++;
@@ -455,7 +455,10 @@ export async function runList(list: Any[], started = Date.now()) {
       if (r.ok) out.saved++;
       else { out.failed++; out.reasons[r.reason] = (out.reasons[r.reason] || 0) + 1; console.error("app-sync fail", r.reason); }
     });
-    await rpc("app_sync_save", { p_results: results.map(({ subs: _s, days: _d, fill: _f, ...x }: Any) => x) });
+    await rpc("app_sync_save", { p_results: results.map(({ subs: _s, days: _d, fill: _f, photos: _p, ...x }: Any) => x) });
+    /* 20261220a — 사진은 받을 때마다 기간 제한 없이 sub_files 에 더함(같은 주소면 건너뜀 · 지우지 않음) · 186 전이면 함수가 없어 조용히 넘어감 */
+    const photoRows = results.filter((x: Any) => x.ok && Array.isArray(x.photos) && x.photos.length).map((x: Any) => ({ id: x.id, photos: x.photos }));
+    if (photoRows.length) out.photoAdded += Number(await rpc("sub_files_add", { p_rows: photoRows }).catch(() => 0)) || 0;
     /* 왕 후보용 사진 주소 · 앱 점수 (099 전이면 함수가 없어 조용히 넘어간다) · 새 주소가 제출물 주소를 주지 않으면 있던 것을 그대로 둔다 */
     const subRows = results.filter((x: Any) => x.ok && Array.isArray(x.subs) && (x.src !== "user" || x.subs.some((h: Any) => h.files && h.files.length))).map((x: Any) => ({ id: x.id, subs: x.subs }));
     if (subRows.length) await rpc("king_subs_save", { p_rows: subRows }).catch(() => 0);
@@ -485,7 +488,7 @@ export async function runList(list: Any[], started = Date.now()) {
       if (recs && recs.length) {
         const raw = mergeClasses(recs), data = pick(raw);
         if (!shareTok(x.share)) { const cs = shareClassIds(data); if (cs.length) (out as Any).noShare.push({ uid: num(x.uid), cls: cs }); }
-        const r: Any = { id: x.id, ok: true, src: "user", data, subs: subsOf(raw), fill: !!x.fill, days: daysOf(data) };
+        const r: Any = { id: x.id, ok: true, src: "user", data, subs: subsOf(raw), photos: photosOf(raw, out.photo), fill: !!x.fill, days: daysOf(data) };
         await partsFrom(r, x, "share");                                 /* 학생 기준 주소에 영역 정보가 없으면 공유 코드에서 (20261113d) */
         results.push({ ...r, lite: lite(data) });
         out.user++;
@@ -942,6 +945,82 @@ export async function runOldMonths(started = Date.now(), until = BUDGET_MS, nigh
 }
 
 /* ============================================================
+   1년 치 필기 사진 목록 (20261220a · migration-186)
+   · 사진 목록(subs)은 왕 후보용으로 「최근 120일」만 app_records.subs 에 두고(그대로), 사진 자체(sub_files)는 기간 제한 없이 쌓는다
+   · 받을 때마다(학생 기준 주소 · 공유 코드 · 영역 정보 채우기 · 1년 치 반 리포트) 받은 과제의 사진을 sub_files 에 더함(같은 주소면 건너뜀 · 지우지 않음)
+   · 사진 칸 셈(photoStat) — 과제 수 · 사진 칸이 있는 과제 · 사진 수 · 받은 사진 · 못 받은 이유(주소 없음 · 다른 주소 · 종류) · 숫자만(주소는 남기지 않음)
+   ============================================================ */
+export function photoStat() { return { hw: 0, hwFiles: 0, files: 0, ok: 0, nourl: 0, badurl: 0, badtype: 0 }; }
+export function photosOf(src: Any, st?: Any): Any[] {
+  const hist = Array.isArray(src?.homeworkHistory) ? src.homeworkHistory : [];
+  const out: Any[] = [];
+  for (const h of hist) {
+    if (!h || typeof h.submittedAt !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(h.submittedAt) || h.submittedAt < OLD_FROM) continue;
+    if (st) st.hw++;
+    const fs = Array.isArray(h.files) ? h.files : [];
+    if (st && fs.length) st.hwFiles++;
+    const files: Any[] = [];
+    fs.forEach((x: Any, i: number) => {
+      if (!x || typeof x !== "object") return;
+      if (st) st.files++;
+      const t = String(x.type ?? "").toLowerCase(), u = typeof x.url === "string" ? x.url : "";
+      if (!u) { if (st) st.nourl++; return; }
+      if (u.length > 400 || !SUB_URL.test(u)) { if (st) st.badurl++; return; }
+      if (!(SUB_IMG.test(t) || t === "application/pdf" || (!t && /\.(jpe?g|png|webp|gif|pdf)(\?|$)/i.test(u)))) { if (st) st.badtype++; return; }
+      if (st) st.ok++;
+      if (files.length < 8) files.push({ url: u, type: t, i: Number.isInteger(Number(x.index)) && Number(x.index) >= 0 ? Number(x.index) : i });
+    });
+    if (files.length) out.push({ submittedAt: h.submittedAt, title: String(h.title ?? "").slice(0, 200), files });
+  }
+  return out;
+}
+const addStat = (a: Any, b: Any) => { if (a && b) Object.keys(b).forEach((k) => { a[k] = (a[k] || 0) + (Number(b[k]) || 0); }); };
+
+/* 1년 치 사진 — 반 리포트(공유 토큰) 하나씩 (20261220a · migration-186)
+   · 학생 기준 주소(앱 학생 번호)로 받은 기록에는 쓸 수 있는 사진 주소가 오지 않음(12/19 · 12/20 다시 받아도 사진 목록 그대로) →
+     사진이 실제로 들어 있는 「반 공유 리포트」를 씀. 학생마다 지금 반 토큰 · 지난 반 토큰(student_share_hist) · 앱 반 명단 토큰(app_roster_share)
+   · 리포트 1개 = 그 반 한 달 과제 전부 → 반(달)마다 한 번 · 이미 받은 반은 다시 묻지 않음 · 실패하면 그 반만 나중에 다시(10분 → 6시간 · DB 가 정함)
+   · 아직 진행 중인 반(최근 45일 안에 낸 과제가 있는 리포트)은 하루에 한 번 다시 → 새 과제 사진도 매일 쌓임
+   · 한 번에 PHOTO_REQ 번까지 · 요청 사이 PHOTO_GAP_MS 쉼 · 함수 시간 안에서만 · 토큰 값은 기록 · 응답에 남기지 않음 */
+const PHOTO_DUE = 30, PHOTO_REQ = 30, PHOTO_GAP_MS = 300;
+export async function runPhotoShares(started = Date.now(), until = BUDGET_MS) {
+  const out: Any = { students: 0, tried: 0, ok: 0, failed: 0, added: 0, reasons: {} as Record<string, number>, stat: photoStat() };
+  let list: Any[] = [];
+  try { list = (await rpc("photo_due", { p_limit: PHOTO_DUE })) || []; }
+  catch (e) { if (/photo_due/.test(short(e))) return { skip: "nosql" }; out.err = "due: " + short(e); return out; }
+  if (!Array.isArray(list)) list = [];
+  out.due = list.length;
+  let req = 0;
+  for (const x of list) {
+    if (req >= PHOTO_REQ || Date.now() - started > until) { out.left = (out.left || 0) + 1; continue; }
+    out.students++;
+    for (const tok of (Array.isArray(x.toks) ? x.toks : [])) {
+      if (req >= PHOTO_REQ || Date.now() - started > until) { out.left = (out.left || 0) + 1; break; }
+      if (!/^[A-Za-z0-9_-]{8,128}$/.test(String(tok || ""))) continue;
+      req++; out.tried++;
+      const r: Any = await fetchShare(String(tok));
+      let row: Any;
+      if (r && r.ok) {
+        const rows = Array.isArray(r.photos) ? r.photos : [];
+        addStat(out.stat, r.pstat);
+        const last = (Array.isArray(r.data?.history) ? r.data.history : []).map((h: Any) => String(h?.submittedAt || "")).filter(Boolean).sort().pop() || "";
+        row = { id: x.id, token: tok, status: "ok", photos: rows, last };
+        out.ok++;
+      } else {
+        const why = String(r?.reason || "upstream");
+        out.failed++; out.reasons[why] = (out.reasons[why] || 0) + 1;
+        row = { id: x.id, token: tok, status: why === "expired" ? "gone" : "fail", err: "앱 " + why };
+      }
+      try { const s: Any = await rpc("photo_share_save", { p_row: row }); out.added += num(s?.added); }
+      catch (e) { out.err = "save: " + short(e); return out; }
+      await sleep(PHOTO_GAP_MS);
+    }
+  }
+  return out;
+}
+
+
+/* ============================================================
    앱 반 목록 · 반 명단 (20261113b · 온라인 반 가져오기 · .local/replit_반명단_요청.md 의 주소)
      GET /api/hub/classes               → { classes: [{ id, title, openDate, closeDate }] }
      GET /api/hub/classes/{id}/students → { students: [{ userId, name, grade, phone, parentPhone }] }
@@ -1249,13 +1328,16 @@ async function handle(req: Request, cors: Record<string, string>) {
     if (!hubKey()) old = { skip: "nokey" };
     else if (!due?.night && Date.now() - started >= BUDGET_MS * 0.6) old = { skip: "time" };
     else old = await runOldMonths(started, due?.night ? BUDGET_MS : BUDGET_MS * 0.8, !!due?.night)     /* 낮에도 80% 까지 (20261114c · 평소 동기화가 먼저 끝난 뒤) */.catch((e) => ({ err: "run: " + short(e) }));
+    /* 1년 치 사진 — 반 리포트 하나씩 · 옛 기록 다음 · 낮에는 함수 시간 82% 전에만 시작해 90% 까지 · 밤에는 끝까지 (186 · 20261220a) */
+    let photo: Any = null;
+    if (due?.night || Date.now() - started < BUDGET_MS * 0.82) photo = await runPhotoShares(started, due?.night ? BUDGET_MS : BUDGET_MS * 0.9).catch((e) => ({ err: "run: " + short(e) }));
     if (!due?.night && hubKey() && Date.now() - started < BUDGET_MS * 0.75) {
       let ll: Any[] = [];
       try { ll = (await rpc("app_link_due", { p_limit: 20 })) || []; } catch (e) { link = { err: "due: " + short(e) }; }
       if (ll.length) link = await runLink(ll, started);
     }
     await flushCalls();
-    await logRun("cron", { night: !!due?.night, due: list.length, ...r, link, old, ...(roster ? { roster } : {}), ...(stale ? { stale } : {}), ...(notes ? { notes } : {}), ms: Date.now() - started });
+    await logRun("cron", { night: !!due?.night, due: list.length, ...r, link, old, ...(photo ? { photoShares: photo } : {}), ...(roster ? { roster } : {}), ...(stale ? { stale } : {}), ...(notes ? { notes } : {}), ms: Date.now() - started });
     return json({ ok: true, night: !!due?.night, due: list.length, ...r, ...(link ? { link } : {}), ...(old && (old.tried || old.err || old.skip) ? { old } : {}), ...(roster ? { roster } : {}), ...(stale ? { stale } : {}) }, cors);
   }
 

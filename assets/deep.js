@@ -882,6 +882,8 @@
 
   /* 1-2 쌤과 주고받은 기록 */
   var LOCK_NOTE = '🔒 내가 쓴 글은 기본으로 나만 봅니다. 부모님 화면에는 쌤 답변과 질문 번호만 보입니다. 글마다 「부모님께 내 글도 보이기」 스위치를 켜면 그 글만 부모님께도 보입니다.';
+  /* 20261220a — 「n일」은 날짜 수(한 날 과제가 여럿이어도 하루) */
+  function dayN(xs) { var o = {}; xs.forEach(function (x) { if (x && x.d) o[x.d] = 1; }); return Object.keys(o).length; }
   function allShared() { var ms = S.D.qa.filter(function (x) { return x.msg; }); return ms.length > 0 && ms.every(function (x) { return S.shared[x.ref]; }); }
   function qaHtml(M, D, name) {
     var qa = D.qa || [], stu = S.role === 'student';
@@ -893,7 +895,7 @@
       (stu ? '<div class="lock" role="note">' + LOCK_NOTE + '</div>' : '') +
       (best.length ? '<div class="dh">기억에 남는 질문 <span class="note">· 달마다 쌤과 가장 깊이 주고받은 날을 골랐습니다.</span></div>' +
         '<div class="strip qstrip' + (RM() ? ' rm' : '') + '" id="qstrip" tabindex="0" aria-label="기억에 남는 질문"><div class="track2" id="qtrack">' + best.map(function (x) { return qaCard(x, { badge: 1 }); }).join('') + '</div></div>' : '') +
-      '<div class="qah"><div class="dh">주고받은 기록 전체</div>' + segHtml('q', [['q', '질문한 날만 ' + nq + '일'], ['a', '모든 날 ' + qa.length + '일']]) + '</div>' +
+      '<div class="qah"><div class="dh">주고받은 기록 전체</div>' + segHtml('q', [['q', '질문한 날만 ' + dayN(qa.filter(function (x) { return x.q; })) + '일'], ['a', '모든 날 ' + dayN(qa) + '일']]) + '</div>' +
       '<p class="note lsd">고르지 않고 남긴 질문과 그날 쌤의 피드백 전부입니다.</p>' +
       (stu && hasMsg ? '<label class="sw allsw"><input type="checkbox" role="switch" data-dp-share-all' + (allShared() ? ' checked' : '') + '><span class="sl" aria-hidden="true"></span>내가 쓴 글 모두 부모님께도 보여 주기</label>' : '') +
       '<div class="dym" id="ls-q"></div></div></section>';

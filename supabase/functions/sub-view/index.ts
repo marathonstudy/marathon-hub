@@ -103,11 +103,16 @@ export async function makeThumb(buf: Uint8Array): Promise<{ jpeg: Uint8Array; w:
   if (jpeg.byteLength > MAX_THUMB) jpeg = await small.encodeJPEG(50);
   return jpeg.byteLength <= MAX_THUMB ? { jpeg, w, h } : null;
 }
+/* 20261220a — 1년 치 사진이 늘어 10분에 10장으로는 밀림 → 시간(THUMB_MS) 안에서 10장씩 여러 번 · 한 장씩 차례로(앱 저장소에 한꺼번에 몰리지 않게 · 장 사이 쉼) */
+const THUMB_MS = 70000, THUMB_ROUNDS = 8, THUMB_GAP_MS = 150;
 export async function runThumbs(started = Date.now()) {
+  const out = { due: 0, made: 0, failed: 0, rounds: 0 };
+  for (let round = 0; round < THUMB_ROUNDS && Date.now() - started < THUMB_MS; round++) {
   const due: Any[] = await rpc("sub_thumb_due", { p_limit: CRON_N }) || [];
-  const out = { due: due.length, made: 0, failed: 0 };
+  if (!Array.isArray(due) || !due.length) break;
+  out.due += due.length; out.rounds++;
   for (const d of due) {
-    if (Date.now() - started > BUDGET_MS) break;
+    if (Date.now() - started > THUMB_MS) break;
     let ok = false;
     try {
       const u = absUrl(d.src), got = u ? await fetchBytes(u, MAX_SRC) : null;
@@ -118,6 +123,8 @@ export async function runThumbs(started = Date.now()) {
       }
     } catch { ok = false; }
     if (ok) out.made++; else { out.failed++; await rpc("sub_thumb_done", { p_id: d.id, p_ok: false, p_path: "", p_w: null, p_h: null, p_page: null, p_by: null }).catch(() => 0); }
+    await new Promise((r) => setTimeout(r, THUMB_GAP_MS));
+  }
   }
   return out;
 }
