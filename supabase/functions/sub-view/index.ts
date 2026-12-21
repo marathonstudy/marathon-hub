@@ -103,28 +103,130 @@ export async function makeThumb(buf: Uint8Array): Promise<{ jpeg: Uint8Array; w:
   if (jpeg.byteLength > MAX_THUMB) jpeg = await small.encodeJPEG(50);
   return jpeg.byteLength <= MAX_THUMB ? { jpeg, w, h } : null;
 }
-/* 20261220a — 1년 치 사진이 늘어 10분에 10장으로는 밀림 → 시간(THUMB_MS) 안에서 10장씩 여러 번 · 한 장씩 차례로(앱 저장소에 한꺼번에 몰리지 않게 · 장 사이 쉼) */
-const THUMB_MS = 70000, THUMB_ROUNDS = 8, THUMB_GAP_MS = 150;
-export async function runThumbs(started = Date.now()) {
-  const out = { due: 0, made: 0, failed: 0, rounds: 0 };
-  for (let round = 0; round < THUMB_ROUNDS && Date.now() - started < THUMB_MS; round++) {
-  const due: Any[] = await rpc("sub_thumb_due", { p_limit: CRON_N }) || [];
-  if (!Array.isArray(due) || !due.length) break;
-  out.due += due.length; out.rounds++;
-  for (const d of due) {
-    if (Date.now() - started > THUMB_MS) break;
-    let ok = false;
-    try {
-      const u = absUrl(d.src), got = u ? await fetchBytes(u, MAX_SRC) : null;
-      if (got && /^image\//.test(got.type)) {
-        const t = await makeThumb(got.buf);
-        const path = `${d.sid}/${d.id}.jpg`;
-        if (t && await upload(path, t.jpeg)) { await rpc("sub_thumb_done", { p_id: d.id, p_ok: true, p_path: path, p_w: t.w, p_h: t.h, p_page: null, p_by: null }); ok = true; }
-      }
-    } catch { ok = false; }
-    if (ok) out.made++; else { out.failed++; await rpc("sub_thumb_done", { p_id: d.id, p_ok: false, p_path: "", p_w: null, p_h: null, p_page: null, p_by: null }).catch(() => 0); }
-    await new Promise((r) => setTimeout(r, THUMB_GAP_MS));
+/* ---------- 예약 미리보기 (20261222a · migration-187) ----------
+   서버 함수에서 원본(휴대폰 사진 수 MB)을 풀면 계산 한도(WORKER_RESOURCE_LIMIT)로 강제 종료 → 앱이 만든 600px JPEG(/api/hub/thumb)를 받아 저장만
+   · 꺼내기 전에 시도 횟수를 먼저 올림(sub_thumb_take · 가져감 표시 15분) — 도중에 끊겨도 막힌 사진이 줄을 막지 않음
+   · 앱 답 → 이유: gone · too_big · format 은 다시 안 함 / busy · off · unauthorized 는 이번 회차 멈춤(시도 수 안 셈) / timeout · http · bad 는 나중에 다시
+   · 앱 한도(동시 2장 · 분당 60장 · 한국 18~24시 15장) 안 — 예약이 1분마다 2번 부름 · 한 번에 한 장씩 · 회차마다 시간대별 상한
+   · 작은 사진으로 빼곡함(dense_t · assets/scan.js 와 같은 셈) — 계산 시간(THUMB_CPU_MS)을 넘기면 그 회차는 거기까지 */
+const THUMB_MS = 45000, THUMB_CPU_MS = 900, THUMB_TAKE = 4, THUMB_GAP_MS = 100, THUMB_W = 600, THUMB_MAX = 600_000;
+const THUMB_WHY = ["unauthorized", "gone", "too_big", "format", "busy", "off", "timeout"];
+export function thumbCap(now = Date.now()): number {
+  const h = new Date(now + 9 * 3600000).getUTCHours();
+  return h >= 18 ? 3 : h < 8 ? 28 : 20;                    /* 한 회차(1분에 2번) — 저녁 6장/분 · 새벽 56장/분 · 낮 40장/분 */
+}
+export function thumbWhy(status: number, head: string): string {
+  const h = String(head || "").trim().toLowerCase();
+  if (THUMB_WHY.includes(h)) return h;
+  return status === 401 || status === 403 ? "unauthorized" : status === 404 ? "gone" : status === 413 ? "too_big" : status === 415 ? "format"
+    : status === 429 ? "busy" : status === 503 ? "off" : status === 504 ? "timeout" : "http";
+}
+async function appThumb(src: string): Promise<{ ok: boolean; why: string; buf?: Uint8Array }> {
+  const key = env("HUB_READ_KEY");
+  if (!key) return { ok: false, why: "off" };
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 25000);
+    const r = await fetch(`${APP_BASE}/api/hub/thumb?u=${encodeURIComponent(src)}&w=${THUMB_W}`, { headers: { "x-hub-key": key }, signal: ctl.signal });
+    clearTimeout(t);
+    if (!r.ok) { await r.body?.cancel().catch(() => 0); return { ok: false, why: thumbWhy(r.status, r.headers.get("x-thumb-reason") || "") }; }
+    const buf = new Uint8Array(await r.arrayBuffer());
+    if (!buf.byteLength || buf.byteLength > THUMB_MAX || buf[0] !== 0xFF || buf[1] !== 0xD8) return { ok: false, why: "bad" };
+    return { ok: true, why: "", buf };
+  } catch (e) { return { ok: false, why: (e as Error)?.name === "AbortError" ? "timeout" : "http" }; }
+}
+/* 빼곡함 0 ~ 100 — assets/scan.js background · density 와 같은 셈(바탕 밝기로 나눠 칸마다 필기 흔적) */
+function bgOf(d: Uint8Array | Uint8ClampedArray, W: number, H: number, ch: number) {
+  const bs = Math.max(8, Math.round(Math.max(W, H) / 60)), gw = Math.ceil(W / bs), gh = Math.ceil(H / bs);
+  let grid = new Float32Array(gw * gh);
+  const buf: number[] = [];
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    buf.length = 0;
+    for (let y = gy * bs; y < Math.min(H, gy * bs + bs); y += 2) for (let x = gx * bs; x < Math.min(W, gx * bs + bs); x += 2) buf.push(d[(y * W + x) * 4 + ch]);
+    buf.sort((a, b) => b - a);
+    grid[gy * gw + gx] = buf.length ? buf[Math.floor(buf.length * 0.1)] : 255;
   }
+  for (let pass = 0; pass < 2; pass++) {
+    const t = new Float32Array(gw * gh);
+    for (let yy = 0; yy < gh; yy++) for (let xx = 0; xx < gw; xx++) {
+      let s = 0, n = 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const X = xx + dx, Y = yy + dy; if (X >= 0 && Y >= 0 && X < gw && Y < gh) { s += grid[Y * gw + X]; n++; } }
+      t[yy * gw + xx] = s / n;
+    }
+    grid = t;
+  }
+  return (x: number, y: number) => {
+    const fx = Math.max(0, Math.min(gw - 1.001, x / bs - 0.5)), fy = Math.max(0, Math.min(gh - 1.001, y / bs - 0.5)), x0 = Math.floor(fx), y0 = Math.floor(fy), ax = fx - x0, ay = fy - y0;
+    const x1 = Math.min(gw - 1, x0 + 1), y1 = Math.min(gh - 1, y0 + 1);
+    return (grid[y0 * gw + x0] * (1 - ax) + grid[y0 * gw + x1] * ax) * (1 - ay) + (grid[y1 * gw + x0] * (1 - ax) + grid[y1 * gw + x1] * ax) * ay;
+  };
+}
+export function denseOf(d: Uint8Array | Uint8ClampedArray, W: number, H: number): number {
+  if (!(W > 0 && H > 0) || d.length < W * H * 4) return NaN;
+  const bg = [bgOf(d, W, H, 0), bgOf(d, W, H, 1), bgOf(d, W, H, 2)];
+  const cs = Math.max(4, Math.round(Math.max(W, H) / 40)), nx = Math.ceil(W / cs), ny = Math.ceil(H / cs), C = nx * ny;
+  const col = new Uint16Array(C), gry = new Uint16Array(C), blk = new Uint16Array(C), tot = new Uint16Array(C);
+  const mx0 = Math.floor(W * 0.02), my0 = Math.floor(H * 0.02);
+  for (let y = my0; y < H - my0; y += 2) for (let x = mx0; x < W - mx0; x += 2) {
+    const i = (y * W + x) * 4;
+    const n0 = Math.min(1, d[i] / Math.max(40, bg[0](x, y))), n1 = Math.min(1, d[i + 1] / Math.max(40, bg[1](x, y))), n2 = Math.min(1, d[i + 2] / Math.max(40, bg[2](x, y)));
+    const L = 0.299 * n0 + 0.587 * n1 + 0.114 * n2, mx = Math.max(n0, n1, n2), mn = Math.min(n0, n1, n2), sat = mx ? (mx - mn) / mx : 0, c = Math.floor(y / cs) * nx + Math.floor(x / cs);
+    tot[c]++;
+    if (sat > 0.25 && L < 0.93) col[c]++;
+    else if (L < 0.35) blk[c]++;
+    else if (L < 0.72) gry[c]++;
+  }
+  let s = 0, used = 0;
+  for (let k = 0; k < C; k++) {
+    if (!tot[k]) continue;
+    used++;
+    const t = tot[k];
+    if (col[k] / t >= 0.02) s += 1;
+    else if (gry[k] / t >= 0.03 && gry[k] >= blk[k]) s += 0.8;
+    else if ((blk[k] + gry[k]) / t >= 0.03) s += 0.35;
+  }
+  return used ? Math.round(1000 * s / used) / 10 : 0;
+}
+export async function runThumbs(started = Date.now()) {
+  const out: Any = { took: 0, made: 0, dense: 0, failed: 0, cap: thumbCap(), cpu: 0, why: {} as Record<string, number> };
+  const note = (w: string) => { out.why[w] = (out.why[w] || 0) + 1; };
+  let lib: Any = null;
+  while (out.took < out.cap && Date.now() - started < THUMB_MS && out.cpu < THUMB_CPU_MS && !out.stop) {
+    let due: Any[] = [];
+    try { due = await rpc("sub_thumb_take", { p_limit: Math.min(THUMB_TAKE, out.cap - out.took) }) || []; }
+    catch (e) { out.err = /sub_thumb_take/.test(String((e as Error)?.message)) ? "nosql" : "take"; break; }
+    if (!Array.isArray(due) || !due.length) break;
+    for (const d of due) {
+      out.took++;
+      if (out.stop || Date.now() - started > THUMB_MS || out.cpu >= THUMB_CPU_MS) {     /* 못 한 것 — 시도 수를 돌려놓고 곧 다시 */
+        await rpc("sub_thumb_put", { p_id: d.id, p_ok: false, p_why: "later" }).catch(() => 0);
+        continue;
+      }
+      const g = await appThumb(String(d.src || ""));
+      if (!g.ok || !g.buf) {
+        out.failed++; note(g.why);
+        await rpc("sub_thumb_put", { p_id: d.id, p_ok: false, p_why: g.why }).catch(() => 0);
+        if (g.why === "off" || g.why === "busy" || g.why === "unauthorized") out.stop = g.why;   /* 앱 쪽 꺼짐 · 바쁨 · 열쇠 — 이번 회차 바로 멈춤 */
+        continue;
+      }
+      let w: number | null = null, h: number | null = null, dense: number | null = null;
+      const t0 = performance.now();
+      try {
+        lib = lib || await IS();
+        const img: Any = await lib.decode(g.buf);
+        if (img && img.width && img.height) {
+          w = img.width; h = img.height;
+          const v = denseOf(img.bitmap, img.width, img.height);
+          if (Number.isFinite(v)) { dense = v; out.dense++; }
+        }
+      } catch { /* 빼곡함 없이 저장 */ }
+      out.cpu += Math.round(performance.now() - t0);
+      const path = `${d.sid}/${d.id}.jpg`;
+      if (!await upload(path, g.buf)) { out.failed++; note("store"); await rpc("sub_thumb_put", { p_id: d.id, p_ok: false, p_why: "store" }).catch(() => 0); continue; }
+      await rpc("sub_thumb_put", { p_id: d.id, p_ok: true, p_path: path, p_w: w, p_h: h, p_dense: dense });
+      out.made++;
+      await new Promise((r) => setTimeout(r, THUMB_GAP_MS));
+    }
   }
   return out;
 }

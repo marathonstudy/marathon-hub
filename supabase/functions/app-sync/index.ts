@@ -488,7 +488,7 @@ export async function runList(list: Any[], started = Date.now()) {
       if (recs && recs.length) {
         const raw = mergeClasses(recs), data = pick(raw);
         if (!shareTok(x.share)) { const cs = shareClassIds(data); if (cs.length) (out as Any).noShare.push({ uid: num(x.uid), cls: cs }); }
-        const r: Any = { id: x.id, ok: true, src: "user", data, subs: subsOf(raw), photos: photosOf(raw, out.photo), fill: !!x.fill, days: daysOf(data) };
+        const r: Any = { id: x.id, ok: true, src: "user", data, subs: subsOf(raw), photos: photosOfRecs(recs, out.photo), fill: !!x.fill, days: daysOf(data) };
         await partsFrom(r, x, "share");                                 /* 학생 기준 주소에 영역 정보가 없으면 공유 코드에서 (20261113d) */
         results.push({ ...r, lite: lite(data) });
         out.user++;
@@ -926,6 +926,8 @@ export async function runOldMonths(started = Date.now(), until = BUDGET_MS, nigh
         break;
       }
       const recs = got.by.get(uid) || [];
+      /* 20261222a — 옛 기록으로 받은 과제 사진도 sub_files 에(예전에는 버렸음 · 같은 주소면 건너뜀) · 187 전이면 조용히 넘어감 */
+      { const ph = photosOfRecs(recs); if (ph.length) await rpc("sub_files_add", { p_rows: [{ id: x.id, photos: ph }] }).catch(() => 0); }
       const data = recs.length ? pick(mergeClasses(recs, true)) : { history: [], calendar: [] };
       const part = oldMonthOf(data, cut, f, e), sp = spanOf(data);
       const end = nextMonth(m) > last;
@@ -955,7 +957,9 @@ export function photosOf(src: Any, st?: Any): Any[] {
   const hist = Array.isArray(src?.homeworkHistory) ? src.homeworkHistory : [];
   const out: Any[] = [];
   for (const h of hist) {
-    if (!h || typeof h.submittedAt !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(h.submittedAt) || h.submittedAt < OLD_FROM) continue;
+    const at = h && typeof h.submittedAt === "string" && /^\d{4}-\d{2}-\d{2}T/.test(h.submittedAt) ? h.submittedAt
+             : h && typeof h.gradedAt === "string" && /^\d{4}-\d{2}-\d{2}T/.test(h.gradedAt) ? h.gradedAt : "";      /* 20261222a — 낸 시각이 없으면 채점 시각 */
+    if (!at || at < OLD_FROM) continue;
     if (st) st.hw++;
     const fs = Array.isArray(h.files) ? h.files : [];
     if (st && fs.length) st.hwFiles++;
@@ -968,9 +972,9 @@ export function photosOf(src: Any, st?: Any): Any[] {
       if (u.length > 400 || !SUB_URL.test(u)) { if (st) st.badurl++; return; }
       if (!(SUB_IMG.test(t) || t === "application/pdf" || (!t && /\.(jpe?g|png|webp|gif|pdf)(\?|$)/i.test(u)))) { if (st) st.badtype++; return; }
       if (st) st.ok++;
-      if (files.length < 8) files.push({ url: u, type: t, i: Number.isInteger(Number(x.index)) && Number(x.index) >= 0 ? Number(x.index) : i });
+      if (files.length < 30) files.push({ url: u, type: t, i: Number.isInteger(Number(x.index)) && Number(x.index) >= 0 ? Number(x.index) : i });
     });
-    if (files.length) out.push({ submittedAt: h.submittedAt, title: String(h.title ?? "").slice(0, 200), files });
+    if (files.length) out.push({ submittedAt: at, title: String(h.title ?? "").slice(0, 200), files });
   }
   return out;
 }
@@ -1015,6 +1019,67 @@ export async function runPhotoShares(started = Date.now(), until = BUDGET_MS) {
       catch (e) { out.err = "save: " + short(e); return out; }
       await sleep(PHOTO_GAP_MS);
     }
+  }
+  return out;
+}
+
+
+/* 1년 치 사진 목록 — 학생 기준 주소(앱 학생 번호)로 학생 × 달 (20261222a · migration-187)
+   · 앱 /api/hub/student-records 는 과제마다 files 를 보냄 — 예전에는 받은 뒤 버렸음
+     (pick 은 data 에 사진 주소를 넣지 않음 · subs 는 최근 120일 · 과제당 8장 · 옛 기록 달별 받기는 files 를 sub_files 로 넘기지 않음 · 정지 반 과제는 합칠 때 빠짐)
+   · 같은 달 학생 PHOTO_AT_ONCE 명씩 한 번에 · 이미 받은 달은 다시 안 물음(지난달 · 이번 달만 하루 한 번 다시) · 실패한 달만 나중에(DB 가 정함)
+   · 사진 주소는 sub_files 에만(app_records 에 쌓지 않음) · 달마다 앱이 보낸 사진 수를 남겨 대조 · 분당 28회 한도(hubGate)는 다른 받기와 같이 씀 */
+const PHOTO_AT_ONCE = 10, PHOTO_M_DUE = 200, PHOTO_M_GAP_MS = 400;
+export function photosOfRecs(recs: Any[], st?: Any): Any[] {
+  const hist: Any[] = [];
+  for (const c of Array.isArray(recs) ? recs : []) (Array.isArray(c?.homeworkHistory) ? c.homeworkHistory : []).forEach((h: Any) => hist.push(h));
+  return photosOf({ homeworkHistory: hist }, st);
+}
+export async function runPhotoMonths(started = Date.now(), until = BUDGET_MS) {
+  const out: Any = { due: 0, req: 0, ok: 0, failed: 0, months: 0, files: 0, added: 0, left: 0, reasons: {} as Record<string, number>, stat: photoStat() };
+  let list: Any[] = [];
+  try { list = (await rpc("photo_user_due", { p_limit: PHOTO_M_DUE })) || []; }
+  catch (e) { if (/photo_user_due/.test(short(e))) return { skip: "nosql" }; out.err = "due: " + short(e); return out; }
+  if (!Array.isArray(list)) list = [];
+  out.due = list.length;
+  const byM = new Map<string, Any[]>();
+  for (const x of list) {
+    if (!isDay(x?.month) || !(num(x?.uid) > 0)) continue;
+    const k = String(x.month).slice(0, 7) + "-01";
+    byM.set(k, (byM.get(k) || []).concat([x]));
+  }
+  const t = kstToday();
+  let size = PHOTO_AT_ONCE;
+  for (const [m, xs] of byM) {
+    for (let i = 0; i < xs.length;) {
+      if (Date.now() - started > until) { out.left += xs.length - i; break; }
+      const part = xs.slice(i, i + size);
+      i += part.length;
+      const e = monthLast(m) > t ? t : monthLast(m);
+      out.req++;
+      const got = await fetchUsers(part.map((x: Any) => num(x.uid)), m, e, "photo");
+      const rows: Any[] = [];
+      if (got.ok) {
+        out.ok++;
+        for (const x of part) {
+          const st = photoStat();
+          const photos = photosOfRecs(got.by.get(num(x.uid)) || [], st);
+          const n = photos.reduce((a: number, p: Any) => a + p.files.length, 0);
+          addStat(out.stat, st);
+          rows.push({ id: x.id, month: m, status: "ok", files: n, photos });
+          out.files += n; out.months++;
+        }
+      } else {
+        out.failed++; out.reasons[got.reason] = (out.reasons[got.reason] || 0) + 1;
+        for (const x of part) rows.push({ id: x.id, month: m, status: "fail", err: "앱 " + got.reason });
+        if (got.reason === "timeout") size = Math.max(1, Math.floor(size / 2));
+      }
+      try { const s: Any = await rpc("photo_user_save", { p_rows: rows }); out.added += num(s?.added); }
+      catch (e2) { out.err = "save: " + short(e2); return out; }
+      if (!got.ok && /^http40[13]$/.test(got.reason)) { out.stop = got.reason; return out; }      /* 열쇠 문제 — 이번 차례 멈춤 */
+      await sleep(PHOTO_M_GAP_MS);
+    }
+    if (Date.now() - started > until) break;
   }
   return out;
 }
@@ -1329,7 +1394,9 @@ async function handle(req: Request, cors: Record<string, string>) {
     else if (!due?.night && Date.now() - started >= BUDGET_MS * 0.6) old = { skip: "time" };
     else old = await runOldMonths(started, due?.night ? BUDGET_MS : BUDGET_MS * 0.8, !!due?.night)     /* 낮에도 80% 까지 (20261114c · 평소 동기화가 먼저 끝난 뒤) */.catch((e) => ({ err: "run: " + short(e) }));
     /* 1년 치 사진 — 반 리포트 하나씩 · 옛 기록 다음 · 낮에는 함수 시간 82% 전에만 시작해 90% 까지 · 밤에는 끝까지 (186 · 20261220a) */
-    let photo: Any = null;
+    let photo: Any = null, photoM: Any = null;
+    /* 1년 치 사진 목록 — 학생 × 달(187 · 20261222a) · 낮에는 함수 시간 80% 전에만 시작해 90% 까지 · 밤에는 끝까지 */
+    if (hubKey() && (due?.night || Date.now() - started < BUDGET_MS * 0.8)) photoM = await runPhotoMonths(started, due?.night ? BUDGET_MS * 0.9 : BUDGET_MS * 0.88).catch((e) => ({ err: "run: " + short(e) }));
     if (due?.night || Date.now() - started < BUDGET_MS * 0.82) photo = await runPhotoShares(started, due?.night ? BUDGET_MS : BUDGET_MS * 0.9).catch((e) => ({ err: "run: " + short(e) }));
     if (!due?.night && hubKey() && Date.now() - started < BUDGET_MS * 0.75) {
       let ll: Any[] = [];
@@ -1337,7 +1404,7 @@ async function handle(req: Request, cors: Record<string, string>) {
       if (ll.length) link = await runLink(ll, started);
     }
     await flushCalls();
-    await logRun("cron", { night: !!due?.night, due: list.length, ...r, link, old, ...(photo ? { photoShares: photo } : {}), ...(roster ? { roster } : {}), ...(stale ? { stale } : {}), ...(notes ? { notes } : {}), ms: Date.now() - started });
+    await logRun("cron", { night: !!due?.night, due: list.length, ...r, link, old, ...(photoM ? { photoMonths: photoM } : {}), ...(photo ? { photoShares: photo } : {}), ...(roster ? { roster } : {}), ...(stale ? { stale } : {}), ...(notes ? { notes } : {}), ms: Date.now() - started });
     return json({ ok: true, night: !!due?.night, due: list.length, ...r, ...(link ? { link } : {}), ...(old && (old.tried || old.err || old.skip) ? { old } : {}), ...(roster ? { roster } : {}), ...(stale ? { stale } : {}) }, cors);
   }
 

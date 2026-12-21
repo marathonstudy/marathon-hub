@@ -489,6 +489,15 @@
       (n ? '앱 기록 갱신 늦음 ' + n + '명' : '') + (stop ? (n ? ' · ' : '') + '자동 받기 멈춤' : '') +
       (ht ? ' · <span id="tdAppHeal">' + esc(ht) + '</span>' : '') + '</span>';
   }
+  /* 필기 사진 진행 (20261222a · migration-187 app_sync_late.photo) — 직원만 · 「필기 사진 목록 n% · 미리보기 n% · 분류 n%」 · 다 100% 면 안 보임 · 숫자만 */
+  function photoHtml() {
+    var p = LATE.v && LATE.v.photo;
+    if (!p || typeof p !== 'object') return '';
+    var a = Math.max(0, Math.min(100, +p.list || 0)), b = Math.max(0, Math.min(100, +p.thumb || 0)), c = Math.max(0, Math.min(100, +p.sort || 0));
+    if (a >= 100 && b >= 100 && c >= 100) return '';
+    var tip = '1년 치 필기 사진 — 사진 목록(학생 × 달) ' + a + '% · 미리보기 ' + b + '%(기다림 ' + (+p.wait || 0) + '장) · 종류 나누기 ' + c + '%(남음 ' + (+p.unsorted || 0) + '장)';
+    return '<span class="td-photoprog num" id="tdPhotoProg" title="' + esc(tip) + '"> · 필기 사진 목록 ' + a + '% · 미리보기 ' + b + '% · 분류 ' + c + '%</span>';
+  }
 
   /* 반 카드 오른쪽 위 「과제 10:35 기준 · 새로고침」 */
   function stampHtml() { return '<div class="td-appstamp" id="tdAppStamp" aria-live="polite"></div>'; }
@@ -500,13 +509,13 @@
     el.hidden = false;
     if (STORE.on) {
       var old = storeOldest();
-      el.innerHTML = '<span class="td-appstamp__t num">' + (old ? '과제 기록 ' + agoText(old) + ' 기준' : '과제 기록 받기 전') + '</span>' + lateHtml();
+      el.innerHTML = '<span class="td-appstamp__t num">' + (old ? '과제 기록 ' + agoText(old) + ' 기준' : '과제 기록 받기 전') + '</span>' + lateHtml() + photoHtml();
       return;
     }
     var t = appMeta.shown ? new Date(appMeta.shown) : null;
     el.innerHTML = (appMeta.busy ? '<span class="td-appstamp__t">과제 받는 중…</span>'
       : '<span class="td-appstamp__t num">' + (t ? '과제 ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') + ' 기준' : '과제') + '</span>') +
-      ' · <button type="button" class="td-appstamp__b" data-app-refresh' + (appMeta.busy ? ' disabled' : '') + '>새로고침</button>' + lateHtml();
+      ' · <button type="button" class="td-appstamp__b" data-app-refresh' + (appMeta.busy ? ' disabled' : '') + '>새로고침</button>' + lateHtml() + photoHtml();
   }
 
   /* 반 카드 위 「과제 기록 불러오는 중 3/11」 (처음 받는 학생이 있을 때만 · 10초가 넘으면 「조금 오래 걸리고 있습니다」) */

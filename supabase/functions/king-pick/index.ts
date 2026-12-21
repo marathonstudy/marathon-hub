@@ -424,20 +424,24 @@ async function sortOne(key: string, jpegB64: string): Promise<{ cls: string | nu
   const cost = (Number(body?.usage?.input_tokens) || 0) * PRICE_IN + (Number(body?.usage?.output_tokens) || 0) * PRICE_OUT;
   return { cls: sortOf(tool?.input), cost };
 }
+const SORT_PAR = 6;
 export async function runSort(key: string, started: number, budget = BUDGET_MS * 0.8): Promise<Any> {
   const out = { done: 0, fail: 0, cost: 0, left: 0 };
-  for (let round = 0; round < 20; round++) {
+  for (let round = 0; round < 40; round++) {
     if (Date.now() - started > budget) break;
     const due: Any[] = await rpc("deep_sort_due", { p_limit: 12 }).catch(() => []) || [];
     if (!Array.isArray(due) || !due.length) break;
     const save: Any[] = [];
-    for (const f of due) {
-      if (Date.now() - started > budget) { out.left++; continue; }
-      const bytes = f && f.path ? await thumbBytes(String(f.path)) : null;
-      if (!bytes) { out.fail++; continue; }
-      const r = await sortOne(key, b64(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer));
-      out.cost += r.cost;
-      if (r.cls) save.push({ id: f.id, cls: r.cls }); else out.fail++;
+    /* 20261222a — 밀린 사진(하루 20,000장까지)을 위해 SORT_PAR 장씩 함께(차례로 하면 10분에 30장쯤) · 하루 한도 · 순서(최근부터)는 SQL deep_sort_due 그대로 */
+    for (let i = 0; i < due.length; i += SORT_PAR) {
+      if (Date.now() - started > budget) { out.left += due.length - i; break; }
+      await Promise.all(due.slice(i, i + SORT_PAR).map(async (f: Any) => {
+        const bytes = f && f.path ? await thumbBytes(String(f.path)) : null;
+        if (!bytes) { out.fail++; return; }
+        const r = await sortOne(key, b64(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer));
+        out.cost += r.cost;
+        if (r.cls) save.push({ id: f.id, cls: r.cls }); else out.fail++;
+      }));
     }
     if (save.length) out.done += Number(await rpc("deep_sort_save", { p_rows: save }).catch(() => 0)) || 0;
   }
