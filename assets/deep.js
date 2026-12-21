@@ -1022,6 +1022,244 @@
       '<div class="peer">' + blk('과제 낸 날', M.total, pr.days, '일') + blk('최장 연속 제출', M.streak, pr.streak, '일') + '</div></div>';
   }
 
+  /* ---------- 스스로 쓴 기록 분석 (20261222b · 정밀 분석 6차) ----------
+     재료: 과제 기록(옛 기록 포함 · 코치룸에서 숨긴 글은 서버가 이미 뺌)의 sp(칭찬하고픈 점) · im(발전하고 싶은 점) · parts · 제출일
+     학생 메시지(msg)는 쓰지 않음 · 학생 · 학부모 링크 모두 같은 칸 */
+  var SELF_T = [['시간', '시간', /시간|빨리|빠르|속도|권장|소요/], ['어휘 · 표현 외우기', '어휘', /어휘|단어|뜻|외우|사자성어|고사성어|용어|표현/],
+                ['내용 이해 · 요약', '내용 이해', /이해|요약|흐름|주제|맥락|파악/], ['근거 · 감으로 풀기', '근거', /근거|느낌|감으로|찍|확신/],
+                ['집중 · 방심', '집중', /집중|방심|졸|대충|침착|당황/], ['고전 해석', '고전', /고전/], ['읽은 부분 또 읽기', '다시 읽기', /다시 ?읽|또 ?읽|번갈아|왔다 ?갔다|다시 ?찾/]];
+  /* 주제 → 분야(극복 판정에 오답 수도 봄) */
+  var SELF_LINK = { '고전 해석': ['고전시가', '고전소설'], '어휘 · 표현 외우기': ['어휘'] };
+  /* 분야 이름 · 관련어(「스스로 쓴 적 있나」) — 「방법」 · 「적극」 같은 말에 걸리지 않게 */
+  var SELF_A = { '인문예술': /인문|예술|철학/, '사회문화': /사회|문화/, '과학기술': /과학|기술/, '법학': /법학|법률|법 ?지문|법조|법적/, '경제': /경제/,
+                 '고전시가': /고전|시가/, '현대시가': /현대시|시어|화자/, '고전소설': /고전|소설/, '현대소설': /소설/, '현대산문': /산문|수필/, '수필': /수필|산문/,
+                 '극': /희곡|시나리오|극 ?지문/, '주제통합': /주제 ?통합|통합/ };
+  var SELF_RXK = { '인문예술': '인문', '사회문화': '사회', '법학': '사회', '경제': '사회', '현대시가': '현대시' };
+  var SELF_SOL = /(기|하자|해야지|해야겠다|하겠다|할 것)$/;
+  function selfQs(h) {
+    var AB = global.Ability, out = [];
+    var put = function (a, k, n) { out.push({ a: a, k: Math.max(0, Math.min(+k, +n)), n: +n }); };
+    var nm = function (a) { return a && (a.top === '독서' || a.top === '문학') && a.sub ? lab(a.sub) : ''; };
+    if (Array.isArray(h.parts) && h.parts.length) {
+      h.parts.forEach(function (p) {
+        if (!p || !(+p.n > 0) || p.k == null || p.k === '' || !isFinite(+p.k)) return;
+        if (/어휘/.test(String(p.c || ''))) put('어휘', p.k, p.n);
+        else put(nm(AB && AB.areaOfName ? AB.areaOfName(p.c) : null), p.k, p.n);
+      });
+    } else if (typeof h.correct === 'number' && typeof h.total === 'number' && h.total > 0) {
+      if (/어휘/.test(String(h.title || ''))) put('어휘', h.correct, h.total);
+      else put(nm(AB && AB.areaOf ? AB.areaOf(h.title) : null), h.correct, h.total);
+    }
+    return out;
+  }
+  function selfWrong(list, test) {
+    var w = 0, n = 0;
+    list.forEach(function (e) { e.qs.forEach(function (q) { if (test(q.a)) { n += q.n; w += q.n - q.k; } }); });
+    return { w: w, n: n };
+  }
+  /* 직접 적은 해법 — 그 주제 글에서 「~하기 · ~하자」로 끝나는 마디(원문 그대로) */
+  function selfQuotes(E, re) {
+    var seen = {}, out = [];
+    E.forEach(function (e) {
+      if (!e.im || !re.test(e.im)) return;
+      e.im.split(/[.!?\n,]+|\s+(?:그리고|다음엔|다음에는|다음에)\s+/).forEach(function (f) {
+        var t = f.replace(/[\s~^♡♥❤😊🙂🙏ㅠㅜ]+$/g, '').trim(), kk = t.replace(/\s/g, '');
+        if (t.length < 6 || t.length > 30 || !SELF_SOL.test(t) || cliche(t) || /열심히|최선|노력|잘하기|잘 하기/.test(t) || seen[kk]) return;
+        seen[kk] = 1; out.push({ t: t, m: e.m, i: out.length });
+      });
+    });
+    /* 가장 구체적인(긴) 마디 2개 · 쓴 순서대로 */
+    return out.sort(function (p, q) { return q.t.length - p.t.length || p.i - q.i; }).slice(0, 2).sort(function (p, q) { return p.i - q.i; }).map(function (x) { return { t: x.t, m: x.m }; });
+  }
+  function selfStats(data, M, T, solve, rec) {
+    var L = hwList(data, M.year, M.end);
+    if (!L.length) return null;
+    var tx = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); };
+    var E = L.map(function (x) { return { d: x.d, m: +x.d.slice(5, 7), sp: tx(x.h.sp), im: tx(x.h.im), qs: selfQs(x.h) }; });
+    var X = { n: E.length, writ: E.filter(function (e) { return e.sp || e.im; }).length, both: E.filter(function (e) { return e.sp && e.im; }).length,
+              imN: E.filter(function (e) { return e.im; }).length };
+    X.pct = Math.round(100 * X.both / X.n);
+    if (X.writ < 20) { X.lock = true; return X; }
+    /* 기간 — 첫 제출 달 ~ 마지막 제출 달 · 6개월 이상 4구간 · 3 ~ 5개월 2구간 · 그보다 짧으면 표 없음 */
+    var m0 = E[0].m, m1 = E[E.length - 1].m, span = m1 - m0 + 1, k = span >= 6 ? 4 : span >= 3 ? 2 : 1, P = [];
+    for (var i = 0; i < k; i++) {
+      var a = m0 + Math.round(i * span / k), b = m0 + Math.round((i + 1) * span / k) - 1;
+      P.push({ a: a, b: b, l: a === b ? a + '월' : a + '~' + b + '월' });
+    }
+    E.forEach(function (e) { var j = P.length - 1; while (j > 0 && e.m < P[j].a) j--; e.p = j; });
+    X.table = k >= 2; X.k = k;
+    X.P = P.map(function (p, j) { var ims = E.filter(function (e) { return e.p === j && e.im; }); return { l: p.l, a: p.a, b: p.b, n: ims.length, ims: ims }; });
+    X.rows = SELF_T.map(function (t) {
+      return { t: t[0], s: t[1], v: X.P.map(function (p) { var c = p.ims.filter(function (e) { return t[2].test(e.im); }).length; return { c: c, v: p.n ? Math.round(100 * c / p.n) : 0 }; }) };
+    }).filter(function (r) { return r.v.some(function (x) { return x.c > 0; }); });
+    /* 앞쪽 · 뒤쪽 절반(구간 기준) */
+    var H = k >= 2 ? P[k / 2].a : null;
+    var front = E.filter(function (e) { return H != null && e.m < H; }), back = H != null ? E.filter(function (e) { return e.m >= H; }) : E;
+    X.fl = H != null ? (P[0].a === H - 1 ? P[0].a + '월' : P[0].a + '~' + (H - 1) + '월') : '';
+    X.bl = H != null ? (H === m1 ? H + '월' : H + '~' + m1 + '월') : P[0].l;
+    X.ll = P[k - 1].a + '월 이후';
+    var lastP = X.P[k - 1], lastE = E.filter(function (e) { return e.p === k - 1; });
+    /* 극복한 약점 — 앞쪽 절반 3번 이상 · 마지막 구간 비중이 앞쪽의 1/3 이하 · 이어진 분야가 있으면 오답 수도 줄어야 */
+    X.over = [];
+    if (H != null && lastP.n >= 3) {
+      var fIm = front.filter(function (e) { return e.im; });
+      SELF_T.forEach(function (t) {
+        var fc = fIm.filter(function (e) { return t[2].test(e.im); }).length;
+        if (fc < 3) return;
+        var lc = lastP.ims.filter(function (e) { return t[2].test(e.im); }).length;
+        if (lc / lastP.n > fc / fIm.length / 3) return;
+        var ln = SELF_LINK[t[0]], sc = null;
+        if (ln) {
+          var tst = function (a) { return ln.indexOf(a) >= 0; }, f = selfWrong(front, tst), b = selfWrong(back, tst);
+          if (f.n && b.n) { if (b.w >= f.w) return; sc = { f: f, b: b, nm: ln[0] === '어휘' ? '어휘 테스트' : ln.join(' · ') }; }
+        }
+        X.over.push({ t: t[0], s: t[1], fc: fc, lc: lc, sc: sc });
+      });
+      /* 스스로 쓴 적 없지만 — 앞쪽 오답 5개 이상 → 뒤쪽 1/3 이하 · 1개 */
+      var allIm = E.filter(function (e) { return e.im; }).map(function (e) { return e.im; }).join('\n'), ar = {};
+      E.forEach(function (e) { e.qs.forEach(function (q) { if (q.a && q.a !== '어휘') ar[q.a] = 1; }); });
+      var cand = Object.keys(ar).filter(function (a) { return !(SELF_A[a] || new RegExp(a)).test(allIm); }).map(function (a) {
+        var tst = function (x) { return x === a; };
+        return { a: a, f: selfWrong(front, tst), b: selfWrong(back, tst) };
+      }).filter(function (c) { return c.f.w >= 5 && c.b.n > 0 && c.b.w <= c.f.w / 3; }).sort(function (p, q) { return (q.f.w - q.b.w) - (p.f.w - p.b.w); });
+      if (cand[0]) X.over.push({ t: cand[0].a, s: cand[0].a, area: true, sc: { f: cand[0].f, b: cand[0].b, nm: '' } });
+      X.over = X.over.slice(0, 4);
+    }
+    /* 마지막 구간 정답률(어휘 테스트 뺌) */
+    var kk = 0, nn = 0;
+    lastE.forEach(function (e) { e.qs.forEach(function (q) { if (q.a !== '어휘') { nn += q.n; kk += q.k; } }); });
+    X.acc = nn ? Math.round(100 * kk / nn) : null;
+    /* b. 가장 큰 남은 고민 — 마지막 구간 1위 주제(30% 이상) */
+    var top = X.rows.slice().sort(function (p, q) { return q.v[k - 1].c - p.v[k - 1].c; })[0];
+    if (top && lastP.n >= 5 && top.v[k - 1].c / lastP.n >= 0.3) {
+      X.worry = { t: top.t, s: top.s, v: Math.round(100 * top.v[k - 1].c / lastP.n), l: lastP.l };
+      X.worry.q = selfQuotes(E, SELF_T.filter(function (t) { return t[0] === top.t; })[0][2]);
+      if (top.s === '시간' && T) {
+        var tl = timeStats((solve || []).filter(function (x) { return +x.d.slice(5, 7) >= lastP.a; }), rec) || T;
+        X.worry.tm = tl.G.map(function (g) { return { g: g.g, avg: g.avg, rec: g.rec }; });
+      }
+    }
+    X.timeOk = !!T;
+    X.lit = rec && rec.lit ? rec.lit : 7;
+    /* c. 오답률 1위 분야(뒤쪽 절반 · 30문항 이상) · im 에 1년 동안 2번 이하면 「스스로 느끼지 못한 약점」 */
+    var cs = {};
+    back.forEach(function (e) { e.qs.forEach(function (q) { if (!q.a || q.a === '어휘') return; var c = cs[q.a] || (cs[q.a] = { w: 0, n: 0 }); c.n += q.n; c.w += q.n - q.k; }); });
+    var cc = Object.keys(cs).filter(function (a) { return cs[a].n >= 30 && cs[a].w > 0; })
+      .sort(function (p, q) { return cs[q].w / cs[q].n - cs[p].w / cs[p].n || cs[q].n - cs[p].n; })[0];
+    if (cc) {
+      var re = SELF_A[cc] || new RegExp(cc), said = E.filter(function (e) { return e.im && re.test(e.im); }).length;
+      X.blind = { a: cc, w: cs[cc].w, n: cs[cc].n, r: r1(100 * cs[cc].w / cs[cc].n), said: said, un: said <= 2, l: X.bl };
+    }
+    /* d. 형식적인 글 — 마지막 구간 같은 sp + im 조합(공백 · 마침표 무시) 1위 40% 이상 */
+    var lw = lastE.filter(function (e) { return e.sp || e.im; }), cnt = {};
+    lw.forEach(function (e) { var key = (e.sp + '|' + e.im).replace(/[\s.]/g, ''); (cnt[key] = cnt[key] || { n: 0, e: e }).n++; });
+    var tk = Object.keys(cnt).sort(function (p, q) { return cnt[q].n - cnt[p].n; })[0];
+    if (lw.length >= 5 && tk && cnt[tk].n > 1 && cnt[tk].n / lw.length >= 0.4) {
+      var len = function (list) { return list.length ? Math.round(list.reduce(function (s, e) { return s + (e.sp + e.im).replace(/\s/g, '').length; }, 0) / list.length) : null; };
+      X.form = { v: Math.round(100 * cnt[tk].n / lw.length), sp: cnt[tk].e.sp, im: cnt[tk].e.im, l: lastP.l, fl: P[0].l,
+                 a0: k >= 2 ? len(E.filter(function (e) { return e.p === 0 && (e.sp || e.im); })) : null, a1: len(lw) };
+    }
+    return X;
+  }
+  function selfSolW(X) {
+    var w = X.worry, q = w.q || [], qt = '';
+    if (q.length) {
+      var ms = q.map(function (x) { return x.m; }).filter(function (m, i, a) { return a.indexOf(m) === i; });
+      qt = ' ' + ms.map(function (m) { return m + '월'; }).join('과 ') + '에 직접 적은 ' + q.map(function (x) { return '「' + x.t + '」'; }).join(' ') + josa(q[q.length - 1].t, '이', '가') + ' 바로 이 학생에게 맞는 해법입니다.';
+    }
+    var S2 = {
+      '시간': '「시간 단축」 대신 숫자로 목표를 적습니다. 예) 「문학 ' + X.lit + '분 안 · 선지에서 지문으로 돌아가는 횟수 2번 이하」.' + qt + ' 첫 문단을 읽고 지문 장악 표시를 끝낸 뒤 문제로 넘어가는 순서를 매일 지킵니다.',
+      '어휘': '「외우기」 다짐 대신 모르는 어휘를 지문 위에 바로 적고, 그 주에 적은 어휘를 주말 어휘 테스트 전에 한 번 더 봅니다.' + qt,
+      '내용 이해': '문단마다 한 줄 요약과 역할을 적고, 마지막에 글 전체의 중심을 한 줄로 남깁니다.' + qt + ' 요약이 막힌 문단은 오답정리에 「어느 문단에서 흐름을 놓쳤는지」를 적습니다.',
+      '근거': '고른 선지마다 지문의 근거 문장에 표시합니다.' + qt + ' 근거를 찾지 못하고 고른 선지는 맞았어도 3단 오답정리로 남깁니다.',
+      '집중': '풀기 전에 타이머를 켜고, 마지막 문항까지 선지를 끝까지 읽은 뒤 고릅니다.' + qt + ' 실수한 문항은 오답정리에 「어느 순간 놓쳤는지」를 적습니다.',
+      '고전': '첫 몇 줄에서 대주제(풍류 · 한 · 기행 · 교훈)를 정하고, 모르는 옛말 · 한자어는 뜻을 지문 위에 바로 적습니다.' + qt,
+      '다시 읽기': '문단을 읽은 뒤 한 줄 요약을 남기고 다음 문단으로 넘어갑니다.' + qt + ' 선지에서 지문으로 돌아간 횟수를 세어 오답정리에 적습니다.'
+    };
+    return S2[w.s] || '';
+  }
+  function selfSolB(c) {
+    var B = RX[SELF_RXK[c.a] || c.a];
+    if (B && B.rx && B.rx[0]) {
+      var d = String(B.rx[0][1] || '').trim();
+      if (d && !/[.!?]$/.test(d)) d += '.';
+      return '틀린 ' + c.w + '문항을 다시 풉니다. ' + B.rx[0][0] + '. ' + d + ' 다음 4주 동안 ' + c.a + ' 지문은 문단마다 한 줄 요약을 남기고, 오답정리에 「어느 부분에서 놓쳤는지」를 적습니다.';
+    }
+    return '틀린 ' + c.w + '문항을 다시 풀고, 지문 장악에서 「원리 → 과정 → 결과」 순서로 화살표를 그립니다. 다음 4주 동안 ' + c.a + ' 지문은 문단마다 한 줄 요약을 남기고, 오답정리에 「어느 과정에서 놓쳤는지」를 적습니다.';
+  }
+  function selfHtml(X, M) {
+    if (!X) return '';
+    var h = '<section class="sec fx" data-z="self"><div class="w"><div class="lab">스스로 쓴 기록 분석</div>';
+    if (X.lock) return h + '<p class="empty">발전하고 싶은 점을 20번 이상 쓰면 이 분석이 열립니다 (지금 ' + X.writ + '번)</p></div></section>';
+    var dur = perDur(M), lead = dur + ' 직접 쓴 「발전하고 싶은 점」 ' + X.imN + '개';
+    var ov = X.over.map(function (o) { return o.area ? o.t : o.s; }), rem = [];
+    if (X.worry) rem.push(X.worry.s);
+    if (X.blind && rem.indexOf(X.blind.a) < 0) rem.push(X.blind.a);
+    var remS = rem.map(function (r, i) { return '「' + r + '」' + (i < rem.length - 1 ? josa(r, '과', '와') : ''); }).join(' ');
+    var h2 = ov.length && rem.length ? lead + ' 중 ' + ov.join(' · ') + josa(ov[ov.length - 1], '은', '는') + ' 숫자로도 극복했고, 남은 과제는 ' + remS + '입니다'
+      : ov.length ? lead + ' 중 ' + ov.join(' · ') + josa(ov[ov.length - 1], '은', '는') + ' 숫자로도 극복했습니다'
+      : rem.length ? lead + '에서 지금 남은 과제는 ' + remS + '입니다'
+      : lead + '를 주제별로 묶어 실제 정답 기록과 맞춰 봤습니다';
+    h += '<h2>' + esc(h2) + '</h2>';
+    h += '<p class="d">과제마다 직접 쓴 「칭찬하고픈 점」과 「발전하고 싶은 점」 ' + X.both + '쌍을 주제별로 묶고, 같은 기간의 실제 정답 기록과 맞춰 봤습니다. 스스로 쓴 고민이 실제로 해결됐는지, 쓰지 않았지만 숫자에는 드러난 약점이 있는지 함께 봅니다.</p>';
+    /* 왼쪽 — 주제별 비중 표 · 극복한 약점 */
+    h += '<div class="grid2"><div><div class="box"><h4>「발전하고 싶은 점」 주제별 비중 <span class="note" style="font-weight:600">· 그 기간에 쓴 글 중 몇 %</span></h4>';
+    if (!X.table) h += '<p class="note" style="margin:0">글이 쌓이면 기간별 비교가 열립니다.</p>';
+    else if (!X.rows.length) h += '<p class="note" style="margin:0">아직 주제로 묶이는 글이 없습니다.</p>';
+    else {
+      h += '<table class="tht"><thead><tr><th></th>' + X.P.map(function (p) { return '<th>' + p.l + '<small>' + p.n + '개</small></th>'; }).join('') + '</tr></thead><tbody>' +
+        X.rows.map(function (r) {
+          return '<tr><th>' + esc(r.t) + '</th>' + r.v.map(function (v) {
+            var c = Math.min(100, Math.round(v.v * 1.15));
+            return '<td style="background:var(--soft);background:color-mix(in srgb,var(--pu) ' + c + '%,var(--bg));color:' + (c >= 50 ? '#fff' : 'var(--ink)') + '">' + v.v + '%</td>';
+          }).join('') + '</tr>';
+        }).join('') + '</tbody></table><p class="note" style="margin:8px 0 0">한 글에 주제가 둘이면 둘 다 셉니다.</p>';
+    }
+    h += '</div>';
+    if (X.over.length) {
+      h += '<div class="box"><h4>극복한 약점 · 쓴 고민과 실제 정답 기록이 함께 좋아진 것</h4><div class="hbs">' + X.over.map(function (o) {
+        var nm = o.area ? o.t : o.sc && o.sc.nm === '어휘 테스트' ? '어휘' : o.t, a, b;
+        var sc = o.sc ? (o.sc.nm ? o.sc.nm + ' ' : '') + '오답 ' + X.fl + ' ' + o.sc.f.w + '개(' + o.sc.f.n + '문항) → ' + X.bl + ' ' + o.sc.b.w + '개(' + o.sc.b.n + '문항)' : '';
+        if (o.area) { a = '스스로 쓴 적은 없지만'; b = sc; }
+        else if (o.sc) { a = '고민으로 쓴 횟수 ' + X.fl + ' ' + o.fc + '번 → ' + X.ll + ' ' + o.lc + '번'; b = sc; }
+        else { a = X.fl + ' ' + o.fc + '번 쓴 고민'; b = o.lc ? X.ll + ' ' + o.lc + '번으로 줄어듦' : X.ll + ' 한 번도 쓰지 않음'; }
+        return '<div class="ov"><b>' + esc(nm) + '</b><span>' + esc(a) + '</span><span>' + esc(b) + '</span></div>';
+      }).join('') + '</div></div>';
+    }
+    h += '</div><div>';
+    /* 오른쪽 — 큰 숫자 */
+    h += '<div class="fact"><b class="num">' + X.both + ' / ' + X.n + '</b><span>과제 ' + X.n + '개 중 ' + X.both + '개에 칭찬과 보완을 모두 적었습니다. ' +
+      (X.pct >= 90 ? esc(perOf(M)) + ' 내내 스스로 점검하는 습관이 가장 큰 강점입니다.' : '둘 다 적은 과제는 ' + X.pct + '%입니다.') + '</span></div>';
+    if (X.worry) {
+      var w = X.worry, goal = w.s === '시간' ? '속도' : w.t;
+      h += '<div class="fact r"><b class="num">「' + esc(w.s) + '」 ' + w.v + '%</b><span>' + w.l + '에 쓴 「발전하고 싶은 점」의 ' + (w.v >= 50 ? '절반 이상이' : w.v + '%가') + ' ' + esc(w.t) + ' 이야기입니다. ' +
+        (X.acc != null && X.acc >= 95 ? '같은 기간 정답률은 ' + X.acc + '%이니, 지금 남은 과제는 정확도가 아니라 ' + esc(goal) + '입니다.' : X.acc != null ? '같은 기간 정답률은 ' + X.acc + '%입니다.' : '') +
+        (w.tm && w.tm.length ? ' 실제 풀이 시간은 ' + w.tm.map(function (g) { return g.g + ' 평균 ' + r1(g.avg / 60) + '분(권장 ' + g.rec + '분)'; }).join(' · ') + '입니다.' : '') + '</span></div>';
+    }
+    if (X.blind) {
+      var c = X.blind, said = ['한 번도 없습니다', '한 번뿐입니다', '두 번뿐입니다'][c.said] || c.said + '번입니다';
+      h += '<div class="fact r"><b class="num">' + esc(c.a) + ' ' + c.r + '%</b><span>' + c.l + ' 오답률이 가장 높은 분야입니다(' + c.n + '문항 중 ' + c.w + '개). ' +
+        (c.un ? '그런데 ' + esc(dur) + ' ' + esc(c.a) + josa(c.a, '을', '를') + ' 고민으로 쓴 적은 ' + said + '. 스스로 느끼지 못한 약점입니다.' : '「발전하고 싶은 점」에도 ' + c.said + '번 썼습니다.') + '</span></div>';
+    }
+    if (X.form) {
+      var f = X.form, line = f.sp && f.im ? f.sp + ' / ' + f.im : f.sp || f.im;
+      if (line.length > 40) line = line.slice(0, 40) + '…';
+      h += '<div class="fact"><b class="num">' + f.v + '%</b><span>' + f.l + ' 글의 ' + (f.v >= 50 ? '절반 이상이' : f.v + '%가') + ' 「' + esc(line) + '」 한 줄입니다. ' +
+        (f.a0 != null && f.a0 !== f.a1 ? '글 길이도 ' + f.fl + ' 평균 ' + f.a0 + '자 → ' + f.a1 + '자로 ' + (f.a1 < f.a0 ? '줄었습니다' : '늘었습니다') + '. ' : '') +
+        (X.acc != null && X.acc >= 95 ? '다 맞힌 날에도 적을 거리를 바꿀 때입니다.' : '같은 문장 대신 그날 고민한 지점을 적을 때입니다.') + '</span></div>';
+    }
+    h += '</div></div>';
+    /* 해결책 — b · c · d 순서 · 없는 것은 빼고 꾸준함 유지 문구로 채움 */
+    var sol = [];
+    if (X.worry) sol.push([X.worry.s, selfSolW(X)]);
+    if (X.blind) sol.push([X.blind.a, selfSolB(X.blind)]);
+    if (X.form) sol.push(['스스로 점검', '다 맞힌 날에는 「가장 오래 고민한 선지와 그 근거」를 적습니다. 정답 여부가 아니라 고민한 지점을 남겨야 다음 약점이 보입니다.']);
+    if (sol.length < 3) sol.push(['스스로 점검 유지', (X.pct >= 90 ? '지금처럼 과제마다 칭찬하고픈 점과 발전하고 싶은 점을 모두 적습니다.' : '칭찬하고픈 점과 발전하고 싶은 점을 과제마다 빠짐없이 적습니다. 지금은 둘 다 적은 과제가 ' + X.pct + '%입니다.') +
+      ' 발전하고 싶은 점에는 다음 과제에서 바로 해 볼 행동 하나를 함께 적습니다.']);
+    h += '<div class="box"><h4>분석에서 나온 해결책</h4><div class="sol">' + sol.map(function (s, i) { return '<div><b>' + (i + 1) + ' · ' + esc(s[0]) + '</b><p>' + esc(s[1]) + '</p></div>'; }).join('') + '</div></div>';
+    if (!X.timeOk) h += '<p class="note" style="margin:10px 0 0">풀이 시간 기록은 앱 저장 방식이 일정하지 않아, 「시간」 고민은 실제 풀이 시간과 아직 대조하지 못했습니다.</p>';
+    return h + '</div></section>';
+  }
   function secsHtml(M, name) {
     var who = (name ? name + ' ' : '') + '학습자님', h = '';
     /* 어휘 */
@@ -1701,6 +1939,7 @@
     S.D.time = timeStats(S.D.solve, S.rec);
     S.D.hour = hourStats(data, M);
     S.D.care = careStats(data, M);
+    try { S.D.self = selfStats(data, M, S.D.time, S.D.solve, S.rec); } catch (e) { S.D.self = null; }   /* 20261222b — 스스로 쓴 기록 분석(못 그려도 다른 칸은 그대로) */
     /* 오답정리 · 필기 점수 위치(같은 해 · 5번 이상 받은 학생 · 나 빼고) */
     var cpr = {};
     if (peer && S.D.care.wa && Array.isArray(peer.wa) && peer.wa.length >= 19) cpr.wa = rank(S.D.care.wa.v, peer.wa.map(Number));
@@ -1733,7 +1972,7 @@
     if (phFail) { $('dpGal').innerHTML = ''; if (!$('dpMoments').querySelector('.bq')) $('dpMoments').innerHTML = LATER('필기 사진'); }
     if (prFail) $('dpPeer').innerHTML = LATER('전체 속 위치');
     if (!M.base && !M.total) { var cb = $('dpCalBox'); if (cb) cb.remove(); }
-    $('dpSecs').innerHTML = secsHtml(M, name) + timeHtml(S.D.time) + hourHtml(S.D.hour, M) + careHtml(S.D.care, cpr);
+    $('dpSecs').innerHTML = secsHtml(M, name) + timeHtml(S.D.time) + hourHtml(S.D.hour, M) + careHtml(S.D.care, cpr) + selfHtml(S.D.self, M);
     $('dpRx').innerHTML = rxHtml(M, name) || (M.monthsN < 2 && M.total ? '<div class="w"><p class="empty">약점 보강 솔루션은 두 달 이상 기록이 쌓이면 보여 드려요.</p></div>' : '');
     S.root.querySelectorAll('[data-dp-ph]').forEach(function (b) { want(+b.getAttribute('data-dp-ph')); });
     drawAll();
@@ -1824,5 +2063,5 @@
   global.Deep = { compute: compute, rank: rank, headline: headline, target: target, weeks: weeks, open: open, close: close, isOpen: isOpen, link: link, BAN: BAN, RX: RX,
                   qaCards: qaCards, diaryList: diaryList, pairs: pairs, topWords: topWords, pickScenes: pickScenes, greet: greet, cliche: cliche, keyOf: keyOf, LOCK_NOTE: LOCK_NOTE,
                   perOf: perOf, monOf: monOf, isoWeek: isoWeek, weekMon: weekMon, weekLabel: weekLabel, solveList: solveList, timeStats: timeStats, hourStats: hourStats, careStats: careStats, topPct: topPct,
-                  diaryDays: diaryDays, bestDays: bestDays, bestQa: bestQa, bestPhotos: bestPhotos, tagsOf: tagsOf, newsCtx: newsCtx, newsOf: newsOf, candidates: candidates, discover: discover, rxFix: rxFix, rxPicks: rxPicks, rxTitle: rxTitle };
+                  diaryDays: diaryDays, bestDays: bestDays, bestQa: bestQa, bestPhotos: bestPhotos, tagsOf: tagsOf, newsCtx: newsCtx, newsOf: newsOf, candidates: candidates, discover: discover, rxFix: rxFix, rxPicks: rxPicks, rxTitle: rxTitle, selfStats: selfStats, selfHtml: selfHtml };
 })(typeof window !== 'undefined' ? window : globalThis);

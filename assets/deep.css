@@ -381,6 +381,12 @@ html.dp-lock,html.dp-lock body{overflow:hidden!important}
 .dp .box{border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin:0 0 14px}
 .dp .box h4{margin:0 0 10px;font-size:15px}
 .dp .hbs{display:grid;gap:12px}
+/* 20261222b — 스스로 쓴 기록 분석(시안 v3 그대로) */
+.dp .tht{width:100%;border-collapse:separate;border-spacing:3px;font-size:13px}.dp .tht th{text-align:left;font-weight:700;color:var(--mute);font-size:12px;padding:2px 4px;white-space:nowrap}.dp .tht thead th{text-align:center}.dp .tht thead small{display:block;font-weight:600;font-size:11px}.dp .tht td{text-align:center;font-weight:800;border-radius:6px;padding:7px 2px;font-variant-numeric:tabular-nums}
+.dp .ov{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:2px 12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}.dp .ov:last-child{border:0}.dp .ov b{grid-row:span 2}.dp .ov span:last-child{color:var(--pu);font-weight:700}
+.dp .sol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.dp .sol b{color:var(--pu);font-size:15px}.dp .sol p{margin:6px 0 0;font-size:14px;line-height:1.6}
+@media (max-width:720px){.dp .sol{grid-template-columns:minmax(0,1fr)}.dp .ov{grid-template-columns:minmax(0,1fr)}.dp .ov b{grid-row:auto}}
+@media (max-width:420px){.dp .tht th{white-space:normal;word-break:keep-all}}
 .dp .hb{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3.8em;align-items:center;gap:6px 10px;font-size:14px}
 @media(max-width:600px){.dp .hb{grid-template-columns:7.5em minmax(0,1fr) 3.4em;font-size:13px}}
 .dp .hb small{grid-column:2/4;margin-top:-4px;font-size:12px;color:var(--mute)}
