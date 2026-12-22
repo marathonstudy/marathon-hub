@@ -383,7 +383,7 @@
   function hwSum(w, pending, opt) {
     var rl = (opt && opt.rateLabel) || '정답률';
     return w.allNew ? '<span class="aw-sum aw-sum--new">신입생</span>'
-      : pending && !w.hwDays ? '<span class="aw-sum aw-sum--wait">아직 과제 시작 전</span>'
+      : pending && !w.hwDays ? '<span class="aw-sum aw-sum--wait">' + (global.SyncPend && SyncPend.weekWait(w.days) ? SyncPend.WEEK : '아직 과제 시작 전') + '</span>'     /* 20261222i — 칸이 모두 집계 중 · 오늘이면 */
       : '<span class="aw-sum aw-sum--' + tone(w.hwDone, w.hwDays) + ' num">' + w.hwDone + '/' + w.hwDays + '일 제출' + (w.rate != null ? '<small>' + esc(rl) + ' ' + w.rate + '%</small>' : '') +
         (w.wa != null || w.tc != null ? '<small class="aw-sum__sc">' + [w.wa != null ? '오답정리 평균 ' + w.wa + '점' : '', w.tc != null ? '지문 장악 평균 ' + w.tc + '점' : ''].filter(Boolean).join(' · ') + '</small>' : '') + '</span>';
   }

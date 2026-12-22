@@ -328,8 +328,14 @@
     /* 20261206d — 카드 목록 한 곳(NoteStats.hwList) · 날짜 내림차순(오늘이 맨 위) · 같은 과제 한 장 · 겸반은 반 꼬리표 · 오늘 마감 전 한 장 · 개수 = 카드 수 */
     var list = NS && NS.hwItems ? NS.hwList(data, ym, today)          /* 20261207a — 숙제 한 건씩(NoteStats.hwItems) 한 곳 */
       : its.slice().sort(function (a, b) { return dayOf(b, data).localeCompare(dayOf(a, data)) || String(b.submittedAt).localeCompare(String(a.submittedAt)); }).map(function (h) { return { h: h, date: dayOf(h, data) }; });
-    if (list.length) html += '<section class="card hwm-list"><h2 class="card-title">📝 ' + esc(mon) + ' 숙제 <span class="card-note">최신순 · ' + list.length + '개</span></h2>' +
-      list.map(function (x, i) { return x.pend ? pendHtml(x) : itemHtml(x.h, data, { fold: true, open: i === 0, date: x.date, cls: x.cls }); }).join('') + '</section>';
+    /* 20261222i — 집계 중인 날(지난 평일 · 마지막으로 받은 날 뒤)은 「MM/DD · 집계 중」 줄 · 날짜 자리에 끼움 · 개수(카드 수)에는 안 셈 */
+    var waits = global.SyncPend && SyncPend.monthWait ? SyncPend.monthWait(data, ym, today) : [];
+    if (list.length || waits.length) {
+      var rows = list.map(function (x, i) { return { d: x.date, h: x.pend ? pendHtml(x) : itemHtml(x.h, data, { fold: true, open: i === 0, date: x.date, cls: x.cls }) }; });
+      waits.forEach(function (d) { var k = 0; while (k < rows.length && rows[k].d > d) k++; rows.splice(k, 0, { d: d, h: SyncPend.waitRowHtml(d) }); });
+      html += '<section class="card hwm-list"><h2 class="card-title">📝 ' + esc(mon) + ' 숙제 <span class="card-note">최신순 · ' + list.length + '개</span></h2>' +
+        rows.map(function (r) { return r.h; }).join('') + '</section>';
+    }
     return html;
   }
 

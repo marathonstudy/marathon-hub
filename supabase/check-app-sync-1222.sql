@@ -43,4 +43,8 @@ union all select 12, '⑧ 앱 지금 반인데 코치룸 반으로는 지금 반
 union all select 13, '⑧ └ 그중 결산 전용(7일 간격이던 학생)', (select count(*) from dz where not hubcur and ye and (fetched_at is null or fetched_at <= now() - interval '24 hours'))::text
 union all select 14, '⑧ └ 그중 최종본 멈춤(freeze)', (select count(*) from dz where not hubcur and fz and (fetched_at is null or fetched_at <= now() - interval '24 hours'))::text
 union all select 15, '⑧ 다음 차례 표시 없음(NULL) 학생 — 193 뒤에는 곧 받음', (select count(*) from public.app_records r join public.students s on s.id = r.student_id where not s.archived and r.next_try is null)::text
+union all select 16, '194 · 중간에 죽은 회차 — 6시간(시작 표시 cron_start 수 − 그 뒤 끝 기록 cron 수)', coalesce((select (count(*) filter (where kind = 'cron_start') - count(*) filter (where kind = 'cron' and at >= (select min(x.at) from runs x where x.kind = 'cron_start' and x.at > now() - interval '6 hours')))::text from runs where at > now() - interval '6 hours'), '-')
+union all select 17, '194 · 뽑혔는데 2번 넘게 못 끝낸 학생(sync_try ≥ 2)', (select count(*) from public.app_records r where coalesce((to_jsonb(r) ->> 'sync_try')::int, 0) >= 2)::text
+union all select 18, '194 · 저장본 1MB 넘는 학생(압축 크기)', (select count(*) from public.app_records r where pg_column_size(r.data) > 1048576)::text
+union all select 19, '194 · 지금 반 · 온라인 진행 중인데 6시간 넘게 못 받은 학생', (select count(*) from public._app_sync_cand(now()) x where x.cur and (x.fetched_at is null or x.fetched_at < now() - interval '6 hours'))::text
 order by no;

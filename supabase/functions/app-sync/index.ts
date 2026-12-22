@@ -39,6 +39,7 @@
 const ALLOWED_ORIGINS = ["https://marathonstudy.github.io"];
 const APP_API = "https://marathonstudy.com/api/share/report/";
 const AT_ONCE = 3, PAUSE_MS = 300, BUDGET_MS = 110000;
+const SAVE_KB = 900, CUT_DAYS = 125;      /* 20261222i · 194 — 저장 한 번에 보내는 양 · 저장본을 자르는 날(오늘 - 125일) */
 
 function corsHeaders(origin: string | null): Record<string, string> {
   const ok = !!origin && (ALLOWED_ORIGINS.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
@@ -536,7 +537,7 @@ export function mergeSubs(old: Any, fresh: Any): Any[] {
 export async function runList(list: Any[], started = Date.now(), opt: { days?: number } = {}) {
   const out = { saved: 0, failed: 0, left: 0, reasons: {} as Record<string, number>, user: 0, fallback: 0, filled: 0, userWhy: {} as Record<string, number>,
                 parts: { tried: 0, got: 0, share: 0, user: 0 }, onlineWeeks: 0, photo: photoStat(), photoAdded: 0,
-                win: 0, full: 0, winDays: num(opt.days), noPrev: 0 };   /* 20261222h — 최근 것만 받아 합친 학생 · 처음이라 수강 시작일부터 받은 학생 · 창(일) */
+                win: 0, full: 0, winDays: num(opt.days), noPrev: 0, saveErr: 0, solo: 0 };   /* 20261222h — 최근 것만 받아 합친 학생 · 처음이라 수강 시작일부터 받은 학생 · 창(일) */
   /* 20261209f — 앱 학생번호는 있는데 공유 토큰이 비어 있는 학생 · 그 학생 앱 반 번호(받은 기록의 classes) — 코치룸 [새로고침]이 그 반 명단에서 토큰을 채움(fillMissingShare)
      숨김 칸(펼치기 · 기록 · 응답에 안 나감 · 앱 번호만) */
   Object.defineProperty(out, "noShare", { value: [] as Any[], enumerable: false });
@@ -569,7 +570,29 @@ export async function runList(list: Any[], started = Date.now(), opt: { days?: n
       if (r.ok) out.saved++;
       else { out.failed++; out.reasons[r.reason] = (out.reasons[r.reason] || 0) + 1; console.error("app-sync fail", r.reason); }
     });
-    await rpc("app_sync_save", { p_results: results.map(({ subs: _s, days: _d, fill: _f, photos: _p, ...x }: Any) => x) });
+    /* 20261222i · 194 — 한 번에 보내는 양을 SAVE_KB 안으로(큰 학생은 혼자) · 한 묶음이 실패해도 다른 묶음은 저장 */
+    const rows = results.map(({ subs: _s, days: _d, fill: _f, photos: _p, ...x }: Any) => x);
+    let chunk: Any[] = [], len = 0;
+    const flush = async () => {
+      if (!chunk.length) return;
+      const c = chunk; chunk = []; len = 0;
+      try { await rpc("app_sync_save", { p_results: c }); return; } catch (e) { console.error("app-sync save", short(e)); }
+      /* 묶음 저장이 실패하면(시간 · 크기 초과) 한 명씩 · 그래도 안 되면 그 학생만 「save_err」 실패로(5분 뒤부터 다시 · 다른 학생은 저장) */
+      for (const x of c) {
+        try { await rpc("app_sync_save", { p_results: [x] }); }
+        catch (e) {
+          out.saveErr++; if (x.ok) { out.saved--; out.failed++; out.reasons.save_err = (out.reasons.save_err || 0) + 1; }
+          await rpc("app_sync_save", { p_results: [{ id: x.id, ok: false, reason: "save_err" }] }).catch(() => 0);
+          console.error("app-sync save1", short(e));
+        }
+      }
+    };
+    for (const x of rows) {
+      const l = JSON.stringify(x).length;
+      if (chunk.length && len + l > SAVE_KB * 1024) await flush();
+      chunk.push(x); len += l;
+    }
+    await flush();
     /* 20261220a — 사진은 받을 때마다 기간 제한 없이 sub_files 에 더함(같은 주소면 건너뜀 · 지우지 않음) · 186 전이면 함수가 없어 조용히 넘어감 */
     const photoRows = results.filter((x: Any) => x.ok && Array.isArray(x.photos) && x.photos.length).map((x: Any) => ({ id: x.id, photos: x.photos }));
     if (photoRows.length) out.photoAdded += Number(await rpc("sub_files_add", { p_rows: photoRows }).catch(() => 0)) || 0;
@@ -595,19 +618,31 @@ export async function runList(list: Any[], started = Date.now(), opt: { days?: n
     catch (e) { console.error("app-sync has", short(e)); }
   }
   const winFrom = num(opt.days) > 0 ? addDaysIso(kstToday(), -(num(opt.days) - 1)) : "";
-  const winList = userList.filter((x: Any) => has.has(String(x.id)));
+  /* 20261222i · 194 — 저장본 중 CUT_DAYS(125일 · 화면 가벼운 기록 120일 + 여유) 앞 과제는 주고받지 않고 DB 안에서 붙임(_app_hist_splice) */
+  const today0 = kstToday(), cut = winFrom && winFrom < addDaysIso(today0, -CUT_DAYS) ? winFrom : addDaysIso(today0, -CUT_DAYS);
+  const retry = (x: Any) => num(x?.try) > 0;                          /* 뽑혔는데 끝내지 못한 적이 있는 학생 — 한 명씩 따로 · 맨 뒤 */
+  const winAll = userList.filter((x: Any) => has.has(String(x.id)));
+  const winList = winAll.filter((x: Any) => !retry(x));
   /* 20261113a — 한 번에 USER_AT_ONCE 명(10) · 수강 시작일이 비슷한 학생끼리 묶어 기간을 짧게 · timeout 이 나면 다음 묶음은 반으로(1명까지) */
-  const fullList = userList.filter((x: Any) => !has.has(String(x.id))).sort((a: Any, b: Any) => String(b.start || "").localeCompare(String(a.start || "")));
-  const groups: [Any[], boolean][] = [[winList, true], [fullList, false]];
+  const fullAll = userList.filter((x: Any) => !has.has(String(x.id))).sort((a: Any, b: Any) => String(b.start || "").localeCompare(String(a.start || "")));
+  const fullList = fullAll.filter((x: Any) => !retry(x));
+  const groups: [Any[], boolean, boolean][] = [[winList, true, false], [fullList, false, false],
+    [winAll.filter(retry), true, true], [fullAll.filter(retry), false, true]];
+  out.solo = groups[2][0].length + groups[3][0].length;
   let size = USER_AT_ONCE;
-  for (const [grp, win] of groups) for (let i = 0; i < grp.length;) {
-    if (Date.now() - started > BUDGET_MS) { out.left += grp.length - i; if (win) out.left += fullList.length; break; }
-    const part = grp.slice(i, i + size);
+  for (let gi = 0; gi < groups.length; gi++) for (let i = 0, grp = groups[gi][0], win = groups[gi][1], solo = groups[gi][2]; i < grp.length;) {
+    if (Date.now() - started > BUDGET_MS) { for (let k = gi; k < groups.length; k++) out.left += (k === gi ? grp.length - i : groups[k][0].length); gi = groups.length; break; }
+    const part = grp.slice(i, i + (solo ? 1 : size));
     i += part.length;
     /* 합칠 저장본 — 못 읽으면 이번 묶음은 건너뜀(다음 차례 · 저장본을 새 범위만으로 덮지 않게) */
     const prev = new Map<string, Any>();
     if (win) {
-      try { const p: Any = await rpc("app_sync_prev", { p_ids: part.map((x: Any) => x.id) }); (Array.isArray(p) ? p : []).forEach((y: Any) => { if (y && y.id && y.data) prev.set(String(y.id), y); }); }
+      try {
+        let p: Any;
+        try { p = await rpc("app_sync_prev_cut", { p_ids: part.map((x: Any) => x.id), p_cut: cut }); }
+        catch (_e) { p = await rpc("app_sync_prev", { p_ids: part.map((x: Any) => x.id) }); }      /* 194 전 — 예전처럼 통째로 */
+        (Array.isArray(p) ? p : []).forEach((y: Any) => { if (y && y.id && y.data) prev.set(String(y.id), y); });
+      }
       catch (e) { console.error("app-sync prev", short(e)); out.left += part.length; continue; }
     }
     const f0 = fromOf(part), from = win && winFrom > f0 ? winFrom : f0;
@@ -620,6 +655,7 @@ export async function runList(list: Any[], started = Date.now(), opt: { days?: n
       if (win && !pv) { out.noPrev++; out.left++; continue; }
       if (recs && recs.length) {
         const raw = mergeClasses(recs), got1 = pick(raw), data = pv ? mergeRecent(pv.data, got1, from) : got1;
+        if (pv && typeof pv.cut === "string" && pv.cut) { data._cut = pv.cut; delete data.histN; }   /* 194 — 자른 날 앞 과제는 저장 때 DB 가 붙임 */
         if (pv) out.win++; else out.full++;
         if (!shareTok(x.share)) { const cs = shareClassIds(data); if (cs.length) (out as Any).noShare.push({ uid: num(x.uid), cls: cs }); }
         const r: Any = { id: x.id, ok: true, src: "user", data, subs: pv ? mergeSubs(pv.subs, subsOf(raw)) : subsOf(raw), photos: photosOfRecs(recs, out.photo), fill: !!x.fill, days: daysOf(data) };
@@ -638,7 +674,7 @@ export async function runList(list: Any[], started = Date.now(), opt: { days?: n
       } else results.push({ id: x.id, ok: false, reason: "user_" + why, user_fail: why });
     }
     await save(results);
-    if (i < grp.length || (win && fullList.length)) await sleep(USER_PAUSE_MS);
+    if (i < grp.length || gi < groups.length - 1) await sleep(USER_PAUSE_MS);
   }
   for (let i = 0; i < shareList.length; i += AT_ONCE) {
     if (Date.now() - started > BUDGET_MS) { out.left += shareList.length - i; break; }
@@ -1550,7 +1586,11 @@ async function handle(req: Request, cors: Record<string, string>) {
     /* 기록 받기 — 오래 안 받은 학생부터(193) · 저장본이 있으면 최근 14일만(밤 1 ~ 6시는 60일) 받아 합침 */
     const due: Any = await rpc("app_sync_due", { p_now: now, p_limit: 120 });
     const list: Any[] = due?.students || [];
-    const r = await runList(list, started, { days: due?.night ? NIGHT_DAYS : RECENT_DAYS });
+    /* 20261222i — 회차 시작 표시(끝 기록 cron 이 없으면 중간에 죽은 회차 · check-app-sync-1222.sql) · 오류가 나도 끝 기록을 남김 */
+    await logRun("cron_start", { due: list.length, retry: list.filter((x: Any) => num(x?.try) > 0).length });
+    let r: Any;
+    try { r = await runList(list, started, { days: due?.night ? NIGHT_DAYS : RECENT_DAYS }); }
+    catch (e) { r = { err: "run: " + short(e), saved: 0, win: 0, full: 0 }; console.error("app-sync run", short(e)); }
     await flushCalls();
     const kb = kbOf(), n = (r as Any).win + (r as Any).full;
     await logRun("cron", { night: !!due?.night, due: list.length, ...r, kb, kbPer: n ? Math.round(kb * 10 / n) / 10 : 0, ms: Date.now() - started });

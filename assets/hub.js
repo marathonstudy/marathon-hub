@@ -969,9 +969,10 @@
     var rate = w && global.NoteStats ? NoteStats.rateIn(d, parts[0][0], parts[parts.length - 1][1]) : null;
     var name = OCW.off === 0 ? '이번 주' : OCW.off === 1 ? '지난주' : OCW.off + '주 전';
     /* 20261217e (팀 피드백) — 요약 줄은 「이번 주 n일 중 n일 제출」 하나(영상 · 정답률은 분석 · 달력 탭에 · 숫자 계산 그대로 hwDays · hwDone) */
-    var sum = !w ? '' : !w.hwDays ? (OCW.off ? '이 주는 과제가 없었어요' : '아직 과제 시작 전') :
-      esc(name) + ' <b>' + w.hwDays + '일</b> 중 <b>' + w.hwDone + '일</b> 제출';
     var days = OnlineRun.weekDays(run, mon);
+    /* 20261222i — 칸이 모두 집계 중 · 오늘이면 「아직 과제 시작 전」 대신 「기록 집계 중」(SyncPend.weekWait) */
+    var sum = !w ? '' : !w.hwDays ? (OCW.off ? '이 주는 과제가 없었어요' : global.SyncPend && SyncPend.weekWait(days) ? SyncPend.WEEK : '아직 과제 시작 전') :
+      esc(name) + ' <b>' + w.hwDays + '일</b> 중 <b>' + w.hwDone + '일</b> 제출';
     if (OCW.open && !days.some(function (x) { return x.date === OCW.open; })) OCW.open = '';
     var box = OCW.open && global.HwCard ? HwCard.dayHtml(AppWeek.normalize ? AppWeek.normalize(d) : d, OCW.open) : '';
     return OnlineRun.weekHtml({ title: name + ' (' + Lesson.md(mon, false) + '~' + Lesson.md(plusDays(mon, 4), false) + ')', days: days, today: t,   /* 평일만 월 ~ 금 (20261217e) */

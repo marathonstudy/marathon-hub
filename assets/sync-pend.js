@@ -107,5 +107,22 @@
     return '<span class="' + esc(cls || '') + ' sync-wait" title="' + esc(label || TIP) + '" aria-label="' + esc(label || TIP) + '">' + MARK + '</span>';
   }
 
-  global.SyncPend = { MARK: MARK, TIP: TIP, dayOf: dayOf, isPend: isPend, of: of, days: days, mark: mark, agoText: agoText, agoHtml: agoHtml, cellHtml: cellHtml, todayWait: todayWait, todaySub: todaySub };
+  /* 20261222i — 이번 주 칸이 모두 「집계 중」 · 「오늘」뿐이면(지난 평일 집계 중이 하나라도 · 또는 오늘 칸 작은 집계 중) 요약 「기록 집계 중」
+     list: 칸 [{ hw | kind, tw }] — 앞으로 올 날 · 과제 없는 날 · 주말 · 신입생 칸은 보지 않음 */
+  var WEEK = '기록 집계 중', SKIP = { future: 1, off: 1, weekend: 1, 'new': 1, rest: 1 };
+  function weekWait(list) {
+    var xs = (list || []).filter(function (x) { var k = x && (x.hw || x.kind); return k && !SKIP[k]; });
+    if (!xs.length) return false;
+    var all = xs.every(function (x) { var k = x.hw || x.kind; return k === 'wait' || k === 'today'; });
+    return all && xs.some(function (x) { var k = x.hw || x.kind; return k === 'wait' || (k === 'today' && !!x.tw); });
+  }
+  /* 「n월 숙제」 목록 — 그 달의 집계 중인 날(지난 평일 · 받은 날 뒤) · 「MM/DD · 집계 중」 줄 */
+  function monthWait(data, ym, today) {
+    if (!data || !data.syncAt) return [];
+    return days(data.syncAt, today).filter(function (d) { return d.slice(0, 7) === ym; });
+  }
+  function waitRowHtml(iso) {
+    return '<p class="hwm-wait" title="' + esc(TIP) + '"><span class="num">' + iso.slice(5, 7) + '/' + iso.slice(8, 10) + '</span> · ' + MARK + '</p>';
+  }
+  global.SyncPend = { WEEK: WEEK, weekWait: weekWait, monthWait: monthWait, waitRowHtml: waitRowHtml, MARK: MARK, TIP: TIP, dayOf: dayOf, isPend: isPend, of: of, days: days, mark: mark, agoText: agoText, agoHtml: agoHtml, cellHtml: cellHtml, todayWait: todayWait, todaySub: todaySub };
 })(window);

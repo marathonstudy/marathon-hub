@@ -119,3 +119,5 @@
 .hwd-note__c { display: inline-block; font-size: 11.5px; font-weight: 700; color: var(--ink-mid, #565B78); background: #ECEAF4; border-radius: 999px; padding: 2px 8px; }
 .hwd-note__k { margin: 8px 0 2px; font-size: 12.5px; font-weight: 800; color: var(--ink-mid, #565B78); }
 .hwd-note__t { margin: 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; color: var(--ink-deep, #23264A); }
+/* 20261222i — 「n월 숙제」 집계 중인 날 줄(sync-pend.js) */
+.hwm-wait { margin: 6px 0; padding: 8px 12px; border: 1px dashed #DADCE0; border-radius: 10px; color: #9AA0A6; font-size: 13px; }
