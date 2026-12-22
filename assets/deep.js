@@ -1053,6 +1053,10 @@
                  '극': /희곡|시나리오|극 ?지문/, '주제통합': /주제 ?통합|통합/ };
   var SELF_RXK = { '인문예술': '인문', '사회문화': '사회', '법학': '사회', '경제': '사회', '현대시가': '현대시' };
   var SELF_SOL = /(기|하자|해야지|해야겠다|하겠다|할 것)$/;
+  /* 20261222d — 인용할 해법은 방법(행동 말)이 들어 있어야 함 · 「빨리 풀기 · 시간 단축 · 집중하기」 같은 다짐만은 뺌 */
+  var SELF_HOW = /횟수|순서|표시|비교|요약|번갈아|먼저|문단|근거|밑줄|체크|메모|적어|적기|적고|[0-9]+ ?(분|번|회)/;
+  /* 요즘도 쓰지만 오답은 0 — 주제마다 다짐 말 */
+  var SELF_VOW = { '어휘 · 표현 외우기': '외우기', '고전 해석': '고전 해석' };
   function selfQs(h) {
     var AB = global.Ability, out = [];
     var put = function (a, k, n) { out.push({ a: a, k: Math.max(0, Math.min(+k, +n)), n: +n }); };
@@ -1081,7 +1085,7 @@
       if (!e.im || !re.test(e.im)) return;
       e.im.split(/[.!?\n,]+|\s+(?:그리고|다음엔|다음에는|다음에)\s+/).forEach(function (f) {
         var t = f.replace(/[\s~^♡♥❤😊🙂🙏ㅠㅜ]+$/g, '').trim(), kk = t.replace(/\s/g, '');
-        if (t.length < 6 || t.length > 30 || !SELF_SOL.test(t) || cliche(t) || /열심히|최선|노력|잘하기|잘 하기/.test(t) || seen[kk]) return;
+        if (t.length < 6 || t.length > 30 || !SELF_SOL.test(t) || !SELF_HOW.test(t) || cliche(t) || /열심히|최선|노력|잘하기|잘 하기/.test(t) || seen[kk]) return;
         seen[kk] = 1; out.push({ t: t, m: e.m, i: out.length });
       });
     });
@@ -1124,8 +1128,14 @@
         var fc = fIm.filter(function (e) { return t[2].test(e.im); }).length;
         if (fc < 3) return;
         var lc = lastP.ims.filter(function (e) { return t[2].test(e.im); }).length;
-        if (lc / lastP.n > fc / fIm.length / 3) return;
         var ln = SELF_LINK[t[0]], sc = null;
+        /* 20261222d — 이어진 분야(어휘 · 고전) 오답이 뒤쪽 절반 0개(30문항 이상)면 요즘도 써도 극복 */
+        if (ln && lc / lastP.n > fc / fIm.length / 3) {
+          var tz = function (a) { return ln.indexOf(a) >= 0; }, fz = selfWrong(front, tz), bz = selfWrong(back, tz);
+          if (fz.w > 0 && bz.n >= 30 && bz.w === 0) X.over.push({ t: t[0], s: t[1], fc: fc, lc: lc, still: SELF_VOW[t[0]] || t[1], sc: { f: fz, b: bz, nm: ln[0] === '어휘' ? '어휘 테스트' : ln.join(' · ') } });
+          return;
+        }
+        if (lc / lastP.n > fc / fIm.length / 3) return;
         if (ln) {
           var tst = function (a) { return ln.indexOf(a) >= 0; }, f = selfWrong(front, tst), b = selfWrong(back, tst);
           if (f.n && b.n) { if (b.w >= f.w) return; sc = { f: f, b: b, nm: ln[0] === '어휘' ? '어휘 테스트' : ln.join(' · ') }; }
@@ -1212,6 +1222,7 @@
     var ov = X.over.map(function (o) { return o.area ? o.t : o.s; }), rem = [];
     if (X.worry) rem.push(X.worry.s);
     if (X.blind && rem.indexOf(X.blind.a) < 0) rem.push(X.blind.a);
+    rem = rem.filter(function (r) { return ov.indexOf(r) < 0; });   /* 극복한 주제는 남은 과제에서 뺌 */
     var remS = rem.map(function (r, i) { return '「' + r + '」' + (i < rem.length - 1 ? josa(r, '과', '와') : ''); }).join(' ');
     var h2 = ov.length && rem.length ? lead + ' 중 ' + ov.join(' · ') + josa(ov[ov.length - 1], '은', '는') + ' 숫자로도 극복했고, 남은 과제는 ' + remS + '입니다'
       : ov.length ? lead + ' 중 ' + ov.join(' · ') + josa(ov[ov.length - 1], '은', '는') + ' 숫자로도 극복했습니다'
@@ -1238,6 +1249,7 @@
         var nm = o.area ? o.t : o.sc && o.sc.nm === '어휘 테스트' ? '어휘' : o.t, a, b;
         var sc = o.sc ? (o.sc.nm ? o.sc.nm + ' ' : '') + '오답 ' + X.fl + ' ' + o.sc.f.w + '개(' + o.sc.f.n + '문항) → ' + X.bl + ' ' + o.sc.b.w + '개(' + o.sc.b.n + '문항)' : '';
         if (o.area) { a = '스스로 쓴 적은 없지만'; b = sc; }
+        else if (o.still) { a = '요즘도 「' + o.still + '」' + josa(o.still, '을', '를') + ' 다짐하지만,'; b = '오답은 ' + o.sc.f.w + '개 → 0개 (' + (o.sc.nm ? o.sc.nm + ' ' : '') + X.fl + ' → ' + X.bl + ' ' + o.sc.b.n + '문항)'; }
         else if (o.sc) { a = '고민으로 쓴 횟수 ' + X.fl + ' ' + o.fc + '번 → ' + X.ll + ' ' + o.lc + '번'; b = sc; }
         else { a = X.fl + ' ' + o.fc + '번 쓴 고민'; b = o.lc ? X.ll + ' ' + o.lc + '번으로 줄어듦' : X.ll + ' 한 번도 쓰지 않음'; }
         return '<div class="ov"><b>' + esc(nm) + '</b><span>' + esc(a) + '</span><span>' + esc(b) + '</span></div>';

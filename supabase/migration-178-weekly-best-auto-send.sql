@@ -94,7 +94,7 @@ create or replace function public.king_send_claim(p_week bigint, p_target text)
 returns boolean language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
-  insert into public.king_sends (week_id, target) values (p_week, p_target) on conflict (week_id, target) do nothing;
+  insert into public.king_sends (week_id, target) values (p_week, p_target) on conflict do nothing;   -- 189 뒤 다시 실행해도 되게(열쇠가 week_id · target · rkey 로 바뀜)
   get diagnostics n = row_count;
   return n > 0;
 end;

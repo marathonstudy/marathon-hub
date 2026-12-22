@@ -32,6 +32,7 @@
         st.scfg = a[0] || null; st.sends = {};
         (a[1] || []).forEach(function (x) { (st.sends[String(x.week)] = st.sends[String(x.week)] || {})[x.target] = x; });
         paint();
+        autoCards();
       });
     }, function () { st.sql = false; paint(); });
   }
@@ -302,16 +303,42 @@
       '<label class="kr-tg"><input type="checkbox" data-kr-acfg="gift_auto"' + (c.gift_auto ? ' checked' : '') + '> 기프티콘 자동 — 학생 번호로 1장 · 12:00</label>' +
       '<label class="field__label" for="krGoods">기프티쇼 상품 코드 <span class="muted-note">편의점 상품권 등 · 비우면 기프티콘은 「미설정」</span></label><input class="input" id="krGoods" data-kr-acfg="gift_goods" maxlength="40" value="' + esc(c.gift_goods || '') + '">' +
       '<label class="field__label" for="krPrice">금액(원) <span class="muted-note">기록용</span></label><input class="input" id="krPrice" type="number" min="0" max="100000" step="100" data-kr-acfg="gift_price" value="' + (+c.gift_price || 0) + '">' +
+      aphonesBox(c) +
       (c.gift_stop ? '<p class="kg-need">' + md(c.gift_stop) + ' 주 기프티콘 — 잔액 부족으로 멈춤</p>' : '') +
       '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-acfgsave>저장</button></div></div></details>';
   }
+  /* 20261222d(migration-189) — 관리자 번호(최대 5) · 월 12:00 「이번 주 우수자 목록」 문자 · 원장만 넣고 뺌 · 저장을 눌러야 반영 */
+  var PHONE_RE = /^01[016789]\d{7,8}$/;
+  function phoneFmt(p) { var d = String(p || '').replace(/\D/g, ''); return d.length === 11 ? d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7) : d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : d; }
+  function aphonesList() {
+    return (acfg.phones || []).map(function (p, i) { return '<li><span class="num">' + esc(phoneFmt(p)) + '</span> <button type="button" class="btn btn--sm btn--ghost" data-kr-aphdel="' + i + '">빼기</button></li>'; }).join('')
+      || '<li class="muted-note">아직 없음</li>';
+  }
+  function aphonesBox(c) {
+    if (!acfg.dirty) acfg.phones = (c.admin_phones || []).slice();
+    return '<p class="field__label">관리자 번호 <span class="muted-note">최대 5개 · 월 12:00 수상자 목록(학생 번호 · 기프티콘 결과)을 문자로 받음 · 축하 문자 자동이 꺼져 있어도 감</span></p>' +
+      '<ul class="kr-sms__to" data-kr-aphones>' + aphonesList() + '</ul>' +
+      '<div class="kr-after"><input class="input" type="tel" inputmode="numeric" maxlength="13" placeholder="010-0000-0000" aria-label="관리자 번호 더하기" data-kr-aphnew> <button type="button" class="btn btn--sm" data-kr-aphadd>더하기</button></div>';
+  }
+  function aphonesPaint() { var u = document.querySelector('[data-kr-aphones]'); if (u) u.innerHTML = aphonesList(); }
+  function aphoneAdd() {
+    var i = document.querySelector('[data-kr-aphnew]'), d = i ? i.value.replace(/\D/g, '') : '';
+    acfg.phones = acfg.phones || [];
+    if (!PHONE_RE.test(d)) { toast('휴대폰 번호(010으로 시작 · 10~11자리)를 넣어 주세요', 'bad'); return; }
+    if (acfg.phones.indexOf(d) >= 0) { toast('이미 있는 번호예요', 'bad'); return; }
+    if (acfg.phones.length >= 5) { toast('관리자 번호는 5개까지예요', 'bad'); return; }
+    acfg.phones.push(d); acfg.dirty = true; if (i) i.value = '';
+    aphonesPaint(); toast('더했어요 — [저장]을 눌러야 반영돼요', 'good');
+  }
+  function aphoneDel(i) { acfg.phones = (acfg.phones || []).filter(function (_, k) { return k !== +i; }); acfg.dirty = true; aphonesPaint(); }
   function autoCfgSave() {
     var g = function (k) { return document.querySelector('[data-kr-acfg="' + k + '"]'); };
     var p = { sms_auto: !!(g('sms_auto') && g('sms_auto').checked), gift_auto: !!(g('gift_auto') && g('gift_auto').checked), gift_goods: g('gift_goods') ? g('gift_goods').value.trim() : '', gift_price: g('gift_price') ? +g('gift_price').value || 0 : 0 };
+    if (acfg.phones) p.admin_phones = acfg.phones.slice();
     Promise.resolve(sb().rpc('king_send_cfg_set', { p: p })).then(function (x) {
       var d = x && x.data;
-      if (x.error || !d || !d.ok) { toast(d && d.reason === 'goods' ? '상품 코드는 영문 · 숫자만 넣어 주세요' : '설정을 저장하지 못했습니다 (원장 계정 · migration-178 확인)', 'bad'); return; }
-      acfg.open = true; toast('자동 발송 설정을 저장했습니다 — 축하 문자 ' + (d.sms_auto ? '켜짐' : '꺼짐') + ' · 기프티콘 ' + (d.gift_auto ? '켜짐' : '꺼짐'), 'good');
+      if (x.error || !d || !d.ok) { toast(d && d.reason === 'goods' ? '상품 코드는 영문 · 숫자만 넣어 주세요' : d && d.reason === 'phone' ? '관리자 번호 형식이 맞지 않아요' : d && d.reason === 'phone_max' ? '관리자 번호는 5개까지예요' : '설정을 저장하지 못했습니다 (원장 계정 · migration-178 · 189 확인)', 'bad'); return; }
+      acfg.open = true; acfg.dirty = false; toast('자동 발송 설정을 저장했습니다 — 축하 문자 ' + (d.sms_auto ? '켜짐' : '꺼짐') + ' · 기프티콘 ' + (d.gift_auto ? '켜짐' : '꺼짐'), 'good');
       return load();
     });
   }
@@ -608,6 +635,18 @@
     return cardSave(r).then(function () { toast('수상 카드를 만들어 저장했어요 — 축하 문자에 붙어 가요', 'good'); return load(); },
       function () { toast('수상 카드를 만들지 못했어요 — [🖼 카드 받기]에서 다시 만들 수 있어요', 'bad'); });
   }
+  /* 20261222d(migration-189) — 월요일 10시 자동 승인 줄은 카드가 없음(서버에서는 같은 모양을 못 만듦) → 직원이 코치룸을 열면 이 브라우저가 대신 만들어 저장
+     이번 주 보고서 · 자동 승인 · 카드 없음 · 축하 문자 전 · 한 번 열 때 줄마다 한 번만 · 실패해도 조용히(문자는 카드 없이 나감) */
+  var autoTried = {};
+  function autoCards() {
+    var w = reportWeek(), stg = sb() && sb().storage;
+    if (!w || !stg) return Promise.resolve();
+    var todo = w.rows.filter(function (r) { return r.status === 'picked' && r.auto && r.picked && !cardStored(r) && !((r.sms_n || 0) > 0) && !autoTried[r.id + ':' + r.picked]; });
+    if (!todo.length) return Promise.resolve();
+    todo.forEach(function (r) { autoTried[r.id + ':' + r.picked] = true; });
+    return todo.reduce(function (p, r) { return p.then(function () { return cardSave(r).then(function () { return true; }, function () { return false; }); }); }, Promise.resolve())
+      .then(function () { return load(); });
+  }
   function cardPanel(c) {
     if (!cardOpen[c.cls]) return '';
     var rows = pickedOf(c);
@@ -696,7 +735,7 @@
     var open = rp.open == null ? !!pend : rp.open;
     return '<section class="kr" id="krHost" aria-label="이번 주 우수자 보고서"><details class="kr-d"' + (open ? ' open' : '') + '><summary class="kr-s">🏆 이번 주 우수자 보고서 <span class="kg-s__n num">' + md(w.from) + '~' + md(w.to) + '(월~금) · 반 ' + w.classes.length + '개</span>' +
       (pend ? ' <span class="kg-need">승인 필요 ' + pend + '</span>' : ' <span class="kg-done">✓ 모두 정함</span>') + '</summary>' +
-      '<div class="kr-b"><p class="panel__hint kr-hint">토요일 0시에 AI 가 만든 초안이에요 — 사람이 승인하기 전엔 학생에게 아무것도 가지 않아요. 점수 = 정시 제출 꾸준함(가장 큼) + 앱 두 점수(100 이 흔해 보조) + 사진 빼곡함 + AI(오답정리 1 · 2단계 필수 · 3단계 가산) · 한 번도 안 받은 학생 → 가장 오래전 수상자 순 · 한 주에 한 학생 한 상.</p>' +
+      '<div class="kr-b"><p class="panel__hint kr-hint">토요일 0시에 AI 가 만든 초안이에요 — 사람이 승인하기 전엔 학생에게 아무것도 가지 않아요. 월요일 10시까지 손대지 않으면 1순위로 자동 승인돼요(한 주에 한 학생 한 상 · 후보 순서 그대로). 점수 = 정시 제출 꾸준함(가장 큼) + 앱 두 점수(100 이 흔해 보조) + 사진 빼곡함 + AI(오답정리 1 · 2단계 필수 · 3단계 가산) · 한 번도 안 받은 학생 → 가장 오래전 수상자 순 · 한 주에 한 학생 한 상.</p>' +
       mkHtml() + autoCfgHtml() + w.classes.map(classBlock).join('') + '</div></details></section>';
   }
 
@@ -793,6 +832,8 @@
     if (t.closest('[data-kr-make]')) { makeNow(); return; }
     if ((b = t.closest('[data-kr-hold]'))) { holdSet(b.getAttribute('data-kr-hold'), b.getAttribute('data-kr-on') === '1'); return; }
     if (t.closest('[data-kr-acfgsave]')) { autoCfgSave(); return; }
+    if (t.closest('[data-kr-aphadd]')) { aphoneAdd(); return; }
+    if ((b = t.closest('[data-kr-aphdel]'))) { aphoneDel(b.getAttribute('data-kr-aphdel')); return; }
     if ((b = t.closest('[data-kr-photo]'))) { getPhotos(b.getAttribute('data-kr-photo')); return; }
     if ((b = t.closest('[data-kr-card]'))) { var cc = b.getAttribute('data-kr-card'); cardOpen[cc] = !cardOpen[cc]; paint(cc); return; }
     if ((b = t.closest('[data-kr-cardcls]'))) { cardClassGet(b.getAttribute('data-kr-cardcls')); return; }

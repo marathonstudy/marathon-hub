@@ -6,7 +6,9 @@
 //      축하 문자 = 학생 · 학부모(번호 있는 쪽 · 같은 번호는 한 번) · 개인 카드 JPG 첨부(MMS) · 고화질 카드 링크(14일 서명 URL)
 //      기프티콘 = 기프티쇼 비즈 오픈API · 학생 번호로만 1장 · 실패하면 원장 번호로 알림 1통 · 잔액 부족이면 그 주 전체 멈춤
 //    줄 · 받는 사람마다 먼저 「보내는 중」으로 잡고 보냄(king_send_claim) → 같은 줄은 두 번 안 나감 · 번호는 기록하지 않음(뒤 4자리만)
-//    스위치(코치룸 원장 설정): 「축하 문자 자동」 · 「기프티콘 자동」 둘 다 기본 꺼짐 → 꺼져 있으면 아무것도 안 함
+//    스위치(코치룸 원장 설정): 「축하 문자 자동」 · 「기프티콘 자동」 둘 다 기본 꺼짐 → 꺼져 있고 관리자 번호도 없으면 아무것도 안 함
+//    20261222d(migration-189) — 12시 단계 끝에 관리자 번호마다 「이번 주 우수자 목록」 1통(LMS · 학생 번호 · 기프티콘 결과 · 보류 반)
+//      축하 문자 자동이 꺼져 있어도 승인된 수상자가 있으면 보냄 · 번호마다 그 주 한 번(king_send_claim_to) · 기록은 뒤 4자리만
 //  비밀값(Supabase Secrets · 이름만 · 값은 원장님이 넣음)
 //    SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER — 문자(이미 있음)
 //    GIFTISHOW_AUTH_CODE · GIFTISHOW_AUTH_TOKEN · GIFTISHOW_USER_ID — 기프티콘(없으면 기프티콘 단계는 건너뛰고 「기프티콘 미설정」)
@@ -78,6 +80,37 @@ export function parentText(r: Any, url: string) {
     url ? `수상 카드 ▶ ${url}` : null, "늘 응원해 주셔서 감사합니다."].filter((x) => x !== null).join("\n");
 }
 const subjectOf = (r: Any) => `[마라톤국어] ${AWARD[r.kind]} 선정`;
+
+/* ---------- 20261222d(migration-189) — 관리자 목록 문자 ----------
+   12시 발송 단계에서 수상자 문자 · 기프티콘을 처리한 뒤 · 관리자 번호(king_send_cfg.admin_phones · 최대 5)마다 그 주 1통(LMS · 카드 없음)
+   축하 문자 자동이 꺼져 있어도 승인된 수상자가 있으면 보냄 · 받는 사람 열쇠 = 번호 뒤 4자리(같은 뒤 4자리면 「-n」) · 기록에는 뒤 4자리만 */
+export function phoneFmt(p: unknown) {
+  const d = digits(p);
+  return d.length === 11 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : d;
+}
+const mdOf = (d: string) => `${+String(d).slice(5, 7)}/${+String(d).slice(8, 10)}`;
+export function adminKeys(phones: unknown): { phone: string; key: string }[] {
+  const seen: Record<string, number> = {}, out: { phone: string; key: string }[] = [];
+  (Array.isArray(phones) ? phones : []).map(digits).filter((p, i, a) => phoneOk(p) && a.indexOf(p) === i).slice(0, 5).forEach((p) => {
+    const l4 = p.slice(-4), n = seen[l4] = (seen[l4] || 0) + 1;
+    out.push({ phone: p, key: n > 1 ? `${l4}-${n - 1}` : l4 });
+  });
+  return out;
+}
+/* gift — 'off'(자동 꺼짐 · 미설정) 이면 맨 끝 한 줄 · 아니면 줄마다 결과(g[id] = { status, coupon4 }) */
+export function adminText(sat: string, rows: Any[], gift: "off" | "on", g: Record<string, Any>) {
+  const from = String(rows[0]?.from || addDays(sat, -5)).slice(0, 10), to = String(rows[0]?.to || addDays(sat, -1)).slice(0, 10);
+  const held: string[] = [], lines: string[] = [];
+  rows.forEach((r) => { if (r.hold) { if (!held.includes(r.class)) held.push(r.class); return; }
+    const sp = digits(r.student_phone), pp = [r.parent_phone, r.parent_phone2].map(digits).find(phoneOk) || "";
+    const who = phoneOk(sp) ? phoneFmt(sp) : "학생 번호 없음 · " + (pp ? "학부모 " + phoneFmt(pp) : "학부모 번호 없음");
+    let tail = "";
+    if (gift === "on") { const x = g[String(r.id)] || {}; tail = x.status === "ok" ? ` · 기프티콘 완료(쿠폰 …${x.coupon4 || "????"})` : " · 기프티콘 실패 — 직접 보내 주세요"; }
+    lines.push(`[${r.class}] · ${AWARD[r.kind]} · ${r.name} · ${who}${tail}`);
+  });
+  return [`[마라톤국어 · 이번 주 우수자 ${mdOf(from)}~${mdOf(to)}]`, ...lines, ...held.map((c) => `보류: [${c}]`),
+    gift === "off" ? "기프티콘: 미발송 — 위 번호로 직접 보내 주세요" : null].filter((x) => x !== null).join("\n");
+}
 
 /* ---------- 카드 · 문자 ---------- */
 async function cardLink(path: string): Promise<string> {
@@ -151,12 +184,17 @@ export async function runSend(nowIso: string) {
   const sat = addDays(k.d, -2), phase = k.h === 11 ? "test" : "send";
   const plan: Any = await rpc("king_send_plan", { p_sat: sat });
   const cfg: Any = plan?.cfg || {}, rows: Any[] = plan?.rows || [], owner = String(plan?.owner_phone || "");
-  if (!cfg.sms_auto && !cfg.gift_auto) return { ok: true, off: true, sat };
+  const admins = adminKeys(cfg.admin_phones);
+  if (!cfg.sms_auto && !cfg.gift_auto && !admins.length) return { ok: true, off: true, sat };
   const haveSms = !!(env("SOLAPI_API_KEY") && env("SOLAPI_API_SECRET") && env("SOLAPI_SENDER"));
   const haveGift = !!(env("GIFTISHOW_AUTH_CODE") && env("GIFTISHOW_AUTH_TOKEN") && env("GIFTISHOW_USER_ID"));
+  const giftNow: Record<string, Any> = {};
+  rows.forEach((r) => { if (r.sent?.gift) giftNow[String(r.id)] = { status: r.sent.gift, coupon4: String(r.gift4 || "") }; });
   const claim = (id: number, t: string) => rpc("king_send_claim", { p_week: id, p_target: t }).then((x: unknown) => x === true, () => false);
-  const done = (id: number, t: string, st: string, err = "", last4 = "", coupon4 = "") =>
-    rpc("king_send_done", { p_week: id, p_target: t, p_status: st, p_error: err, p_last4: last4, p_coupon4: coupon4 }).catch(() => false);
+  const done = (id: number, t: string, st: string, err = "", last4 = "", coupon4 = "") => {
+    if (t === "gift") giftNow[String(id)] = { status: st, coupon4 };
+    return rpc("king_send_done", { p_week: id, p_target: t, p_status: st, p_error: err, p_last4: last4, p_coupon4: coupon4 }).catch(() => false);
+  };
   const alert = async (r: Any, text: string) => {
     if (!haveSms || !phoneOk(owner) || !(await claim(r.id, "alert"))) return;
     const x = await sendOne(owner, text, "[마라톤국어 알림]", "");
@@ -224,7 +262,27 @@ export async function runSend(nowIso: string) {
       }
     }
   }
-  return { ok: true, phase, sat, classes: out };
+  /* 관리자 목록 — 12시부터 · 수상자 처리 뒤 · 번호마다 그 주 한 번 */
+  let admin: Any = null;
+  if (phase === "send" && admins.length && rows.length) {
+    admin = { n: 0 };
+    const sentKeys: string[] = (Array.isArray(plan?.admin_sent) ? plan.admin_sent : []).map(String);
+    const todo = admins.filter((a) => !sentKeys.includes(a.key));
+    if (todo.length && !haveSms) admin.nokeys = true;
+    else if (todo.length) {
+      const anchor = rows.map((r) => Number(r.id)).sort((a, b) => a - b)[0];
+      const giftOn = !!(cfg.gift_auto && cfg.gift_goods && haveGift);
+      const text = adminText(sat, rows, giftOn ? "on" : "off", giftNow);
+      for (const a of todo) {
+        const got = await rpc("king_send_claim_to", { p_week: anchor, p_target: "admin", p_key: a.key }).then((x: unknown) => x === true, () => false);
+        if (!got) continue;
+        const x = await sendOne(a.phone, text, "[마라톤국어] 이번 주 우수자 목록", "");
+        await rpc("king_send_done_to", { p_week: anchor, p_target: "admin", p_key: a.key, p_status: x.ok ? "ok" : "fail", p_error: x.error }).catch(() => false);
+        if (x.ok) admin.n++;
+      }
+    }
+  }
+  return { ok: true, phase, sat, classes: out, admin };
 }
 
 Deno.serve(async (req: Request) => {
