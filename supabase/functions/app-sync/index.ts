@@ -57,12 +57,22 @@ function json(body: unknown, cors: Record<string, string>, status = 200) {
 type Any = any;
 const env = (k: string) => (Deno.env.get(k) ?? "").trim();
 
+/* 20261222k — 보내는 JSON 다듬기: 글자를 길이로 자르다(slice) 이모지 반쪽(짝 없는 서로게이트)이 남으면
+   JSON.stringify 가 「\ud83d」처럼 써 주는데 DB 앞 PostgREST 는 그런 JSON 을 못 읽어 「Empty or invalid json」으로 거절함(옛 기록 22명이 매번 실패하던 원인)
+   · NUL(\u0000)은 jsonb 가 못 담음 → 둘 다 다듬음(반쪽 → �, NUL → 지움) · 보통은 그대로(빠른 길) */
+const BAD_SUR = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+export function cleanText(s: string): string { return s.replace(BAD_SUR, "\uFFFD").replace(/\u0000/g, ""); }
+export function jsonBody(v: unknown): string {
+  const s = JSON.stringify(v);
+  if (!/\\u(?:d[89a-f]|0000)/i.test(s)) return s;
+  return JSON.stringify(v, (_k, x) => typeof x === "string" ? cleanText(x) : x);
+}
 async function rpc(name: string, args: Record<string, unknown>, auth?: string, apikey?: string): Promise<Any> {
   const key = env("SUPABASE_SERVICE_ROLE_KEY");
   const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/rpc/${name}`, {
     method: "POST",
     headers: { apikey: apikey || key, Authorization: auth || "Bearer " + key, "Content-Type": "application/json" },
-    body: JSON.stringify(args),
+    body: jsonBody(args),
   });
   const body = await r.json().catch(() => null);
   if (!r.ok) throw new Error((body && body.message) || `rpc ${name} ${r.status}`);
@@ -1080,9 +1090,20 @@ export async function runOldMonths(started = Date.now(), until = BUDGET_MS, nigh
     const last = addDaysIso(cut, -1);
     let m = isDay(x.month) ? nextMonth(monthOf(String(x.month))) : monthOf(from0);
     out.students++;
+    /* 20261222k — 저장이 실패해도 회차를 멈추지 않음: 그 학생만 「실패」로 남기고(작은 줄 · DB 가 연속 실패만큼 10분 → 6시간 간격) 다음 학생으로
+       (예전엔 실패가 기록되지 않아 같은 학생이 매 회차 맨 앞에서 실패하고 나머지가 left 로 남음) · 실패 기록마저 안 되면 DB 문제라 그때만 멈춤 */
     const save = async (row: Any) => {
-      try { return await rpc("app_old_month_save", { p_row: { id: x.id, from: from0, to: t, cut, ...row } }); }
-      catch (e) { out.err = "save: " + short(e); console.error("app-sync old save", out.err); stop = true; return null; }
+      const pr = { id: x.id, from: from0, to: t, cut, ...row };
+      try { return await rpc("app_old_month_save", { p_row: pr }); }
+      catch (e) {
+        const kb = Math.ceil(jsonBody(pr).length / 1024);
+        out.err = "save(" + kb + "KB): " + short(e); console.error("app-sync old save", out.err);
+        out.saveErr = (out.saveErr || 0) + 1; out.reasons.save_err = (out.reasons.save_err || 0) + 1;
+        if (row.status === "fail") { stop = true; return null; }
+        try { await rpc("app_old_month_save", { p_row: { id: x.id, status: "fail", err: ("저장 " + kb + "KB " + short(e)).slice(0, 150) } }); }
+        catch { stop = true; }
+        return null;
+      }
     };
     if (from0 > last || m > last) {                                                /* 받을 달이 없음(수강 시작이 1월 1일 앞 · 이미 다 받음) */
       const s: Any = await save({ status: "done" });

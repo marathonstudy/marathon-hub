@@ -47,4 +47,13 @@ union all select 16, '194 · 중간에 죽은 회차 — 6시간(시작 표시 c
 union all select 17, '194 · 뽑혔는데 2번 넘게 못 끝낸 학생(sync_try ≥ 2)', (select count(*) from public.app_records r where coalesce((to_jsonb(r) ->> 'sync_try')::int, 0) >= 2)::text
 union all select 18, '194 · 저장본 1MB 넘는 학생(압축 크기)', (select count(*) from public.app_records r where pg_column_size(r.data) > 1048576)::text
 union all select 19, '194 · 지금 반 · 온라인 진행 중인데 6시간 넘게 못 받은 학생', (select count(*) from public._app_sync_cand(now()) x where x.cur and (x.fetched_at is null or x.fetched_at < now() - interval '6 hours'))::text
+union all select 20, '196 · 옛 기록 「month」에 멈춘 학생(전체 · 그중 지금 반)', (select count(*)::text || ' · ' || count(*) filter (where exists (select 1 from public._app_sync_cand(now()) x where x.id = r.student_id and x.cur))::text
+                     from public.app_records r join public.students s on s.id = r.student_id where not s.archived and r.old_status = 'month' and r.old_at is null)
+union all select 21, '196 · 옛 기록 저장 실패로 쉬는 학생(old_err 「저장」)', (select count(*) from public.app_records r where r.old_at is null and r.old_err like '저장%')::text
+union all select 22, '196 · 옛 기록 6시간 안에 끝난 학생(ok · empty)', (select count(*) from public.app_records r where r.old_at > now() - interval '6 hours')::text
+union all select 23, '196 · 곁일 1시간 — 옛 기록 저장 실패 · 남김(left) 합', coalesce((select sum(coalesce((summary -> 'old' ->> 'saveErr')::int, 0))::text || ' · ' || sum(coalesce((summary -> 'old' ->> 'left')::int, 0))::text from r1 where kind = 'side'), '0 · 0')
+union all select 24, '196 · 미리보기 남은 사진', (select count(*) from public.sub_files where status = 'wait' and kind = 'image')::text
+union all select 25, '196 · 미리보기 1시간에 만든 수 · 회차 평균 응답(ms)', coalesce((select sum(coalesce((summary ->> 'made')::int, 0))::text || ' · ' || coalesce(round(avg((summary ->> 'avg')::numeric))::text, '-') from r1 where kind = 'thumb'), '0 · -')
+union all select 26, '196 · 미리보기 속도 줄임 — 6시간 횟수 · 지금 배수', (select count(*) from runs where kind = 'thumb_slow' and at > now() - interval '6 hours')::text || ' · ' || coalesce((public.thumb_speed_get() ->> 'factor'), '-')
+union all select 27, '196 · 미리보기 설정(낮 · 밤 장수 · 밤 시각)', coalesce((select (value ->> 'day_cap') || ' · ' || (value ->> 'night_cap') || ' · ' || (value ->> 'night_from') || '~' || (value ->> 'night_to') || '시' from public.app_settings where key = 'thumb_speed'), '-')
 order by no;

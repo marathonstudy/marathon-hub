@@ -123,9 +123,24 @@ export async function makeThumb(buf: Uint8Array): Promise<{ jpeg: Uint8Array; w:
    · 작은 사진으로 빼곡함(dense_t · assets/scan.js 와 같은 셈) — 계산 시간(THUMB_CPU_MS)을 넘기면 그 회차는 거기까지 */
 const THUMB_MS = 45000, THUMB_CPU_MS = 900, THUMB_TAKE = 4, THUMB_GAP_MS = 100, THUMB_W = 600, THUMB_MAX = 600_000;
 const THUMB_WHY = ["unauthorized", "gone", "too_big", "format", "busy", "off", "timeout"];
-export function thumbCap(now = Date.now()): number {
-  const h = new Date(now + 9 * 3600000).getUTCHours();
-  return h >= 18 ? 3 : h < 8 ? 28 : 20;                    /* 한 회차(1분에 2번) — 저녁 6장/분 · 새벽 56장/분 · 낮 40장/분 */
+/* 20261222k(migration-196) — 한 회차 장수는 설정 app_settings 'thumb_speed'(낮 day_cap · 밤 night_cap · 밤 night_from ~ night_to 한국 시간)
+   × 느려짐 줄임(factor · 15분) · 앱 한도 안: 한 회차 30장 · 한국 18 ~ 24시 7장(1분 2회차 = 14장 · 앱 분당 15장) · 1장 아래로는 안 내림 */
+export const THUMB_SPEED = { day_cap: 3, night_cap: 12, night_from: 23, night_to: 7, factor: 1 };
+export function isNight(h: number, from: number, to: number): boolean { return from === to ? false : from > to ? (h >= from || h < to) : (h >= from && h < to); }
+export function thumbCap(now = Date.now(), conf: Any = THUMB_SPEED): number {
+  const c = { ...THUMB_SPEED, ...(conf || {}) }, h = new Date(now + 9 * 3600000).getUTCHours();
+  let cap = Number(isNight(h, Number(c.night_from), Number(c.night_to)) ? c.night_cap : c.day_cap) || 1;
+  if (h >= 18) cap = Math.min(cap, 7);
+  cap = Math.floor(cap * Math.max(0.125, Math.min(1, Number(c.factor) || 1)));
+  return Math.max(1, Math.min(30, cap));
+}
+/* 느려짐 — 두 장 이상 물어본 뒤 평균 응답 2초 넘음 · 실패(시간 초과 · 연결 · 깨진 사진)가 2장 이상이고 3분의 1 이상 */
+export const SLOW_MS = 2000;
+export function slowWhy(ms: number[], fails: number): string {
+  const n = ms.length;
+  if (n < 2) return "";
+  if (ms.reduce((a, b) => a + b, 0) / n > SLOW_MS) return "slow";
+  return fails >= 2 && fails * 3 >= n ? "fail" : "";
 }
 export function thumbWhy(status: number, head: string): string {
   const h = String(head || "").trim().toLowerCase();
@@ -200,8 +215,12 @@ export function denseOf(d: Uint8Array | Uint8ClampedArray, W: number, H: number)
   return used ? Math.round(1000 * s / used) / 10 : 0;
 }
 export async function runThumbs(started = Date.now()) {
-  const out: Any = { took: 0, made: 0, dense: 0, failed: 0, cap: thumbCap(), cpu: 0, why: {} as Record<string, number> };
+  let conf: Any = null;
+  try { conf = await rpc("thumb_speed_get", {}); } catch { conf = null; }       /* 196 전 — 기본값 */
+  const out: Any = { took: 0, made: 0, dense: 0, failed: 0, cap: thumbCap(Date.now(), conf || THUMB_SPEED), cpu: 0, why: {} as Record<string, number> };
+  if (conf && Number(conf.factor) < 1) out.factor = Number(conf.factor);
   const note = (w: string) => { out.why[w] = (out.why[w] || 0) + 1; };
+  const ms: number[] = []; let bad = 0;
   let lib: Any = null;
   while (out.took < out.cap && Date.now() - started < THUMB_MS && out.cpu < THUMB_CPU_MS && !out.stop) {
     let due: Any[] = [];
@@ -210,11 +229,23 @@ export async function runThumbs(started = Date.now()) {
     if (!Array.isArray(due) || !due.length) break;
     for (const d of due) {
       out.took++;
-      if (out.stop || Date.now() - started > THUMB_MS || out.cpu >= THUMB_CPU_MS) {     /* 못 한 것 — 시도 수를 돌려놓고 곧 다시 */
+      if (out.stop || out.took > out.cap || Date.now() - started > THUMB_MS || out.cpu >= THUMB_CPU_MS) {     /* 못 한 것(줄인 장수를 넘은 것 포함) — 시도 수를 돌려놓고 곧 다시 */
         await rpc("sub_thumb_put", { p_id: d.id, p_ok: false, p_why: "later" }).catch(() => 0);
         continue;
       }
+      const q0 = Date.now();
       const g = await appThumb(String(d.src || ""));
+      ms.push(Date.now() - q0);
+      if (!g.ok && (g.why === "timeout" || g.why === "http" || g.why === "bad")) bad++;
+      /* 20261222k — 앱이 느려지거나 실패가 늘면 이 회차부터 장수를 반으로 · 15분 동안 다음 회차도(thumb_slow_note · 다시 느리면 또 반) */
+      if (!out.slow) {
+        const sw = slowWhy(ms, bad);
+        if (sw) {
+          out.slow = sw; out.cap = Math.max(out.took, Math.ceil(out.cap / 2));
+          const avg = Math.round(ms.reduce((a, b) => a + b, 0) / ms.length);
+          await rpc("thumb_slow_note", { p_sum: { why: sw, avg, n: ms.length, fails: bad, cap: out.cap } }).catch(() => 0);
+        }
+      }
       if (!g.ok || !g.buf) {
         out.failed++; note(g.why);
         await rpc("sub_thumb_put", { p_id: d.id, p_ok: false, p_why: g.why }).catch(() => 0);
@@ -240,6 +271,8 @@ export async function runThumbs(started = Date.now()) {
       await new Promise((r) => setTimeout(r, THUMB_GAP_MS));
     }
   }
+  if (ms.length) out.avg = Math.round(ms.reduce((a, b) => a + b, 0) / ms.length);
+  await rpc("thumb_run_note", { p_sum: { took: out.took, made: out.made, failed: out.failed, cap: out.cap, avg: out.avg ?? null, slow: out.slow || "", factor: out.factor ?? 1, why: out.why } }).catch(() => 0);
   return out;
 }
 
