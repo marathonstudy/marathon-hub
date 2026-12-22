@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>마라톤국어 수상 카드</title>
+<!-- 짧은 카드 링크 (20261222f · migration-191 · 함수 king-card)
+     ?k=8자리 → 함수 king-card 가 그때 새로 서명한 카드 · 과제 사진 주소(1시간)를 줌 · 만료 · 없는 코드는 「링크가 만료되었습니다」만
+     모바일 먼저: 맨 위 카드 → 아래 선정된 과제 사진(화면 폭 가득) · 검색 노출 없음 · 이름 · 번호는 페이지 글에 넣지 않음(카드 그림에만) -->
+<meta name="robots" content="noindex, nofollow">
+<meta name="googlebot" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1B1240">
+<meta property="og:title" content="마라톤국어 수상 카드">
+<meta property="og:description" content="이번 주 우수자 수상 카드">
+<meta property="og:image" content="https://marathonstudy.github.io/marathon-hub/assets/og.png">
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/icon-192.png">
+<link rel="stylesheet" as="style" crossorigin
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<style>
+  :root { --bg: #1B1240; --ink: #fff; --sub: rgba(255,255,255,.72); --gold: #E8C77A; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; }
+  body { min-height: 100vh; min-height: 100dvh; -webkit-text-size-adjust: 100%; }
+  .cp { max-width: 560px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 0 max(28px, env(safe-area-inset-bottom)); }
+  .cp-h { padding: 4px 16px 12px; text-align: center; }
+  .cp-h__t { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+  .cp-h__s { margin: 4px 0 0; font-size: 13px; color: var(--gold); font-weight: 600; }
+  .cp-card { display: block; margin: 0 16px; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.35); background: #241858; }
+  .cp-card img { display: block; width: 100%; height: auto; }
+  .cp-tip { margin: 10px 16px 0; font-size: 12.5px; color: var(--sub); text-align: center; line-height: 1.5; }
+  .cp-ph { margin-top: 22px; }
+  .cp-ph__t { margin: 0 16px 8px; font-size: 14px; font-weight: 700; color: var(--gold); }
+  .cp-ph a { display: block; margin-bottom: 10px; background: #fff; }
+  .cp-ph img { display: block; width: 100%; height: auto; }
+  .cp-msg { margin: 28vh 24px 0; text-align: center; font-size: 17px; font-weight: 700; line-height: 1.6; }
+  .cp-msg small { display: block; margin-top: 8px; font-size: 13px; font-weight: 500; color: var(--sub); }
+  .cp-f { margin: 22px 16px 0; text-align: center; font-size: 12px; color: var(--sub); }
+  .cp-wait { margin: 30vh auto 0; width: 34px; height: 34px; border: 3px solid rgba(255,255,255,.2); border-top-color: var(--gold); border-radius: 50%; animation: cp-r 0.9s linear infinite; }
+  @keyframes cp-r { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .cp-wait { animation: none; } }
+</style>
+<script src="../assets/config.js?v=20261222f"></script>
+</head>
+<body>
+<main class="cp" id="cp" aria-live="polite"><div class="cp-wait" role="status" aria-label="불러오는 중"></div></main>
+<script>
+(function () {
+  'use strict';
+  var host = document.getElementById('cp');
+  function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function safe(u) { return /^https:\/\//.test(String(u || '')) ? String(u) : ''; }
+  function expired() { host.innerHTML = '<p class="cp-msg">링크가 만료되었습니다.</p>'; }
+  function fail() { host.innerHTML = '<p class="cp-msg">카드를 불러오지 못했어요.<small>잠시 뒤 다시 열어 주세요.</small></p>'; }
+  var k = '';
+  try { k = new URLSearchParams(location.search).get('k') || ''; } catch (e) { k = ''; }
+  if (!/^[A-Za-z0-9]{8}$/.test(k)) { expired(); return; }
+  var cfg = (window.CONFIG && CONFIG.supabase) || {};
+  if (!cfg.url) { fail(); return; }
+  fetch(cfg.url + '/functions/v1/king-card', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k: k }) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || !d.ok) { if (d && d.reason === 'expired') expired(); else fail(); return; }
+      var card = safe(d.card), photos = (d.photos || []).filter(function (p) { return p && safe(p.big); });
+      if (!card && !photos.length) { expired(); return; }
+      var title = (d.week ? d.week + ' · ' : '') + (d.award || '이번 주 우수자');
+      document.title = '마라톤국어 · ' + title;
+      host.innerHTML = '<header class="cp-h"><h1 class="cp-h__t">🏆 ' + esc(title) + '</h1><p class="cp-h__s">마라톤국어 이번 주 우수자</p></header>' +
+        (card ? '<a class="cp-card" href="' + esc(card) + '" target="_blank" rel="noopener"><img src="' + esc(card) + '" alt="수상 카드"></a>' +
+          '<p class="cp-tip">카드를 길게 눌러 저장하고 스토리에 공유해 보세요 · @marathonstudy</p>' : '') +
+        (photos.length ? '<section class="cp-ph" aria-label="선정된 과제 사진"><h2 class="cp-ph__t">선정된 과제 사진</h2>' + photos.map(function (p, i) {
+          return '<a href="' + esc(p.big) + '" target="_blank" rel="noopener"><img src="' + esc(p.big) + '" alt="선정된 과제 사진 ' + (i + 1) + '" loading="' + (i ? 'lazy' : 'eager') + '"' +
+            (p.w && p.h ? ' width="' + (+p.w) + '" height="' + (+p.h) + '"' : '') + '></a>';
+        }).join('') + '</section>' : '') +
+        '<p class="cp-f">마라톤국어 · 이 링크는 받은 날부터 14일 동안 열려요</p>';
+      Array.prototype.forEach.call(host.querySelectorAll('.cp-ph img'), function (im, i) {
+        im.addEventListener('error', function () { var p = photos[i]; if (p && safe(p.small) && im.src !== p.small) im.src = p.small; }, { once: true });
+      });
+    }, fail);
+})();
+</script>
+</body>
+</html>

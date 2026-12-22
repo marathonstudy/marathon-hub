@@ -2361,7 +2361,7 @@
     var head = tabsHtml(hyunCls.length, onCls.length, tab);
     document.body.classList.toggle('td-online', tab === 'online');      /* 온라인 탭 — 현강 모고 기록 받기 줄(mgOps) 숨김 */
     if (tab === 'online' && window.OnlineToday) {
-      $('#tdBody').innerHTML = '<div class="td-pending-wrap" id="tdPending" hidden></div>' + head + (window.Kings && Kings.reportHtml ? Kings.reportHtml() : '') + (window.Gifts && Gifts.html ? Gifts.html() : '') +   /* 🎁 기프티콘 보관함(gifts.js · 20261222e) · 맨 위 — 이번 주 우수자 보고서 · 온라인 탭에서만 (kings.js · 20261218j · 20261219b) */
+      $('#tdBody').innerHTML = '<div class="td-pending-wrap" id="tdPending" hidden></div>' + head + (window.Kings && Kings.reportHtml ? Kings.reportHtml() : '') + (window.Gifts && Gifts.html ? Gifts.html() : '') + (window.Refs && Refs.html ? Refs.html() : '') +   /* 🎁 기프티콘 보관함(gifts.js · 20261222e) · 맨 위 — 이번 주 우수자 보고서 · 온라인 탭에서만 (kings.js · 20261218j · 20261219b) */
         '<div class="ot-wrap">' + OnlineToday.html(onCls, { repaint: render, rep: function (n) { var c = (st.clsBy || {})[n]; var x = c ? appTitles(c) : null; return x && x.rep ? x.rep : ''; } }) + '</div>' + endedHtml();
       paintSearch();
       if (window.Staff && Staff.paintToday) setTimeout(Staff.paintToday, 0);

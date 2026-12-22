@@ -11,6 +11,8 @@
 //      축하 문자 자동이 꺼져 있어도 승인된 수상자가 있으면 보냄 · 번호마다 그 주 한 번(king_send_claim_to) · 기록은 뒤 4자리만
 //    20261222e(migration-190) — 기프티콘 기본 = 🎁 보관함(king_gifts · 비공개 저장소 king-gifts): 수상자마다 대기 중 유효기간 가장 짧은 것(오늘 + 14일 이후) 1장
 //      먼저 잡고 학생 번호로 MMS(바코드 이미지) · 실패하면 다시 대기 · 설정 「기프티쇼」면 예전 길 · 매일 09:00 「daily」 = 상태 바꾸기 + 부족 · 임박 알림(하루 한 번)
+//    20261222f(migration-191) — 고화질 카드 링크를 짧은 링크로(https://marathonstudy.github.io/marathon-hub/c/?k=8자리 · 14일 · king_link_make)
+//      학생 「고화질 카드 ▶ 짧은링크」 · 학부모 「수상 카드 ▶ 짧은링크」 · 11시 [테스트]도 같은 짧은 링크 · 191 전이면 예전 서명 링크
 //  비밀값(Supabase Secrets · 이름만 · 값은 원장님이 넣음)
 //    SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER — 문자(이미 있음)
 //    GIFTISHOW_AUTH_CODE · GIFTISHOW_AUTH_TOKEN · GIFTISHOW_USER_ID — 기프티콘(없으면 기프티콘 단계는 건너뛰고 「기프티콘 미설정」)
@@ -22,6 +24,8 @@ const SOLAPI_FILE = "https://api.solapi.com/storage/v1/files";
 const GIFT_URL = "https://bizapi.giftishow.com/bizApi/send";
 const GIFT_BUCKET = "king-gifts";
 const CARD_BUCKET = "king-cards", LINK_SEC = 14 * 86400, MMS_MAX = 200_000;
+export const SHORT_BASE = "https://marathonstudy.github.io/marathon-hub/c/?k=";
+export function shortUrl(code: unknown) { const c = String(code ?? ""); return /^[A-Za-z0-9]{8}$/.test(c) ? SHORT_BASE + c : ""; }
 const AWARD: Record<string, string> = { wrong: "오답정리왕", text: "지문장악왕" };
 /* 20261219i — 발표 글 · 카드와 같은 기준 문장 · 선정 과정 말은 넣지 않음 */
 export const STD: Record<string, string> = {
@@ -127,6 +131,12 @@ export function alertText(s: Any) {
 }
 
 /* ---------- 카드 · 문자 ---------- */
+/* 20261222f — 짧은 링크(그 줄 수상자 · 14일) · 191 전 · 실패면 예전 서명 링크(카드가 있을 때) */
+async function shortLink(r: Any): Promise<string> {
+  if (!r.card_png) return "";          /* 카드가 없으면 예전처럼 링크 없이 글만(LMS) */
+  const code = await rpc("king_link_make", { p_week: r.id }).catch(() => "");
+  return shortUrl(code) || await cardLink(String(r.card_png || ""));
+}
 async function cardLink(path: string): Promise<string> {
   if (!path) return "";
   try {
@@ -225,7 +235,7 @@ export async function runSend(nowIso: string) {
     if (list.some((r) => r.hold)) { res.hold = true; continue; }
     const linkOf: Record<number, string> = {}, imgOf: Record<number, string> = {};
     const media = async (r: Any) => {
-      if (!(r.id in linkOf)) linkOf[r.id] = await cardLink(String(r.card_png || ""));
+      if (!(r.id in linkOf)) linkOf[r.id] = await shortLink(r);
       if (!(r.id in imgOf)) imgOf[r.id] = await cardImageId(String(r.card_jpg || ""));
     };
     /* 11시대 — 원장 시험 번호로 반마다 1통 */

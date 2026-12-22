@@ -5603,3 +5603,12 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .gd-d { font-size: 12px; color: var(--muted, #6b7280); white-space: nowrap; padding-top: 2px; }
 .gd-t { font-size: 13px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .gd-row { grid-template-columns: auto 1fr auto; } .gd-t { grid-column: 1 / -1; grid-row: 2; } }
+
+/* 20261222f(migration-191) — 판정 기준 경고 · 조교용 안내 · 🧭 판정 예시 사진 */
+.kr-warn { margin: 0 0 4px; padding: 6px 10px; border-radius: 8px; background: #FFE3DF; color: #9B1C0E; border: 1px solid #F3A79C; font-size: 13px; font-weight: 800; }
+.kr-guide { margin: 6px 0 10px; padding: 8px 10px; border-left: 4px solid #6B4FE0; background: #F3F0FF; border-radius: 6px; font-size: 13px; font-weight: 600; color: #2E2370; }
+.rf-items { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.rf-it { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border: 1px solid #E3EDF7; border-radius: 10px; background: #fff; }
+.rf-it__b { display: grid; gap: 4px; min-width: 0; } .rf-it__b p { margin: 0; overflow-wrap: anywhere; }
+.rf-img { width: 72px; height: 96px; object-fit: contain; background: #F4F6FA; border-radius: 6px; flex: none; display: block; }
+.rf-k { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; } .rf-k label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }

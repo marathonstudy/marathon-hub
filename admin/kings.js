@@ -121,7 +121,19 @@
   }
   function awardTxt(a) { return a && a.times ? '수상 ' + a.times + '회 · 마지막 ' + md(a.last) : '첫 수상'; }
   /* ---------- 20261219c(migration-176) — 선정 이유 외부용(발표 글 · 카드 · 축하 문자) · 내부 근거(코치룸만) ---------- */
-  var MODE = { content: ['🔎', '내용 확인'], shape: ['🖼', '형태만 확인'], score: ['📊', '사진 없음 · 점수만'], fail: ['⚠', '사진 계산 실패'] };
+  var MODE = { content: ['🔎', '내용 확인'], shape: ['🖼', '형태만 확인(불확실)'], score: ['📊', '사진 없음 · 점수만'], fail: ['⚠', '사진 계산 실패'], blank: ['⬜', '빈 페이지'] };
+  /* 20261222f(migration-191) — 그 상 종류 사진 확인 여부 · 승인된 줄은 다시 판정 결과(r.x.conf)가 먼저 */
+  var NOCONF = { text: '지문 장악 페이지 확인 안 됨', wrong: '오답정리 확인 안 됨' };
+  function confOf(c, r) {
+    var x = r && r.x && r.x.conf && c && c.sid ? r.x.conf[c.sid] : null;
+    return (x && x[r.kind]) || (c && c.conf) || '';
+  }
+  function confWarn(c, r) {
+    var v = confOf(c, r);
+    if (!v || v === 'yes') return '';
+    var why = v === 'shape' ? ' — 형태만 확인(불확실)' : v === 'blank' ? ' — 빈 페이지' : v === 'unseen' ? ' — 사진을 아직 안 봄' : '';
+    return '<p class="kr-warn" role="note">⚠ ' + NOCONF[r.kind] + why + '</p>';
+  }
   function nameOf(sid) {
     var n = '';
     st.rows.some(function (r) { return (r.cands || []).concat(r.spares || []).some(function (c) { if (c.sid === sid && c.name) { n = c.name; return true; } return false; }) || (r.picked === sid && r.picked_name && (n = r.picked_name)); });
@@ -174,11 +186,11 @@
       (I.rank ? '<span class="kr-rank num">' + I.rank + '위 / ' + (I.of || 0) + '명</span>' : '');
   }
   function candHtml(c, r, role) {
-    var flags = (c.flags || []).filter(function (f) { return f !== '사진 계산 실패'; }).map(function (f) { return '<span class="kr-flag">⚠ ' + esc(f) + '</span>'; }).join('');
+    var flags = (c.flags || []).filter(function (f) { return f !== '사진 계산 실패' && f !== NOCONF.text && f !== NOCONF.wrong; }).map(function (f) { return '<span class="kr-flag">⚠ ' + esc(f) + '</span>'; }).join('');
     var main = role === '초안' || role === '';
     return '<div class="kr-c">' +
       (c.img ? '<a class="kg-img kr-img" href="' + esc(c.img) + '" target="_blank" rel="noopener" aria-label="' + esc((c.name || '') + ' 사진 크게 보기') + '"><img src="' + esc(c.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '<span class="kg-img kg-img--none kr-img" aria-hidden="true">—</span>') +
-      '<span class="kr-c__m"><span class="kr-c__n">' + (role ? '<span class="kr-role">' + role + '</span> ' : '') + '<b>' + esc(c.name || '(학생)') + '</b> <span class="kg-score num">' + (+c.score || 0) + '점</span></span>' +
+      '<span class="kr-c__m">' + confWarn(c, r) + '<span class="kr-c__n">' + (role ? '<span class="kr-role">' + role + '</span> ' : '') + '<b>' + esc(c.name || '(학생)') + '</b> <span class="kg-score num">' + (+c.score || 0) + '점</span></span>' +
         '<span class="kr-chips">' + chipsHtml(c) + '</span>' +
         (c.why ? '<span class="kg-why">' + esc(c.why) + '</span>' : '') + (flags ? '<span class="kr-flags">' + flags + '</span>' : '') +
         (main && c.sid ? extHtml(r, c.sid) : (c.ext ? '<span class="kr-ext kr-ext--sp"><span class="kr-ext__t">외부용</span> ' + esc(c.ext) + '</span>' : '')) +
@@ -559,8 +571,49 @@
     g.clip(); g.drawImage(bm, (bm.width - sw) / 2, (bm.height - sh) / 2, sw, sh, x, y, w, h); g.restore();
     g.strokeStyle = GOLD; g.lineWidth = 4; g.strokeRect(x, y, w, h);
   }
-  /* 개인 카드 */
-  function drawOne(o, bm) {
+  /* ---------- 20261222f(migration-191) — 개인 카드 새 디자인(판 2) ----------
+     맨 위 한 줄 「🏆 12월 3주 · 지문장악왕 · 이름」 → 선정된 과제 사진이 카드 면적의 약 63%(980×1330 · 페이지 전체가 보이게 contain · 2장이면 나란히)
+     → 맨 아래 작은 글씨로 「~왕의 기준」 · 외부용 이유 · 1080×1920 · Pretendard · 이모지 · 문자용 JPG 200KB 미만 그대로 · 사진이 없으면 예전 모양 */
+  var CARD_V = 2, PH = { x: 50, y: 262, w: 980, h: 1330, gap: 12 };
+  function wk2(r) { var w = weekNo(r.to); return w.m + '월 ' + w.n + '주'; }
+  function fitLine(g, s, maxW, size, weight, min) {
+    var z = size;
+    for (; z > (min || 30); z -= 2) { g.font = weight + ' ' + z + 'px ' + FONT; if (g.measureText(s).width <= maxW) break; }
+    return z;
+  }
+  function photoFit(g, bm, x, y, w, h) {
+    g.save(); g.beginPath();
+    if (g.roundRect) g.roundRect(x, y, w, h, 24); else g.rect(x, y, w, h);
+    g.fillStyle = '#fff'; g.fill(); g.clip();
+    var s = Math.min(w / bm.width, h / bm.height), dw = bm.width * s, dh = bm.height * s;
+    g.drawImage(bm, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    g.restore();
+    g.strokeStyle = GOLD; g.lineWidth = 4; g.strokeRect(x, y, w, h);
+  }
+  function drawOne(o, bms) {
+    var list = (Array.isArray(bms) ? bms : bms ? [bms] : []).filter(Boolean).slice(0, 2);
+    if (!list.length) return drawPlain(o, null);
+    var c = canvasOf(CARD.W, CARD.H), g = c.g, W = CARD.W, H = CARD.H;
+    var gr = g.createLinearGradient(0, 0, W, H);
+    gr.addColorStop(0, '#1B1240'); gr.addColorStop(0.55, '#33208A'); gr.addColorStop(1, '#5B42D6');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.globalAlpha = 0.55; g.strokeStyle = GOLD; g.lineWidth = 3; g.strokeRect(28, 28, W - 56, H - 56); g.globalAlpha = 1;
+    var top = '🏆 ' + o.week + ' · ' + o.award + ' · ' + o.name;
+    txt(g, top, W / 2, 168, fitLine(g, top, W - 120, 60, 800, 34), 800, '#fff');
+    txt(g, o.cls, W / 2, 224, 30, 500, 'rgba(255,255,255,.72)');
+    if (list.length === 1) photoFit(g, list[0], PH.x, PH.y, PH.w, PH.h);
+    else { var hw = (PH.w - PH.gap) / 2; photoFit(g, list[0], PH.x, PH.y, hw, PH.h); photoFit(g, list[1], PH.x + hw + PH.gap, PH.y, hw, PH.h); }
+    var y = PH.y + PH.h + 56;
+    g.font = '500 26px ' + FONT;
+    lines(g, o.std || '', W - 160, 2).forEach(function (l) { txt(g, l, W / 2, y, 26, 500, 'rgba(255,255,255,.78)'); y += 36; });
+    y += 8;
+    g.font = '600 30px ' + FONT;
+    lines(g, '→ ' + (o.ext || ''), W - 160, 2).forEach(function (l) { txt(g, l, W / 2, y, 30, 600, '#fff'); y += 42; });
+    txt(g, '마라톤국어 · @marathonstudy', W / 2, H - 58, 26, 600, GOLD);
+    return c.cv;
+  }
+  /* 사진이 없을 때 — 예전 개인 카드 */
+  function drawPlain(o, bm) {
     var c = canvasOf(CARD.W, CARD.H), g = c.g, W = CARD.W;
     bg(g, W, CARD.H);
     txt(g, '🏆', W / 2, 370, 130, 400, '#fff');
@@ -609,22 +662,34 @@
       return blobOf(s.cv, 'image/jpeg', qs[i]).then(function (b) { return b.size <= CARD.MMS || i === qs.length - 1 ? (b.size <= CARD.MMS ? b : Promise.reject(new Error('big'))) : next(i + 1); });
     })(0);
   }
-  function photoBitmap(r) {
-    var cd = candOf(r, r.picked), fid = cd && cd.fid, fns = sb() && sb().functions;
-    if (!fid || !fns || typeof createImageBitmap !== 'function') return Promise.resolve(null);
-    return Promise.resolve(fns.invoke('sub-view', { body: { action: 'img', id: fid } })).then(function (x) {
-      var b = x && x.data; return b && typeof b.size === 'number' && b.size ? createImageBitmap(b) : null;
-    }).then(null, function () { return null; });
+  /* 선정된 과제 사진 — 후보의 fids(그 종류 사진 최대 2장 · 191) · 없으면 fid 한 장 · 원본을 함수 sub-view 로(읽기만) */
+  function photoIds(r) {
+    var cd = candOf(r, r.picked);
+    var ids = cd && Array.isArray(cd.fids) && cd.fids.length ? cd.fids : cd && cd.fid ? [cd.fid] : [];
+    return ids.slice(0, 2);
   }
-  function oneInfo(r) { return { week: wkLabel(r), award: RK[r.kind][1], cls: r.class, name: r.picked_name || nameOf(r.picked), ext: reasonOf(r, r.picked), std: STD[r.kind] || '' }; }
-  /* 개인 카드 — 사진 조각을 넣어 보고, 안 되면(사진 없음 · 브라우저가 막음) 사진 없이 */
+  function photoBitmaps(r) {
+    var ids = photoIds(r), fns = sb() && sb().functions;
+    if (!ids.length || !fns || typeof createImageBitmap !== 'function') return Promise.resolve([]);
+    return ids.reduce(function (p, id) {
+      return p.then(function (out) {
+        return Promise.resolve(fns.invoke('sub-view', { body: { action: 'img', id: id } })).then(function (x) {
+          var b = x && x.data; return b && typeof b.size === 'number' && b.size ? createImageBitmap(b) : null;
+        }).then(function (bm) { if (bm) out.push(bm); return out; }, function () { return out; });
+      });
+    }, Promise.resolve([]));
+  }
+  function oneInfo(r) { return { week: wk2(r), award: RK[r.kind][1], cls: r.class, name: r.picked_name || nameOf(r.picked), ext: reasonOf(r, r.picked), std: STD[r.kind] || '' }; }
+  /* 개인 카드 — 과제 사진을 크게 넣어 보고, 안 되면(사진 없음 · 브라우저가 막음) 사진 없이 */
   function cardFiles(r) {
-    return fontsReady().then(function () { return photoBitmap(r); }).then(function (bm) {
+    return fontsReady().then(function () { return photoBitmaps(r); }).then(function (bms) {
       var make = function (b) { var cv = drawOne(oneInfo(r), b); return blobOf(cv, 'image/png').then(function (png) { return jpgSmall(cv).then(function (jpg) { return { png: png, jpg: jpg }; }); }); };
-      return make(bm).then(null, function (e) { if (bm) return make(null); throw e; });
+      return make(bms).then(null, function (e) { if (bms.length) return make([]); throw e; });
     });
   }
   function cardStored(r) { return !!(r && r.x && r.x.card_jpg && r.x.card_sid === r.picked); }
+  /* 예전 디자인 카드(191 뒤 card_v 칸이 있을 때만 · 없으면 다시 만들지 않음) */
+  function cardOld(r) { return !!(r && r.x && r.x.card_v != null && (+r.x.card_v || 0) < CARD_V); }
   function cardSave(r, files) {
     var stg = sb() && sb().storage;
     if (!stg || !r || r.status !== 'picked' || !r.picked) return Promise.reject(new Error('nostorage'));
@@ -632,7 +697,8 @@
     return (files ? Promise.resolve(files) : cardFiles(r)).then(function (f) {
       var up = function (p, b, t) { return Promise.resolve(stg.from(CARD.BUCKET).upload(p, b, { contentType: t, upsert: true })).then(function (x) { if (x && x.error) throw new Error(x.error.message || 'upload'); }); };
       return up(pre + '.png', f.png, 'image/png').then(function () { return up(pre + '.jpg', f.jpg, 'image/jpeg'); })
-        .then(function () { return sb().rpc('king_card_set', { p_id: +r.id, p_sid: r.picked, p_png: pre + '.png', p_jpg: pre + '.jpg' }); })
+        .then(function () { return sb().rpc('king_card_set2', { p_id: +r.id, p_sid: r.picked, p_png: pre + '.png', p_jpg: pre + '.jpg', p_v: CARD_V }); })
+        .then(function (x) { return x && x.error ? sb().rpc('king_card_set', { p_id: +r.id, p_sid: r.picked, p_png: pre + '.png', p_jpg: pre + '.jpg' }) : x; })      /* 191 전 */
         .then(function (x) { if (x.error || !x.data || !x.data.ok) throw new Error('set'); return f; });
     });
   }
@@ -649,9 +715,14 @@
   function autoCards() {
     var w = reportWeek(), stg = sb() && sb().storage;
     if (!w || !stg) return Promise.resolve();
-    var todo = w.rows.filter(function (r) { return r.status === 'picked' && r.auto && r.picked && !cardStored(r) && !((r.sms_n || 0) > 0) && !autoTried[r.id + ':' + r.picked]; });
+    /* 20261222f — 이번 주 카드가 예전 디자인이면 새 디자인으로 다시(다시 승인할 필요 없음 · 같은 파일에 덮어씀 · 이미 보낸 링크도 새 카드를 보여 줌) */
+    var key = function (r) { return r.id + ':' + r.picked + ':' + CARD_V; };
+    var todo = w.rows.filter(function (r) {
+      return r.status === 'picked' && r.picked && !autoTried[key(r)] &&
+        ((r.auto && !cardStored(r) && !((r.sms_n || 0) > 0)) || (cardStored(r) && cardOld(r)));
+    });
     if (!todo.length) return Promise.resolve();
-    todo.forEach(function (r) { autoTried[r.id + ':' + r.picked] = true; });
+    todo.forEach(function (r) { autoTried[key(r)] = true; });
     return todo.reduce(function (p, r) { return p.then(function () { return cardSave(r).then(function () { return true; }, function () { return false; }); }); }, Promise.resolve())
       .then(function () { return load(); });
   }
@@ -700,10 +771,19 @@
       '<span class="muted-note num">원장만 · ' + md(from) + '~' + md(fri) + ' 주 · 승인 안 된 초안만 새로 · 토요일 0시에 그날 제출분까지 넣어 다시 만들어요</span>' +
       (mk.msg ? '<p class="' + (mk.err ? 'cs-err' : 'fa-fs__res') + '" role="status">' + esc(mk.msg) + '</p>' : '') + '</div>';
   }
-  function makeNow() {
+  function makeNow() { runWeek(thisSat(), mk, function () { paint(); }, false); }
+  /* 20261222f(migration-191) — [이번 주 다시 판정](원장 · 🧭 판정 예시 사진 칸) — 가장 최근 보고서 주(토요일)를 새 기준 · 예시로
+     king-pick 이 예시가 바뀐 · 예전 형식(v2) 판정을 다시 봄 · 승인된 줄은 그대로(확인 안 되면 ⚠ 경고만 · king_weeks.conf) */
+  var rj = { busy: false, msg: '', err: false };
+  function rejudge(after) {
+    var w = st.sql ? reportWeek() : null;
+    if (!st.owner) { toast('원장 계정만 다시 판정할 수 있어요', 'bad'); return; }
+    if (!w) { toast('다시 판정할 보고서 주가 없어요', 'bad'); return; }
+    runWeek(String(w.lesson).slice(0, 10), rj, function () { paint(); if (after) after(); }, true);
+  }
+  function runWeek(sat, mk, paint, re) {
     var fns = sb() && sb().functions;
     if (!fns || mk.busy || !st.owner) return;
-    var sat = thisSat();
     mk.busy = true; mk.err = false; mk.msg = '대상 반 찾는 중…'; rp.open = true; paint();
     Promise.resolve(sb().rpc('king_report_targets', { p_sat: sat })).then(function (r) {
       var list = r && !r.error && Array.isArray(r.data) ? r.data : null;
@@ -714,11 +794,11 @@
         var c = list[k];
         if (!c) {
           mk.busy = false; mk.err = !!fail;
-          mk.msg = '다 만들었어요 — 반 ' + done + '개' + (fail ? ' · 실패 ' + fail + '개(한 번 더 누르면 그 반만 다시)' : '') + (photoFail ? ' · 사진 계산 실패로 정시 · 앱 점수만 본 반 ' + photoFail + '개(⚠ 표시)' : '') + (aiFail ? ' · AI 일부 실패(' + aiFail + ') — ⚠ 표시된 학생은 내부 근거에 이유가 있어요' : '') +
+          mk.msg = (re ? '다시 판정했어요(승인된 줄은 그대로 · 맞지 않으면 ⚠) — 반 ' : '다 만들었어요 — 반 ') + done + '개' + (fail ? ' · 실패 ' + fail + '개(한 번 더 누르면 그 반만 다시)' : '') + (photoFail ? ' · 사진 계산 실패로 정시 · 앱 점수만 본 반 ' + photoFail + '개(⚠ 표시)' : '') + (aiFail ? ' · AI 일부 실패(' + aiFail + ') — ⚠ 표시된 학생은 내부 근거에 이유가 있어요' : '') +
             (nokey ? ' · ⚠ AI 키(ANTHROPIC_API_KEY)가 함수에 없어 사진 판단을 못 했어요 — Supabase → Edge Functions → Secrets 확인' : '');
           if (nokey) mk.err = true;
           toast(mk.msg, fail || nokey ? 'bad' : 'good');
-          load(); return;
+          paint(); load(); return;
         }
         /* 20261219a — 반 하나를 여러 단계로(한 번에 학생 2명씩 사진) · done 이 될 때까지 · 단계가 실패하면 그 반은 마무리(정시 · 앱 점수 · 「사진 계산 실패」) */
         var call = function (fin) { return fns.invoke('king-pick', { body: { action: 'calc', class: c.class, lesson: sat, report: true, finish: !!fin } }).then(function (x) { return (x && x.data) || {}; }, function () { return {}; }); };
@@ -735,6 +815,7 @@
       })(0);
     }, function () { mk.busy = false; mk.err = true; mk.msg = '대상 반을 찾지 못했습니다'; paint(); });
   }
+  var GUIDE = '지문장악왕: 문제 없이 상자 안에 직접 정리한 페이지가 있어야 합니다. 오답정리왕: 문제 페이지에 틀린 이유·깨달음을 직접 쓴 사진이 있어야 합니다.';
   function reportHtml() {
     var w = st.sql ? reportWeek() : null;
     if (!w) return st.sql && st.owner ? '<section class="kr" id="krHost" aria-label="이번 주 우수자 보고서"><details class="kr-d"' + (rp.open ? ' open' : '') + '><summary class="kr-s">🏆 이번 주 우수자 보고서 <span class="kg-s__n">아직 없음 · 토요일 0시에 자동</span></summary><div class="kr-b">' + mkHtml() + '</div></details></section>'
@@ -744,7 +825,7 @@
     return '<section class="kr" id="krHost" aria-label="이번 주 우수자 보고서"><details class="kr-d"' + (open ? ' open' : '') + '><summary class="kr-s">🏆 이번 주 우수자 보고서 <span class="kg-s__n num">' + md(w.from) + '~' + md(w.to) + '(월~금) · 반 ' + w.classes.length + '개</span>' +
       (pend ? ' <span class="kg-need">승인 필요 ' + pend + '</span>' : ' <span class="kg-done">✓ 모두 정함</span>') + '</summary>' +
       '<div class="kr-b"><p class="panel__hint kr-hint">토요일 0시에 AI 가 만든 초안이에요 — 사람이 승인하기 전엔 학생에게 아무것도 가지 않아요. 월요일 10시까지 손대지 않으면 1순위로 자동 승인돼요(한 주에 한 학생 한 상 · 후보 순서 그대로). 점수 = 정시 제출 꾸준함(가장 큼) + 앱 두 점수(100 이 흔해 보조) + 사진 빼곡함 + AI(오답정리 1 · 2단계 필수 · 3단계 가산) · 한 번도 안 받은 학생 → 가장 오래전 수상자 순 · 한 주에 한 학생 한 상.</p>' +
-      mkHtml() + autoCfgHtml() + w.classes.map(classBlock).join('') + '</div></details></section>';
+      '<p class="kr-guide" role="note">' + GUIDE + '</p>' + mkHtml() + autoCfgHtml() + w.classes.map(classBlock).join('') + '</div></details></section>';
   }
 
   function loadKids(cls) {
@@ -861,5 +942,6 @@
   window.addEventListener('jt:loaded', load);
   window.addEventListener('jt:remote', function (e) { var t = e.detail && e.detail.table; if (t === 'king_weeks' || t === '*') load(); });
 
-  window.Kings = { load: load, classHtml: classHtml, reportHtml: reportHtml, reportWeek: reportWeek, pending: pending, badgeHtml: badgeHtml, paint: paint, state: function () { return st; }, rp: rp, rowById: rowById };
+  window.Kings = { load: load, classHtml: classHtml, reportHtml: reportHtml, reportWeek: reportWeek, pending: pending, badgeHtml: badgeHtml, paint: paint, state: function () { return st; }, rp: rp, rowById: rowById,
+                   rejudge: rejudge, rejudgeState: function () { return rj; }, drawOne: function (o, bms) { return drawOne(o, bms); }, CARD_V: CARD_V };
 })();
