@@ -257,10 +257,13 @@
   var TG = { student: '학생', parent1: '학부모', parent2: '학부모2', gift: '🎁 기프티콘', test: '시험 발송' };
   function autoOn() { return !!(st.scfg && (st.scfg.sms_auto || st.scfg.gift_auto)); }
   function sendsOf(r) { return (st.sends || {})[String(r.id)] || {}; }
-  function sendChip(x, t) {
+  /* 20261222e(migration-190) — 보관함에서 나간 기프티콘 번호(G-0002) */
+  function giftCode(r) { return r && window.Gifts && Gifts.codeOf ? Gifts.codeOf(r.id) : ''; }
+  function sendChip(x, t, r) {
     if (!x) return '';
     var ok = x.status === 'ok', cls = ok ? 'kg-done' : x.status === 'skip' ? 'kr-skip' : x.status === 'pending' ? 'muted-note' : 'kg-need';
-    var tail = t === 'gift' && ok && x.coupon4 ? ' 끝 ' + esc(x.coupon4) : (!ok && x.error ? ' ' + esc(x.error) : '');
+    var gc = t === 'gift' && ok ? giftCode(r) : '';
+    var tail = gc ? ' ' + esc(gc) : t === 'gift' && ok && x.coupon4 ? ' 끝 ' + esc(x.coupon4) : (!ok && x.error ? ' ' + esc(x.error) : '');
     return '<span class="' + cls + '">' + TG[t] + ' ' + (ok ? '✓' : x.status === 'skip' ? '—' : x.status === 'pending' ? '보내는 중' : '✕') + tail + '</span>';
   }
   function autoHtml(c) {
@@ -271,10 +274,10 @@
     var lesson = (c.rows.wrong || c.rows.text || {}).lesson;
     var h = '<div class="kr-sms kr-auto"><p class="kr-swap__t">🤖 자동 발송 — ' + (cfg.sms_auto ? '축하 문자(학생 · 학부모 · 카드 첨부)' : '') + (cfg.sms_auto && cfg.gift_auto ? ' + ' : '') + (cfg.gift_auto ? '기프티콘(학생)' : '') +
       ' · 월 11:00 원장 시험 번호로 1통 → 12:00 보류가 없으면 승인된 수상자 전원</p>';
-    if (cfg.gift_auto && !cfg.gift_goods) h += '<p class="kg-need">🎁 기프티콘 미설정 — 원장 설정에서 상품 코드를 넣어 주세요</p>';
+    if (cfg.gift_auto && cfg.gift_mode === 'giftishow' && !cfg.gift_goods) h += '<p class="kg-need">🎁 기프티콘 미설정 — 원장 설정에서 상품 코드를 넣어 주세요</p>';
     if (test) h += '<p class="muted-note">시험 발송: ' + sendChip(test, 'test') + ' <small>' + esc(ago(test.at)) + '</small></p>';
     h += '<ul class="kr-sms__to">' + rows.map(function (r) {
-      var S = sendsOf(r), chips = ['student', 'parent1', 'parent2', 'gift'].map(function (t) { return sendChip(S[t], t); }).filter(Boolean).join(' · ');
+      var S = sendsOf(r), chips = ['student', 'parent1', 'parent2', 'gift'].map(function (t) { return sendChip(S[t], t, r); }).filter(Boolean).join(' · ');
       return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (chips || (r.sms_n > 0 ? '<span class="kg-done">✓ 이미 보냄</span>' : '<span class="muted-note">아직 안 보냄</span>')) + '</li>';
     }).join('') + '</ul>';
     if (!anySent && lesson) h += '<div class="kr-after">' + (held ? '<span class="kg-need">⏸ 보류 중' + (heldBy ? ' (' + esc(heldBy) + ')' : '') + ' — 자동으로 안 나가요</span> <button type="button" class="btn btn--sm" data-kr-hold="' + esc(c.cls) + '" data-kr-on="0">보류 풀기</button>'
@@ -298,10 +301,14 @@
   function autoCfgHtml() {
     if (!st.owner || !st.scfg) return '';
     var c = st.scfg;
-    return '<details class="kr-acfg"' + (acfg.open ? ' open' : '') + '><summary>⚙ 자동 발송 설정 (원장) <span class="muted-note">축하 문자 ' + (c.sms_auto ? '<b>켜짐</b>' : '꺼짐') + ' · 기프티콘 ' + (c.gift_auto ? '<b>켜짐</b>' : '꺼짐') + (c.gift_auto && !c.gift_goods ? ' (미설정)' : '') + '</span></summary>' +
+    var box = c.gift_mode !== 'giftishow';
+    return '<details class="kr-acfg"' + (acfg.open ? ' open' : '') + '><summary>⚙ 자동 발송 설정 (원장) <span class="muted-note">축하 문자 ' + (c.sms_auto ? '<b>켜짐</b>' : '꺼짐') + ' · 기프티콘 ' + (c.gift_auto ? '<b>켜짐</b>' : '꺼짐') + ' · ' + (box ? '보관함' : '기프티쇼') + (c.gift_auto && !box && !c.gift_goods ? ' (미설정)' : '') + '</span></summary>' +
       '<div class="kr-acfg__b"><label class="kr-tg"><input type="checkbox" data-kr-acfg="sms_auto"' + (c.sms_auto ? ' checked' : '') + '> 축하 문자 자동 — 학생 · 학부모 · 카드 첨부 · 월 11:00 시험 → 12:00 발송</label>' +
       '<label class="kr-tg"><input type="checkbox" data-kr-acfg="gift_auto"' + (c.gift_auto ? ' checked' : '') + '> 기프티콘 자동 — 학생 번호로 1장 · 12:00</label>' +
-      '<label class="field__label" for="krGoods">기프티쇼 상품 코드 <span class="muted-note">편의점 상품권 등 · 비우면 기프티콘은 「미설정」</span></label><input class="input" id="krGoods" data-kr-acfg="gift_goods" maxlength="40" value="' + esc(c.gift_goods || '') + '">' +
+      '<fieldset class="kr-gmode"><legend class="field__label">기프티콘 보내는 방법</legend>' +
+      '<label class="kr-tg"><input type="radio" name="krGmode" value="box" data-kr-gmode' + (box ? ' checked' : '') + '> 🎁 보관함 — 올려 둔 기프티콘 이미지를 문자(MMS)로 · 유효기간 짧은 것부터</label>' +
+      '<label class="kr-tg"><input type="radio" name="krGmode" value="giftishow" data-kr-gmode' + (!box ? ' checked' : '') + '> 기프티쇼 — 상품 코드로 사서 보냄</label></fieldset>' +
+      '<label class="field__label" for="krGoods">기프티쇼 상품 코드 <span class="muted-note">기프티쇼 방법일 때만 · 비우면 기프티콘은 「미설정」</span></label><input class="input" id="krGoods" data-kr-acfg="gift_goods" maxlength="40" value="' + esc(c.gift_goods || '') + '">' +
       '<label class="field__label" for="krPrice">금액(원) <span class="muted-note">기록용</span></label><input class="input" id="krPrice" type="number" min="0" max="100000" step="100" data-kr-acfg="gift_price" value="' + (+c.gift_price || 0) + '">' +
       aphonesBox(c) +
       (c.gift_stop ? '<p class="kg-need">' + md(c.gift_stop) + ' 주 기프티콘 — 잔액 부족으로 멈춤</p>' : '') +
@@ -334,10 +341,11 @@
   function autoCfgSave() {
     var g = function (k) { return document.querySelector('[data-kr-acfg="' + k + '"]'); };
     var p = { sms_auto: !!(g('sms_auto') && g('sms_auto').checked), gift_auto: !!(g('gift_auto') && g('gift_auto').checked), gift_goods: g('gift_goods') ? g('gift_goods').value.trim() : '', gift_price: g('gift_price') ? +g('gift_price').value || 0 : 0 };
+    var gm = document.querySelector('[data-kr-gmode]:checked'); if (gm) p.gift_mode = gm.value === 'giftishow' ? 'giftishow' : 'box';
     if (acfg.phones) p.admin_phones = acfg.phones.slice();
     Promise.resolve(sb().rpc('king_send_cfg_set', { p: p })).then(function (x) {
       var d = x && x.data;
-      if (x.error || !d || !d.ok) { toast(d && d.reason === 'goods' ? '상품 코드는 영문 · 숫자만 넣어 주세요' : d && d.reason === 'phone' ? '관리자 번호 형식이 맞지 않아요' : d && d.reason === 'phone_max' ? '관리자 번호는 5개까지예요' : '설정을 저장하지 못했습니다 (원장 계정 · migration-178 · 189 확인)', 'bad'); return; }
+      if (x.error || !d || !d.ok) { toast(d && d.reason === 'goods' ? '상품 코드는 영문 · 숫자만 넣어 주세요' : d && d.reason === 'phone' ? '관리자 번호 형식이 맞지 않아요' : d && d.reason === 'phone_max' ? '관리자 번호는 5개까지예요' : '설정을 저장하지 못했습니다 (원장 계정 · migration-178 · 189 · 190 확인)', 'bad'); return; }
       acfg.open = true; acfg.dirty = false; toast('자동 발송 설정을 저장했습니다 — 축하 문자 ' + (d.sms_auto ? '켜짐' : '꺼짐') + ' · 기프티콘 ' + (d.gift_auto ? '켜짐' : '꺼짐'), 'good');
       return load();
     });

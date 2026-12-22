@@ -5200,7 +5200,17 @@ dialog.modal.fa-ps { width: min(620px, calc(100vw - 16px)); max-height: calc(100
 .kr-int { margin-top: 4px; font-size: 13px; } .kr-int summary { cursor: pointer; color: #5B42D6; font-weight: 700; } .kr-int__b p, .kr-int__b ul { margin: 4px 0; } .kr-int__b ul { padding-left: 18px; }
 .kr-auto .kr-sms__to li { line-height: 1.7; }   /* 20261219e 자동 발송 */
 .kr-acfg { margin: 8px 0; padding: 8px 10px; border: 1px dashed #DDD8F5; border-radius: 10px; } .kr-acfg summary { cursor: pointer; font-weight: 800; }
-.kr-acfg__b { display: grid; gap: 6px; margin-top: 6px; } .kr-tg { display: flex; gap: 6px; align-items: center; font-size: 14px; }
+.kr-acfg__b { display: grid; gap: 6px; margin-top: 6px; }
+/* 20261222e — 🎁 기프티콘 보관함 (gifts.js) */
+.gf-d { background: #F6FBFF; border-color: #CFE3F5; } .gf-d .kr-s { color: #0B3B66; }
+.gf-drop { border: 2px dashed #B8D3EC; border-radius: 12px; padding: 12px; display: grid; gap: 6px; background: #fff; } .gf-drop.is-over { border-color: #2B7BD0; background: #EEF6FF; }
+.gf-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gf-it { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border: 1px solid #E3EDF7; border-radius: 10px; background: #fff; }
+.gf-it__img { width: 72px; height: 144px; object-fit: contain; flex: none; background: #F3F5F8; border-radius: 6px; }
+.gf-it__b { flex: 1; min-width: 0; display: grid; gap: 4px; } .gf-it__n { margin: 0; word-break: break-all; }
+.gf-it__f { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 6px; } @media (max-width: 720px) { .gf-it__f { grid-template-columns: 1fr; } }
+.gf-tw { overflow-x: auto; } .gf-t { width: 100%; border-collapse: collapse; font-size: 13px; } .gf-t th, .gf-t td { padding: 6px; border-bottom: 1px solid #E3EDF7; text-align: left; vertical-align: top; }
+.gf-act { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 220px; } .gf-memo { min-width: 120px; flex: 1; } .kr-tg { display: flex; gap: 6px; align-items: center; font-size: 14px; }
 .td-kr-badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #FFE9A8; color: #7A4B00; font-size: 12px; font-weight: 800; }   /* 「오늘」 온라인 탭 🏆 승인 남음 (20261219b) */
 .td-tabs__sp { flex: 1; }
 .td-find { position: relative; margin: 0 0 10px; }

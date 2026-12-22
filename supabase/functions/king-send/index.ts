@@ -9,6 +9,8 @@
 //    스위치(코치룸 원장 설정): 「축하 문자 자동」 · 「기프티콘 자동」 둘 다 기본 꺼짐 → 꺼져 있고 관리자 번호도 없으면 아무것도 안 함
 //    20261222d(migration-189) — 12시 단계 끝에 관리자 번호마다 「이번 주 우수자 목록」 1통(LMS · 학생 번호 · 기프티콘 결과 · 보류 반)
 //      축하 문자 자동이 꺼져 있어도 승인된 수상자가 있으면 보냄 · 번호마다 그 주 한 번(king_send_claim_to) · 기록은 뒤 4자리만
+//    20261222e(migration-190) — 기프티콘 기본 = 🎁 보관함(king_gifts · 비공개 저장소 king-gifts): 수상자마다 대기 중 유효기간 가장 짧은 것(오늘 + 14일 이후) 1장
+//      먼저 잡고 학생 번호로 MMS(바코드 이미지) · 실패하면 다시 대기 · 설정 「기프티쇼」면 예전 길 · 매일 09:00 「daily」 = 상태 바꾸기 + 부족 · 임박 알림(하루 한 번)
 //  비밀값(Supabase Secrets · 이름만 · 값은 원장님이 넣음)
 //    SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER — 문자(이미 있음)
 //    GIFTISHOW_AUTH_CODE · GIFTISHOW_AUTH_TOKEN · GIFTISHOW_USER_ID — 기프티콘(없으면 기프티콘 단계는 건너뛰고 「기프티콘 미설정」)
@@ -18,6 +20,7 @@
 const SOLAPI_SEND = "https://api.solapi.com/messages/v4/send-many/detail";
 const SOLAPI_FILE = "https://api.solapi.com/storage/v1/files";
 const GIFT_URL = "https://bizapi.giftishow.com/bizApi/send";
+const GIFT_BUCKET = "king-gifts";
 const CARD_BUCKET = "king-cards", LINK_SEC = 14 * 86400, MMS_MAX = 200_000;
 const AWARD: Record<string, string> = { wrong: "오답정리왕", text: "지문장악왕" };
 /* 20261219i — 발표 글 · 카드와 같은 기준 문장 · 선정 과정 말은 넣지 않음 */
@@ -97,19 +100,30 @@ export function adminKeys(phones: unknown): { phone: string; key: string }[] {
   });
   return out;
 }
-/* gift — 'off'(자동 꺼짐 · 미설정) 이면 맨 끝 한 줄 · 아니면 줄마다 결과(g[id] = { status, coupon4 }) */
-export function adminText(sat: string, rows: Any[], gift: "off" | "on", g: Record<string, Any>) {
+/* 20261222e(migration-190) — 줄마다 기프티콘 결과 · 끝에 「보관함 대기 n장」
+   g[id] = { status(ok · fail · skip), code(보관함 번호), coupon4(기프티쇼), error } · gift 'off' = 기프티콘 자동 꺼짐 · 미설정 */
+export function adminText(sat: string, rows: Any[], gift: "off" | "on", g: Record<string, Any>, box: number | null = null) {
   const from = String(rows[0]?.from || addDays(sat, -5)).slice(0, 10), to = String(rows[0]?.to || addDays(sat, -1)).slice(0, 10);
   const held: string[] = [], lines: string[] = [];
   rows.forEach((r) => { if (r.hold) { if (!held.includes(r.class)) held.push(r.class); return; }
     const sp = digits(r.student_phone), pp = [r.parent_phone, r.parent_phone2].map(digits).find(phoneOk) || "";
     const who = phoneOk(sp) ? phoneFmt(sp) : "학생 번호 없음 · " + (pp ? "학부모 " + phoneFmt(pp) : "학부모 번호 없음");
-    let tail = "";
-    if (gift === "on") { const x = g[String(r.id)] || {}; tail = x.status === "ok" ? ` · 기프티콘 완료(쿠폰 …${x.coupon4 || "????"})` : " · 기프티콘 실패 — 직접 보내 주세요"; }
+    const x = gift === "on" ? (g[String(r.id)] || {}) : {}, er = String(x.error || "").replace(/\s+/g, " ").slice(0, 30);
+    const tail = x.status === "ok" ? (x.code ? ` · 기프티콘 ${x.code} 발송` : x.coupon4 ? ` · 기프티콘 발송(쿠폰 …${x.coupon4})` : " · 기프티콘 발송")
+      : x.status === "fail" ? ` · 기프티콘 실패(${er || "이유 모름"}) — 직접 보내 주세요`
+      : x.status === "skip" && er && !/미설정|번호 없음/.test(er) ? ` · 기프티콘 미발송(${er}) — 직접 보내 주세요` : " · 기프티콘 미발송 — 직접 보내 주세요";
     lines.push(`[${r.class}] · ${AWARD[r.kind]} · ${r.name} · ${who}${tail}`);
   });
   return [`[마라톤국어 · 이번 주 우수자 ${mdOf(from)}~${mdOf(to)}]`, ...lines, ...held.map((c) => `보류: [${c}]`),
-    gift === "off" ? "기프티콘: 미발송 — 위 번호로 직접 보내 주세요" : null].filter((x) => x !== null).join("\n");
+    box != null ? `보관함 대기 ${box}장` : null].filter((x) => x !== null).join("\n");
+}
+/* 보관함 기프티콘 문자(MMS · 이미지 = 바코드) */
+export function giftText(r: Any, g: Any) {
+  const e = String(g?.expires || "").slice(0, 10).replace(/-/g, ".");
+  return `[마라톤국어] ${r.name} 학생, 이번 주 ${AWARD[r.kind]} 축하 상품입니다. 매장에서 바코드를 보여 주세요.` + (e ? ` 유효기간 ~${e}` : "");
+}
+export function alertText(s: Any) {
+  return `[마라톤국어 알림] 기프티콘 대기 ${s.wait}장(필요 ${s.need}장) · 기간 임박 ${s.soon}장 — 보관함 채워 주세요`;
 }
 
 /* ---------- 카드 · 문자 ---------- */
@@ -125,11 +139,11 @@ async function cardLink(path: string): Promise<string> {
     return r.ok && s ? (/^https?:/.test(s) ? s : `${env("SUPABASE_URL")}/storage/v1${s.startsWith("/") ? s : "/" + s}`) : "";
   } catch { return ""; }
 }
-async function cardImageId(path: string): Promise<string> {
+async function cardImageId(path: string, bucket = CARD_BUCKET): Promise<string> {
   if (!path) return "";
   try {
     const key = env("SUPABASE_SERVICE_ROLE_KEY");
-    const r = await fetch(`${env("SUPABASE_URL")}/storage/v1/object/${CARD_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: { apikey: key, Authorization: "Bearer " + key } });
+    const r = await fetch(`${env("SUPABASE_URL")}/storage/v1/object/${bucket}/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: { apikey: key, Authorization: "Bearer " + key } });
     if (!r.ok) return "";
     let bytes: Uint8Array | null = new Uint8Array(await r.arrayBuffer());
     if (!bytes.byteLength || bytes.byteLength > MMS_MAX) return "";
@@ -189,10 +203,11 @@ export async function runSend(nowIso: string) {
   const haveSms = !!(env("SOLAPI_API_KEY") && env("SOLAPI_API_SECRET") && env("SOLAPI_SENDER"));
   const haveGift = !!(env("GIFTISHOW_AUTH_CODE") && env("GIFTISHOW_AUTH_TOKEN") && env("GIFTISHOW_USER_ID"));
   const giftNow: Record<string, Any> = {};
-  rows.forEach((r) => { if (r.sent?.gift) giftNow[String(r.id)] = { status: r.sent.gift, coupon4: String(r.gift4 || "") }; });
+  rows.forEach((r) => { if (r.sent?.gift) giftNow[String(r.id)] = { status: r.sent.gift, coupon4: String(r.gift4 || ""), code: String(r.gift_code || ""), error: String(r.gift_err || "") }; });
+  const box = (cfg.gift_mode || "box") !== "giftishow";
   const claim = (id: number, t: string) => rpc("king_send_claim", { p_week: id, p_target: t }).then((x: unknown) => x === true, () => false);
   const done = (id: number, t: string, st: string, err = "", last4 = "", coupon4 = "") => {
-    if (t === "gift") giftNow[String(id)] = { status: st, coupon4 };
+    if (t === "gift") giftNow[String(id)] = { ...(giftNow[String(id)] || {}), status: st, coupon4, error: err };
     return rpc("king_send_done", { p_week: id, p_target: t, p_status: st, p_error: err, p_last4: last4, p_coupon4: coupon4 }).catch(() => false);
   };
   const alert = async (r: Any, text: string) => {
@@ -242,7 +257,22 @@ export async function runSend(nowIso: string) {
           if (x.ok) res.sms++;
         }
       } else if (cfg.sms_auto && !testOk) res.smsWait = "notest";
-      if (cfg.gift_auto && !r.sent?.gift) {
+      /* 20261222e — 보관함(기본): 대기 중 유효기간 가장 짧은 것 1장 · 학생 번호로 MMS(바코드 이미지) */
+      if (cfg.gift_auto && box && !r.sent?.gift) {
+        if (!phoneOk(r.student_phone)) { if (await claim(r.id, "gift")) await done(r.id, "gift", "skip", "학생 번호 없음"); continue; }
+        if (!haveSms) { if (await claim(r.id, "gift")) await done(r.id, "gift", "skip", "문자 키 없음"); continue; }
+        if (!(await claim(r.id, "gift"))) continue;
+        const g: Any = await rpc("king_gift_take", { p_week: r.id, p_student: r.sid }).catch(() => null);
+        if (!g || !g.id) { await done(r.id, "gift", "skip", "보관함에 보낼 기프티콘 없음"); continue; }
+        const img = await cardImageId(String(g.mms_path || ""), GIFT_BUCKET);
+        const sp = digits(r.student_phone);
+        const x = img ? await sendOne(sp, giftText(r, g), `[마라톤국어] ${AWARD[r.kind]} 축하 상품`, img) : { ok: false, error: "기프티콘 이미지를 읽지 못함" };
+        await rpc("king_gift_done", { p_id: g.id, p_ok: x.ok, p_to4: sp.slice(-4), p_error: x.error }).catch(() => false);
+        await done(r.id, "gift", x.ok ? "ok" : "fail", x.error, sp.slice(-4), "");
+        if (x.ok) { giftNow[String(r.id)].code = g.code; res.gift++; }
+        continue;
+      }
+      if (cfg.gift_auto && !box && !r.sent?.gift) {
         if (!cfg.gift_goods || !haveGift) { if (await claim(r.id, "gift")) await done(r.id, "gift", "skip", "기프티콘 미설정"); res.giftOff = true; continue; }
         if (giftStop) { if (await claim(r.id, "gift")) await done(r.id, "gift", "skip", "잔액 부족으로 이번 주 멈춤"); continue; }
         if (!(await claim(r.id, "gift"))) continue;
@@ -271,8 +301,9 @@ export async function runSend(nowIso: string) {
     if (todo.length && !haveSms) admin.nokeys = true;
     else if (todo.length) {
       const anchor = rows.map((r) => Number(r.id)).sort((a, b) => a - b)[0];
-      const giftOn = !!(cfg.gift_auto && cfg.gift_goods && haveGift);
-      const text = adminText(sat, rows, giftOn ? "on" : "off", giftNow);
+      const giftOn = !!(cfg.gift_auto && (box ? haveSms : cfg.gift_goods && haveGift));
+      const st: Any = box ? await rpc("king_gift_stat", {}).catch(() => null) : null;
+      const text = adminText(sat, rows, giftOn ? "on" : "off", giftNow, st ? Number(st.wait) || 0 : null);
       for (const a of todo) {
         const got = await rpc("king_send_claim_to", { p_week: anchor, p_target: "admin", p_key: a.key }).then((x: unknown) => x === true, () => false);
         if (!got) continue;
@@ -282,7 +313,34 @@ export async function runSend(nowIso: string) {
       }
     }
   }
-  return { ok: true, phase, sat, classes: out, admin };
+  /* 월요일 발송 뒤 — 보관함 부족 · 임박 알림(같은 내용 하루 한 번) */
+  const alerted = phase === "send" && box && cfg.gift_auto ? await giftAlert(cfg, k.d, haveSms) : null;
+  return { ok: true, phase, sat, classes: out, admin, alerted };
+}
+
+/* ---------- 20261222e — 보관함 알림 · 매일 ---------- */
+export async function giftAlert(cfg: Any, day: string, haveSms: boolean) {
+  const admins = adminKeys(cfg?.admin_phones);
+  if (!admins.length || !haveSms) return null;
+  const s: Any = await rpc("king_gift_stat", {}).catch(() => null);
+  if (!s) return null;
+  const wait = Number(s.ready ?? s.wait) || 0, need = Number(s.need) || 0, soon = Number(s.soon) || 0;
+  if (!(wait < need || soon > 0)) return { ok: true, n: 0 };
+  const text = alertText({ wait, need, soon });
+  const first = await rpc("king_gift_alert_claim", { p_day: day, p_hash: text }).then((x: unknown) => x === true, () => false);
+  if (!first) return { ok: true, n: 0, already: true };
+  let n = 0;
+  for (const a of admins) { const x = await sendOne(a.phone, text, "[마라톤국어 알림]", ""); if (x.ok) n++; }
+  return { ok: true, n };
+}
+export async function runDaily(nowIso: string) {
+  const k = kst(nowIso);
+  const ref: Any = await rpc("king_gift_refresh", {}).catch(() => null);
+  const plan: Any = await rpc("king_send_plan", { p_sat: addDays(k.d, -((k.dow + 1) % 7)) }).catch(() => null);
+  const cfg: Any = plan?.cfg || {};
+  if ((cfg.gift_mode || "box") === "giftishow" || !cfg.gift_auto) return { ok: true, daily: true, refresh: ref, alerted: null };     /* 기프티콘 자동이 꺼져 있으면 알림 없음 */
+  const haveSms = !!(env("SOLAPI_API_KEY") && env("SOLAPI_API_SECRET") && env("SOLAPI_SENDER"));
+  return { ok: true, daily: true, refresh: ref, alerted: await giftAlert(cfg, k.d, haveSms) };
 }
 
 Deno.serve(async (req: Request) => {
@@ -296,7 +354,7 @@ Deno.serve(async (req: Request) => {
     if (!okKey) return json({ ok: false, reason: "auth" }, 403);
     const body: Any = await req.json().catch(() => ({}));
     const now = typeof body.now === "string" && /^\d{4}-\d{2}-\d{2}T/.test(body.now) ? body.now : new Date().toISOString();
-    return json(await runSend(now));
+    return json(body.action === "daily" ? await runDaily(now) : await runSend(now));
   } catch (e) {
     console.error("king-send error", String((e as Error).message || e).slice(0, 200));
     return json({ ok: false, reason: "error" });
