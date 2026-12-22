@@ -17,12 +17,15 @@
 //         { action: "pdf", id } — PDF 원본을 대신 받아 준다(앱 주소는 다른 사이트라 화면이 직접 못 읽음 · 15MB 까지)
 //         { action: "img", id } — 사진 원본을 대신 받아 준다(20261203c · 코치룸이 미리보기 없는 사진을 하루 한 번 브라우저에서 그림 · migration-136)
 //         { action: "put", id, jpeg(base64), w, h, page, by } — PDF 대표 쪽 · 사진 미리보기 올리기
+//         { action: "page_put", id(PDF), pg, jpeg(긴 변 1280px · 600KB), w, h, ink, hand } — PDF 쪽 그림 한 장(20261222j · migration-195 · 주간 우수자 심사용 · 원본 PDF 는 그대로)
+//         { action: "pages", ids } — 쪽 그림 서명 주소(코치룸 후보 카드 쪽 미리보기 · 8장까지)
+//         { action: "img", id } 가 쪽 줄이면 — 저장해 둔 쪽 그림(수상 카드 · 사진 받기)
 //  배포: Edge Functions → Deploy a new function → 이름 sub-view → 이 파일 전체 → Verify JWT 끄기
 // ============================================================
 
 const ALLOWED_ORIGINS = ["https://marathonstudy.github.io"];
 const APP_BASE = "https://marathonstudy.com";
-const SCAN_BUCKET = "sub-scan", MAX_SCAN = 2_000_000;
+const SCAN_BUCKET = "sub-scan", MAX_SCAN = 2_000_000, MAX_PAGE = 600_000;
 const BUCKET = "sub-thumbs", SIGN_SECONDS = 600, LONG = 600, MAX_SRC = 15_000_000, MAX_THUMB = 300_000, CRON_N = 10, BUDGET_MS = 100000;
 
 function corsHeaders(origin: string | null): Record<string, string> {
@@ -85,6 +88,15 @@ async function fetchBytes(url: string, max: number, ms = 15000): Promise<{ type:
     const buf = new Uint8Array(await r.arrayBuffer());
     if (!buf.byteLength || buf.byteLength > max) return null;
     return { type: String(r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase(), buf };
+  } catch { return null; }
+}
+/* 보관함에 저장해 둔 그림 받기(서버 권한) — 쪽 그림 */
+async function stored(path: string, bucket = BUCKET): Promise<Uint8Array | null> {
+  try {
+    const r = await fetch(`${env("SUPABASE_URL")}/storage/v1/object/${bucket}/${path}`, { headers: admin({}) });
+    if (!r.ok) return null;
+    const b = new Uint8Array(await r.arrayBuffer());
+    return b.byteLength && b.byteLength <= MAX_PAGE ? b : null;
   } catch { return null; }
 }
 async function upload(path: string, jpeg: Uint8Array, bucket = BUCKET): Promise<boolean> {
@@ -338,10 +350,37 @@ async function handle(req: Request, cors: Record<string, string>) {
     if (body.dense != null && Number.isFinite(dense) && dense >= 0 && dense <= 100) await rpc("deep_scan_dense", { p_id: f.id, p_dense: dense });
     return json({ ok: true }, cors);
   }
-  if (body.action === "pdf" || body.action === "put" || body.action === "img") {
+  /* 20261222j(migration-195) — PDF 쪽 미리보기(후보 카드) · 쪽 줄만 · 8장까지 */
+  if (body.action === "pages") {
+    const ids = Array.isArray(body.ids) ? body.ids.map((x: unknown) => Number(x)).filter((x: number) => Number.isInteger(x) && x > 0).slice(0, 8) : [];
+    if (!ids.length) return json({ ok: false, reason: "input" }, cors, 400);
+    const r: Any = await rpc("sub_pages_staff", { p_ids: ids }, auth, apikey);
+    if (!Array.isArray(r)) return json({ ok: false, reason: "auth" }, cors, 403);
+    const by = await signPaths(BUCKET, r.map((x: Any) => String(x?.path || "")).filter(Boolean));
+    return json({ ok: true, pages: r.map((x: Any) => ({ id: x.id, pg: x.pg, pages: x.pages ?? null, day: x.day, w: x.w, h: x.h, url: by[String(x.path)] || "" })) }, cors);
+  }
+  if (body.action === "pdf" || body.action === "put" || body.action === "img" || body.action === "page_put") {
     const f: Any = await rpc("sub_file_get", { p_id: Number(body.id) || 0 }, auth, apikey);
     if (!f || !f.id) return json({ ok: false, reason: "auth" }, cors, 403);
     /* 20261203c — 사진 원본을 대신 받아 준다(코치룸이 브라우저에서 미리보기를 그림 · 직원만 · 15MB · 20초) */
+    if (body.action === "img" && f.kind === "page") {
+      /* 20261222j — 쪽 줄은 앱 원본이 아니라 저장해 둔 쪽 그림 */
+      const got = f.path ? await stored(String(f.path)) : null;
+      if (!got) return json({ ok: false, reason: "open", message: "쪽 그림이 없어요" }, cors);
+      return new Response(got, { status: 200, headers: { ...cors, "Content-Type": "application/octet-stream", "Cache-Control": "no-store" } });
+    }
+    /* 20261222j(migration-195) — PDF 쪽 그림 한 장(코치룸 브라우저가 pdf.js 로 그림) · 원본 PDF 줄은 그대로 · 쪽 줄을 따로 */
+    if (body.action === "page_put") {
+      if (f.kind !== "pdf") return json({ ok: false, reason: "input" }, cors, 400);
+      const pg = Math.round(Number(body.pg) || 0), jpeg = fromB64(String(body.jpeg ?? ""));
+      if (pg < 1 || pg > 999 || !jpeg || jpeg.byteLength > MAX_PAGE || jpeg[0] !== 0xFF || jpeg[1] !== 0xD8) return json({ ok: false, reason: "input" }, cors, 400);
+      const path = `${f.sid}/${f.id}-p${pg}.jpg`;
+      if (!await upload(path, jpeg)) return json({ ok: false, reason: "upload" }, cors);
+      const ink = Number(body.ink), hand = Math.round(Number(body.hand));
+      const id = await rpc("sub_page_put", { p_pdf: f.id, p_pg: pg, p_path: path, p_w: Math.round(Number(body.w) || 0) || null, p_h: Math.round(Number(body.h) || 0) || null,
+                                             p_ink: Number.isFinite(ink) && ink >= 0 && ink <= 1 ? ink : null, p_hand: hand === 2 || hand === 1 ? hand : 1 });
+      return json({ ok: !!id, id: id || null }, cors);
+    }
     if (body.action === "img") {
       const u = absUrl(f.src), got = u && f.kind === "image" ? await fetchBytes(u, MAX_SRC, 20000) : null;
       if (!got || !/^image\//.test(got.type)) return json({ ok: false, reason: "open", message: "앱에서 열어 주세요" }, cors);

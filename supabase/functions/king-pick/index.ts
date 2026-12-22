@@ -361,6 +361,7 @@ export const PROMPT3 = `「판정할 사진」은 한 학생이 이번 주(월 ~
 - 빈 페이지: 상자(칸)는 있는데 학생이 쓴 글이 거의 없는 사진.
 - 형태만 확인: 흐리거나 작거나 멀어서 무엇인지 확실히 판독하기 어려운 사진.
 - 해당 없음: 위 어느 것도 아닌 사진.
+- PDF 로 낸 과제는 쪽마다 한 장씩 「사진」으로 보입니다. 같은 기준으로 고르세요. 교재 표지 · 안내 · 인쇄된 해설 · 인쇄된 지문 본문처럼 학생이 직접 쓴 글씨가 없는 쪽은 hand 「없음」입니다(인쇄된 글씨는 손글씨로 세지 마세요).
 사진마다 n(사진 번호) · kind(지문 장악 / 오답정리 / 빈 페이지 / 형태만 확인 / 해당 없음) · printed_q(인쇄된 문제 · 선지 · <보기>가 보이면 true) · hand(학생 손글씨 양: 없음 / 조금 / 많음)를 적으세요.
 「예시」로 먼저 보인 사진은 선생님이 고른 판정 예시입니다. 판정 대상이 아니니 번호 · 점수에 넣지 마세요.
 
@@ -614,7 +615,7 @@ export function statOf(s: Any): Any {
   return { subDays, rep: reps[0] || null,
     sid: String(s?.sid ?? ""), days, on, late: hist.filter((h) => h?.late).length, sent: !!sent, rate: days ? on / days : 0,
     app: { wrong: avg(wa), text: avg(tc) }, has100: { wrong: wa.includes(100), text: tc.includes(100) }, has0: { wrong: wa.includes(0), text: tc.includes(0) },
-    ungraded, rejected, thumbs, subs, urls: photosOf(subs), docs: docsOf(subs),
+    ungraded, rejected, thumbs, subs, urls: photosOf(subs), docs: docsOf(subs), pdfs: Math.max(0, Number(s?.pdfs) || 0),
     last: /^\d{4}-\d{2}-\d{2}$/.test(String(s?.award?.last ?? "")) ? String(s.award.last) : null, times: Math.max(0, Number(s?.award?.times) || 0),
     ink: null as number | null, ai: null as Any,
   };
@@ -771,7 +772,11 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
     const ordered = kts.slice().sort((a: Any, b: Any) => (Number(String(b.id) === aiBest) - Number(String(a.id) === aiBest)) || (Number(repTs.includes(b)) - Number(repTs.includes(a))) || ((b.ink ?? -1) - (a.ink ?? -1)));
     const best = ordered[0] || (repTs.length ? repTs : x.thumbs.slice(0, THUMBS_PER)).slice().sort((a: Any, b: Any) => (b.ink ?? -1) - (a.ink ?? -1))[0];
     const fids = (ordered.length ? ordered : best ? [best] : []).slice(0, 2).map((t: Any) => t.id);
-    const img = best ? absUrl(best.src) : (x.urls[0] || "");
+    /* 20261222j(migration-195) — PDF 쪽(kind page)은 앱 주소가 PDF 라 그림 주소로 못 씀 → img 없이 · 쪽 미리보기 id(pgs · 판정한 쪽 · 그 종류 쪽 먼저) · PDF 제출 표시 */
+    const img = best && best.kind === "page" ? "" : best ? absUrl(best.src) : (x.urls[0] || "");
+    const pageTs = x.thumbs.filter((t: Any) => t.kind === "page");
+    const pgs = [...kts.filter((t: Any) => t.kind === "page"), ...pageTs.filter((t: Any) => !kts.includes(t))].slice(0, 4).map((t: Any) => t.id);
+    const pdf = x.pdfs > 0 || (x.docs || []).length > 0 || pageTs.length > 0;
     const ik = inkK(x, kind), maxInk = maxInkK[kind];
     const inkPct = ik != null && maxInk > 0 ? Math.round(100 * ik / maxInk) : null;
     const steps = kind === "wrong" && ai && ai.readable ? " · 1단계 " + (ai.s1 ? "✓" : "✕") + " 2단계 " + (ai.s2 ? "✓" : "✕") + " 3단계 " + (ai.s3 ? "✓" : "✕") : "";
@@ -784,7 +789,7 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
       : (x.thumbs.length && (x.aiWhy || x.photoFail || x.aiFail)) ? "fail" : "score";
     const flags = flagsOf(x, kind);
     if (!ok) flags.unshift(NOCONF[kind]);
-    return { sid: x.sid, score: y.sc, why, img, fid: best ? best.id : null, fids, conf: ok ? "yes" : (cf === "yes" ? "shape" : cf || "unseen"), on: x.on, days: x.days, app: app != null ? Math.round(app) : null,
+    return { sid: x.sid, score: y.sc, why, img, fid: best ? best.id : null, fids, pdf, pgs, conf: ok ? "yes" : (cf === "yes" ? "shape" : cf || "unseen"), on: x.on, days: x.days, app: app != null ? Math.round(app) : null,
              ink: inkPct, ai: ai ? ai.score : null, last: x.last, times: x.times, flags: flags.slice(0, 5),
              mode, ext: extOf(x, kind, ai, mode), int: intOf(y, kind, ai, repTs.length > 0) };
   };

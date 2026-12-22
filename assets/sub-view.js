@@ -256,6 +256,124 @@
       return out;
     }, function () { BATCH.busy = false; rpcSafe('sub_thumb_web_note', { p_kind: 'thumb_err', p_n: 1 }); return out; });
   }
+
+  /* ---------- 20261222j(migration-195) — PDF 쪽 그림(주간 우수자 심사용) — 코치룸이 열려 있을 때 차례로 ----------
+     PDF 원본은 함수 sub-view {action:"pdf"}로 받아 읽기만(고치지 않음) · 쪽마다 작게(160px) 그려 잉크 · 글자 · 선 · 그림 · 주석을 셈
+     빈 쪽(잉크 거의 없음) · 인쇄만 된 쪽(글자 많고 · 손 선 · 그림 · 필기 주석 없음 = 표지 · 안내 · 인쇄된 해설)은 뺌(수만 남김)
+     남은 쪽 중 필기 흔적(주석 · 손 선이 많음 = 2 · 그림뿐이라 모름 = 1) → 잉크 많은 순으로 PDF 하나에 6쪽까지
+     긴 변 1280px JPEG(600KB 안) → {action:"page_put"} · 끝나면 sub_pdf_done(쪽 수 요약) · 실패는 3번까지 다른 날 다시 */
+  var PG = { LONG: 1280, MAX: 590000, KEEP: 6, SCAN: 40, SMALL: 160, EMPTY: 0.004, TEXT: 150, HANDPATH: 80 };
+  var HAND_ANNOT = { Ink: 1, FreeText: 1, Highlight: 1, Underline: 1, StrikeOut: 1, Squiggly: 1, Square: 1, Circle: 1, Line: 1, Polygon: 1, PolyLine: 1, Caret: 1 };
+  /* 쪽 한 장 성질 — 글자 수 · 칠한 선 수 · 그림 수 · 필기 주석 수 */
+  function pageFacts(lib, pg) {
+    var O = lib.OPS || {};
+    var TEXT = [O.showText, O.showSpacedText, O.nextLineShowText, O.nextLineSetSpacingShowText];
+    var PAINT = [O.stroke, O.closeStroke, O.fill, O.eoFill, O.fillStroke, O.eoFillStroke, O.closeFillStroke, O.closeEOFillStroke];
+    var IMG = [O.paintImageXObject, O.paintInlineImageXObject, O.paintJpegXObject, O.paintImageMaskXObject, O.paintImageXObjectRepeat, O.paintInlineImageXObjectGroup];
+    return Promise.all([
+      pg.getOperatorList().then(function (ol) {
+        var f = { text: 0, paint: 0, img: 0 }, fn = ol.fnArray || [], ar = ol.argsArray || [];
+        for (var i = 0; i < fn.length; i++) {
+          if (TEXT.indexOf(fn[i]) >= 0) { var a = ar[i] && ar[i][0]; f.text += Array.isArray(a) ? a.length : 1; }
+          else if (PAINT.indexOf(fn[i]) >= 0) f.paint++;
+          else if (IMG.indexOf(fn[i]) >= 0) f.img++;
+          else if (fn[i] === O.constructPath && ar[i] && Array.isArray(ar[i][0])) {   /* pdf.js 3 — 칠하기가 길에 붙어 오는 경우 */
+            var ops = ar[i][0]; for (var k = 0; k < ops.length; k++) if (PAINT.indexOf(ops[k]) >= 0) f.paint++;
+          }
+        }
+        return f;
+      }, function () { return { text: 0, paint: 0, img: 1 }; }),
+      pg.getAnnotations().then(function (an) { return (an || []).filter(function (x) { return x && HAND_ANNOT[x.subtype]; }).length; }, function () { return 0; })
+    ]).then(function (a) { a[0].annot = a[1]; return a[0]; });
+  }
+  /* 판정 — 2(필기 흔적 확인) · print(빼기 · 작게 그리면 인쇄 글자가 흐려 빈 쪽처럼 보여서 빈 쪽보다 먼저) · empty(빼기) · 1(그림뿐 · AI 가 봄) */
+  function pageKind(f, ink) {
+    if (f.annot > 0 || f.paint >= PG.HANDPATH) return 2;
+    if (f.text >= PG.TEXT && f.img === 0) return 'print';
+    if (ink < PG.EMPTY) return 'empty';
+    return 1;
+  }
+  function jpegFit(cv) {
+    var qs = [0.8, 0.7, 0.6, 0.5, 0.42, 0.35], url = '';
+    for (var i = 0; i < qs.length; i++) { url = cv.toDataURL('image/jpeg', qs[i]); if (Math.floor((url.length - 23) * 0.75) <= PG.MAX) return url; }
+    return '';
+  }
+  function freeCanvas(c) { if (c) { c.width = 0; c.height = 0; } }
+  /* PDF 하나 — 돌려줌 { ok, sum } */
+  function pdfPages(f) {
+    var c = sb();
+    if (!c || !c.functions) return Promise.resolve({ ok: false });
+    var doc = null, sum = { pages: 0, kept: 0, print: 0, empty: 0, big: 0 };
+    return Promise.all([pdfLib(), c.functions.invoke('sub-view', { body: { action: 'pdf', id: f.id } })]).then(function (a) {
+      var lib = a[0], blob = a[1] && a[1].data;
+      if (!blob || typeof blob.arrayBuffer !== 'function') return { ok: false };
+      return blob.arrayBuffer().then(function (buf) { return lib.getDocument({ data: new Uint8Array(buf) }).promise; }).then(function (d) {
+        doc = d; sum.pages = d.numPages;
+        var n = Math.min(d.numPages, PG.SCAN), keep = [], i = 1;
+        sum.big = Math.max(0, d.numPages - n);
+        function look() {
+          if (i > n) return Promise.resolve();
+          var k = i++;
+          return d.getPage(k).then(function (pg) {
+            return renderPage(d, k, PG.SMALL).then(function (cv) {
+              var ink = inkOf(cv); freeCanvas(cv);
+              return pageFacts(lib, pg).then(function (fx) {
+                var kd = pageKind(fx, ink);
+                if (kd === 'empty') sum.empty++; else if (kd === 'print') sum.print++; else keep.push({ pg: k, hand: kd, ink: ink });
+              });
+            });
+          }).then(look);
+        }
+        return look().then(function () {
+          keep.sort(function (x, y) { return (y.hand - x.hand) || (y.ink - x.ink) || (x.pg - y.pg); });
+          sum.big += Math.max(0, keep.length - PG.KEEP);
+          keep = keep.slice(0, PG.KEEP).sort(function (x, y) { return x.pg - y.pg; });
+          var j = 0, okN = 0;
+          function put() {
+            if (j >= keep.length) return Promise.resolve();
+            var q = keep[j++];
+            return renderPage(d, q.pg, PG.LONG).then(function (cv) {
+              var url = jpegFit(cv), ink = inkOf(cv), w = cv.width, h = cv.height; freeCanvas(cv);
+              if (!url) return;
+              return invoke({ action: 'page_put', id: f.id, pg: q.pg, jpeg: url, w: w, h: h, ink: Math.round(ink * 10000) / 10000, hand: q.hand }).then(function (r) { if (r && r.ok) okN++; });
+            }).then(put);
+          }
+          return put().then(function () { sum.kept = okN; return { ok: okN === keep.length, sum: sum }; });
+        });
+      });
+    }).catch(function () { return { ok: false, sum: sum }; }).then(function (r) {
+      try { if (doc) doc.destroy(); } catch (e) { /* 그대로 */ }
+      return r;
+    });
+  }
+  var PB = { busy: false };
+  /* 차례대로 — opt: { from, to(그 주만 · 같은 날 다시 해도 됨), max(PDF 수 · 기본 20), gap(ms), onStep(done, ok, fail) } · 돌려줌 { done, ok, fail, pages } */
+  function batchPdfPages(opt) {
+    opt = opt || {};
+    if (PB.busy) return Promise.resolve(null);
+    PB.busy = true;
+    var out = { done: 0, ok: 0, fail: 0, pages: 0 }, max = Math.max(1, Math.min(+opt.max || 20, 400)), gap = opt.gap == null ? 800 : +opt.gap;
+    var args = { p_limit: 5 }; if (opt.from) { args.p_from = opt.from; args.p_to = opt.to || opt.from; }
+    function round() {
+      if (out.done >= max) return Promise.resolve();
+      args.p_limit = Math.min(5, max - out.done);
+      return rpcSafe('sub_pdf_batch', args).then(function (list) {
+        if (!Array.isArray(list) || !list.length) return;
+        var i = 0;
+        function one() {
+          if (i >= list.length) return Promise.resolve();
+          var f = list[i++];
+          return pdfPages(f).then(function (r) {
+            out.done++;
+            if (r && r.ok) { out.ok++; out.pages += (r.sum && r.sum.kept) || 0; } else out.fail++;
+            return rpcSafe('sub_pdf_done', { p_id: f.id, p_ok: !!(r && r.ok), p_sum: (r && r.sum) || null });
+          }).then(function () { if (opt.onStep) { try { opt.onStep(out); } catch (e) { /* 그대로 */ } } return wait(gap); }).then(one);
+        }
+        return one().then(round);
+      });
+    }
+    return round().then(function () { PB.busy = false; return out; }, function () { PB.busy = false; return out; });
+  }
   /* 코치룸(직원 권한) 그 학생 그 기간 제출물 목록만 — 온라인 우수 수행 사진(20261201a · online-best.js subFetch) */
   function staffFetch(student, from, to) {
     if (!student) return Promise.resolve([]);
@@ -282,6 +400,7 @@
   function classBtnHtml(cls) { return '<button type="button" class="btn btn--sm sv-cls" data-sub-cls="' + esc(cls) + '">오늘 제출물 보기</button>'; }
 
   global.SubView = { weekHtml: weekHtml, thumbHtml: thumbHtml /* 러닝노트 DAY 상세 작은 미리보기 (20261130b · hw-card.js) */, mountHub: mountHub, hubFetch: hubFetch /* 온라인 우수 수행 사진 (20261118b) */, openStaff: openStaff, staffFetch: staffFetch, openClass: openClass, classBtnHtml: classBtnHtml, lbOpen: lbOpen, lbClose: lbClose,
-                     batchThumbs: batchThumbs /* 20261203c · 미리보기 없는 제출물 하루 한 번 (admin/online-final.js) */, _openAttr: openAttr,
+                     batchThumbs: batchThumbs /* 20261203c · 미리보기 없는 제출물 하루 한 번 (admin/online-final.js) */,
+                     batchPdfPages: batchPdfPages /* 20261222j · PDF 쪽 그림(주간 우수자 · admin/online-final.js · kings.js) */, _pageKind: pageKind, _pageFacts: pageFacts, _PG: PG, _openAttr: openAttr,
                      _inkOf: inkOf, _state: function () { return LB; } };
 })(window);

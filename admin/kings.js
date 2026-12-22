@@ -92,6 +92,8 @@
     });
     var kr = document.getElementById('krHost');
     if (kr) kr.outerHTML = reportHtml();
+    /* 20261222j — PDF 쪽 미리보기 빈 칸 채우기 · 그 주 PDF 상태 */
+    if (kr) { setTimeout(fillPages, 0); if (st.sql) pdfLoad(reportWeek()); }
     Array.prototype.forEach.call(document.querySelectorAll('[data-kr-badge]'), function (b) { b.innerHTML = badgeHtml(); });   /* 「오늘」 온라인 탭 배지 (20261219b) */
   }
   /* 승인 남은 보고서 줄 수(초안 · 이번 주 없음 후보) — 「오늘」 온라인 탭 이름 옆 「🏆 n」 · 0 이면 없음 (20261219b) */
@@ -183,16 +185,87 @@
     return (M ? '<span class="kr-mode kr-mode--' + esc(c.mode || 'score') + '">' + M[0] + ' ' + M[1] + '</span>' : '') +
       (c.mode !== 'fail' && (c.flags || []).indexOf('사진 계산 실패') >= 0 ? '<span class="kr-mode kr-mode--fail">⚠ 사진 계산 실패</span>' : '') +
       (I.wild ? '<span class="kr-mode kr-mode--wild">🃏 와일드카드</span>' : '') +
+      (c.pdf ? '<span class="kr-mode kr-mode--pdf" title="이번 주 PDF 로 낸 과제가 있어요 — 쪽마다 그림으로 바꿔 사진과 같은 기준으로 봐요">📄 PDF 제출</span>' : '') +
       (I.rank ? '<span class="kr-rank num">' + I.rank + '위 / ' + (I.of || 0) + '명</span>' : '');
+  }
+  /* ---------- 20261222j(migration-195) — PDF 쪽 미리보기 · PDF 쪽 만들기 ----------
+     후보의 pgs(판정한 PDF 쪽 줄 id · 4개까지) → 함수 sub-view {action:"pages"} 로 서명 주소(10분) · 화면을 그릴 때마다 빈 칸만 채움 */
+  var PGC = {};      /* id → { url, pg, pages, at } */
+  function pgsOf(c) { return c && Array.isArray(c.pgs) ? c.pgs.slice(0, 4) : []; }
+  function pgSlot(id, cls, label) {
+    var x = PGC[String(id)], ok = x && x.url && Date.now() - x.at < 9 * 60000;
+    return ok ? '<a class="' + cls + ' kr-pg" href="' + esc(x.url) + '" target="_blank" rel="noopener" data-kr-pgid="' + esc(id) + '" data-kr-pgok="1" aria-label="' + esc(label + ' ' + x.pg + '쪽') + '"><img src="' + esc(x.url) + '" alt="" loading="lazy"></a>'
+      : '<span class="' + cls + ' kr-pg kr-pg--wait" data-kr-pgid="' + esc(id) + '" aria-label="' + esc(label) + '">📄</span>';
+  }
+  function pgsHtml(c) {
+    var ids = pgsOf(c);
+    if (!ids.length) return '';
+    return '<span class="kr-pgs" aria-label="PDF 쪽 미리보기">' + ids.map(function (id) {
+      var x = PGC[String(id)];
+      return '<span class="kr-pgs__i">' + pgSlot(id, 'kr-pgs__a', 'PDF 쪽') + '<small class="num">' + (x && x.pg ? x.pg + '쪽' + (x.pages ? '/' + x.pages : '') : '') + '</small></span>';
+    }).join('') + '</span>';
+  }
+  var pgBusy = false;
+  function fillPages() {
+    var fns = sb() && sb().functions;
+    if (!fns || pgBusy) return;
+    var need = [];
+    Array.prototype.forEach.call(document.querySelectorAll('[data-kr-pgid]:not([data-kr-pgok])'), function (el) {
+      var id = el.getAttribute('data-kr-pgid'), x = PGC[id];
+      if ((!x || Date.now() - x.at >= 9 * 60000) && need.indexOf(id) < 0 && !(x && x.miss)) need.push(id);
+    });
+    if (!need.length) return;
+    pgBusy = true;
+    var parts = []; for (var i = 0; i < need.length && i < 40; i += 8) parts.push(need.slice(i, i + 8));
+    parts.reduce(function (p, ids) {
+      return p.then(function () {
+        return Promise.resolve(fns.invoke('sub-view', { body: { action: 'pages', ids: ids.map(Number) } })).then(function (x) {
+          var got = (x && x.data && x.data.pages) || [], at = Date.now();
+          ids.forEach(function (id) { var g = got.find(function (y) { return String(y.id) === id; }); PGC[id] = g && g.url ? { url: g.url, pg: g.pg, pages: g.pages, at: at } : { miss: true, at: at }; });
+        }, function () { ids.forEach(function (id) { PGC[id] = { miss: true, at: Date.now() }; }); });
+      });
+    }, Promise.resolve()).then(function () { pgBusy = false; paint(); }, function () { pgBusy = false; });
+  }
+  /* 그 주 PDF 상태(쪽 만듦 · 아직 · 실패) — 보고서 주가 바뀌면 다시 셈 */
+  var pdfSt = { key: '', v: null, busy: false, msg: '', err: false };
+  function pdfLoad(w) {
+    if (!w || pdfSt.key === w.lesson || !sb()) return;
+    pdfSt.key = w.lesson;
+    Promise.resolve(sb().rpc('sub_pdf_left', { p_from: String(w.from).slice(0, 10), p_to: String(w.to).slice(0, 10) })).then(function (r) { pdfSt.v = r && !r.error ? r.data : null; paint(); }, function () {});
+  }
+  function pdfHtml(w) {
+    var v = pdfSt.v;
+    if (!v) return '';
+    var left = +v.left || 0, done = +v.done || 0, fail = +v.fail || 0;
+    if (!left && !done && !fail) return '';
+    return '<div class="kr-mk kr-pdf"><span class="muted-note num">📄 이번 주 PDF ' + (left + done + fail) + '개 — 쪽 그림 만듦 ' + done + '개(' + (+v.pages || 0) + '쪽)' + (left ? ' · 아직 ' + left + '개' : '') + (fail ? ' · 못 연 PDF ' + fail + '개' : '') + '</span>' +
+      (st.owner ? ' <button type="button" class="btn btn--sm" data-kr-pdf' + (pdfSt.busy || rj.busy ? ' disabled' : '') + '>' + (pdfSt.busy ? '쪽 만드는 중…' : left ? 'PDF 쪽 만들고 다시 판정' : '다시 판정') + '</button>' : '') +
+      (pdfSt.msg ? '<p class="' + (pdfSt.err ? 'cs-err' : 'fa-fs__res') + '" role="status">' + esc(pdfSt.msg) + '</p>' : '') + '</div>';
+  }
+  /* 원장 — 그 주 PDF 를 모두 쪽 그림으로(이 브라우저에서 · 몇 분) → [이번 주 다시 판정](승인된 줄 그대로) */
+  function pdfRun() {
+    var w = st.sql ? reportWeek() : null;
+    if (!w || !st.owner || pdfSt.busy || !window.SubView || !SubView.batchPdfPages) return;
+    pdfSt.busy = true; pdfSt.err = false; pdfSt.msg = 'PDF 쪽 그리는 중 — 이 창을 닫지 마세요'; paint();
+    SubView.batchPdfPages({ from: String(w.from).slice(0, 10), to: String(w.to).slice(0, 10), max: 400, gap: 300,
+      onStep: function (o) { pdfSt.msg = 'PDF 쪽 그리는 중 — ' + o.done + '개 끝(' + o.pages + '쪽' + (o.fail ? ' · 실패 ' + o.fail : '') + ') · 이 창을 닫지 마세요'; paint(); } }).then(function (o) {
+      pdfSt.busy = false; pdfSt.key = '';
+      o = o || { done: 0, ok: 0, fail: 0, pages: 0 };
+      pdfSt.msg = 'PDF ' + o.ok + '개 → ' + o.pages + '쪽' + (o.fail ? ' · 못 연 PDF ' + o.fail + '개(다음에 다시)' : '') + ' — 이제 다시 판정해요(승인된 줄은 그대로)';
+      paint(); pdfLoad(w);
+      rejudge(function () { pdfSt.msg = ''; pdfSt.key = ''; pdfLoad(reportWeek()); });
+    });
   }
   function candHtml(c, r, role) {
     var flags = (c.flags || []).filter(function (f) { return f !== '사진 계산 실패' && f !== NOCONF.text && f !== NOCONF.wrong; }).map(function (f) { return '<span class="kr-flag">⚠ ' + esc(f) + '</span>'; }).join('');
     var main = role === '초안' || role === '';
     return '<div class="kr-c">' +
-      (c.img ? '<a class="kg-img kr-img" href="' + esc(c.img) + '" target="_blank" rel="noopener" aria-label="' + esc((c.name || '') + ' 사진 크게 보기') + '"><img src="' + esc(c.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '<span class="kg-img kg-img--none kr-img" aria-hidden="true">—</span>') +
+      (c.img ? '<a class="kg-img kr-img" href="' + esc(c.img) + '" target="_blank" rel="noopener" aria-label="' + esc((c.name || '') + ' 사진 크게 보기') + '"><img src="' + esc(c.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>'
+        : pgsOf(c).length ? pgSlot(pgsOf(c)[0], 'kg-img kr-img', (c.name || '') + ' PDF 쪽 크게 보기') : '<span class="kg-img kg-img--none kr-img" aria-hidden="true">—</span>') +
       '<span class="kr-c__m">' + confWarn(c, r) + '<span class="kr-c__n">' + (role ? '<span class="kr-role">' + role + '</span> ' : '') + '<b>' + esc(c.name || '(학생)') + '</b> <span class="kg-score num">' + (+c.score || 0) + '점</span></span>' +
         '<span class="kr-chips">' + chipsHtml(c) + '</span>' +
         (c.why ? '<span class="kg-why">' + esc(c.why) + '</span>' : '') + (flags ? '<span class="kr-flags">' + flags + '</span>' : '') +
+        pgsHtml(c) +
         (main && c.sid ? extHtml(r, c.sid) : (c.ext ? '<span class="kr-ext kr-ext--sp"><span class="kr-ext__t">외부용</span> ' + esc(c.ext) + '</span>' : '')) +
         intHtml(c, r) + '</span>' +
     '</div>';
@@ -827,7 +900,7 @@
     return '<section class="kr" id="krHost" aria-label="이번 주 우수자 보고서"><details class="kr-d"' + (open ? ' open' : '') + '><summary class="kr-s">🏆 이번 주 우수자 보고서 <span class="kg-s__n num">' + md(w.from) + '~' + md(w.to) + '(월~금) · 반 ' + w.classes.length + '개</span>' +
       (pend ? ' <span class="kg-need">승인 필요 ' + pend + '</span>' : ' <span class="kg-done">✓ 모두 정함</span>') + '</summary>' +
       '<div class="kr-b"><p class="panel__hint kr-hint">토요일 0시에 AI 가 만든 초안이에요 — 사람이 승인하기 전엔 학생에게 아무것도 가지 않아요. 월요일 10시까지 손대지 않으면 1순위로 자동 승인돼요(한 주에 한 학생 한 상 · 후보 순서 그대로). 점수 = 정시 제출 꾸준함(가장 큼) + 앱 두 점수(100 이 흔해 보조) + 사진 빼곡함 + AI(오답정리 1 · 2단계 필수 · 3단계 가산) · 한 번도 안 받은 학생 → 가장 오래전 수상자 순 · 한 주에 한 학생 한 상.</p>' +
-      '<p class="kr-guide" role="note">' + GUIDE + '</p>' + mkHtml() + autoCfgHtml() + w.classes.map(classBlock).join('') + '</div></details></section>';
+      '<p class="kr-guide" role="note">' + GUIDE + '</p>' + mkHtml() + pdfHtml(w) + autoCfgHtml() + w.classes.map(classBlock).join('') + '</div></details></section>';
   }
 
   function loadKids(cls) {
@@ -921,6 +994,7 @@
     if ((b = t.closest('[data-kr-post]'))) { var pn = b.getAttribute('data-kr-post'); post[pn] = !post[pn]; paint(pn); return; }
     if ((b = t.closest('[data-kr-copy]'))) { copyPost(b.getAttribute('data-kr-copy')); return; }
     if (t.closest('[data-kr-make]')) { makeNow(); return; }
+    if (t.closest('[data-kr-pdf]')) { pdfRun(); return; }
     if ((b = t.closest('[data-kr-hold]'))) { holdSet(b.getAttribute('data-kr-hold'), b.getAttribute('data-kr-on') === '1'); return; }
     if (t.closest('[data-kr-acfgsave]')) { autoCfgSave(); return; }
     if (t.closest('[data-kr-aphadd]')) { aphoneAdd(); return; }

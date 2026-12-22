@@ -41,7 +41,12 @@
   }
   function boot() {
     if (!window.SB || !SB.getSession) return;
-    SB.getSession().then(function (s) { if (s) setTimeout(thumbsDaily, 20000); }, function () {});
+    SB.getSession().then(function (s) { if (s) { setTimeout(thumbsDaily, 20000); setTimeout(pdfPages, 45000); } }, function () {});
+  }
+  /* 20261222j(migration-195) — PDF 쪽 그림(주간 우수자 심사용) · 코치룸을 열 때마다 최근 21일 새 PDF 20개까지(같은 PDF 는 하루 한 번만 시도) */
+  function pdfPages() {
+    if (!window.SubView || !SubView.batchPdfPages) return;
+    SubView.batchPdfPages({ max: 20 }).then(function (o) { if (o && o.done) console.info('[online-final] PDF 쪽', o.ok, '개 PDF ·', o.pages, '쪽 · 실패', o.fail); });
   }
 
   /* ---------- 설정 창 (상태 · 기록만) ---------- */
