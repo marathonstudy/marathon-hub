@@ -13,6 +13,9 @@
 //      먼저 잡고 학생 번호로 MMS(바코드 이미지) · 실패하면 다시 대기 · 설정 「기프티쇼」면 예전 길 · 매일 09:00 「daily」 = 상태 바꾸기 + 부족 · 임박 알림(하루 한 번)
 //    20261222f(migration-191) — 고화질 카드 링크를 짧은 링크로(https://marathonstudy.github.io/marathon-hub/c/?k=8자리 · 14일 · king_link_make)
 //      학생 「고화질 카드 ▶ 짧은링크」 · 학부모 「수상 카드 ▶ 짧은링크」 · 11시 [테스트]도 같은 짧은 링크 · 191 전이면 예전 서명 링크
+//    20261222g(migration-192) — 11시 [테스트]: 관리자 번호(king_send_cfg.admin_phones) 전체에 · 비어 있으면 원장 시험 번호 · 수상자 1명당 1통 · 제목 [테스트]
+//      내용 = 반 · 상 · 학생명 + 실제 학생 문구 · 학부모 문구 그대로 + 「선정된 과제 사진 보기 ▶ 짧은 링크」(테스트 링크 · 24시간 · king_link_test)
+//      「테스트가 나가야 본발송」 규칙 그대로(그 반에 [테스트] 성공이 한 줄이라도 있어야 12시 발송)
 //  비밀값(Supabase Secrets · 이름만 · 값은 원장님이 넣음)
 //    SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER — 문자(이미 있음)
 //    GIFTISHOW_AUTH_CODE · GIFTISHOW_AUTH_TOKEN · GIFTISHOW_USER_ID — 기프티콘(없으면 기프티콘 단계는 건너뛰고 「기프티콘 미설정」)
@@ -87,6 +90,21 @@ export function parentText(r: Any, url: string) {
     url ? `수상 카드 ▶ ${url}` : null, "늘 응원해 주셔서 감사합니다."].filter((x) => x !== null).join("\n");
 }
 const subjectOf = (r: Any) => `[마라톤국어] ${AWARD[r.kind]} 선정`;
+/* 20261222g — 11시 [테스트] 한 통(수상자 1명) — 반 · 상 · 학생명 · 실제 학생 · 학부모 문구 그대로 · 테스트 링크(24시간) */
+export function testText(r: Any, url: string, testUrl: string, n: number) {
+  return [`[테스트] [${r.class}] · ${AWARD[r.kind]} · ${r.name}`, "",
+    "— 학생에게 갈 문자 —", studentText(r, url), "",
+    "— 학부모에게 갈 문자 —", parentText(r, url), "",
+    testUrl ? `선정된 과제 사진 보기 ▶ ${testUrl}` : "선정된 과제 사진 보기 — 링크를 만들지 못했어요",
+    testUrl ? "(이 링크는 24시간 유효)" : null,
+    `(이 반 수상자 ${n}명 · 12:00 자동 발송 · 멈추려면 코치룸 [보류])`].filter((x) => x !== null).join("\n");
+}
+export const TEST_SUBJECT = "[테스트]";
+/* 받는 사람 — 관리자 번호 전체(최대 5 · 같은 번호 한 번) · 비어 있으면 원장 시험 번호 */
+export function testTargets(admins: { phone: string }[], owner: string): string[] {
+  const a = admins.map((x) => x.phone).filter(phoneOk);
+  return a.length ? a : phoneOk(owner) ? [digits(owner)] : [];
+}
 
 /* ---------- 20261222d(migration-189) — 관리자 목록 문자 ----------
    12시 발송 단계에서 수상자 문자 · 기프티콘을 처리한 뒤 · 관리자 번호(king_send_cfg.admin_phones · 최대 5)마다 그 주 1통(LMS · 카드 없음)
@@ -136,6 +154,10 @@ async function shortLink(r: Any): Promise<string> {
   if (!r.card_png) return "";          /* 카드가 없으면 예전처럼 링크 없이 글만(LMS) */
   const code = await rpc("king_link_make", { p_week: r.id }).catch(() => "");
   return shortUrl(code) || await cardLink(String(r.card_png || ""));
+}
+async function testLink(r: Any): Promise<string> {
+  const code = await rpc("king_link_test", { p_week: r.id }).catch(() => "");
+  return shortUrl(code);
 }
 async function cardLink(path: string): Promise<string> {
   if (!path) return "";
@@ -238,17 +260,28 @@ export async function runSend(nowIso: string) {
       if (!(r.id in linkOf)) linkOf[r.id] = await shortLink(r);
       if (!(r.id in imgOf)) imgOf[r.id] = await cardImageId(String(r.card_jpg || ""));
     };
-    /* 11시대 — 원장 시험 번호로 반마다 1통 */
+    /* 11시대 — 20261222g: 관리자 번호 전체(없으면 원장 시험 번호)에 수상자 1명당 1통 「[테스트]」 */
     if (phase === "test") {
       if (!cfg.sms_auto) continue;
-      const first = list.find((r) => r.card_jpg) || list[0];      /* 카드가 있는 줄부터 — 원장님이 첨부까지 확인 */
-      if (list.some((r) => r.sent?.test) || !(await claim(first.id, "test"))) { res.test = "already"; continue; }
-      if (!haveSms) { await done(first.id, "test", "fail", "문자 키 없음"); res.test = "nokeys"; continue; }
-      if (!phoneOk(owner)) { await done(first.id, "test", "fail", "원장 시험 번호 없음(설정 → 문자)"); res.test = "notest"; continue; }
-      await media(first);
-      const x = await sendOne(owner, "[테스트] " + studentText(first, linkOf[first.id]) + `\n\n(이 반 수상자 ${list.length}명 · 12:00 자동 발송 · 멈추려면 코치룸 [보류])`, subjectOf(first), imgOf[first.id]);
-      await done(first.id, "test", x.ok ? "ok" : "fail", x.error, digits(owner).slice(-4));
-      res.test = x.ok ? "ok" : "fail";
+      const tos = testTargets(admins, owner);
+      const todo = list.filter((r) => !r.sent?.test);
+      if (!todo.length) { res.test = "already"; continue; }
+      res.test = []; res.testTo = tos.length;
+      for (const r of todo) {
+        if (!(await claim(r.id, "test"))) { res.test.push("already"); continue; }
+        if (!haveSms) { await done(r.id, "test", "fail", "문자 키 없음"); res.test.push("nokeys"); continue; }
+        if (!tos.length) { await done(r.id, "test", "fail", "테스트 받을 번호 없음(관리자 번호 · 원장 시험 번호)"); res.test.push("notest"); continue; }
+        await media(r);
+        const text = testText(r, linkOf[r.id], await testLink(r), list.length);
+        let okTo = "", err = "";
+        for (const ph of tos) {
+          const x = await sendOne(ph, text, TEST_SUBJECT, imgOf[r.id]);
+          if (x.ok && !okTo) okTo = ph; else if (!x.ok && !err) err = x.error || "";
+        }
+        await done(r.id, "test", okTo ? "ok" : "fail", okTo ? "" : err, okTo.slice(-4));
+        res.test.push(okTo ? "ok" : "fail");
+      }
+      res.test = res.test.every((x: string) => x === "already") ? "already" : res.test.includes("ok") ? "ok" : res.test[0];
       continue;
     }
     /* 12시부터 — 수상자 전원 */

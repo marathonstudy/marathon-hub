@@ -6,8 +6,10 @@
 <title>마라톤국어 수상 카드</title>
 <!-- 짧은 카드 링크 (20261222f · migration-191 · 함수 king-card)
      ?k=8자리 → 함수 king-card 가 그때 새로 서명한 카드 · 과제 사진 주소(1시간)를 줌 · 만료 · 없는 코드는 「링크가 만료되었습니다」만
-     모바일 먼저: 맨 위 카드 → 아래 선정된 과제 사진(화면 폭 가득) · 검색 노출 없음 · 이름 · 번호는 페이지 글에 넣지 않음(카드 그림에만) -->
-<meta name="robots" content="noindex, nofollow">
+     모바일 먼저: 맨 위 카드 → 아래 선정된 과제 사진(화면 폭 가득) · 검색 노출 없음 · 이름 · 번호는 페이지 글에 넣지 않음(카드 그림에만)
+     20261222g — 사진(카드 포함)을 누르면 전체 화면 보기(두 손가락 확대 · 두 번 눌러 확대 · 옆으로 넘기기 · 닫기 · Esc · ← →)
+                 [카드 저장하기](이미지 내려받기) · 맨 아래 작은 글씨: 기준 안내 문장 · 「스토리에 공유해 보세요! @marathonstudy」 · 열리는 기간 -->
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
 <meta name="googlebot" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#1B1240">
@@ -28,19 +30,39 @@
   .cp-h__s { margin: 4px 0 0; font-size: 13px; color: var(--gold); font-weight: 600; }
   .cp-card { display: block; margin: 0 16px; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.35); background: #241858; }
   .cp-card img { display: block; width: 100%; height: auto; }
-  .cp-tip { margin: 10px 16px 0; font-size: 12.5px; color: var(--sub); text-align: center; line-height: 1.5; }
+  .cp-card { cursor: zoom-in; padding: 0; border: 0; width: calc(100% - 32px); }
+  .cp-save { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 12px 16px 0; min-height: 48px; width: calc(100% - 32px); border: 0; border-radius: 14px;
+             background: var(--gold); color: #1B1240; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+  .cp-save:disabled { opacity: .6; cursor: default; }
+  .cp-save:focus-visible, .cp-ph button:focus-visible, .cp-card:focus-visible, .cv-b:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .cp-tip { margin: 8px 16px 0; font-size: 12.5px; color: var(--sub); text-align: center; line-height: 1.5; min-height: 1.5em; }
   .cp-ph { margin-top: 22px; }
   .cp-ph__t { margin: 0 16px 8px; font-size: 14px; font-weight: 700; color: var(--gold); }
-  .cp-ph a { display: block; margin-bottom: 10px; background: #fff; }
+  .cp-ph button { display: block; width: 100%; margin: 0 0 10px; padding: 0; border: 0; background: #fff; cursor: zoom-in; }
   .cp-ph img { display: block; width: 100%; height: auto; }
   .cp-msg { margin: 28vh 24px 0; text-align: center; font-size: 17px; font-weight: 700; line-height: 1.6; }
   .cp-msg small { display: block; margin-top: 8px; font-size: 13px; font-weight: 500; color: var(--sub); }
-  .cp-f { margin: 22px 16px 0; text-align: center; font-size: 12px; color: var(--sub); }
+  .cp-f { margin: 26px 20px 0; text-align: center; font-size: 12px; color: var(--sub); line-height: 1.6; }
+  .cp-f p { margin: 0 0 6px; }
+  .cp-f__s { color: var(--gold); font-weight: 600; }
+  /* 전체 화면 보기 */
+  .cv { position: fixed; inset: 0; z-index: 50; background: #000; touch-action: none; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  .cv[hidden] { display: none; }
+  .cv-t { position: absolute; top: 0; left: 0; height: 100%; display: flex; will-change: transform; }
+  .cv-s { position: relative; width: 100vw; height: 100%; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .cv-s img { max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: 0 0; will-change: transform; -webkit-user-drag: none; pointer-events: none; }
+  .cv-b { position: absolute; z-index: 2; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border: 0; border-radius: 50%;
+          background: rgba(0,0,0,.55); color: #fff; font: inherit; font-size: 24px; line-height: 1; cursor: pointer; }
+  .cv-x { top: max(12px, env(safe-area-inset-top)); right: 12px; }
+  .cv-p { left: 10px; top: 50%; margin-top: -24px; }
+  .cv-n { right: 10px; top: 50%; margin-top: -24px; }
+  .cv-c { position: absolute; z-index: 2; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); text-align: center; font-size: 13px; color: rgba(255,255,255,.8); pointer-events: none; }
+  @media (hover: none) { .cv-p, .cv-n { display: none; } }
   .cp-wait { margin: 30vh auto 0; width: 34px; height: 34px; border: 3px solid rgba(255,255,255,.2); border-top-color: var(--gold); border-radius: 50%; animation: cp-r 0.9s linear infinite; }
   @keyframes cp-r { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .cp-wait { animation: none; } }
 </style>
-<script src="../assets/config.js?v=20261222f"></script>
+<script src="../assets/config.js?v=20261222g"></script>
 </head>
 <body>
 <main class="cp" id="cp" aria-live="polite"><div class="cp-wait" role="status" aria-label="불러오는 중"></div></main>
@@ -57,6 +79,11 @@
   if (!/^[A-Za-z0-9]{8}$/.test(k)) { expired(); return; }
   var cfg = (window.CONFIG && CONFIG.supabase) || {};
   if (!cfg.url) { fail(); return; }
+  var STD = {
+    '오답정리왕': '오답정리왕의 기준은 「나의 생각」과 「해설지의 생각」을 나란히 비교해, 다음에 어떻게 읽고 판단할지 기준을 세우는 것입니다.',
+    '지문장악왕': '지문장악왕의 기준은 문단(장면)마다 핵심을 잡아, 지문이 어떤 구조로 전개됐는지 한눈에 보이게 정리하는 것입니다.'
+  };
+  function untilOf(iso) { var t = Date.parse(iso || ''); if (!t) return ''; var d = new Date(t + 9 * 3600000); return (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일'; }
   fetch(cfg.url + '/functions/v1/king-card', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k: k }) })
     .then(function (r) { return r.json(); })
     .then(function (d) {
@@ -65,18 +92,146 @@
       if (!card && !photos.length) { expired(); return; }
       var title = (d.week ? d.week + ' · ' : '') + (d.award || '이번 주 우수자');
       document.title = '마라톤국어 · ' + title;
+      /* 전체 화면 보기에 들어갈 그림 — 카드 먼저, 그다음 과제 사진 */
+      var slides = (card ? [{ big: card, alt: '수상 카드' }] : []).concat(photos.map(function (p, i) { return { big: p.big, small: safe(p.small), alt: '선정된 과제 사진 ' + (i + 1) }; }));
+      var until = untilOf(d.expires);
       host.innerHTML = '<header class="cp-h"><h1 class="cp-h__t">🏆 ' + esc(title) + '</h1><p class="cp-h__s">마라톤국어 이번 주 우수자</p></header>' +
-        (card ? '<a class="cp-card" href="' + esc(card) + '" target="_blank" rel="noopener"><img src="' + esc(card) + '" alt="수상 카드"></a>' +
-          '<p class="cp-tip">카드를 길게 눌러 저장하고 스토리에 공유해 보세요 · @marathonstudy</p>' : '') +
+        (card ? '<button type="button" class="cp-card" data-cv="0" aria-label="수상 카드 크게 보기"><img src="' + esc(card) + '" alt="수상 카드"></button>' +
+          '<button type="button" class="cp-save" data-save>⬇ 카드 저장하기</button><p class="cp-tip" data-tip aria-live="polite"></p>' : '') +
         (photos.length ? '<section class="cp-ph" aria-label="선정된 과제 사진"><h2 class="cp-ph__t">선정된 과제 사진</h2>' + photos.map(function (p, i) {
-          return '<a href="' + esc(p.big) + '" target="_blank" rel="noopener"><img src="' + esc(p.big) + '" alt="선정된 과제 사진 ' + (i + 1) + '" loading="' + (i ? 'lazy' : 'eager') + '"' +
-            (p.w && p.h ? ' width="' + (+p.w) + '" height="' + (+p.h) + '"' : '') + '></a>';
+          return '<button type="button" data-cv="' + (i + (card ? 1 : 0)) + '" aria-label="선정된 과제 사진 ' + (i + 1) + ' 크게 보기"><img src="' + esc(p.big) + '" alt="선정된 과제 사진 ' + (i + 1) + '" loading="' + (i ? 'lazy' : 'eager') + '"' +
+            (p.w && p.h ? ' width="' + (+p.w) + '" height="' + (+p.h) + '"' : '') + '></button>';
         }).join('') + '</section>' : '') +
-        '<p class="cp-f">마라톤국어 · 이 링크는 받은 날부터 14일 동안 열려요</p>';
+        '<footer class="cp-f">' + (STD[d.award] ? '<p>' + esc(STD[d.award]) + '</p>' : '') +
+        '<p class="cp-f__s">스토리에 공유해 보세요! @marathonstudy</p>' +
+        '<p>마라톤국어 · ' + (until ? esc(until) + '까지 열려요' : '이 링크는 기간이 지나면 열리지 않아요') + '</p></footer>';
       Array.prototype.forEach.call(host.querySelectorAll('.cp-ph img'), function (im, i) {
-        im.addEventListener('error', function () { var p = photos[i]; if (p && safe(p.small) && im.src !== p.small) im.src = p.small; }, { once: true });
+        im.addEventListener('error', function () { var p = photos[i]; if (p && safe(p.small) && im.src !== p.small) { im.src = p.small; slides[i + (card ? 1 : 0)].big = p.small; } }, { once: true });
       });
+      Array.prototype.forEach.call(host.querySelectorAll('[data-cv]'), function (b) {
+        b.addEventListener('click', function () { openViewer(+b.getAttribute('data-cv'), slides, b); });
+      });
+      var sv = host.querySelector('[data-save]');
+      if (sv) sv.addEventListener('click', function () { saveCard(card, sv, host.querySelector('[data-tip]')); });
     }, fail);
+
+  /* 카드 저장하기 — 그림을 받아 파일로 내려받기 · 안 되면 저장소의 내려받기 주소로 */
+  function saveCard(url, btn, tip) {
+    var name = 'marathon-card.' + (/\.jpe?g(\?|$)/i.test(url) ? 'jpg' : 'png');
+    btn.disabled = true; tip.textContent = '';
+    var direct = url + (url.indexOf('?') < 0 ? '?' : '&') + 'download=' + encodeURIComponent(name);
+    function done(msg) { btn.disabled = false; tip.textContent = msg; }
+    fetch(url).then(function (r) { if (!r.ok) throw new Error('x'); return r.blob(); }).then(function (b) {
+      var u = URL.createObjectURL(b), a = document.createElement('a');
+      a.href = u; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 30000);
+      done('저장했어요. 안 보이면 카드를 길게 눌러 「이미지 저장」을 눌러 주세요.');
+    }).catch(function () {
+      var a = document.createElement('a'); a.href = direct; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+      done('내려받기를 시작했어요. 안 되면 카드를 길게 눌러 「이미지 저장」을 눌러 주세요.');
+    });
+  }
+
+  /* 전체 화면 보기 — 두 손가락 확대 · 두 번 눌러 확대 · 확대하면 끌어서 이동 · 옆으로 넘기기 · 닫기 */
+  var V = null;
+  function openViewer(start, slides, from) {
+    if (!V) V = buildViewer();
+    V.slides = slides; V.from = from;
+    V.track.innerHTML = slides.map(function (s) { return '<div class="cv-s"><img src="' + esc(s.big) + '" alt="' + esc(s.alt) + '" draggable="false"></div>'; }).join('');
+    V.imgs = Array.prototype.slice.call(V.track.querySelectorAll('img'));
+    V.imgs.forEach(function (im, i) { im.addEventListener('error', function () { var sm = slides[i].small; if (sm && im.src !== sm) im.src = sm; }, { once: true }); });
+    V.box.hidden = false; document.documentElement.style.overflow = 'hidden';
+    V.prevBtn.hidden = V.nextBtn.hidden = slides.length < 2;
+    go(start, false);
+    V.closeBtn.focus();
+  }
+  function closeViewer() {
+    if (!V || V.box.hidden) return;
+    V.box.hidden = true; document.documentElement.style.overflow = ''; V.track.innerHTML = '';
+    if (V.from && V.from.focus) V.from.focus();
+  }
+  function setZ(z, x, y) { V.z = z; V.x = x; V.y = y; var im = V.imgs[V.i]; if (im) im.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')'; }
+  function resetZ() { (V.imgs || []).forEach(function (im) { im.style.transform = ''; }); V.z = 1; V.x = 0; V.y = 0; }
+  function go(i, anim) {
+    var n = V.slides.length; V.i = Math.max(0, Math.min(n - 1, i)); resetZ();
+    V.track.style.transition = anim ? 'transform .25s ease' : 'none';
+    V.track.style.transform = 'translateX(' + (-V.i * window.innerWidth) + 'px)';
+    V.count.textContent = n > 1 ? (V.i + 1) + ' / ' + n : '';
+  }
+  /* 확대 — 손가락 가운데(화면 좌표)를 기준으로 · 그림 왼쪽 위가 원점(transform-origin 0 0) */
+  function zoomAt(z, cx, cy) {
+    var im = V.imgs[V.i]; if (!im) return;
+    z = Math.max(1, Math.min(5, z));
+    if (z === 1) { setZ(1, 0, 0); return; }
+    var r = im.getBoundingClientRect(), bx = r.left - V.x, by = r.top - V.y;      /* 옮기기 전 그림 자리 */
+    var px = (cx - r.left) / V.z, py = (cy - r.top) / V.z;                            /* 그림 안의 점 */
+    setZ(z, cx - bx - px * z, cy - by - py * z);
+  }
+  function buildViewer() {
+    var box = document.createElement('div');
+    box.className = 'cv'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', '사진 크게 보기');
+    box.innerHTML = '<div class="cv-t"></div><button type="button" class="cv-b cv-x" aria-label="닫기">✕</button>' +
+      '<button type="button" class="cv-b cv-p" aria-label="이전 사진">‹</button><button type="button" class="cv-b cv-n" aria-label="다음 사진">›</button><div class="cv-c" aria-live="polite"></div>';
+    document.body.appendChild(box);
+    var v = { box: box, track: box.querySelector('.cv-t'), closeBtn: box.querySelector('.cv-x'), prevBtn: box.querySelector('.cv-p'), nextBtn: box.querySelector('.cv-n'),
+              count: box.querySelector('.cv-c'), i: 0, z: 1, x: 0, y: 0, pts: {}, slides: [], imgs: [] };
+    v.closeBtn.addEventListener('click', closeViewer);
+    v.prevBtn.addEventListener('click', function () { go(v.i - 1, true); });
+    v.nextBtn.addEventListener('click', function () { go(v.i + 1, true); });
+    document.addEventListener('keydown', function (e) {
+      if (box.hidden) return;
+      if (e.key === 'Escape') closeViewer(); else if (e.key === 'ArrowLeft') go(v.i - 1, true); else if (e.key === 'ArrowRight') go(v.i + 1, true);
+      else if (e.key === 'Tab') { var f = [v.closeBtn, v.prevBtn, v.nextBtn].filter(function (b) { return !b.hidden && b.offsetParent !== null; }); if (f.length < 2) { e.preventDefault(); v.closeBtn.focus(); } }
+    });
+    window.addEventListener('resize', function () { if (!box.hidden) go(v.i, false); });
+    var g = null, lastTap = 0;
+    box.addEventListener('pointerdown', function (e) {
+      if (e.target.closest && e.target.closest('.cv-b')) return;
+      v.pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      try { box.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
+      var ids = Object.keys(v.pts);
+      if (ids.length === 2) {
+        var a = v.pts[ids[0]], b = v.pts[ids[1]];
+        g = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: v.z };
+      } else if (ids.length === 1) {
+        g = { mode: v.z > 1 ? 'pan' : 'swipe', sx: e.clientX, sy: e.clientY, x0: v.x, y0: v.y, moved: false };
+      }
+    });
+    box.addEventListener('pointermove', function (e) {
+      if (!v.pts[e.pointerId] || !g) return;
+      v.pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (g.mode === 'pinch') {
+        var ids = Object.keys(v.pts); if (ids.length < 2) return;
+        var a = v.pts[ids[0]], b = v.pts[ids[1]];
+        zoomAt(g.z0 * (Math.hypot(a.x - b.x, a.y - b.y) / g.d0), (a.x + b.x) / 2, (a.y + b.y) / 2);
+      } else if (g.mode === 'pan') {
+        g.moved = g.moved || Math.abs(e.clientX - g.sx) + Math.abs(e.clientY - g.sy) > 6;
+        setZ(v.z, g.x0 + e.clientX - g.sx, g.y0 + e.clientY - g.sy);
+      } else {
+        var dx = e.clientX - g.sx; g.moved = g.moved || Math.abs(dx) > 6;
+        v.track.style.transition = 'none';
+        v.track.style.transform = 'translateX(' + (-v.i * window.innerWidth + dx) + 'px)';
+      }
+    });
+    function up(e) {
+      if (!v.pts[e.pointerId]) return;
+      delete v.pts[e.pointerId];
+      if (!g) return;
+      if (g.mode === 'pinch') { if (Object.keys(v.pts).length === 0) g = null; else g = { mode: 'pan', sx: e.clientX, sy: e.clientY, x0: v.x, y0: v.y, moved: true }; return; }
+      if (g.mode === 'swipe') {
+        var dx = e.clientX - g.sx;
+        if (g.moved && Math.abs(dx) > Math.min(80, window.innerWidth * 0.18)) go(v.i + (dx < 0 ? 1 : -1), true); else go(v.i, true);
+      }
+      if (!g.moved && e.type === 'pointerup') {                   /* 두 번 눌러 확대 · 다시 두 번이면 원래대로 */
+        var now = Date.now();
+        if (now - lastTap < 300) { if (v.z > 1) setZ(1, 0, 0); else zoomAt(2.5, e.clientX, e.clientY); lastTap = 0; } else lastTap = now;
+      }
+      g = null;
+    }
+    box.addEventListener('pointerup', up);
+    box.addEventListener('pointercancel', up);
+    return v;
+  }
 })();
 </script>
 </body>
