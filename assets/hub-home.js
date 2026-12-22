@@ -359,6 +359,8 @@
       (flag('keep') ? safe('keep', keepHtml) : '') +                                       /* 지금까지 쌓은 것 · 다음 한 걸음 (20261203b) */
       /* 앱에서 계정을 찾지 못해 예전 값일 때만 — 「📅 앱 기록 11월 28일 기준」 (hub.js asof · migration-134 · 20261203a) */
       (c.asof && c.asof() ? '<p class="gm-asof" id="gmAsof">앱 기록 ' + esc(c.asof()) + '</p>' : '') +
+      /* 「앱 기록 반영: n분 전」 작게 — 서버가 앱 기록을 마지막으로 받은 때 (hub.js syncAgo · sync-pend.js · 20261222h) */
+      (c.syncAgo && c.syncAgo() ? '<p class="sync-ago" data-sync-ago>앱 기록 반영: ' + esc(c.syncAgo()) + '</p>' : '') +
       (H.empty ? '<p class="gm-hint">' + (isParent() ? esc((st.name || '') + ' 학생이 과제를 내면 XP가 쌓여요') : '과제를 내면 XP가 쌓여요') + '</p>' : '') +
       /* 앱 옛 기록(수강 시작 전 · 104) — XP · 레벨 · 퀘스트에는 안 넣고 작게 수만 (분석 · 능력치 · 배지 칸에는 같이 보임 · 20261111a) */
       (oldN() ? '<p class="gm-old num" id="gmOld">이전 기록 ' + oldN() + '개</p>' : '') +

@@ -1,0 +1,46 @@
+-- ============================================================
+--  check-app-sync-1222.sql — 앱 기록 받기 확인 (migration-193 · 20261222h 뒤) · 읽기만 · 숫자만(이름 · 번호 없음)
+--  Supabase SQL Editor 에 붙여 넣고 실행 · 결과 표 한 개
+--   1 · 2  24시간 · 48시간 넘게 못 받은 학생(종강만 남은 학생 빼고)
+--   3 · 4  546(WORKER_RESOURCE_LIMIT) 개수 — 함수 응답 기록(net._http_response · pg_net 은 보통 6시간만 남김)
+--   5 · 6  학생당 평균 받은 KB — 기록 받기(cron) 1시간 · 24시간(193 함수가 남기는 kb · kbPer)
+--   7 · 8  회차당 시간(초) — 기록 받기(cron) · 곁일(side) 지난 1시간 평균
+--   9 · 10 지난 1시간 회차 수 · 받은 학생 수(기록 받기)
+--   11     한 바퀴 걸리는 시간 추정(분) — 대상 학생 수 ÷ 지난 1시간 받은 학생 수 × 60
+--   12~15  ⑧ 앱에서 지금 반을 듣는데 코치룸 반 이름으로는 「지금 반」이 아닌 학생 — 그중 결산 전용 · 최종본 멈춤 · 다음 차례 표시 없음(NULL)
+-- ============================================================
+with c as (
+  select * from public._app_sync_cand(now()) where not ye
+), runs as (
+  select at, kind, summary from public.app_sync_runs where at > now() - interval '24 hours'
+), dz as (
+  select s.id, coalesce(s.yearend_only, false) ye, r.next_try, r.fetched_at,
+         public._online_sync_frozen(s.id) fz,
+         exists (select 1 from public._app_cur_classes((now() at time zone 'Asia/Seoul')::date) k
+                  where public._cn_key(k.cn) = public._cn_key(s.class_name)
+                     or exists (select 1 from public.class_members m where m.student_id = s.id and public._cn_key(m.class_name) = public._cn_key(k.cn))) hubcur
+    from public.students s join public.app_records r on r.student_id = s.id
+   where not s.archived and public._app_cls_open(r.cls, (now() at time zone 'Asia/Seoul')::date)
+), r1 as (
+  select * from runs where at > now() - interval '1 hour'
+), resp as (
+  select
+    (select count(*) from net._http_response x where x.created > now() - interval '24 hours' and x.status_code = 546) n546,
+    (select count(*) from net._http_response x where x.created > now() - interval '1 hour' and x.status_code = 546) n546h
+)
+select 1 as no, '24시간 넘게 못 받은 학생' as what, (select count(*) from c where fetched_at is null or fetched_at <= now() - interval '24 hours')::text as v
+union all select 2, '48시간 넘게 못 받은 학생', (select count(*) from c where fetched_at is null or fetched_at <= now() - interval '48 hours')::text
+union all select 3, '546 개수 — 지난 24시간(pg_net 이 남긴 만큼 · 보통 6시간)', coalesce((select n546::text from resp), '-1')
+union all select 4, '546 개수 — 지난 1시간', coalesce((select n546h::text from resp), '-1')
+union all select 5, '학생당 평균 받은 KB — 1시간', coalesce((select round(sum(coalesce((summary ->> 'kb')::numeric, 0)) / nullif(sum(coalesce((summary ->> 'win')::int, 0) + coalesce((summary ->> 'full')::int, 0)), 0), 1)::text from r1 where kind = 'cron'), '-')
+union all select 6, '학생당 평균 받은 KB — 24시간', coalesce((select round(sum(coalesce((summary ->> 'kb')::numeric, 0)) / nullif(sum(coalesce((summary ->> 'win')::int, 0) + coalesce((summary ->> 'full')::int, 0)), 0), 1)::text from runs where kind = 'cron'), '-')
+union all select 7, '회차당 시간(초) — 기록 받기 1시간', coalesce((select round(avg((summary ->> 'ms')::numeric) / 1000, 1)::text from r1 where kind = 'cron' and summary ? 'ms'), '-')
+union all select 8, '회차당 시간(초) — 곁일 1시간', coalesce((select round(avg((summary ->> 'ms')::numeric) / 1000, 1)::text from r1 where kind = 'side' and summary ? 'ms'), '-')
+union all select 9, '기록 받기 회차 수 — 1시간', (select count(*) from r1 where kind = 'cron')::text
+union all select 10, '받은 학생 수 — 1시간(최근만 · 처음부터)', coalesce((select sum(coalesce((summary ->> 'win')::int, 0))::text || ' · ' || sum(coalesce((summary ->> 'full')::int, 0))::text from r1 where kind = 'cron'), '0 · 0')
+union all select 11, '한 바퀴 걸리는 시간 추정(분)', coalesce((select round((select count(*) from c) * 60.0 / nullif(sum(coalesce((summary ->> 'saved')::int, 0)), 0))::text from r1 where kind = 'cron'), '-')
+union all select 12, '⑧ 앱 지금 반인데 코치룸 반으로는 지금 반 아님(24시간 넘게 못 받음)', (select count(*) from dz where not hubcur and (fetched_at is null or fetched_at <= now() - interval '24 hours'))::text
+union all select 13, '⑧ └ 그중 결산 전용(7일 간격이던 학생)', (select count(*) from dz where not hubcur and ye and (fetched_at is null or fetched_at <= now() - interval '24 hours'))::text
+union all select 14, '⑧ └ 그중 최종본 멈춤(freeze)', (select count(*) from dz where not hubcur and fz and (fetched_at is null or fetched_at <= now() - interval '24 hours'))::text
+union all select 15, '⑧ 다음 차례 표시 없음(NULL) 학생 — 193 뒤에는 곧 받음', (select count(*) from public.app_records r join public.students s on s.id = r.student_id where not s.archived and r.next_try is null)::text
+order by no;

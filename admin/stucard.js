@@ -218,12 +218,12 @@
       }).join('') + '</div>' : '<p class="cs-first">수업일이 정해지면 주마다 보여요</p>';
       if (ui.wk >= 0 && ws[ui.wk]) {
         var w = ws[ui.wk], days = window.Today && Today.hwWeek ? Today.hwWeek(sid, w.from, w.to) : null, cm2 = hwOf && hwOf(w.from);
-        var MARK = { onTime: '✓', late: '△', none: '✕', exempt: '면제', off: '·', today: '오늘', future: '·' };
+        var MARK = { onTime: '✓', late: '△', none: '✕', exempt: '면제', off: '·', today: '오늘', future: '·', wait: '집계 중' };   /* 집계 중 — 앱 기록을 아직 받지 못한 날 (20261222h) */
         more += '<div class="sc-wk"><p class="sc-wk__t num">' + esc(md(w.from) + '~' + md(w.to) + ' · ' + md(w.lesson) + ' 수업 전 주') + '</p>' +
           /* 낸 날을 누르면 그날 제출물 (sub-view.js · 20261110j) */
           (days ? '<ol class="sc-days">' + days.map(function (d) {
-            var inner = '<span class="num">' + esc(md(d.date)) + ' ' + DOWK[Lesson.dowOf(d.date)] + '</span><b>' + esc(MARK[d.hw] || '·') + '</b>';
-            return '<li class="is-' + esc(d.hw) + '">' + ((d.hw === 'onTime' || d.hw === 'late') && window.SubView
+            var inner = '<span class="num">' + esc(md(d.date)) + ' ' + DOWK[Lesson.dowOf(d.date)] + '</span><b>' + esc(MARK[d.hw] || '·') + '</b>' + (d.tw && window.SyncPend ? SyncPend.todaySub() : '');
+            return '<li class="is-' + esc(d.hw) + '"' + (d.hw === 'wait' ? ' title="집계 중 — 앱 기록을 아직 받지 못한 날"' : '') + '>' + ((d.hw === 'onTime' || d.hw === 'late') && window.SubView
               ? '<button type="button" class="sc-day-b" data-sc-sub="' + esc(d.date) + '" aria-label="' + esc(md(d.date) + ' 제출물 보기') + '">' + inner + '</button>' : inner) + '</li>';
           }).join('') + '</ol>' : '<p class="cs-first">과제 기록을 불러오지 못했어요</p>') +
           (cm2 ? '<div class="sc-wk__cm"><span class="sc-wk__cmt">💬 그 주 과제 상담</span>' + cm2 + '</div>' : '') + '</div>';
@@ -306,8 +306,8 @@
       Promise.resolve(c.rpc('staff_scores', { p_student: sid })).then(function (r) { return r && !r.error && Array.isArray(r.data) ? r.data : []; }, function () { return []; })
     ]);
     /* 옛 기록(old · 104)도 같이 — 104 전이면 칸이 없어 오류 → data 만 다시 */
-    var rec = Promise.resolve(c.from('app_records').select('data,old').eq('student_id', sid)).then(function (r) {
-      return r && r.error ? c.from('app_records').select('data').eq('student_id', sid) : r;
+    var rec = Promise.resolve(c.from('app_records').select('data,old,fetched_at').eq('student_id', sid)).then(function (r) {
+      return r && r.error ? c.from('app_records').select('data,fetched_at').eq('student_id', sid) : r;
     });
     Promise.all([rec, side]).then(function (x) {
       var r = x[0];
@@ -317,6 +317,8 @@
       var row = (!r.error && r.data && r.data[0]) || null;
       AB.data = (row && row.data) || {};
       if (row && row.old && typeof row.old === 'object' && Array.isArray(row.old.history)) AB.data = Object.assign({}, AB.data, { old: row.old });   /* 능력치 · 학습 분석만 합침 */
+      /* 집계 중 (20261222h · sync-pend.js) — 받은 날 뒤 · 오늘 앞 평일의 안 낸 칸은 ✕ 대신 「집계 중」(세지 않음) */
+      if (row && row.fetched_at && window.SyncPend) AB.data = SyncPend.mark(AB.data, row.fetched_at, today());
       if (window.QuickNote && QuickNote.state().open) QuickNote.repaint();
     }, function () { AB.busy = false; if (AB.sid === sid) { AB.data = {}; if (window.QuickNote && QuickNote.state().open) QuickNote.repaint(); } });
   }

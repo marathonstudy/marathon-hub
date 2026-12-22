@@ -3201,6 +3201,9 @@ td .av--s { margin-right: 6px; }
 .hd-c--future { background: #F6F7FA; color: #B3B7C6; }
 .hd-c--today { background: #F6F7FA; color: #9A9EB3; font-size: 11px; font-weight: 700; border-style: dashed; }   /* 오늘 — 마감 전 (20261031v) */
 .hd-l--today { color: #A7ABBE; font-size: 11px; font-weight: 700; }
+/* 집계 중 — 앱 기록을 아직 받지 못한 날 · ✕ 대신 연회색 · 세지 않음 (sync-pend.js · 20261222h) */
+.hd-c--wait { background: #F6F7F9; color: #9AA0A6; font-size: 10px; font-weight: 700; letter-spacing: -.04em; border-style: dashed; white-space: nowrap; }
+.aw-hw--wait, .aw-lec--wait { color: #9AA0A6 !important; font-size: 10px; font-weight: 700; letter-spacing: -.04em; white-space: nowrap; }
 .hd-c--wk { flex-direction: column; gap: 2px; font-size: 11px; font-weight: 700; color: #6E7389; background: #F3F4F8; border-color: #E4E6EE; }
 .hd-c--wk.is-done { color: #135C3B; }
 .hd-c--wk b { font-size: 13px; }
@@ -4760,6 +4763,7 @@ dialog.vl-modal[open] { display: flex; flex-direction: column; overflow: hidden;
 .sc-days li { display: grid; justify-items: center; min-width: 46px; padding: 2px 4px; border-radius: 8px; background: var(--surface); font-size: 11.5px; }
 .sc-days li b { font-size: 14px; }
 .sc-days li.is-none b { color: #C62828; }
+.sc-days li.is-wait b { color: #9AA0A6; font-size: 10.5px; white-space: nowrap; }   /* 집계 중 (20261222h) */
 .sc-days li.is-onTime b { color: #135C3B; }
 .sc-wk__cm { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
 .sc-wk__cmt { display: block; font-weight: 800; color: #4A34B8; }
@@ -5612,3 +5616,9 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .rf-it__b { display: grid; gap: 4px; min-width: 0; } .rf-it__b p { margin: 0; overflow-wrap: anywhere; }
 .rf-img { width: 72px; height: 96px; object-fit: contain; background: #F4F6FA; border-radius: 6px; flex: none; display: block; }
 .rf-k { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; } .rf-k label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+/* 오늘 칸 밑 작은 「집계 중」 — 받은 지 1시간 넘고 오늘 아직 안 냄 (sync-pend.js todaySub · 20261222h) */
+.sync-wait-sm { display: block; margin-top: 1px; font-size: 9px; font-weight: 600; font-style: normal; color: #9AA0A6; line-height: 1.1; letter-spacing: -.04em; white-space: nowrap; }
+.aw-cell.aw-hw--today:has(.sync-wait-sm) { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; font-size: 10px; }
+.aw-cell .sync-wait-sm { font-size: 8px; margin-top: 1px; }
+.hd-c--today:has(.sync-wait-sm), .cg-h--today .cg-hw:has(.sync-wait-sm) { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+.hd-c .sync-wait-sm, .cg-hw .sync-wait-sm, .sc-days .sync-wait-sm { font-size: 8.5px; }

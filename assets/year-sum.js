@@ -130,7 +130,7 @@
     var by = calBy(data), ds = Object.keys(by).filter(function (d) { return d >= a && d <= end; }).sort(), run = 0;
     ds.forEach(function (d) {
       var st = by[d];
-      if (!weekday(d) || st === 'exempt') return;
+      if (!weekday(d) || st === 'exempt' || st === 'wait') return;     /* 집계 중(sync-pend.js · 20261222h)은 끊지도 세지도 않음 */
       if (st === 'onTime' || st === 'late') {
         out.total++; out.months[+d.slice(5, 7) - 1]++; if (st === 'onTime') out.onTime++;
         run++; if (run > out.streak) out.streak = run;

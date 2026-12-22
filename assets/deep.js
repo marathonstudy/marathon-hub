@@ -88,7 +88,7 @@
     var out = { total: 0, streak: 0, onTime: 0, months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], monthsN: 0 };
     Object.keys(by).filter(function (d) { return d >= a && d <= end; }).sort().forEach(function (d) {
       var st = by[d];
-      if (!wd(d) || st === 'exempt') return;
+      if (!wd(d) || st === 'exempt' || st === 'wait') return;     /* 집계 중(sync-pend.js · 20261222h)은 끊지도 세지도 않음 */
       if (st === 'onTime' || st === 'late') { out.total++; out.months[+d.slice(5, 7) - 1]++; if (st === 'onTime') out.onTime++; run++; if (run > out.streak) out.streak = run; }
       else if (d !== today) run = 0;
     });
@@ -115,7 +115,7 @@
       if (d < a || d > end) return;
       if (!M.from) M.from = d;
       has[+d.slice(5, 7) - 1] = true;
-      if (!wd(d) || by[d] === 'exempt') return;
+      if (!wd(d) || by[d] === 'exempt' || by[d] === 'wait') return;     /* 집계 중(앱 기록을 아직 못 받은 날)은 분모에서 뺌 (20261222h) */
       var done = by[d] === 'onTime' || by[d] === 'late';
       if (d === today && !done) return;
       base++; days.push(d);
@@ -592,7 +592,7 @@
     var task = 0, done = 0, late = 0;
     for (var i = 0; i < 5; i++) {
       var d = addDays(mon, i), st = M.by[d];
-      if (!st || st === 'exempt' || d > M.end) continue;
+      if (!st || st === 'exempt' || st === 'wait' || d > M.end) continue;     /* 집계 중은 그 주 과제 수에서 뺌 */
       var dn = st === 'onTime' || st === 'late';
       if (d === M.today && !dn) continue;
       task++; if (dn) { done++; if (st === 'late') late++; }
@@ -616,7 +616,7 @@
   function newsCtx(M, data, D, rec) {
     var hw = hwList(data, M.year, M.end), run = {}, r = 0;
     Object.keys(M.by).sort().forEach(function (d) {
-      if (d > M.end || !wd(d) || M.by[d] === 'exempt') return;
+      if (d > M.end || !wd(d) || M.by[d] === 'exempt' || M.by[d] === 'wait') return;
       if (M.by[d] === 'onTime' || M.by[d] === 'late') r++; else if (d !== M.today) r = 0;
       run[d] = r;
     });
@@ -1422,7 +1422,7 @@
         S.cal.push(o);
         (function (o, x, y, key, stt) {
           var show = function () {
-            var r = s.getBoundingClientRect(), info = o.rest ? '수강 안 한 달' : stt === 'onTime' ? '정시 제출' : stt === 'late' ? '늦게 제출' : stt === 'exempt' ? '면제' : o.fut ? '아직' : stt ? '제출 없음' : '과제 없는 날';
+            var r = s.getBoundingClientRect(), info = o.rest ? '수강 안 한 달' : stt === 'onTime' ? '정시 제출' : stt === 'late' ? '늦게 제출' : stt === 'exempt' ? '면제' : stt === 'wait' ? '집계 중 — 앱 기록을 아직 받지 못한 날' : o.fut ? '아직' : stt ? '제출 없음' : '과제 없는 날';
             var di = o.kind ? dayInfo(key) : '';
             T.show((x + cell / 2) * r.width / W, y * r.height / H, esc(md(key) + ' · ' + info + (di ? ' · ' + di : '')));
           };

@@ -676,7 +676,7 @@
   /* ============================================================
      앱 기록 — 한 번만 불러와 레포트 · 과제 상세 탭 · 누적 추이가 같이 쓴다 (app-week.js)
      ============================================================ */
-  var APP = { code: '', p: null, info: null, asof: '' };
+  var APP = { code: '', p: null, info: null, asof: '', syncAt: '' };
   /* 끝난(종강 · 보관) 현강 반 「완주 기록」 (20261216c · ended-class.js · migration-162) — 지금 듣는 반이 하나도 없을 때만 { name, line, from, to, next }
      켜지면 앱 기록은 그 기간만(appData) · 화면의 「오늘」은 기간 다음 날(todayISO) — 기간 뒤 ✕ · 아직 안 온 날 · 달리는 중 · 0일 연속 없음 */
   var END = null;
@@ -687,7 +687,9 @@
     var k = new Date(t.getTime() + 9 * 3600000);
     return (k.getUTCMonth() + 1) + '월 ' + k.getUTCDate() + '일 기준';
   }
-  function asofHtml() { var s = asofText(); return s ? '<p class="app-asof" data-app-asof>📅 앱 기록 ' + esc(s) + '</p>' : ''; }
+  function asofHtml() { var s = asofText(); return (s ? '<p class="app-asof" data-app-asof>📅 앱 기록 ' + esc(s) + '</p>' : '') + syncAgoHtml(); }
+  /* 「앱 기록 반영: n분 전」 작은 줄 (20261222h · sync-pend.js) — 서버가 앱 기록을 마지막으로 받은 때 · 모르면 없음 */
+  function syncAgoHtml() { return APP.syncAt && global.SyncPend ? SyncPend.agoHtml(APP.syncAt) : ''; }
   /* 과제 수정 (migration-038 · 20261031j) — 선생님이 고친 날은 고친 값으로 (바꾼 상태만 · 사유나 「수정」 표시는 없다)
      공개한 레포트 기간은 공개할 때 담은 값 · SQL 이 아직 없으면 앱 기록 그대로 */
   function hwFix(code) {
@@ -700,6 +702,7 @@
   function appData(code) {
     if (APP.code !== code || !APP.p) {
       APP.code = code;
+      APP.syncAt = '';
       APP.p = Promise.all([appReport(code), hwFix(code)]).then(function (x) {
         var r = x[0];
         APP.why = r && !r.ok ? String(r.reason || '') : '';      /* 'expired' — 링크 만료 (과제 상세 탭 안내 · 20261031n) */
@@ -717,7 +720,11 @@
         /* 앱 옛 기록(수강 시작일 앞 · 104) — data.old 로 붙여 두면 능력치 · 학습 분석 · 배지 칸만 합친다(경험치 · 퀘스트 · 과제 칸은 안 씀) */
         var base = r.data || {};
         if (r.old && typeof r.old === 'object' && Array.isArray(r.old.history)) base = Object.assign({}, base, { old: r.old });
-        return global.AppWeek && AppWeek.withFix ? AppWeek.withFix(base, x[1]) : base;
+        base = global.AppWeek && AppWeek.withFix ? AppWeek.withFix(base, x[1]) : base;
+        /* 집계 중 (20261222h · sync-pend.js) — 저장본은 받은 시각(r.at = fetched_at) · 앱에서 바로 받은 것은 지금
+           받은 날 뒤 · 오늘 앞 평일의 안 낸 칸은 ✕ 대신 「집계 중」(세지 않음) */
+        APP.syncAt = r.at ? String(r.at) : new Date().toISOString();
+        return global.SyncPend ? SyncPend.mark(base, APP.syncAt, todayISO()) : base;
       }, function () { APP.fail = true; return null; });
       /* 실패는 남기지 않는다 — [다시 시도]는 새로 부른다 */
       APP.p.then(function (d) { if (!d && APP.code === code) APP.p = null; });
@@ -840,10 +847,15 @@
         continue;
       }
       var stt = info ? (key === t && info.status === 'none' ? 'today' : info.status) : '';
+      if (stt === 'wait') {
+        /* 집계 중 — 앱 기록을 아직 받지 못한 날 · ✕ 대신 연회색 (20261222h) */
+        cells += '<span class="cal-cell cal-cell--wait' + rg + '" title="' + esc(dd + '일 · ' + CAL_LABEL.wait) + '" aria-label="' + esc(dd + '일 · ' + CAL_LABEL.wait) + '"><b>' + dd + '</b><small>집계 중</small></span>';
+        continue;
+      }
       var sym = CAL_SYM[stt];
       cells += '<span class="cal-cell' + (stt ? ' cal-cell--' + stt : ' cal-cell--empty') + rg + '"' +
                (stt ? ' title="' + esc(dd + '일 · ' + CAL_LABEL[stt]) + '"' : '') + '><b>' + dd + '</b>' +
-               (sym ? '<i class="cal-sym cal-sym--' + stt + '" aria-hidden="true">' + sym + '</i>' : stt === 'today' ? '<small>오늘</small>' : stt === 'exempt' ? '<small>면제</small>' : '') + '</span>';
+               (sym ? '<i class="cal-sym cal-sym--' + stt + '" aria-hidden="true">' + sym + '</i>' : stt === 'today' ? '<small>오늘</small>' + (global.SyncPend && SyncPend.todayWait && b.data && b.data.syncAt && SyncPend.todayWait(b.data, b.data.syncAt, t) ? SyncPend.todaySub() : '') : stt === 'exempt' ? '<small>면제</small>' : '') + '</span>';
     }
     return '<div class="cal">' +
         '<div class="cal-nav"><button type="button" class="cal-step" data-awb="' + id + '" data-cal-step="-1" aria-label="이전 달"' + (b.i > 0 ? '' : ' disabled') + '>◀</button>' +
@@ -854,7 +866,7 @@
       /* 설명 줄(● 정시 △ 늦게 ✕ 미제출 · □ 이 레포트 기간)은 「날짜별 제출」 제목 옆 ⓘ 로 (calTip · 20261217e) */
   }
   function calTip(range) {
-    return global.InfoTip ? InfoTip.btn('● 정시 제출 · △ 늦게 제출 · ✕ 미제출\n빈칸은 과제가 없던 날 · 「오늘」은 밤 12시 마감 전' + (range ? '\n보라 테두리 = 이 레포트 기간' : ''), '날짜별 제출') : '';
+    return global.InfoTip ? InfoTip.btn('● 정시 제출 · △ 늦게 제출 · ✕ 미제출\n빈칸은 과제가 없던 날 · 「오늘」은 밤 12시 마감 전\n「집계 중」은 앱 기록을 아직 받지 못한 날(세지 않음)' + (range ? '\n보라 테두리 = 이 레포트 기간' : ''), '날짜별 제출') : '';
   }
   /* opt: { title, sub, month('YYYY-MM'), pending(진행 중 기간), card(false 면 겉 카드 없이),
            total(전체 누적을 앱 값 대신 · AppWeek.cumulative), range({from,to} 달력에서 강조), first(첫 주 — 지난 기록 없음) } */
@@ -2234,6 +2246,7 @@
           mode: function () { return MODE; },
           placeMode: function () { placeModeBar(); },
           asof: function () { return asofText(); },                                 /* 앱 숫자 「n월 n일 기준」 — 끊긴 연결일 때만 (20261203a) */
+          syncAgo: function () { return APP.syncAt && global.SyncPend ? SyncPend.agoText(APP.syncAt) : ''; },   /* 「앱 기록 반영: n분 전」 (20261222h) */
           flags: function () { return FLAGS; }, noteErr: noteErr,                   /* 끊기 싫게 스위치 · 오류 종류만 (20261203b · migration-135) */                              /* 현강 · 온라인 고르기 줄 — 홈에서는 게임 카드 아래 (20261202a) */                                       /* 온라인 반만인지 · 반 이름 줄 (20261114g) */
           /* 학습 분석 — 오답정리 · 지문 장악 점수 숫자만 (migration-101 · 없으면 그 칸 없음 · 20261110l) */
           scoresP: SCP,
@@ -2978,7 +2991,7 @@
            '</div>';
   }
 
-  var CAL_LABEL = { onTime: '정시 제출', late: '늦게 제출', none: '미제출', exempt: '면제', today: '오늘 — 밤 12시 마감 전' };
+  var CAL_LABEL = { onTime: '정시 제출', late: '늦게 제출', none: '미제출', exempt: '면제', today: '오늘 — 밤 12시 마감 전', wait: '집계 중 — 앱 기록을 아직 받지 못한 날' };
   var CAL_SYM = { onTime: '●', late: '△', none: '✕' };   /* 7일 과제표와 같은 기호 (20261102d) */
 
   function categoriesHtml(list) {
@@ -3041,7 +3054,7 @@
       if (!x) return;
       var h = x.h, day = x.date;
       if (!isDay(day) || day < from || day > to) return;
-      if (!days[day]) days[day] = { date: day, status: x.st === 'pend' ? 'today' : x.st === 'none' ? 'none' : AppWeek.lateOf(h, day) ? 'late' : 'onTime', weekend: AppWeek.isWeekend(day), lecture: h.order ? lec[h.order] || null : null, items: [] };
+      if (!days[day]) days[day] = { date: day, status: x.st === 'pend' ? 'today' : x.st === 'none' ? 'none' : x.st === 'wait' ? 'wait' : AppWeek.lateOf(h, day) ? 'late' : 'onTime', weekend: AppWeek.isWeekend(day), lecture: h.order ? lec[h.order] || null : null, items: [] };
       if (days[day].weekend) days[day].status = h.submittedAt ? 'wkDone' : days[day].status;
       else if (x.st === 'pend') days[day].status = 'today';                /* 오늘 안 낸 숙제가 있으면 머리줄도 「오늘 · 마감 전」 */
       days[day].items.push(h);
@@ -3136,7 +3149,7 @@
   }
 
   var AP_ST = { onTime: ['정시', 'app-tag'], late: ['늦게', 'app-tag app-tag--late'], none: ['미제출', 'app-tag app-tag--none'],
-                exempt: ['면제', 'app-tag app-tag--wk'], today: ['오늘 · 마감 전', 'app-tag app-tag--wk'],
+                exempt: ['면제', 'app-tag app-tag--wk'], today: ['오늘 · 마감 전', 'app-tag app-tag--wk'], wait: ['집계 중', 'app-tag app-tag--wait'],
                 wk: ['주중 복습', 'app-tag app-tag--wk'], wkDone: ['주중 복습 ✓', 'app-tag app-tag--wk app-tag--wkdone'] };
   /* 날짜별 과제 — 펼치면 그날 과제마다 제목 · 제출 시각 · 정답률, 그날 강의 영상 */
   function apDaysHtml(list) {
@@ -3159,7 +3172,7 @@
             (x.items.length ? '<ul class="app-recent">' + x.items.map(function (h, j) {
               var late = h.norec ? !!h.late : AppWeek.lateOf ? AppWeek.lateOf(h, x.date) : !!h.late, sub = AppWeek.kstDay ? AppWeek.kstDay(h.submittedAt) : String(h.submittedAt || '').slice(0, 10);
               var mt = (x.meta && x.meta[j]) || {}, ct = mt.cls ? '<span class="app-tag app-tag--cls">' + esc(mt.cls) + '</span>' : '';     /* 20261207a — 겸반 반 꼬리표 */
-              var tag = ct + (h.norec ? (late ? '<span class="app-tag app-tag--late">늦게</span>' : '<span class="app-tag">정시</span>') + '<span class="ap-muted">앱 기록 없음</span>' : !h.submittedAt ? (mt.st === 'pend' || x.status === 'today' ? '<span class="app-tag app-tag--wk">마감 전</span>' : '<span class="app-tag app-tag--none">미제출</span>') : late ? '<span class="app-tag app-tag--late">늦게' + (isDay(sub) ? ' · ' + esc(Lesson.md(sub, false)) + ' 제출' : '') + '</span>' : '<span class="app-tag">정시</span>');
+              var tag = ct + (h.norec ? (late ? '<span class="app-tag app-tag--late">늦게</span>' : '<span class="app-tag">정시</span>') + '<span class="ap-muted">앱 기록 없음</span>' : !h.submittedAt ? (mt.st === 'pend' || x.status === 'today' ? '<span class="app-tag app-tag--wk">마감 전</span>' : mt.st === 'wait' || x.status === 'wait' ? '<span class="app-tag app-tag--wait" title="' + esc(CAL_LABEL.wait) + '">집계 중</span>' : '<span class="app-tag app-tag--none">미제출</span>') : late ? '<span class="app-tag app-tag--late">늦게' + (isDay(sub) ? ' · ' + esc(Lesson.md(sub, false)) + ' 제출' : '') + '</span>' : '<span class="app-tag">정시</span>');
               var rate = itemRateHtml(h) ? '<span class="app-recent__rate num">' + itemRateHtml(h) + '</span>' : '';
               /* 파트를 알면 — [과학기술] 정답 3/4 … 정시 / 아래 줄에 지문 제목 작게 (20261106f) · 모르면 예전 한 줄 */
               var pt = partOfItem(h);
@@ -3169,7 +3182,7 @@
                 '<span class="app-recent__title">' + esc(AppWeek.cleanTitle ? AppWeek.cleanTitle(h.title || '과제') : (h.title || '과제')) + '</span>' +
                 tag + rate +
               '</li>';
-            }).join('') + '</ul>' : '<p class="ap-muted">' + (x.weekend ? '토 · 일은 주중 복습 날입니다 (제출 수에 넣지 않아요)' : x.status === 'exempt' ? '면제한 날입니다 (제출 수에 넣지 않아요)' : x.status === 'today' ? '오늘은 밤 12시 마감 전이에요 (아직 세지 않아요)' : x.status === 'none' ? '제출한 과제가 없습니다' : '과제 기록이 없습니다') + '</p>') +
+            }).join('') + '</ul>' : '<p class="ap-muted">' + (x.weekend ? '토 · 일은 주중 복습 날입니다 (제출 수에 넣지 않아요)' : x.status === 'exempt' ? '면제한 날입니다 (제출 수에 넣지 않아요)' : x.status === 'today' ? '오늘은 밤 12시 마감 전이에요 (아직 세지 않아요)' : x.status === 'wait' ? '집계 중이에요 — 앱 기록을 아직 받지 못한 날이라 제출 수에 넣지 않아요' : x.status === 'none' ? '제출한 과제가 없습니다' : '과제 기록이 없습니다') + '</p>') +
             /* 그 아래 — 그날 하루 활동 타임라인 + 숙제 한 건 카드 (20261121a · 예전 한 줄 목록은 그대로) */
             (global.HwCard && APD.data && x.items.length ? HwCard.dayHtml(APD.data, x.date, { noVid: true }) : '') +   /* 🎬 은 바로 아래 한 줄(20261130b) */
             /* 🎬 앱 강의 영상 — 📝 과제와 섞지 않고 따로 · 강 기준(날짜 아님) · 20261130a */
@@ -3284,7 +3297,7 @@
         /* 20261217g — 원형 3개만(숫자 줄 · 표 오른쪽 합계 · 「n/n 수업 레포트와 같은 기간」 없음 · 제목 옆 ⓘ) — opt.slim */
         : appBlockHtml(d, lp.w, { title: '이 수업 과제 (' + Lesson.md(lp.from, false) + '~' + Lesson.md(lp.to, false) + ')', slim: true,
                                   first: lp.first, newStudent: !!lp.newStudent, range: { from: lp.from, to: lp.to }, noTotal: true, noCal: true });
-      host.innerHTML = appMoreHtml(app) + emptyHtml(emptyKind(res.data)) + top +
+      host.innerHTML = syncAgoHtml() + appMoreHtml(app) + emptyHtml(emptyKind(res.data)) + top +
         (np ? progressHtml(nw, np) : '') +
         '<div id="apDetail">' + apDetailHtml(d) + '</div>' +
         apCatsHtml(d.categories || []) +

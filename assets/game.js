@@ -96,7 +96,7 @@
     (data.calendar || []).forEach(function (c) {
       if (!c || !valid(c.date) || seen[c.date]) return;
       seen[c.date] = 1;
-      if (weekend(c.date) || c.status === 'exempt' || (start && c.date < start) || (today && c.date > today)) return;
+      if (weekend(c.date) || c.status === 'exempt' || c.status === 'wait' || (start && c.date < start) || (today && c.date > today)) return;   /* 집계 중(sync-pend.js)은 세지 않음 */
       var done = c.status === 'onTime' || c.status === 'late';
       if (today && c.date === today && !done) return;
       out.push({ date: c.date, done: done, late: c.status === 'late' });

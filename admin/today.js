@@ -199,7 +199,11 @@
       : { ok: false, failed: true, reason: why, data: null, at: Date.now() };
   }
   /* 과제 수정 (hwfix.js · migration-038 · 20261031j) — 앱 기록(raw)은 그대로 두고 고친 값을 덮은 것(data)으로 센다 */
-  function fixed(sid, raw) { return withStart(sid, raw && window.HwFix ? HwFix.apply(sid, raw) : raw); }
+  /* at = 앱 기록을 받은 시각 — 그 한국 날짜 뒤 · 오늘 앞 평일의 안 낸 칸은 「집계 중」(SyncPend · 세지 않음 · 20261222h) */
+  function fixed(sid, raw, at) {
+    var d = withStart(sid, raw && window.HwFix ? HwFix.apply(sid, raw) : raw);
+    return d && at && window.SyncPend ? SyncPend.mark(d, at, DDay.today()) : d;
+  }
   /* 신입생 (20261031q · migration-044) — 앱 기록에 수강 시작일을 붙인다 · 그 앞 날은 AppWeek 가 「신입생」으로 (세지 않음) */
   function stu(sid) { return Store.getStudents().find(function (x) { return x.id === sid; }) || null; }
   function withStart(sid, d) {
@@ -244,7 +248,7 @@
   function setEntry(s, e) {
     var old = app[s.id];
     e.raw = e.data;
-    e.data = fixed(s.id, e.raw);
+    e.data = fixed(s.id, e.raw, e.at);
     app[s.id] = e;
     if (!e.failed) {
       var m = readCache();
@@ -261,7 +265,7 @@
     list.forEach(function (s) {
       var c = m[s.code];
       if (!c || now - c.at > CACHE_TTL || app[s.id]) return;
-      app[s.id] = { ok: c.ok, need: c.need, reason: c.reason, raw: c.data, data: fixed(s.id, c.data), at: c.at, cached: true };
+      app[s.id] = { ok: c.ok, need: c.need, reason: c.reason, raw: c.data, data: fixed(s.id, c.data, c.at), at: c.at, cached: true };
       if (c.at < oldest) oldest = c.at;
     });
     if (oldest < now) appMeta.shown = oldest;            /* at 은 그대로 0 — 기억한 것을 보여 준 뒤 곧바로 뒤에서 새로 받는다 */
@@ -311,7 +315,7 @@
       var r = STORE.rows[s.id];
       if (!first && !(rows || []).some(function (x) { return x.student_id === s.id; }) && app[s.id]) return;
       var e = storeEntry(r), old = app[s.id];
-      e.raw = e.data; e.data = fixed(s.id, e.raw);
+      e.raw = e.data; e.data = fixed(s.id, e.raw, e.at);
       app[s.id] = e;
       if (!sameEntry(old, e)) changed.push(s.id);
     });
@@ -1282,7 +1286,7 @@
   });
   /* 수정값이 바뀌면 (이 화면 · 다른 직원) — 덮은 값을 다시 만들고 과제 칸 · 평균을 다시 */
   window.addEventListener('jt:hwfix', function () {
-    Object.keys(app).forEach(function (sid) { var a = app[sid]; if (a && a.raw) a.data = fixed(sid, a.raw); });
+    Object.keys(app).forEach(function (sid) { var a = app[sid]; if (a && a.raw) a.data = fixed(sid, a.raw, a.at); });
     if (!st.data) return;
     Object.keys(app).forEach(paintApp);
     paintAvg();
@@ -1315,14 +1319,15 @@
       tail = (sd && sd !== date ? md(sd) + ' ' : '') + hhmm(h.submittedAt) + ' 제출' + (how ? '(' + how + ')' : '');
     } else if (d.hw === 'onTime' || d.hw === 'late') tail = '제출(' + how + ')';
     else if (d.hw === 'none') tail = '미제출';
+    else if (d.hw === 'wait') tail = '집계 중 — 앱 기록을 아직 받지 못한 날 (세지 않음)';
     else if (d.hw === 'future') tail = '아직 오지 않은 날';
     else if (d.hw === 'today') tail = '오늘 — 밤 12시 마감 전 (아직 세지 않음)';
     else if (d.weekend) tail = '제출 기록 없음';
     return mdw(date) + ' ' + title + (tail ? ' · ' + tail.replace(/^ /, '') : '');
   }
-  var HW_MARK = { onTime: '●', late: '△', none: '✕', exempt: '면제', off: '', future: '', today: '오늘' };
-  var HW_NAME = { onTime: '정시 제출', late: '늦게 제출', none: '미제출', exempt: '면제', off: '과제 없음', future: '아직', today: '오늘 — 마감 전 (아직 세지 않음)' };
-  var LEC_MARK = { done: '✓', todo: '–', off: '', future: '', today: '오늘' };
+  var HW_MARK = { onTime: '●', late: '△', none: '✕', exempt: '면제', off: '', future: '', today: '오늘', wait: '집계 중' };
+  var HW_NAME = { onTime: '정시 제출', late: '늦게 제출', none: '미제출', exempt: '면제', off: '과제 없음', future: '아직', today: '오늘 — 마감 전 (아직 세지 않음)', wait: '집계 중 — 앱 기록을 아직 받지 못한 날 (세지 않음)' };
+  var LEC_MARK = { done: '✓', todo: '–', off: '', future: '', today: '오늘', wait: '' };
   /* 오늘은 밤 12시 마감 전 — 아직 안 냈으면 연하게 「오늘」 · 세지 않음 (AppWeek · 20261031v) */
   function detailHtml(sid, from, to, lesson, live) {
     var a = app[sid];
@@ -1349,7 +1354,7 @@
       var hnote = !!(window.Worry && Worry.hasHwNote(sid, d.date));        /* 과제 칸 상담 기록 — 작은 점 (20261101r) */
       cells += (d.hw === 'off'
         ? '<span class="hd-c hd-c--off" style="' + col + 'grid-row:2" aria-label="' + esc(mdw(d.date) + ' 과제 없음') + '"></span>'
-        : '<button type="button" class="hd-c hd-c--' + d.hw + (fxr ? ' is-fixed' : '') + (on ? ' is-pick' : '') + (hnote ? ' has-note' : '') + '" style="' + col + 'grid-row:2" data-hd-day="' + d.date + '" aria-label="' + esc(mdw(d.date) + ' ' + HW_NAME[d.hw] + (fxr ? ' (직접 바꿈)' : '') + (hnote ? ' · 상담 기록 있음' : '')) + '">' + HW_MARK[d.hw] +
+        : '<button type="button" class="hd-c hd-c--' + d.hw + (fxr ? ' is-fixed' : '') + (on ? ' is-pick' : '') + (hnote ? ' has-note' : '') + '" style="' + col + 'grid-row:2" data-hd-day="' + d.date + '" aria-label="' + esc(mdw(d.date) + ' ' + HW_NAME[d.hw] + (d.tw ? ' · 집계 중' : '') + (fxr ? ' (직접 바꿈)' : '') + (hnote ? ' · 상담 기록 있음' : '')) + '">' + HW_MARK[d.hw] + (d.tw && window.SyncPend ? SyncPend.todaySub() : '') +
             (fxr ? '<i class="hd-fx" aria-hidden="true">직접</i>' : '') + (hnote ? '<i class="hd-dot" aria-hidden="true"></i>' : '') + '</button>') +
         '<span class="hd-l hd-l--' + d.lec + '" style="' + col + 'grid-row:3">' + LEC_MARK[d.lec] + '</span>';
     });
@@ -1357,7 +1362,7 @@
       '<div class="hd-head num">' + esc(mdw(w.from) + ' ~ ' + mdw(w.to) + (live ? ' · 진행 중' + (lesson ? ' (' + mdw(lesson) + ' 수업 레포트 기간)' : '') : lesson ? ' · ' + mdw(lesson) + ' 수업 레포트 기준' : '')) + '</div>' +
       '<div class="hd-grid" style="--hd-n:' + n + ';grid-template-columns:2.4em repeat(' + n + ', minmax(0, 1fr))">' + cells + '</div>' +
       (pick ? menuHtml(sid, pick, a.data) : '') +
-      '<p class="hd-legend">● 정시 제출 △ 늦게 제출 ✕ 미제출 · 빈칸 그날 과제 없음 / ✓ 강의 다 봄 – 안 봄 · 「오늘」 = 밤 12시 마감 전(아직 세지 않음) · 칸을 누르면 그날 과제 · 상태 바꾸기 · 「직접」 = 손으로 바꾼 칸</p>' +
+      '<p class="hd-legend">● 정시 제출 △ 늦게 제출 ✕ 미제출 · 빈칸 그날 과제 없음 / ✓ 강의 다 봄 – 안 봄 · 「오늘」 = 밤 12시 마감 전(아직 세지 않음) · 「집계 중」 = 앱 기록을 아직 받지 못한 날(세지 않음) · 칸을 누르면 그날 과제 · 상태 바꾸기 · 「직접」 = 손으로 바꾼 칸</p>' +
       '<div class="hd-foot"><button type="button" class="hd-relink" data-app-relink="' + esc(sid) + '" aria-expanded="' + !!(window.AppLink && AppLink.current() === sid && AppLink.editing()) + '">링크 바꾸기</button>' +
         '<button type="button" class="hd-more" data-pv="parent" data-pv-view="app" data-sid="' + esc(sid) + '">과제 상세 보기 →</button>' +
         (window.AppLink && AppLink.openHtml ? AppLink.openHtml(sid, { noAdd: true, cls: 'hd-open' }) : '') + '</div>' +
@@ -1560,7 +1565,7 @@
     var a = app[sid];
     if (!a || !a.ok || !a.data || !window.AppWeek) return null;
     var t0 = DDay.today(), w = AppWeek.compute(a.data, from, to < t0 ? to : t0, t0);
-    return w ? w.days.filter(function (x) { return !x.weekend; }).map(function (x) { return { date: x.date, hw: x.hw }; }) : null;
+    return w ? w.days.filter(function (x) { return !x.weekend; }).map(function (x) { return { date: x.date, hw: x.hw, tw: !!x.tw }; }) : null;
   }
   /* 예전 「과제」 상담이 속한 기간 — 그 날짜가 들어 있는 레포트 기간(다음 수업 전 주 D-7 ~ D-1)
      수업 날 남긴 기록은 그 수업 전 주 (수업 중 현장 상담은 지난주 과제 이야기 · 예전 빠른 상담 창의 기간과 같다) */
@@ -1749,7 +1754,7 @@
       var a = app[s.id];
       if (!a || !a.ok || !a.data) return false;
       var w = AppWeek.compute(a.data, p.from, t0, t0);
-      return !!(w && w.days.some(function (x) { return !x.weekend && x.date >= p.from && x.date <= t0 && ['none', 'onTime', 'late', 'exempt', 'today'].indexOf(x.hw) !== -1; }));
+      return !!(w && w.days.some(function (x) { return !x.weekend && x.date >= p.from && x.date <= t0 && ['none', 'onTime', 'late', 'exempt', 'today', 'wait'].indexOf(x.hw) !== -1; }));
     });
   }
   function hwPeriod(c) {
@@ -2854,7 +2859,7 @@
   /* 퇴원일을 넣거나 지우면 학생 목록도 (20261031i) */
   window.addEventListener('jt:roster-changed', function () {
     /* 수강 시작일이 바뀌었을 수 있다 — 앱 기록에 다시 붙인다 (20261031q) */
-    Object.keys(app).forEach(function (sid) { var a = app[sid]; if (a && a.raw) a.data = fixed(sid, a.raw); });
+    Object.keys(app).forEach(function (sid) { var a = app[sid]; if (a && a.raw) a.data = fixed(sid, a.raw, a.at); });
     if (st.data && st.allStudents) { st.data.students = activeOnly(st.allStudents); st.classes = classList(st.data); if (!$('#appRoot').hidden) render(); }
   });
   /* 학생 얼굴 사진을 불러오면 학생 줄 동그라미를 다시 (profile.js) */

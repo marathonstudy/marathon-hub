@@ -417,12 +417,126 @@ export function fillParts(dst: Any, src: Any): number {
   return n;
 }
 
+/* ============================================================
+   최근 것만 받아 합치기 (20261222h · migration-193 · 방법 A)
+   저장본(data)이 있는 학생은 최근 RECENT_DAYS(14)일만 받는다 · 밤 1 ~ 6시는 NIGHT_DAYS(60)일(빠진 것 보정)
+   합치는 규칙 — 과제(history)는 숙제 id(없으면 제출 시각 + 제목)로 덮어쓰기 · 달력은 날짜로 · 강의는 (반 id + 반 안 회차)로 덮어쓰기
+                 받은 범위 밖의 저장본은 그대로 · 범위 안이라도 새로 안 온 것은 지우지 않음(지우는 일은 드물고 잃는 쪽이 더 나쁨)
+   강 번호 — 반이 여럿이면 반마다 1000씩 띄움(mergeClasses) · 받은 반 수가 저장본과 다르면 띄움 값이 달라지므로 반 id 로 저장본 값에 맞춤
+   통계(stats) · 영역(categories) — 앱이 범위로 달력을 줄이지 않았으면(범위 앞 날짜가 같이 옴) 새 값 · 줄였으면 합친 강의에서 다시 셈 · 영역은 저장본
+   ============================================================ */
+export const RECENT_DAYS = 14, NIGHT_DAYS = 60;
+type OffRow = { id: string; off: number };
+function offRows(cs: Any): OffRow[] {
+  return (Array.isArray(cs) ? cs : []).filter((c: Any) => c && c.id != null && c.id !== "").map((c: Any) => ({ id: String(c.id), off: num(c.off) }))
+    .sort((a: OffRow, b: OffRow) => a.off - b.off);
+}
+/* 새로 받은 강 번호 → 저장본 강 번호 */
+export function orderMapper(freshCls: Any, oldCls: Any, newOff: Map<string, number> = new Map()) {
+  const fr = offRows(freshCls), od = new Map<string, number>(offRows(oldCls).map((r) => [r.id, r.off]));
+  if (!fr.length || !od.size) return (o: number) => o;
+  return (o: number) => {
+    if (!(o > 0)) return o;
+    let c: OffRow | null = null;
+    for (const r of fr) if (r.off <= o) c = r;
+    if (!c) return o;
+    const to = od.has(c.id) ? od.get(c.id)! : newOff.get(c.id);
+    return to == null ? o : o - c.off + to;
+  };
+}
+export function histKey(h: Any): string {
+  return num(h?.id) > 0 ? "i" + num(h.id) : "t" + String(h?.submittedAt ?? "") + "|" + String(h?.title ?? "");
+}
+export function mergeRecent(old: Any, fresh: Any, from: string): Any {
+  if (!old || typeof old !== "object" || !Array.isArray(old.history)) return fresh;
+  if (!fresh || typeof fresh !== "object") return old;
+  /* 반 — 저장본 반은 띄움 값 그대로 · 새 반은 맨 뒤 띄움 값 다음(1000씩) · 정지된 반(새 susCls)은 빼고 · 이번에 안 온 지난 반은 남김 */
+  const oldCls: Any[] = Array.isArray(old.classes) ? old.classes : [], frCls: Any[] = Array.isArray(fresh.classes) ? fresh.classes : [];
+  const sus = new Set<string>((Array.isArray(fresh.susCls) ? fresh.susCls : []).map((c: Any) => String(c?.id ?? "")));
+  const usedOff = [...offRows(oldCls), ...offRows(old.susCls)].map((r) => r.off);
+  let nextOff = (usedOff.length ? Math.max(...usedOff) : 0) + 1000;
+  const oldIds = new Set<string>(offRows(oldCls).map((r) => r.id).concat(offRows(old.susCls).map((r) => r.id)));
+  const newOff = new Map<string, number>();
+  offRows(frCls).forEach((r) => { if (!oldIds.has(r.id)) { newOff.set(r.id, nextOff); nextOff += 1000; } });
+  const oldOffById = new Map<string, number>([...offRows(old.susCls), ...offRows(oldCls)].map((r) => [r.id, r.off]));
+  const mo = oldCls.length || (Array.isArray(old.susCls) && old.susCls.length) ? orderMapper(frCls, [...oldCls, ...(Array.isArray(old.susCls) ? old.susCls : [])], newOff) : (o: number) => o;
+  const frById = new Map<string, Any>(frCls.filter((c: Any) => c && c.id != null).map((c: Any) => [String(c.id), c]));
+  const classes = oldCls.filter((c: Any) => !sus.has(String(c?.id ?? ""))).map((c: Any) => {
+    const f = frById.get(String(c?.id ?? ""));
+    return f ? { ...f, off: num(c.off) } : c;
+  });
+  frCls.forEach((c: Any) => { const k = String(c?.id ?? ""); if (k && newOff.has(k)) classes.push({ ...c, off: newOff.get(k) }); });
+  if (!oldCls.length && frCls.length) classes.splice(0, classes.length, ...frCls);
+  const susCls = (Array.isArray(fresh.susCls) ? fresh.susCls : []).map((c: Any) => {
+    const k = String(c?.id ?? ""); return oldOffById.has(k) ? { ...c, off: oldOffById.get(k) } : newOff.has(k) ? { ...c, off: newOff.get(k) } : c;
+  });
+  /* 달력 — 날짜로 */
+  const cal = new Map<string, Any>();
+  (Array.isArray(old.calendar) ? old.calendar : []).forEach((c: Any) => { if (c && c.date) cal.set(String(c.date), c); });
+  const frCal: Any[] = Array.isArray(fresh.calendar) ? fresh.calendar : [];
+  frCal.forEach((c: Any) => { if (c && c.date) cal.set(String(c.date), { ...c, order: mo(num(c.order)) }); });
+  /* 강의 — (반 + 회차) = 맞춘 강 번호로 */
+  const lec = new Map<number, Any>();
+  (Array.isArray(old.lectures) ? old.lectures : []).forEach((l: Any) => lec.set(num(l?.order), l));
+  const frLec: Any[] = Array.isArray(fresh.lectures) ? fresh.lectures : [];
+  frLec.forEach((l: Any) => { const o = mo(num(l?.order)); lec.set(o, { ...l, order: o }); });
+  /* 과제 — 숙제 id(없으면 제출 시각 + 제목)로 */
+  const hist = new Map<string, Any>();
+  old.history.forEach((h: Any) => hist.set(histKey(h), h));
+  (Array.isArray(fresh.history) ? fresh.history : []).forEach((h: Any) => hist.set(histKey(h), { ...h, order: mo(num(h?.order)) }));
+  const history = Array.from(hist.values()).sort((a: Any, b: Any) => String(a?.submittedAt ?? "").localeCompare(String(b?.submittedAt ?? ""))).slice(-2000);
+  const lectures = Array.from(lec.values()).sort((a: Any, b: Any) => num(a?.order) - num(b?.order));
+  /* 앱이 달력을 범위로 줄였는지 — 범위 앞 날짜가 같이 왔으면 안 줄인 것(통계 · 영역도 전체 값) */
+  const whole = !!from && frCal.some((c: Any) => String(c?.date ?? "") < from);
+  let stats = old.stats || fresh.stats;
+  if (whole && fresh.stats) stats = fresh.stats;
+  else {
+    const t = { totalSubmitted: 0, totalHomework: 0, totalOnTime: 0, totalCompleted: 0, totalVideos: 0 };
+    lectures.forEach((l: Any) => { t.totalSubmitted += num(l?.hwSubmitted); t.totalHomework += num(l?.hwTotal); t.totalOnTime += num(l?.hwOnTime); t.totalCompleted += num(l?.videosDone); t.totalVideos += num(l?.videosTotal); });
+    const pct = (a: number, b: number) => (b > 0 ? Math.round(a * 100 / b) : 0);
+    if (t.totalHomework > 0 || t.totalVideos > 0)
+      stats = { submissionRate: pct(t.totalSubmitted, t.totalHomework), onTimeRate: pct(t.totalOnTime, t.totalHomework), lectureRate: pct(t.totalCompleted, t.totalVideos), ...t };
+  }
+  /* 선생님 피드백 최근 2개 — 둘을 합쳐 최근 순 */
+  const fbSeen = new Set<string>();
+  const fb = [...(Array.isArray(fresh.fb) ? fresh.fb : []), ...(Array.isArray(old.fb) ? old.fb : [])]
+    .filter((f: Any) => { const k = String(f?.at ?? "") + "|" + String(f?.title ?? ""); if (fbSeen.has(k)) return false; fbSeen.add(k); return true; })
+    .sort((a: Any, b: Any) => String(b?.at ?? "").localeCompare(String(a?.at ?? ""))).slice(0, 2);
+  const out: Any = {
+    ...old, ...fresh,
+    fb, classes, stats,
+    calendar: Array.from(cal.values()).sort((a: Any, b: Any) => String(a.date).localeCompare(String(b.date))),
+    categories: whole && Array.isArray(fresh.categories) && fresh.categories.length ? fresh.categories : (old.categories || fresh.categories || []),
+    lectures, history,
+    recent: history.slice().reverse().slice(0, 10),
+  };
+  if (susCls.length) out.susCls = susCls; else delete out.susCls;
+  if (old.sk || fresh.sk) out.sk = 1;
+  if (old.old !== undefined && fresh.old === undefined) out.old = old.old;
+  return out;
+}
+/* 제출물 목록(subs · 최근 120일 · 200개) — 받은 범위 것은 새것으로 · 나머지는 저장본 */
+export function mergeSubs(old: Any, fresh: Any): Any[] {
+  const cut = new Date(Date.now() - 120 * 86400000).toISOString();
+  const m = new Map<string, Any>();
+  const key = (s: Any) => num(s?.sub) > 0 ? "s" + num(s.sub) : num(s?.id) > 0 ? "i" + num(s.id) : "t" + String(s?.submittedAt ?? "") + "|" + String(s?.title ?? "");
+  (Array.isArray(old) ? old : []).forEach((s: Any) => m.set(key(s), s));
+  (Array.isArray(fresh) ? fresh : []).forEach((s: Any) => {
+    const k = key(s), o = m.get(k);
+    /* 새 주소가 파일 주소를 안 주면 저장본 파일을 그대로 (king_subs_save 규칙과 같음) */
+    m.set(k, o && Array.isArray(o.files) && o.files.length && !(Array.isArray(s.files) && s.files.length) ? { ...s, files: o.files } : s);
+  });
+  return Array.from(m.values()).filter((s: Any) => String(s?.submittedAt ?? "") >= cut)
+    .sort((a: Any, b: Any) => String(a?.submittedAt ?? "").localeCompare(String(b?.submittedAt ?? ""))).slice(-200);
+}
+
 /* 받기 (20261110m) — 앱 id 가 있는 학생은 새 주소로 50명씩(묶음 사이 1.5초) · 없으면 공유 코드로 3명씩
    새 주소가 실패하면(403 · 429 · 오류 · 그 학생 없음) 그 학생은 공유 코드로 받고 이유를 남긴다(user_fail) · 공유 코드도 없으면 실패
    시간이 모자라면 남은 학생은 다음 차례로 (next_try 10분) · 묶음마다 저장 (중간에 끊겨도 받은 것은 남는다) */
-export async function runList(list: Any[], started = Date.now()) {
+export async function runList(list: Any[], started = Date.now(), opt: { days?: number } = {}) {
   const out = { saved: 0, failed: 0, left: 0, reasons: {} as Record<string, number>, user: 0, fallback: 0, filled: 0, userWhy: {} as Record<string, number>,
-                parts: { tried: 0, got: 0, share: 0, user: 0 }, onlineWeeks: 0, photo: photoStat(), photoAdded: 0 };
+                parts: { tried: 0, got: 0, share: 0, user: 0 }, onlineWeeks: 0, photo: photoStat(), photoAdded: 0,
+                win: 0, full: 0, winDays: num(opt.days), noPrev: 0 };   /* 20261222h — 최근 것만 받아 합친 학생 · 처음이라 수강 시작일부터 받은 학생 · 창(일) */
   /* 20261209f — 앱 학생번호는 있는데 공유 토큰이 비어 있는 학생 · 그 학생 앱 반 번호(받은 기록의 classes) — 코치룸 [새로고침]이 그 반 명단에서 토큰을 채움(fillMissingShare)
      숨김 칸(펼치기 · 기록 · 응답에 안 나감 · 앱 번호만) */
   Object.defineProperty(out, "noShare", { value: [] as Any[], enumerable: false });
@@ -473,22 +587,42 @@ export async function runList(list: Any[], started = Date.now()) {
       out.onlineWeeks += Number(n) || 0;
     }
   };
+  /* 20261222h — 저장본이 있는 학생은 최근 opt.days 일만 받아 저장본에 합친다(mergeRecent) · 저장본이 없으면(처음) 예전처럼 수강 시작일부터
+     193 전이면(app_sync_has 없음) 예전처럼 모두 수강 시작일부터 */
+  const has = new Set<string>();
+  if (num(opt.days) > 0 && userList.length) {
+    try { const h: Any = await rpc("app_sync_has", { p_ids: userList.map((x: Any) => x.id) }); (Array.isArray(h) ? h : []).forEach((id: Any) => has.add(String(id))); }
+    catch (e) { console.error("app-sync has", short(e)); }
+  }
+  const winFrom = num(opt.days) > 0 ? addDaysIso(kstToday(), -(num(opt.days) - 1)) : "";
+  const winList = userList.filter((x: Any) => has.has(String(x.id)));
   /* 20261113a — 한 번에 USER_AT_ONCE 명(10) · 수강 시작일이 비슷한 학생끼리 묶어 기간을 짧게 · timeout 이 나면 다음 묶음은 반으로(1명까지) */
-  userList.sort((a: Any, b: Any) => String(b.start || "").localeCompare(String(a.start || "")));
+  const fullList = userList.filter((x: Any) => !has.has(String(x.id))).sort((a: Any, b: Any) => String(b.start || "").localeCompare(String(a.start || "")));
+  const groups: [Any[], boolean][] = [[winList, true], [fullList, false]];
   let size = USER_AT_ONCE;
-  for (let i = 0; i < userList.length;) {
-    if (Date.now() - started > BUDGET_MS) { out.left += userList.length - i; break; }
-    const part = userList.slice(i, i + size);
+  for (const [grp, win] of groups) for (let i = 0; i < grp.length;) {
+    if (Date.now() - started > BUDGET_MS) { out.left += grp.length - i; if (win) out.left += fullList.length; break; }
+    const part = grp.slice(i, i + size);
     i += part.length;
-    const got = await fetchUsers(part.map((x: Any) => num(x.uid)), fromOf(part), kstToday());
+    /* 합칠 저장본 — 못 읽으면 이번 묶음은 건너뜀(다음 차례 · 저장본을 새 범위만으로 덮지 않게) */
+    const prev = new Map<string, Any>();
+    if (win) {
+      try { const p: Any = await rpc("app_sync_prev", { p_ids: part.map((x: Any) => x.id) }); (Array.isArray(p) ? p : []).forEach((y: Any) => { if (y && y.id && y.data) prev.set(String(y.id), y); }); }
+      catch (e) { console.error("app-sync prev", short(e)); out.left += part.length; continue; }
+    }
+    const f0 = fromOf(part), from = win && winFrom > f0 ? winFrom : f0;
+    const got = await fetchUsers(part.map((x: Any) => num(x.uid)), from, kstToday());
     if (!got.ok && got.reason === "timeout") size = Math.max(1, Math.floor(size / 2));
     const results: Any[] = [];
     for (const x of part) {
       const recs = got.ok ? got.by.get(num(x.uid)) : null;
+      const pv = win ? prev.get(String(x.id)) : null;
+      if (win && !pv) { out.noPrev++; out.left++; continue; }
       if (recs && recs.length) {
-        const raw = mergeClasses(recs), data = pick(raw);
+        const raw = mergeClasses(recs), got1 = pick(raw), data = pv ? mergeRecent(pv.data, got1, from) : got1;
+        if (pv) out.win++; else out.full++;
         if (!shareTok(x.share)) { const cs = shareClassIds(data); if (cs.length) (out as Any).noShare.push({ uid: num(x.uid), cls: cs }); }
-        const r: Any = { id: x.id, ok: true, src: "user", data, subs: subsOf(raw), photos: photosOfRecs(recs, out.photo), fill: !!x.fill, days: daysOf(data) };
+        const r: Any = { id: x.id, ok: true, src: "user", data, subs: pv ? mergeSubs(pv.subs, subsOf(raw)) : subsOf(raw), photos: photosOfRecs(recs, out.photo), fill: !!x.fill, days: daysOf(data) };
         await partsFrom(r, x, "share");                                 /* 학생 기준 주소에 영역 정보가 없으면 공유 코드에서 (20261113d) */
         results.push({ ...r, lite: lite(data) });
         out.user++;
@@ -504,7 +638,7 @@ export async function runList(list: Any[], started = Date.now()) {
       } else results.push({ id: x.id, ok: false, reason: "user_" + why, user_fail: why });
     }
     await save(results);
-    if (i < userList.length) await sleep(USER_PAUSE_MS);
+    if (i < grp.length || (win && fullList.length)) await sleep(USER_PAUSE_MS);
   }
   for (let i = 0; i < shareList.length; i += AT_ONCE) {
     if (Date.now() - started > BUDGET_MS) { out.left += shareList.length - i; break; }
@@ -543,6 +677,7 @@ async function hubGate() {
 }
 /* 요청마다 걸린 시간 (106 · app_hub_calls) — 종류 · 학생 수 · 날짜 수 · ms · 성공 · 이유 코드만 (주소 · 이름 · 열쇠 값 없음) · 함수 끝에 한 번에 저장 */
 const hubCalls: Any[] = [];
+export const hubBytes: Record<string, number> = {};
 function dayCount(from: string, to: string): number {
   const a = Date.parse(from + "T00:00:00Z"), b = Date.parse(to + "T00:00:00Z");
   return Number.isFinite(a) && Number.isFinite(b) && b >= a ? Math.round((b - a) / 86400000) + 1 : 0;
@@ -572,7 +707,13 @@ async function hubGet(path: string, meta: { kind?: string; students?: number; da
   const log = (ok: boolean, reason: string) => hubCalls.push({ kind: meta.kind || "find", students: meta.students || 0, days: meta.days || 0, ms: Date.now() - t0, ok, reason });
   try {
     const r = await fetch(APP_BASE + path, { headers: { "Accept": "application/json", "x-hub-key": hubKey() }, signal: ctl.signal });
-    const body = await r.json().catch(() => null);
+    /* 20261222h — 받은 크기(글자 수 ≈ 바이트)를 종류별로 셈 · 동기화 기록에 KB 로 (check-app-sync-1222.sql 「학생당 평균 받은 KB」) */
+    let body: Any = null;
+    if (typeof (r as Any).text === "function") {
+      const txt = await r.text().catch(() => "");
+      hubBytes[meta.kind || "find"] = (hubBytes[meta.kind || "find"] || 0) + txt.length;
+      try { body = txt ? JSON.parse(txt) : null; } catch { body = null; }
+    } else body = await (r as Any).json().catch(() => null);
     const ok = r.ok && !(body && body.ok === false);
     log(ok, ok ? "" : failWhy(r.status, body));
     const ra = Number(r.headers?.get?.("retry-after") ?? "");
@@ -1351,6 +1492,8 @@ export async function runNotesAuto(started = Date.now()): Promise<Any> {
   }
 }
 
+/* 받은 크기 — 이번 실행에서 앱에서 받은 글자 수 합(KB · 소수 한 자리) */
+export function kbOf(): number { return Math.round(Object.values(hubBytes).reduce((a, b) => a + b, 0) / 102.4) / 10; }
 /* 동기화 기록 (105) — 숫자 · 이유 코드만 (이름 · 번호 · 열쇠 값 없음) · 105 전이면 함수가 없어 그냥 넘어간다 */
 async function logRun(kind: string, sum: Any) {
   try { await rpc("app_sync_log", { p_kind: kind, p_sum: { ...sum, hub: !!hubKey() } }); }
@@ -1370,42 +1513,48 @@ async function handle(req: Request, cors: Record<string, string>) {
     }
     if (!okKey) return json({ ok: false, reason: "auth" }, cors, 403);
     const now = typeof body.now === "string" && /^\d{4}-\d{2}-\d{2}T/.test(body.now) ? body.now : new Date().toISOString();
-    const due: Any = await rpc("app_sync_due", { p_now: now, p_limit: 60 });
-    const list: Any[] = due?.students || [];
     const started = Date.now();
-    const r = await runList(list, started);
-    let link: Any = null, old: Any = null, roster: Any = null, stale: Any = null;
-    /* 온라인 반 명단 맞추기 — 하루 한 번(스위치 켜짐 · 적용 반) · 평소 동기화 다음 (20261203a) */
-    if (hubKey() && Date.now() - started < BUDGET_MS * 0.5) roster = await runRosterAuto(started).catch((e) => ({ err: "run: " + short(e) }));
-    /* 러닝노트 「지난 달 과제」 토큰 채우기 — 안 부른 반만 · 하루 30번까지 (143 · 20261204f) */
-    let past: Any = null;
-    if (hubKey() && Date.now() - started < BUDGET_MS * 0.52) past = await runSharePast(started).catch((e) => ({ err: "run: " + short(e) }));
-    if (past) roster = { ...(roster || {}), past };
-    /* 앱 연결 채우기 — 하루 한 번 · 반 앱 명단 이름 · 번호 (182 · 20261219m) */
-    if (hubKey() && Date.now() - started < BUDGET_MS * 0.53) { const rl = await runRosterLink(started).catch((e) => ({ err: "run: " + short(e) })); if (rl) roster = { ...(roster || {}), link: rl }; }
-    /* 빈 기록 다시 받기 — 하루 한 번 · 학생마다(스위치 stale · 20261203b) */
-    if (Date.now() - started < BUDGET_MS * 0.55) stale = await runStaleAuto(started).catch((e) => ({ err: "run: " + short(e) }));
-    /* 💬 학생 한마디 — 스위치 notes · 앱 통로가 없으면 조용히 건너뜀 (138 · 20261203e) */
-    let notes: Any = null;
-    if (Date.now() - started < BUDGET_MS * 0.58) notes = await runNotesAuto(started).catch((e) => ({ err: "run: " + short(e) }));
-    /* 옛 기록 (104 · 105 · 106) — 1명 × 한 달씩 · 밤 1~6시에도 돈다(평소 동기화는 쉼 · 그 시간을 옛 기록이 다 씀)
-       낮에는 평소 동기화가 먼저 · 옛 기록은 함수 시간의 70% 까지 · 건너뛰거나 실패하면 이유를 남긴다 (105) */
-    if (!hubKey()) old = { skip: "nokey" };
-    else if (!due?.night && Date.now() - started >= BUDGET_MS * 0.6) old = { skip: "time" };
-    else old = await runOldMonths(started, due?.night ? BUDGET_MS : BUDGET_MS * 0.8, !!due?.night)     /* 낮에도 80% 까지 (20261114c · 평소 동기화가 먼저 끝난 뒤) */.catch((e) => ({ err: "run: " + short(e) }));
-    /* 1년 치 사진 — 반 리포트 하나씩 · 옛 기록 다음 · 낮에는 함수 시간 82% 전에만 시작해 90% 까지 · 밤에는 끝까지 (186 · 20261220a) */
-    let photo: Any = null, photoM: Any = null;
-    /* 1년 치 사진 목록 — 학생 × 달(187 · 20261222a) · 낮에는 함수 시간 80% 전에만 시작해 90% 까지 · 밤에는 끝까지 */
-    if (hubKey() && (due?.night || Date.now() - started < BUDGET_MS * 0.8)) photoM = await runPhotoMonths(started, due?.night ? BUDGET_MS * 0.9 : BUDGET_MS * 0.88).catch((e) => ({ err: "run: " + short(e) }));
-    if (due?.night || Date.now() - started < BUDGET_MS * 0.82) photo = await runPhotoShares(started, due?.night ? BUDGET_MS : BUDGET_MS * 0.9).catch((e) => ({ err: "run: " + short(e) }));
-    if (!due?.night && hubKey() && Date.now() - started < BUDGET_MS * 0.75) {
-      let ll: Any[] = [];
-      try { ll = (await rpc("app_link_due", { p_limit: 20 })) || []; } catch (e) { link = { err: "due: " + short(e) }; }
-      if (ll.length) link = await runLink(ll, started);
+    /* 20261222h · 193 — 일 나누기: 예약 'app-sync'(기록만) · 예약 'app-sync-side'(job: "side" — 명단 · 토큰 · 연결 · 빈 기록 · 한마디 · 옛 기록 · 사진 목록 · 사진 공유)
+       서로 다른 함수 실행이라 시간 · 메모리를 나눠 쓰지 않는다 */
+    if (body.job === "side") {
+      const hr = (new Date(Date.parse(now) + 9 * 3600000)).getUTCHours(), night = hr >= 1 && hr < 6;
+      let link: Any = null, old: Any = null, roster: Any = null, stale: Any = null, notes: Any = null, past: Any = null, photo: Any = null, photoM: Any = null;
+      /* 온라인 반 명단 맞추기 — 하루 한 번(스위치 켜짐 · 적용 반) (20261203a) */
+      if (hubKey()) roster = await runRosterAuto(started).catch((e) => ({ err: "run: " + short(e) }));
+      /* 러닝노트 「지난 달 과제」 토큰 채우기 — 안 부른 반만 · 하루 30번까지 (143 · 20261204f) */
+      if (hubKey() && Date.now() - started < BUDGET_MS * 0.2) past = await runSharePast(started).catch((e) => ({ err: "run: " + short(e) }));
+      if (past) roster = { ...(roster || {}), past };
+      /* 앱 연결 채우기 — 하루 한 번 · 반 앱 명단 이름 · 번호 (182 · 20261219m) */
+      if (hubKey() && Date.now() - started < BUDGET_MS * 0.25) { const rl = await runRosterLink(started).catch((e) => ({ err: "run: " + short(e) })); if (rl) roster = { ...(roster || {}), link: rl }; }
+      /* 빈 기록 다시 받기 — 하루 한 번 · 학생마다(스위치 stale · 20261203b) */
+      if (Date.now() - started < BUDGET_MS * 0.3) stale = await runStaleAuto(started).catch((e) => ({ err: "run: " + short(e) }));
+      /* 💬 학생 한마디 — 스위치 notes · 앱 통로가 없으면 조용히 건너뜀 (138 · 20261203e) */
+      if (Date.now() - started < BUDGET_MS * 0.35) notes = await runNotesAuto(started).catch((e) => ({ err: "run: " + short(e) }));
+      /* 옛 기록 (104 · 105 · 106) — 1명 × 한 달씩 · 함수 시간 60% 까지(밤에는 80%) */
+      if (!hubKey()) old = { skip: "nokey" };
+      else if (Date.now() - started >= BUDGET_MS * 0.5) old = { skip: "time" };
+      else old = await runOldMonths(started, night ? BUDGET_MS * 0.8 : BUDGET_MS * 0.6, night).catch((e) => ({ err: "run: " + short(e) }));
+      /* 1년 치 사진 목록 — 학생 × 달(187) · 사진 공유(186) · 함수 시간 끝까지 */
+      if (hubKey() && Date.now() - started < BUDGET_MS * 0.8) photoM = await runPhotoMonths(started, BUDGET_MS * 0.9).catch((e) => ({ err: "run: " + short(e) }));
+      if (Date.now() - started < BUDGET_MS * 0.85) photo = await runPhotoShares(started, BUDGET_MS).catch((e) => ({ err: "run: " + short(e) }));
+      /* 앱 연결 찾기(app_link_due) — 낮에만 */
+      if (!night && hubKey() && Date.now() - started < BUDGET_MS * 0.9) {
+        let ll: Any[] = [];
+        try { ll = (await rpc("app_link_due", { p_limit: 20 })) || []; } catch (e) { link = { err: "due: " + short(e) }; }
+        if (ll.length) link = await runLink(ll, started);
+      }
+      await flushCalls();
+      await logRun("side", { night, link, old, ...(photoM ? { photoMonths: photoM } : {}), ...(photo ? { photoShares: photo } : {}), ...(roster ? { roster } : {}), ...(stale ? { stale } : {}), ...(notes ? { notes } : {}), kb: kbOf(), ms: Date.now() - started });
+      return json({ ok: true, job: "side", night, ...(link ? { link } : {}), ...(old && (old.tried || old.err || old.skip) ? { old } : {}), ...(roster ? { roster } : {}), ...(stale ? { stale } : {}) }, cors);
     }
+    /* 기록 받기 — 오래 안 받은 학생부터(193) · 저장본이 있으면 최근 14일만(밤 1 ~ 6시는 60일) 받아 합침 */
+    const due: Any = await rpc("app_sync_due", { p_now: now, p_limit: 120 });
+    const list: Any[] = due?.students || [];
+    const r = await runList(list, started, { days: due?.night ? NIGHT_DAYS : RECENT_DAYS });
     await flushCalls();
-    await logRun("cron", { night: !!due?.night, due: list.length, ...r, link, old, ...(photoM ? { photoMonths: photoM } : {}), ...(photo ? { photoShares: photo } : {}), ...(roster ? { roster } : {}), ...(stale ? { stale } : {}), ...(notes ? { notes } : {}), ms: Date.now() - started });
-    return json({ ok: true, night: !!due?.night, due: list.length, ...r, ...(link ? { link } : {}), ...(old && (old.tried || old.err || old.skip) ? { old } : {}), ...(roster ? { roster } : {}), ...(stale ? { stale } : {}) }, cors);
+    const kb = kbOf(), n = (r as Any).win + (r as Any).full;
+    await logRun("cron", { night: !!due?.night, due: list.length, ...r, kb, kbPer: n ? Math.round(kb * 10 / n) / 10 : 0, ms: Date.now() - started });
+    return json({ ok: true, night: !!due?.night, due: list.length, ...r, kb }, cors);
   }
 
   /* 2) 코치룸 [새로고침] — 로그인한 운영진 */
@@ -1457,7 +1606,7 @@ async function handle(req: Request, cors: Record<string, string>) {
   }
   if (!ids.length && !cls) return json({ ok: false, reason: "input", message: "반이나 학생을 골라 주세요." }, cors, 400);
   const list: Any[] = await rpc("app_sync_targets", { p_students: ids.length ? ids : null, p_class: cls || null }) || [];
-  const r = await runList(list);
+  const r = await runList(list, Date.now(), { days: NIGHT_DAYS });     /* 20261222h — [새로고침]도 1년 치 대신 최근 60일만 받아 합침(저장본이 없으면 수강 시작일부터) */
   /* 20261209f — 공유 토큰이 빈 학생(앱 학생번호는 있음) → 그 반 명단에서 토큰 채움 · 밤 명단 맞추기를 기다리지 않음 */
   const share = (r as Any).noShare && (r as Any).noShare.length ? await fillMissingShare((r as Any).noShare).catch((e) => ({ err: short(e) })) : null;
   await flushCalls();

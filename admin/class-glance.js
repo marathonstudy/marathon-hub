@@ -59,6 +59,8 @@
 
   /* ---------- 계산 — AppWeek 그대로 ---------- */
   /* AppWeek.compute 는 한 번에 31일까지 — 길면 31일씩 나눠 이어 붙임(날짜 칸 · 제출 수만 · 값은 그대로) */
+  /* 집계 중 (20261222h · sync-pend.js) — 받은 날(s.fetched) 뒤 · 오늘 앞 평일의 안 낸 칸은 「집계 중」(세지 않음) · 같은 data 는 한 번만 */
+  function dataOf(s) { var d = s.data || {}; return s.fetched && global.SyncPend ? SyncPend.mark(d, s.fetched, today()) : d; }
   function stuW(s, from, to) {
     /* 온라인 반 — 반 기간 밖(12월 반의 11/30 처럼 미리 열린 날 · 끝난 뒤)은 세지 않음 · 기록은 그대로 (20261204f) */
     var P0 = G.d && G.d.kind === 'online' && G.d.meta && G.d.meta.open ? period() : null;
@@ -67,7 +69,7 @@
     if (!global.AppWeek || to < from) return null;
     var out = null;
     for (var a = from; a <= to; a = addD(a, 31)) {
-      var b = addD(a, 30) < to ? addD(a, 30) : to, w = AppWeek.compute(s.data || {}, a, b, today());
+      var b = addD(a, 30) < to ? addD(a, 30) : to, w = AppWeek.compute(dataOf(s), a, b, today());
       if (!w) return out;
       if (!out) { out = w; continue; }
       out = { from: out.from, to: w.to, days: out.days.concat(w.days), hwDone: out.hwDone + w.hwDone, hwOnTime: out.hwOnTime + w.hwOnTime, hwDays: out.hwDays + w.hwDays,
@@ -79,7 +81,7 @@
     var t = today(), out = { n: 0, done: 0, on: 0, late: 0, vn: 0, vd: 0, miss: [] };
     (G.d.students || []).forEach(function (s) {
       var w = stuW(s, t, t), x = w && w.days[0];
-      if (!x || x.weekend || x.hw === 'off' || x.hw === 'new' || x.hw === 'exempt') return;
+      if (!x || x.weekend || x.hw === 'off' || x.hw === 'new' || x.hw === 'exempt' || x.hw === 'wait') return;
       out.n++;
       if (x.hw === 'onTime') { out.done++; out.on++; } else if (x.hw === 'late') { out.done++; out.late++; } else out.miss.push(s);
       if (x.lec === 'done' || x.lec === 'today' || x.lec === 'todo') { out.vn++; if (x.lec === 'done') out.vd++; }
@@ -98,7 +100,7 @@
       var w = stuW(s, addD(today(), -14), addD(today(), -1));
       if (!w) return false;
       var run = 0;
-      for (var i = w.days.length - 1; i >= 0; i--) { var x = w.days[i]; if (x.weekend || x.hw === 'off' || x.hw === 'exempt' || x.hw === 'new') continue; if (x.hw === 'none') run++; else break; }
+      for (var i = w.days.length - 1; i >= 0; i--) { var x = w.days[i]; if (x.weekend || x.hw === 'off' || x.hw === 'exempt' || x.hw === 'new' || x.hw === 'wait') continue; if (x.hw === 'none') run++; else break; }
       return run >= 2;
     });
   }
@@ -146,14 +148,14 @@
       (G.open.m2 ? '<div class="cg-m2">' + (m2.length ? m2.map(function (s) { return '<button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + esc(nameOf(s)) + '</button>'; }).join(' ') : '없어요') +
         (m2.length && global.OnlineToday && OnlineToday.pickCls ? ' <button type="button" class="btn btn--sm" data-cg-cheer>응원 문자 화면 열기</button>' : '') + '</div>' : '');
   }
-  var HW = { onTime: '●', late: '△', none: '✕', today: '대기', exempt: '면' }   /* 대기 = 오늘 마감(밤 12시) 전 · 아직 · 제출 수에 안 셈 (20261204d) */, LEC = { done: '✓', todo: '✕', today: '' };
+  var HW = { onTime: '●', late: '△', none: '✕', today: '대기', exempt: '면', wait: '집계 중' }   /* 대기 = 오늘 마감(밤 12시) 전 · 아직 · 제출 수에 안 셈 (20261204d) */, LEC = { done: '✓', todo: '✕', today: '', wait: '' };   /* 집계 중 = 앱 기록을 아직 받지 못한 날 · 제출 수에 안 셈 (sync-pend.js · 20261222h) */
   function gridHtml(P) {
     var t = today(), days = [], rows = (G.d.students || []).slice(), cut = 0;
     if (G.demo && rows.length > DEMO_ROWS) { cut = rows.length - DEMO_ROWS; rows = rows.slice(0, DEMO_ROWS); }   /* 시연 — 대표 몇 줄만 · 나머지는 「…」 */
     for (var d = P.from; d <= P.to && days.length < 62; d = addD(d, 1)) if (dowOf(d) % 6) days.push(d);   /* 20261217e — 평일 칸만(토 · 일 칸 없음 · 숫자 그대로) */
     var W = {};
     rows.forEach(function (s) { W[s.id] = stuW(s, P.from, P.to); });
-    return '<section class="cg-sec"><h3 class="cg-h">학생 × 날짜 <small class="muted-note">📝 과제 ● 정시 △ 늦게 ✕ 미제출 · 대기 오늘 마감 전 · 🎬 영상 ✓ 시청 ✕ 미시청 · ' + esc(md(P.from) + '~' + md(P.to)) + '</small></h3>' +
+    return '<section class="cg-sec"><h3 class="cg-h">학생 × 날짜 <small class="muted-note">📝 과제 ● 정시 △ 늦게 ✕ 미제출 · 대기 오늘 마감 전 · 집계 중 앱 기록 받기 전 · 🎬 영상 ✓ 시청 ✕ 미시청 · ' + esc(md(P.from) + '~' + md(P.to)) + '</small></h3>' +
       '<div class="cg-gridwrap"><table class="cg-grid"><thead><tr><th class="cg-nmcol">이름</th>' + days.map(function (d) { return '<th class="' + (d === t ? 'is-today' : '') + '"><span class="num">' + (+d.slice(8)) + '</span><small>' + DOW[dowOf(d)] + '</small></th>'; }).join('') + '<th>제출</th></tr></thead><tbody>' +
       rows.map(function (s) {
         var w = W[s.id];
@@ -162,7 +164,7 @@
           w.days.map(function (x) {
             if (x.weekend) return '';
             if (x.hw === 'new') return '<td class="cg-off"></td>';
-            return '<td class="cg-c cg-h--' + x.hw + '"><i class="cg-hw">' + (HW[x.hw] || '') + '</i><i class="cg-lec cg-l--' + x.lec + '">' + (LEC[x.lec] || '') + '</i></td>';
+            return '<td class="cg-c cg-h--' + x.hw + '"' + (x.hw === 'wait' ? ' title="집계 중 — 앱 기록을 아직 받지 못한 날"' : '') + '><i class="cg-hw">' + (HW[x.hw] || '') + (x.tw && global.SyncPend ? SyncPend.todaySub() : '') + '</i><i class="cg-lec cg-l--' + x.lec + '">' + (LEC[x.lec] || '') + '</i></td>';
           }).join('') + '<td class="num">' + w.hwDone + '/' + w.hwDays + '</td></tr>';
       }).join('') + more(cut, days.length + 2) + '</tbody></table></div></section>';
   }

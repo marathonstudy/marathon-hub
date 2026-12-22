@@ -135,7 +135,7 @@
       if (c.status === st) return c;
       if (c.status === 'onTime' && st === 'onTime') return c;
       var x = {}; Object.keys(c).forEach(function (k) { x[k] = c[k]; });
-      x.status = c.status === 'none' || c.status === 'onTime' ? st : c.status;
+      x.status = c.status === 'none' || c.status === 'wait' || c.status === 'onTime' ? st : c.status;
       return x;
     });
     var have = {};
@@ -172,6 +172,8 @@
     keys.forEach(function (k) { if (!seen[k]) out.calendar.push({ date: k, order: 0, status: fix[k], fixed: 1 }); });
     return out;
   }
+  /* 집계 중인 날인지 (sync-pend.js 가 없으면 늘 아님) */
+  function pendOf(data, iso, today) { return !!(global.SyncPend && data && data.syncAt && SyncPend.isPend(iso, data.syncAt, today)); }
   function esc(v) {
     return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -206,15 +208,20 @@
         continue;
       }
       var future = !!today && d > today, isToday = !!today && d === today;
-      var hw = future ? 'future' : !c ? 'off' : (c.status === 'onTime' ? 'onTime' : c.status === 'late' ? 'late' : c.status === 'exempt' ? 'exempt' : 'none');
+      var hw = future ? 'future' : !c ? 'off' : (c.status === 'onTime' ? 'onTime' : c.status === 'late' ? 'late' : c.status === 'exempt' ? 'exempt' : c.status === 'wait' ? 'wait' : 'none');
+      /* 집계 중 (20261222h · sync-pend.js) — 앱 기록을 받은 날 뒤 · 오늘 앞 평일의 안 낸 칸 · ✕ 대신 「집계 중」 · 세지 않음 */
+      if (hw === 'none' && !c.fixed && pendOf(data, d, today)) hw = 'wait';
       var L = c && c.order ? lec[c.order] : null;
       var lv = future ? 'future' : !c || !c.order || !L ? 'off' : (L.videosTotal > 0 && L.videosDone >= L.videosTotal ? 'done' : 'todo');
       /* 오늘 — 마감 전 · 아직이면 세지 않는다 (냈으면 · 다 봤으면 센다) */
       if (isToday && hw === 'none') hw = 'today';
       if (isToday && lv === 'todo') lv = 'today';
-      if (hw !== 'off' && hw !== 'future' && hw !== 'exempt' && hw !== 'today') { hwDays++; if (hw === 'onTime' || hw === 'late') hwDone++; if (hw === 'onTime') hwOnTime++; }
+      if (hw === 'wait' && lv === 'todo') lv = 'wait';
+      if (hw !== 'off' && hw !== 'future' && hw !== 'exempt' && hw !== 'today' && hw !== 'wait') { hwDays++; if (hw === 'onTime' || hw === 'late') hwDone++; if (hw === 'onTime') hwOnTime++; }
       if (lv === 'done' || lv === 'todo') { lecDays++; if (lv === 'done') lecDone++; }
-      days.push({ date: d, dow: DOW[new Date(d + 'T00:00:00Z').getUTCDay()], hw: hw, lec: lv });
+      /* 오늘 칸 — 아직 안 냈고 받은 지 1시간이 넘었으면 「오늘」 밑에 작게 「집계 중」(표시만 · 셈은 그대로 · SyncPend.todayWait) */
+      var tw = hw === 'today' && !!(global.SyncPend && SyncPend.todayWait && data.syncAt && SyncPend.todayWait(data, data.syncAt, today));
+      days.push({ date: d, dow: DOW[new Date(d + 'T00:00:00Z').getUTCDay()], hw: hw, lec: lv, tw: tw });
     }
 
     /* 그 기간 과제의 평균 정답률 — 과제 날짜(강 번호의 날짜 → 과제 이름 안의 날짜 → 낸 날)로 기간 안인지 본다 */
@@ -265,6 +272,7 @@
     var days = 0, done = 0, onTime = 0, lDays = 0, lDone = 0, start = valid(data.startOn) ? data.startOn : '';
     (data.calendar || []).forEach(function (c) {
       if (!c || !valid(c.date) || c.date > to || (today && c.date > today) || isWeekend(c.date) || c.status === 'exempt' || (start && c.date < start)) return;
+      if (c.status === 'wait' || (c.status === 'none' && !c.fixed && pendOf(data, c.date, today))) return;      /* 집계 중 — 세지 않음 (20261222h) */
       var sub = c.status === 'onTime' || c.status === 'late', isToday = !!today && c.date === today;
       var L = c.order ? lec[c.order] : null, seen = !!L && L.videosTotal > 0 && L.videosDone >= L.videosTotal;
       /* 오늘 — 마감 전이라 아직이면 세지 않는다 (20261031v) */
@@ -297,14 +305,15 @@
   function tone(done, days) { var r = days ? done / days : 0; return r >= 1 ? 'ok' : r >= 0.5 ? 'mid' : r > 0 ? 'low' : 'zero'; }
   function hwRate(w) { return w && w.hwDays ? Math.round(w.hwDone / w.hwDays * 100) : null; }
 
-  var HW_MARK = { onTime: '●', late: '△', none: '✕', exempt: '면제', future: '·', off: '', today: '오늘' };
-  var HW_TIP = { onTime: '정시 제출', late: '늦게 제출', none: '미제출', exempt: '면제(셈에서 뺌)', future: '아직', off: '과제 없음', wk: '주중 복습', wkDone: '주중 복습 · 제출함', today: '오늘 — 밤 12시 마감 전 (아직 세지 않음)' };
-  var LEC_MARK = { done: '✓', todo: '–', future: '·', off: '', today: '오늘' };
-  var LEC_TIP = { done: '강의 영상을 다 봄', todo: '아직 안 봄', future: '아직', off: '강의 없음', today: '오늘 — 아직 세지 않음' };
+  var WAIT_TIP = '집계 중 — 앱 기록을 아직 받지 못한 날';
+  var HW_MARK = { onTime: '●', late: '△', none: '✕', exempt: '면제', future: '·', off: '', today: '오늘', wait: '집계 중' };
+  var HW_TIP = { onTime: '정시 제출', late: '늦게 제출', none: '미제출', exempt: '면제(셈에서 뺌)', future: '아직', off: '과제 없음', wk: '주중 복습', wkDone: '주중 복습 · 제출함', today: '오늘 — 밤 12시 마감 전 (아직 세지 않음)', wait: WAIT_TIP };
+  var LEC_MARK = { done: '✓', todo: '–', future: '·', off: '', today: '오늘', wait: '' };
+  var LEC_TIP = { done: '강의 영상을 다 봄', todo: '아직 안 봄', future: '아직', off: '강의 없음', today: '오늘 — 아직 세지 않음', wait: WAIT_TIP };
   /* 20261203c · 스위치 vid2(migration-136) — 날짜마다 두 줄: 📝 과제 + 🎬 영상(✓ 시청 · ✕ 미시청 · 강의 없는 날 빈칸 · 오늘은 「오늘」)
      계산은 그대로(lecDone/lecDays) · 꺼져 있으면 20261130a 화면(한 줄 「🎬 영상 열어 봄」) 그대로 */
-  var LEC2_MARK = { done: '✓', todo: '✕', future: '', off: '', today: '오늘' };
-  var LEC2_TIP = { done: '시청 (앱에서 영상을 연 기록)', todo: '미시청', future: '아직', off: '강의 없는 날', today: '오늘 — 아직 세지 않음' };
+  var LEC2_MARK = { done: '✓', todo: '✕', future: '', off: '', today: '오늘', wait: '' };
+  var LEC2_TIP = { done: '시청 (앱에서 영상을 연 기록)', todo: '미시청', future: '아직', off: '강의 없는 날', today: '오늘 — 아직 세지 않음', wait: WAIT_TIP };
   var LEGEND2 = '📝 과제: ● 정시 제출 △ 늦게 제출 ✕ 미제출 / 🎬 영상: ✓ 시청 ✕ 미시청 · 빈칸은 강의 없는 날 / 오늘은 밤 12시 마감 전이라 「오늘」(세지 않음) / ' +
                 '토 · 일은 주중 복습 날이라 셈에 넣지 않아요(앱에 제출하면 ✓). 시청 = 앱에서 영상을 연 기록 기준';
   /* ⓘ 글 (20261217e · 평일만 — 토 · 일 칸이 없어 주중 복습 말은 뺌) */
@@ -330,7 +339,8 @@
        기호 설명 문단 · 「과제 칸을 누르면 …」 문장 없앰 → 왼쪽 위 작은 ⓘ(tip.js · opt.noTip 이면 부르는 쪽 제목 옆) · 누르는 기능 그대로
        opt.noSum — 오른쪽 「n/n일 제출」 · 「n/n일 시청」 없이(위 원형과 같은 숫자 · 레포트 「지난주 과제」) */
   function wdays(w) { return w.days.filter(function (d) { return !d.weekend; }); }
-  function tipText(w) { return TIP + (w.days.some(function (d) { return d.hw === 'exempt'; }) ? '\n「면제」인 날은 제출 수에 넣지 않아요' : ''); }
+  function tipText(w) { return TIP + (w.days.some(function (d) { return d.hw === 'exempt'; }) ? '\n「면제」인 날은 제출 수에 넣지 않아요' : '') +
+    (w.days.some(function (d) { return d.hw === 'wait'; }) ? '\n「집계 중」은 앱 기록을 아직 받지 못한 날이라 제출 수에 넣지 않아요' : ''); }
   function corner(w, opt) { return '<span class="aw-head aw-corner">' + (opt && opt.noTip || !global.InfoTip ? '' : global.InfoTip.btn(tipText(w), '과제 · 영상 표')) + '</span>'; }
   function tableHtml(w, opt) {
     if (!w) return '';
@@ -348,7 +358,8 @@
         var tap = kind === 'hw' && (v === 'onTime' || v === 'late' || v === 'none' || v === 'today');
         return '<span class="aw-cell aw-' + kind + ' aw-' + kind + '--' + v + '" title="' + esc(md(d.date) + ' ' + tip) + '"' +
                (tap ? ' data-awd="' + d.date + '" role="button" tabindex="0" aria-expanded="false"' : '') + '>' +
-               (mark || '<span class="aw-blank" aria-hidden="true"></span>') + '<span class="sr-only">' + esc(tip) + '</span></span>';
+               (mark || '<span class="aw-blank" aria-hidden="true"></span>') + (kind === 'hw' && v === 'today' && d.tw && global.SyncPend ? SyncPend.todaySub() : '') +
+               '<span class="sr-only">' + esc(tip + (kind === 'hw' && v === 'today' && d.tw ? ' · ' + WAIT_TIP : '')) + '</span></span>';
       }).join('');
     }
     var head = corner(w, opt) + days.map(function (d) { return '<span class="aw-head aw-day"><b class="num">' + md(d.date).split('/')[1] + '</b>' + d.dow + '</span>'; }).join('') + (noSum ? '' : '<span class="aw-head"></span>');

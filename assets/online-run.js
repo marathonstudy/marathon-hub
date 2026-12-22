@@ -27,6 +27,7 @@
     late:    { t: '늦은 인증',  i: '⏰', c: 'late' },
     miss:    { t: '미제출',     i: '·',  c: 'miss' },
     today:   { t: '오늘 진행 중', i: '🏃', c: 'today' },
+    wait:    { t: '집계 중',    i: '',   c: 'wait' },        /* 앱 기록을 아직 받지 못한 날 · 세지 않음 (sync-pend.js · 20261222h) */
     future:  { t: '아직 안 옴', i: '',   c: 'fu' },
     nodata:  { t: '기록 없음',  i: '',   c: 'fu' },
     weekend: { t: '숙제 없는 날', i: '',  c: 'we' },
@@ -240,7 +241,7 @@
       var on = 0, n = 0;
       for (var i = s.s; i <= s.e; i++) {
         var d = ym + '-' + (i < 10 ? '0' : '') + i, x = by[d];
-        if (!x || !x.counted || d > today || pendToday(x, today)) continue;      /* 141 — 마감 전 오늘 아직은 뺌 */
+        if (!x || !x.counted || d > today || pendToday(x, today) || x.kind === 'wait') continue;      /* 141 — 마감 전 오늘 아직은 뺌 · 집계 중도 뺌 */
         n++; if (x.kind === 'ok') on++;
       }
       var rate = n > 0 ? Math.round(on / n * 100) : 0, from = plus(first, s.s - 1), to = plus(first, s.e - 1);
@@ -257,7 +258,7 @@
     var n = 0;
     for (var i = days.length - 1; i >= 0; i--) {
       var y = days[i];
-      if (!y.counted || y.date > today || y.kind === 'today' || y.kind === 'future') continue;
+      if (!y.counted || y.date > today || y.kind === 'today' || y.kind === 'future' || y.kind === 'wait') continue;   /* 집계 중은 끊지도 늘리지도 않음 */
       if (y.kind === 'excused') continue;
       var k = y.kind === 'golden' ? y.gpFrom : y.kind;
       if (k === 'ok' || k === 'late') n++; else break;
@@ -310,6 +311,10 @@
       else if (d > today) x.kind = 'future';
       else if (d === today) x.kind = st === 'late' ? 'late' : 'today';
       else x.kind = st === 'late' ? 'late' : 'miss';
+      /* 집계 중 (20261222h · sync-pend.js) — 앱 기록을 받은 날 뒤 · 오늘 앞 평일에 아직 낸 기록이 없으면 ✕ 대신 「집계 중」 · 셈에서 뺌 */
+      /* 오늘 칸 — 아직 안 냈고 받은 지 1시간이 넘었으면 「오늘」 밑에 작게 「집계 중」(표시만 · 셈 그대로) */
+      if (x.kind === 'today' && global.SyncPend && SyncPend.todayWait && data && data.syncAt) x.tw = SyncPend.todayWait(data, data.syncAt, today);
+      if (x.kind === 'miss' && (st === 'wait' || (global.SyncPend && data && data.syncAt && SyncPend.isPend(d, data.syncAt, today)))) x.kind = 'wait';
       return x;
     });
     var golden = null;
@@ -323,7 +328,7 @@
         var part = cd.slice(ct[0], ct[1]);
         var okN = part.filter(function (x) { return OKISH[x.kind]; }).length;
         var missN = part.filter(function (x) { return x.kind === 'miss' || x.kind === 'late'; }).length;
-        var open = part.some(function (x) { return x.kind === 'future' || x.kind === 'today'; });
+        var open = part.some(function (x) { return x.kind === 'future' || x.kind === 'today' || x.kind === 'wait'; });
         hub.push({ no: i + 1, from: part[0] ? part[0].date : '', to: part.length ? part[part.length - 1].date : '', n: part.length, ok: okN,
                    state: !part.length ? 'none' : missN ? 'missed' : !open ? 'done' : okN ? 'run' : 'wait' });
       });
@@ -529,7 +534,7 @@
   function itemKind(it, x) {
     if (it && it.submittedAt) return it.late ? 'late' : 'ok';
     if (!it) return x.kind;
-    return x.kind === 'today' || x.kind === 'excused' || x.kind === 'future' ? x.kind : x.kind === 'ok' || x.kind === 'late' ? 'miss' : x.kind === 'golden' ? 'miss' : x.kind;
+    return x.kind === 'today' || x.kind === 'excused' || x.kind === 'future' || x.kind === 'wait' ? x.kind : x.kind === 'ok' || x.kind === 'late' ? 'miss' : x.kind === 'golden' ? 'miss' : x.kind;
   }
   function listRows(r) {
     var out = [];
@@ -630,17 +635,17 @@
   function cellParts(x, today) {
     if (!x) return { k: 'pad', hw: '', v: '' };
     if (isWeekend(x.date) && !x.counted) return { k: 'we', hw: '', v: '', done: !!x.wkDone };
-    var k = x.counted ? x.kind : 'off', hw = HW_SYM[k] || (k === 'today' ? '오늘' : '');
-    return { k: k, hw: hw, v: x.counted && vidState(x, today) === 'done' ? '✓' : '' };
+    var k = x.counted ? x.kind : 'off', hw = HW_SYM[k] || (k === 'today' ? '오늘' : k === 'wait' ? '집계 중' : '');
+    return { k: k, hw: hw, tw: k === 'today' && !!x.tw, v: x.counted && vidState(x, today) === 'done' ? '✓' : '' };
   }
-  var CELL_TIP = { ok: '과제 정시 제출', late: '과제 늦게 제출', miss: '과제 미제출', today: '오늘 — 밤 12시 마감 전(아직 세지 않음)', golden: '골든패스', excused: '사정 인정', future: '아직 안 온 날', off: '숙제 없는 날', weekend: '숙제 없는 날' };
+  var CELL_TIP = { ok: '과제 정시 제출', late: '과제 늦게 제출', miss: '과제 미제출', today: '오늘 — 밤 12시 마감 전(아직 세지 않음)', wait: '집계 중 — 앱 기록을 아직 받지 못한 날(세지 않음)', golden: '골든패스', excused: '사정 인정', future: '아직 안 온 날', off: '숙제 없는 날', weekend: '숙제 없는 날' };
   function cellHtml(x, today, o) {
     o = o || {};
     var p = cellParts(x, today), d = +x.date.slice(8), tap = x.kind !== 'future' || !!x.wkDone;   /* 예전 달력처럼 아직 안 온 날 빼고 모두 누름(토 · 일 · 합류 전도 그날 안내) */
-    var lab = mdw(x.date) + ' · ' + (p.k === 'we' ? '주중 복습' + (p.done ? ' · 냄 ✓' : '') : (CELL_TIP[p.k] || '') + (p.v ? ' · 영상 시청 ✓' : '')) + (x.seg ? ' · ' + x.seg + '구간' : '');
+    var lab = mdw(x.date) + ' · ' + (p.k === 'we' ? '주중 복습' + (p.done ? ' · 냄 ✓' : '') : (CELL_TIP[p.k] || '') + (p.tw ? ' · 집계 중' : '') + (p.v ? ' · 영상 시청 ✓' : '')) + (x.seg ? ' · ' + x.seg + '구간' : '');
     var body = p.k === 'we'
       ? '<span class="ocx__b ocx__b--we">주중<br>복습' + (p.done ? '<b> ✓</b>' : '') + '</span>'
-      : '<span class="ocx__b"><span class="ocx__h ocx__h--' + p.k + (p.hw === '오늘' ? ' ocx__h--txt' : '') + '">' + p.hw + '</span><span class="ocx__v">' + p.v + '</span></span>';
+      : '<span class="ocx__b"><span class="ocx__h ocx__h--' + p.k + (p.hw === '오늘' || p.k === 'wait' ? ' ocx__h--txt' : '') + '">' + p.hw + (p.tw && global.SyncPend ? SyncPend.todaySub() : '') + '</span><span class="ocx__v">' + p.v + '</span></span>';
     var cls = 'ocx ocx--' + p.k + (x.date === today && !o.noToday ? ' is-today' : '') + (o.open === x.date ? ' is-open' : '') + (x.pre ? ' is-pre' : '') + (x.segStart && o.seg ? ' is-segstart' : '');
     var inner = (x.segStart && o.seg ? '<span class="ocx__sg">' + x.segStart + '구간</span>' : '') + '<b class="ocx__d num">' + d + '</b>' + body;
     return tap && o.attr
@@ -648,7 +653,7 @@
       : '<span class="' + cls + '" title="' + esc(lab) + '"><span class="sr-only">' + esc(lab) + '</span>' + inner + '</span>';
   }
   /* 기호 설명 — 문단 대신 제목 옆 ⓘ (20261217e · 팀 피드백 · tip.js) · cellLegendHtml 은 예전 부르는 곳 위해 남김 */
-  var CELL_TIP_TXT = '과제: ● 정시 · ▲ 늦게 · ✕ 미제출\n영상: ✓ 시청 · 빈칸은 안 봄\n「오늘」은 밤 12시 마감 전이라 아직 세지 않아요\n날짜를 누르면 그날 활동을 볼 수 있어요';
+  var CELL_TIP_TXT = '과제: ● 정시 · ▲ 늦게 · ✕ 미제출\n영상: ✓ 시청 · 빈칸은 안 봄\n「오늘」은 밤 12시 마감 전이라 아직 세지 않아요\n「집계 중」은 앱 기록을 아직 받지 못한 날이라 세지 않아요\n날짜를 누르면 그날 활동을 볼 수 있어요';
   function cellTip(name) { return global.InfoTip ? global.InfoTip.btn(CELL_TIP_TXT, name || '날짜 칸') : ''; }
   function cellLegendHtml() {
     return '<p class="ocx-legend"><span class="ocx-legend__k">과제</span> <i class="ocx-s ocx-s--ok">●</i> 정시 · <i class="ocx-s ocx-s--late">▲</i> 늦게 · <i class="ocx-s ocx-s--miss">✕</i> 미제출' +
@@ -750,6 +755,7 @@
       if (x.kind === 'golden') rows.push('골든패스로 인정(허브 기준)');
       if (x.kind === 'excused') rows.push('사정 인정(허브 기준)');
       if (x.kind === 'miss') rows.push('이 날은 인증이 없었어요');
+      if (x.kind === 'wait') rows.push('앱 기록을 아직 받지 못했어요 · 받으면 바로 반영돼요 (제출 수에 넣지 않아요)');
       if (x.quiz != null) rows.push('퀴즈 답 ' + (x.quiz ? '제출' : '아직') + ' <small>(참고)</small>');
     }
     /* 📝 과제(숙제 제출)와 🎬 앱 강의 영상을 나눠서 (20261130a) — 영상은 날짜가 아니라 이 날 숙제가 걸린 강(회차) 기준 · 언제 열었는지는 앱이 아직 안 보냄 */

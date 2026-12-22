@@ -243,6 +243,10 @@ button.ocx { cursor: pointer; }
 .ocx__h, .ocx__v { display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; line-height: 1; min-width: 0; }
 .ocx__h { border-right: 1px solid #DDD8F5; }
 .ocx__h--ok { color: #1E9B5E; } .ocx__h--late { color: #D9822B; } .ocx__h--miss { color: #D0463F; }
+/* 집계 중 — 앱 기록을 아직 받지 못한 날 · ✕ 대신 연회색 · 세지 않음 (sync-pend.js · 20261222h) */
+.ocx__h.ocx__h--wait { color: #9AA0A6; font-size: 9.5px; font-weight: 700; letter-spacing: -.06em; white-space: nowrap; }
+.ocx--wait { background: #F6F7F9; }
+.orn-k--wait { background: #F3F4F6; color: #9AA0A6; }
 .ocx__h--golden, .ocx__h--excused { font-size: 11px; }
 .ocx__h--txt { font-size: 9.5px; color: #5B42D6; letter-spacing: -0.04em; }
 .ocx__v { color: #2F8F6E; }
@@ -288,3 +292,6 @@ button.ocx { cursor: pointer; }
 .ocx.is-today .ocx__b { grid-template-columns: 3fr 2fr; }
 .ocx__h--txt { white-space: nowrap; overflow: hidden; }
 @media (max-width: 400px) { .ocx__h--txt { font-size: 9px; letter-spacing: -0.08em; } }
+/* 오늘 칸 밑 작은 「집계 중」 — 위아래 두 줄로 (20261222h) */
+.ocx__h:has(.sync-wait-sm) { display: flex; flex-direction: column; align-items: center; justify-content: center; white-space: normal; line-height: 1.05; }
+.ocx__h .sync-wait-sm { font-size: 8px; margin-top: 0; }

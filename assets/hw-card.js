@@ -120,7 +120,7 @@
     var head = '<div class="hwc-h"><span class="hwc-d num">' + (valid(date) ? esc(mdw(date)) : '') + (day ? ' · DAY ' + day : '') + '</span>' +
       (o.cls ? '<span class="hwc-tag hwc-tag--cls">' + esc(o.cls) + '</span>' : '') +     /* 겸반 — 반 짧은 이름 (20261206d) */
       (h.re ? '<span class="hwc-tag hwc-tag--re">다시 제출</span>' : h.rj ? '<span class="hwc-tag hwc-tag--rj">반려 · 다시 내기</span>' : '') +
-      (h.norec ? (h.late ? '<span class="hwc-tag hwc-tag--late">늦게 제출</span>' : '<span class="hwc-tag">정시 제출</span>') : !h.submittedAt && o.pend ? '<span class="hwc-tag hwc-tag--pend">마감 전</span>' : !h.submittedAt ? '<span class="hwc-tag hwc-tag--miss">미제출</span>' : h.late ? '<span class="hwc-tag hwc-tag--late">늦게 제출</span>' : '<span class="hwc-tag">정시 제출</span>') + '</div>' +
+      (h.norec ? (h.late ? '<span class="hwc-tag hwc-tag--late">늦게 제출</span>' : '<span class="hwc-tag">정시 제출</span>') : !h.submittedAt && o.wait ? '<span class="hwc-tag hwc-tag--wait" title="집계 중 — 앱 기록을 아직 받지 못한 날">집계 중</span>' : !h.submittedAt && o.pend ? '<span class="hwc-tag hwc-tag--pend">마감 전</span>' : !h.submittedAt ? '<span class="hwc-tag hwc-tag--miss">미제출</span>' : h.late ? '<span class="hwc-tag hwc-tag--late">늦게 제출</span>' : '<span class="hwc-tag">정시 제출</span>') + '</div>' +
       '<p class="hwc-t">' + esc(titleOf(h)) + '</p>';
     var bits = h.submittedAt ? scoreBits(h, data) : h.norec ? ['앱 기록 없음'] : [];       /* 20261209c — 달력에만 낸 날(앱이 숙제 기록을 안 줌) · 점수 · 정답 칸 비움 */
     var body = (bits.length ? '<p class="hwc-s num">' + bits.map(function (b) { return '<span' + (/채점 전|기록 없음/.test(b) ? ' class="is-wait"' : '') + '>' + esc(b) + '</span>'; }).join('') + '</p>' : '') +
@@ -200,12 +200,12 @@
     /* 20261207a — 그날 숙제는 NoteStats.hwOn(같은 과제 한 건 · 오늘 안 낸 것은 「마감 전」 · 겸반 반 꼬리표) */
     var NS = global.NoteStats, xs = !o.items && NS && NS.hwOn ? NS.hwOn(data, date).filter(function (x) { return !x.synth; }) : null;
     var its = (o.items || (xs ? xs.map(function (x) { return x.h; }) : itemsOn(data, date))).filter(function (h) { return h && (h.submittedAt || h.title); }), tl = timeline(data, date, its, { detail: true });
-    var meta = function (h) { var x = xs && xs.filter(function (y) { return y.h === h; })[0]; return x ? { pend: x.st === 'pend', cls: x.cls } : {}; };
+    var meta = function (h) { var x = xs && xs.filter(function (y) { return y.h === h; })[0]; return x ? { pend: x.st === 'pend', wait: x.st === 'wait', cls: x.cls } : {}; };
     var vid = o.noVid ? '' : vidHtml(data, date, o.day), wks = weekScoresHtml(data, date);
     if (!tl && !its.length && !vid && !wks) return '<div class="hwd"><p class="hwd-none">이 날은 앱 활동 기록이 없어요</p></div>';
     return '<div class="hwd"><p class="hwd-t num">' + esc(mdw(date)) + (o.day ? ' · DAY ' + o.day : '') + ' 하루 활동</p>' +
       '<p class="hwd-k">📝 그날 제출한 과제</p>' +
-      (tl || its.length ? tl + (its.length ? '<div class="hwd-cards">' + its.map(function (h) { var m = meta(h); return itemHtml(h, data, { date: date, day: o.day, detail: true, pend: m.pend, cls: m.cls }); }).join('') + '</div>' : '')
+      (tl || its.length ? tl + (its.length ? '<div class="hwd-cards">' + its.map(function (h) { var m = meta(h); return itemHtml(h, data, { date: date, day: o.day, detail: true, pend: m.pend, wait: m.wait, cls: m.cls }); }).join('') + '</div>' : '')
         : '<p class="hwd-none">이 날 낸 과제가 없어요</p>') +
       vid + wks + (CTX.code && CTX.rpc && valid(date) ? '<div class="hwd-notes" data-hwd-notes data-day="' + esc(date) + '" hidden></div>' : '') + '</div>';
   }

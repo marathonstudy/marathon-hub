@@ -128,7 +128,7 @@
     var ds = Object.keys(by).filter(function (d) { return d <= today; }).sort().reverse(), n = 0;
     for (var i = 0; i < ds.length; i++) {
       var d = ds[i], w = new Date(d + 'T00:00:00Z').getUTCDay(), st = by[d];
-      if (w === 0 || w === 6 || st === 'exempt') continue;
+      if (w === 0 || w === 6 || st === 'exempt' || st === 'wait') continue;     /* 집계 중(앱 기록을 아직 못 받은 날 · sync-pend.js)은 끊지도 늘리지도 않음 */
       if (st === 'onTime' || st === 'late') n++;
       else if (d === today) continue;
       else break;
@@ -221,7 +221,7 @@
     var by = calBy(data), from = new Date(Date.parse(today + 'T00:00:00Z') - 27 * 864e5).toISOString().slice(0, 10), on = 0, n = 0;
     Object.keys(by).forEach(function (d) {
       var st = by[d];
-      if (d < from || d > today || !weekday(d) || st === 'exempt') return;
+      if (d < from || d > today || !weekday(d) || st === 'exempt' || st === 'wait') return;     /* 집계 중은 뺌 (20261222h) */
       if (d === today && st !== 'onTime' && st !== 'late') return;        /* 오늘 아직(마감 전)은 뺌 */
       n++; if (st === 'onTime') on++;
     });
@@ -428,7 +428,7 @@
       if (h.norec) x.st = h.late ? 'late' : 'onTime';                  /* 앱 숙제 기록 없이 달력에만 낸 날(fillCal) — 상태는 달력 */
       else if (h.submittedAt && x.cs) x.st = x.cs;                    /* 원래 날짜로 옮긴 숙제 — 상태는 그날 달력 칸(정시 · 늦은 인증) */
       else if (h.submittedAt) x.st = (AW.lateOf ? AW.lateOf(h, x.date) : !!h.late) ? 'late' : 'onTime';   
-      else x.st = x.date > today ? 'future' : we ? 'wk' : x.date === today ? 'pend' : 'none';
+      else x.st = x.date > today ? 'future' : we ? 'wk' : x.date === today ? 'pend' : global.SyncPend && data.syncAt && SyncPend.isPend(x.date, data.syncAt, today) ? 'wait' : 'none';   /* 집계 중 (20261222h) */
     });
     calToday.forEach(function (c) {
       var f = offOfOrder(c.order);
@@ -462,7 +462,7 @@
   /* 그날 숙제(하루 활동 · 날짜별 과제) — 같은 기준 */
   function hwOn(data, date, today) { return hwItems(data, today).filter(function (x) { return x.date === date && x.st !== 'future'; }); }
   /* 표시 글자 — 어디서든 같게 */
-  var ST_TXT = { onTime: '정시', late: '늦게', pend: '마감 전', none: '미제출', wk: '주말 자율', future: '아직' };
+  var ST_TXT = { onTime: '정시', late: '늦게', pend: '마감 전', none: '미제출', wk: '주말 자율', future: '아직', wait: '집계 중' };
 
   /* ---------- 루틴 「상위 N%」 꼬리표 (20261206b · 원장 결정 · 서버 migration-147 _routine_pct) ----------
      학생 · 학부모 화면에 순위 · 비교는 넣지 않는다 — 한 가지 예외: 잘하는 학생에게만 칭찬 꼬리표

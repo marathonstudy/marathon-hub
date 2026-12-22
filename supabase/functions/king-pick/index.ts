@@ -620,8 +620,17 @@ export function statOf(s: Any): Any {
   };
 }
 /* 이상 표시 — 종류마다 · 짧은 글 */
+export const STALE_FLAG = "기록 미반영(금요일 밤 12시 뒤 앱 기록 없음)";
+export async function staleOf(cls: string, sat: string, stats: Any[]): Promise<Set<string>> {
+  const ids = stats.map((x) => String(x?.sid ?? "")).filter((v) => /^[0-9a-f-]{36}$/i.test(v));
+  try {
+    const r: Any = ids.length ? await rpc("king_week_stale", { p_class: cls, p_sat: sat, p_ids: ids }) : null;
+    return new Set<string>((Array.isArray(r?.ids) ? r.ids : []).map(String));
+  } catch { return new Set<string>(); }
+}
 export function flagsOf(x: Any, kind: "wrong" | "text"): string[] {
   const f: string[] = [];
+  if (x.stale) f.push(STALE_FLAG);
   if (x.photoFail) f.push("사진 계산 실패");
   if (x.has100[kind] && x.ink != null && x.ink < INK_LOW) f.push("100점인데 사진 흔적이 거의 없음");
   if (x.has0[kind] && x.ink != null && x.ink >= INK_HIGH) f.push("0점인데 빼곡함");
@@ -810,6 +819,10 @@ const sameIds = (a: unknown, b: string[]) => Array.isArray(a) && a.length === b.
 export async function runReport(key: string, cls: string, sat: string, started = Date.now(), opt: Any = {}) {
   const inp: Any = await rpc("king_report_inputs", { p_class: cls, p_sat: sat });
   const stats: Any[] = (inp?.students || []).map(statOf);
+  /* 20261222h · migration-193 ⑩ — 그 주 금요일 밤 12시 뒤에 받은 앱 기록이 없는 학생 = 「기록 미반영」 · 앱 기록 받기에서 맨 앞으로(먼저 받게)
+     단계마다 다시 물어서 받기가 따라잡으면 표시가 사라짐 · 193 전이면 조용히 넘어감 */
+  const stale = await staleOf(cls, sat, stats);
+  stats.forEach((x) => { x.stale = stale.has(x.sid); });
   const pool = stats.filter((x) => x.sent && x.days > 0);
   let cache: Any = {};
   try { cache = (await rpc("king_ai_get", { p_class: cls, p_sat: sat })) || {}; } catch { cache = {}; }
@@ -897,7 +910,7 @@ export async function runReport(key: string, cls: string, sat: string, started =
   /* 20261222f — 학생마다 두 상 확인 여부(승인된 줄도 · 상태는 안 바꿈) */
   await rpc("king_conf_save", { p_class: cls, p_sat: sat, p_conf: res.conf }).catch(() => 0);
   return { ok: true, report: true, class: cls, lesson: sat, students: stats.length, pool: pool.length, focus: focus.length, worked, ink: inkN, ai: aiN, nokey: !key || undefined,
-           left, done: left === 0, finish: finish || undefined, aiFail: aiFail || undefined, cost: c };
+           left, done: left === 0, finish: finish || undefined, aiFail: aiFail || undefined, cost: c, stale: stale.size || undefined };
 }
 
 /* 15분 예약 — 반마다 한 단계씩 자기 자신을 새로 불러(단계마다 따로 계산 한도) 끝날 때까지 · 단계가 죽으면 그 반은 마무리(정시 · 앱 점수 · 「사진 계산 실패」) */

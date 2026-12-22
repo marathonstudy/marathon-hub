@@ -860,6 +860,12 @@ label.hub-btn { cursor: pointer; text-align: center; }
 /* 과제 기호 ● 정시(초록) · △ 늦게(주황) · ✕ 미제출(빨강) — △ ✕ 는 ● 보다 가늘어 굵게 · 휴대폰에서도 같은 크기 (20261101n) */
 .aw-hw--onTime { color: #1E8A5A; } .aw-hw--late { color: #C9711C; font-weight: 900; font-size: 15px; } .aw-hw--none { color: #D0384F; font-weight: 900; font-size: 14px; }
 .aw-hw--exempt { color: #9A9DB3; font-size: 10.5px; font-weight: 800; }
+/* 집계 중 — 앱 기록을 아직 받지 못한 날 · ✕ 대신 연회색 · 세지 않음 (sync-pend.js · 20261222h) */
+.aw-hw--wait, .aw-lec--wait { color: #9AA0A6 !important; font-size: 10px; font-weight: 700; letter-spacing: -.04em; white-space: nowrap; }
+.cal-cell--wait { background: #F6F7F9; color: #9AA0A6; }
+.cal-cell--wait small { color: #9AA0A6; font-size: 9.5px; letter-spacing: -.04em; white-space: nowrap; }
+.app-tag--wait { background: #F3F4F6; color: #9AA0A6; }
+.sync-ago { margin: 0 0 6px; font-size: 11px; font-weight: 500; color: #9AA0A6; text-align: right; }
 .aw-lec--done { color: #2F8F6E; font-weight: 900; } .aw-lec--todo { color: #B4B8CC; }
 .aw-cell[class*="--future"] { color: #C9CCDC; background: #FAFAFD; }
 .aw-cell[class*="--today"] { color: #A3A7BB; background: #FAFAFD; font-size: 11px; font-weight: 700; box-shadow: inset 0 0 0 1px #E3E5EE; }   /* 오늘 — 마감 전 (20261031v) */
@@ -1397,3 +1403,7 @@ html.in-app .ap-past { display: none !important; }
 html.mgv-open, html.mgv-open body { overflow: hidden; }
 /* 모의고사 — 아직 분석 작성 중인 회 (migration-103 · 20261110m) */
 .mgv-wip { grid-column: 1; font-size: 12px; font-weight: 700; color: #7A5300; }
+/* 오늘 칸 밑 작은 「집계 중」 — 받은 지 1시간 넘고 오늘 아직 안 냄 (sync-pend.js todaySub · 20261222h) */
+.sync-wait-sm { display: block; margin-top: 1px; font-size: 9px; font-weight: 600; font-style: normal; color: #9AA0A6; line-height: 1.1; letter-spacing: -.04em; white-space: nowrap; }
+.aw-cell.aw-hw--today:has(.sync-wait-sm) { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; font-size: 10px; }
+.aw-cell .sync-wait-sm { font-size: 8px; margin-top: 1px; }

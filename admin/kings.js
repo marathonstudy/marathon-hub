@@ -229,7 +229,9 @@
     var w = c.rows.wrong, t = c.rows.text, rows = [w, t].filter(Boolean);
     var pend = rows.filter(function (r) { return r.status === 'open' || r.status === 'none'; }).length;
     var n = rows.length ? (rows[0].students || 0) : 0;
-    return '<div class="kr-cls" data-kr-cls="' + esc(c.cls) + '"><p class="kr-cls__t"><b>' + esc(c.cls) + '</b> <span class="muted-note num">학생 ' + n + '명</span>' + (pend ? ' <span class="kg-need">승인 ' + pend + '개 남음</span>' : ' <span class="kg-done">✓ 다 정함</span>') + '</p>' +
+    /* 20261222h(migration-193 ⑩) — 금요일 밤 12시 뒤에 받은 앱 기록이 없는 학생 수(아직 승인 안 된 줄 · 받기가 먼저 받는 중 · 다 받으면 [다시 계산]) */
+    var sx = rows.map(function (r) { return r.x && r.x.stale && +r.x.stale.n > 0 && (r.status === 'open' || r.status === 'none') ? +r.x.stale.n : 0; }).sort(function (a, b) { return b - a; })[0] || 0;
+    return '<div class="kr-cls" data-kr-cls="' + esc(c.cls) + '"><p class="kr-cls__t"><b>' + esc(c.cls) + '</b> <span class="muted-note num">학생 ' + n + '명</span>' + (sx ? ' <span class="kg-need" data-kr-stale title="금요일 밤 12시 뒤에 받은 앱 기록이 없는 학생 — 앱 기록을 먼저 받는 중이에요. 다 받은 뒤 [후보 다시 계산]">⚠ 기록 미반영 ' + sx + '명</span>' : '') + (pend ? ' <span class="kg-need">승인 ' + pend + '개 남음</span>' : ' <span class="kg-done">✓ 다 정함</span>') + '</p>' +
       '<div class="kr-kinds">' + (w ? kindBlock(w) : '') + (t ? kindBlock(t) : '') + '</div>' + afterHtml(c) + '</div>';
   }
 

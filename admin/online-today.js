@@ -60,8 +60,10 @@
   function thOf(cls) { var o = window.OnlineClass && OnlineClass.opts(cls); return o && o.refund_th != null ? o.refund_th : null; }
   function extraOf(cls) { var o = window.OnlineClass && OnlineClass.opts(cls); return (o && o.extra) || []; }
   function stuOf(s, t, th, extra) {
-    var ym = t.slice(0, 7), r = OnlineRun.compute(s.data || {}, ym, { today: t, excuse: s.excuse || [], staff: true, th: th, extra: extra || [] });
-    var cd = r.days.filter(function (x) { return x.counted && x.date < t; });
+    /* 집계 중 (20261222h · sync-pend.js) — 받은 날(s.fetched) 뒤 · 오늘 앞 평일에 낸 기록이 없으면 ✕ 대신 「집계 중」 · 미제출 · 연속 미제출에서 뺌 */
+    var sd = s.fetched && window.SyncPend ? SyncPend.mark(s.data || {}, s.fetched, t) : (s.data || {});
+    var ym = t.slice(0, 7), r = OnlineRun.compute(sd, ym, { today: t, excuse: s.excuse || [], staff: true, th: th, extra: extra || [] });
+    var cd = r.days.filter(function (x) { return x.counted && x.date < t && x.kind !== 'wait'; });   /* 집계 중인 날은 건너뜀 */
     var last2 = cd.slice(-2), two = last2.length === 2 && last2.every(function (x) { return (x.gpFrom || x.kind) === 'miss'; });
     var run = 0; for (var i = cd.length - 1; i >= 0; i--) { if ((cd[i].gpFrom || cd[i].kind) === 'miss') run++; else break; }
     var td = r.todayDay, todayKind = td && td.counted ? td.kind : 'none';
@@ -363,7 +365,7 @@
       '<button type="button" class="ot-more" data-ot-more="' + id + '" aria-expanded="' + !!T.more[x.id] + '" aria-label="' + esc(x.name) + ' 자세히">' + (T.more[x.id] ? '▴' : '▾') + '</button></td>';
     /* 오늘 — 열렸는데 안 냄 ✗ · 냄 ✓ · 오늘 그 학생 기록을 아직 못 받음 「확인 중」(회색 · 20261118d) · 「—」는 반 달력에 오늘 숙제가 없을 때만 */
     var tdk = pend ? null : todayWait(x) ? ['확인 중', 'wait', '오늘 앱 기록을 아직 못 받았어요'] : (TD[s.today] || TD.none);
-    var today_ = '<td class="ot-tc">' + (tdk ? '<span class="ot-td ot-td--' + tdk[1] + '" title="' + esc(tdk[2]) + '">' + tdk[0] + '</span>' : '<span class="muted-note">…</span>') + '</td>';
+    var today_ = '<td class="ot-tc">' + (tdk ? '<span class="ot-td ot-td--' + tdk[1] + '" title="' + esc(tdk[2]) + '">' + tdk[0] + '</span>' + (s.today === 'today' && tdk === TD.today && window.SyncPend && SyncPend.todayWait(null, s.fetched, today()) ? SyncPend.todaySub() : '') : '<span class="muted-note">…</span>') + '</td>';   /* 오늘 대기 · 받은 지 1시간 넘음 → 밑에 작게 「집계 중」(20261222h) */
     var mon = '<td class="ot-tc num">' + (pend ? '…' : (s.done || 0) + '/' + (s.open || 0)) + '</td>' +
       '<td class="ot-tc ot-x num ot-rate">' + (pend ? '…' : rt == null ? '—' : rt + '%') + '</td>';
     var cur = pend ? 0 : curSecNo(s);
