@@ -214,7 +214,37 @@ export function denseOf(d: Uint8Array | Uint8ClampedArray, W: number, H: number)
   }
   return used ? Math.round(1000 * s / used) / 10 : 0;
 }
-export async function runThumbs(started = Date.now()) {
+/* 20261222l — 예약이 1분에 두 번(n1 · n2) 부르면 같은 일꾼(worker)에서 겹쳐 돌 수 있음 → 메모리 · 계산 시간을 나눠 써 둘 다 546 으로 죽던 것
+   · 한 일꾼 안에서는 사진 한 장씩만(받기 · 풀기 · 저장 — 메모리에 올리는 사진 1장) · 계산 시간은 일꾼 전체로 셈(THUMB_ISO_CPU_MS · 일이 하나도 없으면 0 부터)
+   · 장수(cap)는 그대로 · 회차 기록 fn_runs(시작 · 단계 · 끝 · 메모리) — 197 전이면 조용히 건너뜀 */
+const THUMB_ISO_CPU_MS = 1200;
+export const ISO = { active: 0, cpu: 0 };
+let imgTail: Promise<void> = Promise.resolve();
+async function oneImage<T>(f: () => Promise<T>): Promise<T> {
+  let done!: () => void;
+  const mine = new Promise<void>((res) => { done = res; });
+  const prev = imgTail;
+  imgTail = prev.then(() => mine);
+  await prev;
+  try { return await f(); } finally { done(); }
+}
+export function memMb(): number {
+  try { const m = (Deno as Any).memoryUsage?.(); return m ? Math.round(Number(m.rss || m.heapUsed || 0) / 1048576) : 0; } catch { return 0; }
+}
+export async function runThumbs(started = Date.now(), job = "") {
+  if (ISO.active++ === 0) ISO.cpu = 0;
+  let rid = 0;
+  try { rid = Number(await rpc("fn_run_start", { p_fn: "sub-view", p_job: job || "thumb", p_mem: memMb() })) || 0; } catch { rid = 0; }
+  try {
+    const out = await thumbsBody(started, rid);
+    if (rid) await rpc("fn_run_done", { p_id: rid, p_info: { took: out.took, made: out.made, failed: out.failed, cap: out.cap, cpu: out.cpu, iso: ISO.active }, p_mem: memMb() }).catch(() => 0);
+    return out;
+  } catch (e) {
+    if (rid) await rpc("fn_run_done", { p_id: rid, p_info: { err: String((e as Error)?.message || e).slice(0, 120) }, p_mem: memMb() }).catch(() => 0);
+    throw e;
+  } finally { ISO.active--; }
+}
+async function thumbsBody(started: number, rid: number) {
   let conf: Any = null;
   try { conf = await rpc("thumb_speed_get", {}); } catch { conf = null; }       /* 196 전 — 기본값 */
   const out: Any = { took: 0, made: 0, dense: 0, failed: 0, cap: thumbCap(Date.now(), conf || THUMB_SPEED), cpu: 0, why: {} as Record<string, number> };
@@ -222,52 +252,59 @@ export async function runThumbs(started = Date.now()) {
   const note = (w: string) => { out.why[w] = (out.why[w] || 0) + 1; };
   const ms: number[] = []; let bad = 0;
   let lib: Any = null;
-  while (out.took < out.cap && Date.now() - started < THUMB_MS && out.cpu < THUMB_CPU_MS && !out.stop) {
+  while (out.took < out.cap && Date.now() - started < THUMB_MS && out.cpu < THUMB_CPU_MS && ISO.cpu < THUMB_ISO_CPU_MS && !out.stop) {
     let due: Any[] = [];
+    if (rid) await rpc("fn_run_stage", { p_id: rid, p_stage: "take " + out.took + "/" + out.cap, p_mem: memMb() }).catch(() => 0);
     try { due = await rpc("sub_thumb_take", { p_limit: Math.min(THUMB_TAKE, out.cap - out.took) }) || []; }
     catch (e) { out.err = /sub_thumb_take/.test(String((e as Error)?.message)) ? "nosql" : "take"; break; }
     if (!Array.isArray(due) || !due.length) break;
     for (const d of due) {
       out.took++;
-      if (out.stop || out.took > out.cap || Date.now() - started > THUMB_MS || out.cpu >= THUMB_CPU_MS) {     /* 못 한 것(줄인 장수를 넘은 것 포함) — 시도 수를 돌려놓고 곧 다시 */
-        await rpc("sub_thumb_put", { p_id: d.id, p_ok: false, p_why: "later" }).catch(() => 0);
-        continue;
-      }
-      const q0 = Date.now();
-      const g = await appThumb(String(d.src || ""));
-      ms.push(Date.now() - q0);
-      if (!g.ok && (g.why === "timeout" || g.why === "http" || g.why === "bad")) bad++;
-      /* 20261222k — 앱이 느려지거나 실패가 늘면 이 회차부터 장수를 반으로 · 15분 동안 다음 회차도(thumb_slow_note · 다시 느리면 또 반) */
-      if (!out.slow) {
-        const sw = slowWhy(ms, bad);
-        if (sw) {
-          out.slow = sw; out.cap = Math.max(out.took, Math.ceil(out.cap / 2));
-          const avg = Math.round(ms.reduce((a, b) => a + b, 0) / ms.length);
-          await rpc("thumb_slow_note", { p_sum: { why: sw, avg, n: ms.length, fails: bad, cap: out.cap } }).catch(() => 0);
+      /* 20261222l — 한 일꾼 안에서는 사진 한 장씩(앞 장이 끝나야 받기 시작) */
+      const did = await oneImage(async () => {
+        if (out.stop || out.took > out.cap || Date.now() - started > THUMB_MS || out.cpu >= THUMB_CPU_MS || ISO.cpu >= THUMB_ISO_CPU_MS) {     /* 못 한 것(줄인 장수를 넘은 것 포함) — 시도 수를 돌려놓고 곧 다시 */
+          await rpc("sub_thumb_put", { p_id: d.id, p_ok: false, p_why: "later" }).catch(() => 0);
+          return false;
         }
-      }
-      if (!g.ok || !g.buf) {
-        out.failed++; note(g.why);
-        await rpc("sub_thumb_put", { p_id: d.id, p_ok: false, p_why: g.why }).catch(() => 0);
-        if (g.why === "off" || g.why === "busy" || g.why === "unauthorized") out.stop = g.why;   /* 앱 쪽 꺼짐 · 바쁨 · 열쇠 — 이번 회차 바로 멈춤 */
-        continue;
-      }
-      let w: number | null = null, h: number | null = null, dense: number | null = null;
-      const t0 = performance.now();
-      try {
-        lib = lib || await IS();
-        const img: Any = await lib.decode(g.buf);
-        if (img && img.width && img.height) {
-          w = img.width; h = img.height;
-          const v = denseOf(img.bitmap, img.width, img.height);
-          if (Number.isFinite(v)) { dense = v; out.dense++; }
+        const q0 = Date.now();
+        const g = await appThumb(String(d.src || ""));
+        ms.push(Date.now() - q0);
+        if (!g.ok && (g.why === "timeout" || g.why === "http" || g.why === "bad")) bad++;
+        /* 20261222k — 앱이 느려지거나 실패가 늘면 이 회차부터 장수를 반으로 · 15분 동안 다음 회차도(thumb_slow_note · 다시 느리면 또 반) */
+        if (!out.slow) {
+          const sw = slowWhy(ms, bad);
+          if (sw) {
+            out.slow = sw; out.cap = Math.max(out.took, Math.ceil(out.cap / 2));
+            const avg = Math.round(ms.reduce((a, b) => a + b, 0) / ms.length);
+            await rpc("thumb_slow_note", { p_sum: { why: sw, avg, n: ms.length, fails: bad, cap: out.cap } }).catch(() => 0);
+          }
         }
-      } catch { /* 빼곡함 없이 저장 */ }
-      out.cpu += Math.round(performance.now() - t0);
-      const path = `${d.sid}/${d.id}.jpg`;
-      if (!await upload(path, g.buf)) { out.failed++; note("store"); await rpc("sub_thumb_put", { p_id: d.id, p_ok: false, p_why: "store" }).catch(() => 0); continue; }
-      await rpc("sub_thumb_put", { p_id: d.id, p_ok: true, p_path: path, p_w: w, p_h: h, p_dense: dense });
-      out.made++;
+        if (!g.ok || !g.buf) {
+          out.failed++; note(g.why);
+          await rpc("sub_thumb_put", { p_id: d.id, p_ok: false, p_why: g.why }).catch(() => 0);
+          if (g.why === "off" || g.why === "busy" || g.why === "unauthorized") out.stop = g.why;   /* 앱 쪽 꺼짐 · 바쁨 · 열쇠 — 이번 회차 바로 멈춤 */
+          return false;
+        }
+        let w: number | null = null, h: number | null = null, dense: number | null = null;
+        const t0 = performance.now();
+        try {
+          lib = lib || await IS();
+          const img: Any = await lib.decode(g.buf);
+          if (img && img.width && img.height) {
+            w = img.width; h = img.height;
+            const v = denseOf(img.bitmap, img.width, img.height);
+            if (Number.isFinite(v)) { dense = v; out.dense++; }
+          }
+        } catch { /* 빼곡함 없이 저장 */ }
+        const used = Math.round(performance.now() - t0);
+        out.cpu += used; ISO.cpu += used;
+        const path = `${d.sid}/${d.id}.jpg`;
+        if (!await upload(path, g.buf)) { out.failed++; note("store"); await rpc("sub_thumb_put", { p_id: d.id, p_ok: false, p_why: "store" }).catch(() => 0); return false; }
+        await rpc("sub_thumb_put", { p_id: d.id, p_ok: true, p_path: path, p_w: w, p_h: h, p_dense: dense });
+        out.made++;
+        return true;
+      });
+      if (!did) continue;
       await new Promise((r) => setTimeout(r, THUMB_GAP_MS));
     }
   }
@@ -320,7 +357,7 @@ async function handle(req: Request, cors: Record<string, string>) {
     let okKey = false;
     try { okKey = (await rpc("note_cron_ok", { p_key: cronKey })) === true; } catch { okKey = false; }
     if (!okKey) return json({ ok: false, reason: "auth" }, cors, 403);
-    return json({ ok: true, ...(await runThumbs()) }, cors);
+    return json({ ok: true, ...(await runThumbs(Date.now(), "thumb" + (Number(body.n) > 0 ? Number(body.n) : ""))) }, cors);
   }
 
   /* 2) 러닝노트 — 그 학생 링크로만 */

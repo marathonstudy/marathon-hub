@@ -56,4 +56,22 @@ union all select 24, '196 · 미리보기 남은 사진', (select count(*) from 
 union all select 25, '196 · 미리보기 1시간에 만든 수 · 회차 평균 응답(ms)', coalesce((select sum(coalesce((summary ->> 'made')::int, 0))::text || ' · ' || coalesce(round(avg((summary ->> 'avg')::numeric))::text, '-') from r1 where kind = 'thumb'), '0 · -')
 union all select 26, '196 · 미리보기 속도 줄임 — 6시간 횟수 · 지금 배수', (select count(*) from runs where kind = 'thumb_slow' and at > now() - interval '6 hours')::text || ' · ' || coalesce((public.thumb_speed_get() ->> 'factor'), '-')
 union all select 27, '196 · 미리보기 설정(낮 · 밤 장수 · 밤 시각)', coalesce((select (value ->> 'day_cap') || ' · ' || (value ->> 'night_cap') || ' · ' || (value ->> 'night_from') || '~' || (value ->> 'night_to') || '시' from public.app_settings where key = 'thumb_speed'), '-')
+union all select 28, '197 · 546 시각(한국) → 그 앞 150초 안에 시작한 예약 [죽은 회차 함수:일@단계]', coalesce(public._fn546_guess(24), '-')
+union all select 29, '197 · 24시간 죽은 회차(끝 기록 없이 3분 넘음) — 함수:일@단계 × 수', coalesce((select string_agg(k || ' × ' || n, ' · ' order by n desc) from (
+                     select fn || ':' || regexp_replace(job, '\d+$', '') || '@' || regexp_replace(stage, '\s.*$', '') k, count(*) n from public.fn_runs
+                      where done_at is null and at > now() - interval '24 hours' and at < now() - interval '3 minutes' group by 1) z), '없음')
+union all select 30, '197 · 6시간 학생 1명당 KB — 앱 응답(창 · 처음 · 영역 채우기) / 저장본 읽기 / 저장 보내기', coalesce((select
+                     round(avg((summary ->> 'kbPer')::numeric), 1)::text || ' = 창 ' || coalesce(round(avg((summary ->> 'kbWin')::numeric) filter (where (summary ->> 'win')::int > 0), 1)::text, '-')
+                     || ' · 처음 ' || coalesce(round(avg((summary ->> 'kbFull')::numeric) filter (where (summary ->> 'full')::int > 0), 1)::text, '-')
+                     || ' · 영역 ' || coalesce(round(avg((summary ->> 'kbParts')::numeric), 1)::text, '-')
+                     || ' / 읽기 ' || coalesce(round(avg((summary ->> 'prevKb')::numeric) filter (where (summary ->> 'win')::int > 0), 1)::text, '-')
+                     || ' / 저장 ' || coalesce(round(avg((summary ->> 'saveKb')::numeric), 1)::text, '-')
+                     from runs where kind = 'cron' and at > now() - interval '6 hours' and summary ? 'kbWin'), '-')
+union all select 31, '197 · 6시간 앱이 범위를 무시한 학생(wide) / 창 학생 · 범위 안만 반영(light) · 칸별 KB(달력 · 강의 · 과제 · 나머지)', coalesce((select
+                     sum((summary ->> 'wide')::int)::text || ' / ' || sum((summary ->> 'win')::int)::text || ' · ' || sum((summary ->> 'light')::int)::text
+                     || ' · ' || coalesce(round(avg((summary -> 'partKb' ->> 'cal')::numeric), 1)::text, '-') || ' · ' || coalesce(round(avg((summary -> 'partKb' ->> 'lec')::numeric), 1)::text, '-')
+                     || ' · ' || coalesce(round(avg((summary -> 'partKb' ->> 'hw')::numeric), 1)::text, '-') || ' · ' || coalesce(round(avg((summary -> 'partKb' ->> 'other')::numeric), 1)::text, '-')
+                     from runs where kind = 'cron' and at > now() - interval '6 hours' and summary ? 'wide'), '-')
+union all select 32, '197 · 6시간 바뀐 게 없어 저장 건너뜀 / 저장', coalesce((select sum((summary ->> 'same')::int)::text || ' / ' || sum((summary ->> 'saved')::int)::text
+                     from runs where kind = 'cron' and at > now() - interval '6 hours' and summary ? 'same'), '-')
 order by no;
