@@ -267,7 +267,7 @@
     var who = (name ? name + ' ' : '') + '학습자님';
     var S = '', T = '';
     if (M.strong) {
-      if (M.strong.kind === 'routine') S = pr && pr.days && pr.days.N >= 20 && pr.days.r <= Math.max(1, Math.round(pr.days.N * 0.1)) ? pr.days.N.toLocaleString('ko-KR') + '명 중 ' + pr.days.r + '위의 꾸준함' : '평일 과제 ' + M.rate + '%를 낸 꾸준함';
+      if (M.strong.kind === 'routine') S = pr && pr.days && pr.days.N >= 20 && rankTxt(pr.days, 'days', true) ? rankTxt(pr.days, 'days', true) + '의 꾸준함' : '평일 과제 ' + M.rate + '%를 낸 꾸준함';
       else S = '정답률 ' + M.strong.c.v + '%의 ' + M.strong.c.a;
     }
     /* 20261219n — 다음 공략 지점 = 지금 진행 중인 처방(저장 · 8주 고정)의 첫 번째 영역 · 최강점은 열 때마다 최신 기록 */
@@ -529,6 +529,15 @@
     return { hw: L.length, fb: L.filter(function (x) { return String(x.h.fb || '').trim(); }).length, wa: avg('wa'), tc: avg('tc') };
   }
   function topPct(p) { return p && p.N ? Math.max(1, Math.ceil(100 * p.r / p.N)) : null; }
+  /* 순위 → 글 (20261222c · 정밀 분석 7차) — 순위 · 인원이 나오는 모든 자리가 이 함수 하나를 씀
+     kind 'days' · 'streak': 상위 10% 안(동점은 같은 순위)이면 「1,029명 중 n위」(실제 인원 · 천 단위 쉼표) · 밖이면 인원 없이 「상위 n%」
+     kind 'score'(오답정리 · 필기): 언제나 「상위 n%」 · onlyTop: 10% 밖이면 '' */
+  function rankTxt(p, kind, onlyTop) {
+    if (!p || !p.N) return '';
+    var top = kind !== 'score' && p.r <= Math.max(1, Math.round(p.N * 0.1));
+    if (top) return p.N.toLocaleString('ko-KR') + '명 중 ' + p.r + '위';
+    return onlyTop ? '' : '상위 ' + topPct(p) + '%';
+  }
 
   /* 성장 일기 — 날마다 한 칸(잘한 점 · 발전하고 싶은 점 · 그날 가장 길게 쓴 것) */
   function diaryDays(data, M) {
@@ -756,13 +765,14 @@
       '<div class="chart" id="cCal"><svg id="calSvg" role="img" aria-label="제출 달력"></svg><div class="tip"></div></div></div>';
     h += '</div></section>';
     h += '<div id="dpSecs"></div><div id="dpRx"></div>';
+    h += '<div id="dpAll"></div>';
     h += '<footer class="foot"><div class="w note">숫자는 마라톤 앱 제출 기록(정답 수 · 문항 수 · 제출 날짜)' + (M.voc.length >= 4 ? '과 주말 어휘 테스트' : '') + '에서 계산했습니다. 「과제 낸 날」은 올해 평일(월~금) 중 과제를 정시 또는 늦게라도 낸 날입니다. · 마라톤국어 드림</div></footer>';
     return h;
   }
 
   function kpiHtml(M, pr) {
     var cards = [], hasP = pr && pr.days && pr.days.N >= 20;
-    var bd = function (p, icon) { return p ? icon + ' ' + p.N.toLocaleString('ko-KR') + '명 중 ' + p.r + '위' : ''; };
+    var bd = function (p, icon) { return p ? icon + ' ' + rankTxt(p, 'days') : ''; };
     cards.push('<div class="kc hot">' + mascot('tony', 0) + '<div class="kl">과제 낸 날' + (S && S.active === true ? ' <span class="stat2">수강 중</span>' : '') + '</div><b class="num">' + M.total + '<small>일</small></b><span class="bd">' + (hasP ? bd(pr.days, pr.days.r === 1 ? '🥇' : pr.days.r === 2 ? '🥈' : pr.days.r === 3 ? '🥉' : '🏃') : '📅 평일 ' + M.base + '일 중') + '</span>' +
       '<div class="vz">' + (hasP ? peerStrip(M.total, pr.days.med, pr.days.p90, pr.days.max, 1) : pbar(M.rate, 1)) + '</div></div>');
     cards.push('<div class="kc">' + mascot('bugi', -0.12) + '<div class="kl">최장 연속 제출</div><b class="num">' + M.streak + '<small>일</small></b><span class="bd">' + (hasP ? bd(pr.streak, pr.streak.r === 1 ? '🥇' : pr.streak.r === 2 ? '🥈' : pr.streak.r === 3 ? '🥉' : '🔥') : '🔥 평일 이어 낸 날') + '</span>' +
@@ -1000,25 +1010,32 @@
     [['오답정리 점수', C.wa, pw], ['필기 점수', C.tc, pt]].forEach(function (x) {
       if (!x[1]) return;
       var tp = topPct(x[2]);
-      cards.push('<div class="pc"><div class="pt">' + x[0] + '</div><div class="pv">' + (tp ? '상위 ' + tp + '%' : '평균 ' + x[1].v + '점') + '</div>' + (tp ? '<div class="t"><i style="width:' + (100 - tp) + '%"></i></div><div class="note">' + x[2].N.toLocaleString('ko-KR') + '명 중 ' + x[2].r + '위 · 평균 ' + x[1].v + '점</div>' : '<div class="note">' + x[1].n + '번 매긴 것의 평균</div>') + '</div>');
+      cards.push('<div class="pc"><div class="pt">' + x[0] + '</div><div class="pv">' + (tp ? rankTxt(x[2], 'score') : '평균 ' + x[1].v + '점') + '</div>' + (tp ? '<div class="t"><i style="width:' + (100 - tp) + '%"></i></div><div class="note">' + x[0] + '를 받은 학생 기준</div>' : '<div class="note">' + x[1].n + '번 매긴 것의 평균</div>') + '</div>');
     });
     /* 영상 강의 퀴즈 — 앱이 「답을 냈는지」만 보내고 맞았는지는 보내지 않아 칸에서 뺌(20261219n) */
-    var tw = topPct(pw), h2 = '쌤 피드백 ' + C.fb + '번' + (tw ? ', 오답정리 습관은 ' + pw.N.toLocaleString('ko-KR') + '명 중 상위 ' + tw + '%입니다' : '을 받았습니다');
+    var tw = topPct(pw), h2 = '쌤 피드백 ' + C.fb + '번' + (tw ? ', 오답정리 습관은 ' + rankTxt(pw, 'score') + '입니다' : '을 받았습니다');
     return '<section class="sec fx" data-z="care"><div class="w"><div class="lab">관리 기록</div><h2>' + esc(h2) + '</h2>' +
       '<p class="d">쌤이 남긴 피드백 수와, 쌤이 매긴 오답정리 · 필기 점수를 같은 해 학생들과 비교한 위치입니다.</p><div class="pcs n' + cards.length + '">' + cards.join('') + '</div></div></section>';
   }
 
-  function peerHtml(M, pr) {
+  /* 맨 아래 한 칸 — 올해 함께 달린 인원 · 쌤 피드백(0이면 둘째 줄 뺌) · 비교 기록이 없으면 칸 없음 */
+  function allHtml(pr, C, name) {
     if (!pr || !pr.days || pr.days.N < 20) return '';
-    var N = pr.days.N.toLocaleString('ko-KR');
+    var who = (name ? name + ' ' : '') + '학습자님';
+    return '<section class="sec dpall"><div class="w"><p class="t">올해 ' + pr.days.N.toLocaleString('ko-KR') + '명이 국어 마라톤을 함께 달렸습니다.</p>' +
+      (C && C.fb ? '<p class="note">그 안에서 ' + esc(who) + '의 과제 ' + C.hw + '개 중 ' + C.fb + '개에 쌤이 직접 피드백을 남겼습니다.</p>' : '') + '</div></section>';
+  }
+  function peerHtml(M, pr, name) {
+    if (!pr || !pr.days || pr.days.N < 20) return '';
+    var who = (name ? name + ' ' : '') + '학습자님';
     var blk = function (h, me, p, u) {
       var mx = p.max || 1;
-      return '<div class="pb"><h3>' + h + '</h3><div class="big num">' + me + u + '<small>' + N + '명 중 ' + p.r + '위</small></div><div class="track"><i style="left:' + (100 * p.med / mx) + '%"></i><i style="left:' + (100 * p.p90 / mx) + '%"></i><b style="left:' + (100 * Math.min(me, mx) / mx) + '%"></b></div>' +
+      return '<div class="pb"><h3>' + h + '</h3><div class="big num">' + me + u + '<small>' + rankTxt(p, 'days') + '</small></div><div class="track"><i style="left:' + (100 * p.med / mx) + '%"></i><i style="left:' + (100 * p.p90 / mx) + '%"></i><b style="left:' + (100 * Math.min(me, mx) / mx) + '%"></b></div>' +
         '<div class="ticks"><span>0</span><span>중간 ' + p.med + u + ' · 상위 10% ' + p.p90 + u + '</span><span>' + p.max + u + '</span></div></div>';
     };
-    var top = pr.days.r <= Math.max(1, Math.round(pr.days.N * 0.1));
-    return '<div class="peerwrap"><div class="lab">' + N + '명 속의 위치</div><h2>올해 마라톤을 달린 ' + N + '명 중 ' + (top ? '꾸준함 ' + pr.days.r + '위' : '과제 낸 날 ' + pr.days.r + '위') + '</h2>' +
-      '<p class="d">같은 해 국어 마라톤에 참여한 학생 ' + N + '명과 비교했습니다. 과제 낸 날의 중간값은 ' + pr.days.med + '일, 상위 10%는 ' + pr.days.p90 + '일이며, 이 학습자님은 ' + M.total + '일입니다.</p>' +
+    var rt = rankTxt(pr.days, 'days', true);
+    return '<div class="peerwrap"><div class="lab">함께 달린 학생 속의 위치</div><h2>' + (rt ? '올해 국어 마라톤에 함께한 ' + rt.replace(/ (\d+)위$/, ' 꾸준함 $1위') : '올해 국어 마라톤에 함께한 학생 중 과제 낸 날 ' + rankTxt(pr.days, 'days')) + '</h2>' +
+      '<p class="d">올해 국어 마라톤에 함께한 학생들과 비교했습니다. 함께한 학생들의 중간은 ' + pr.days.med + '일, 상위 10%는 ' + pr.days.p90 + '일이며, ' + esc(who) + '은 ' + M.total + '일입니다.</p>' +
       '<div class="peer">' + blk('과제 낸 날', M.total, pr.days, '일') + blk('최장 연속 제출', M.streak, pr.streak, '일') + '</div></div>';
   }
 
@@ -1331,7 +1348,7 @@
       '<p class="sub">' + (off ? '지금은 수강하지 않는 중이라, 다시 시작하면 이 처방부터 하면 됩니다. ' : '') + '처방마다 근거가 된 숫자, 그 숫자가 뜻하는 것, 할 일, 확인할 목표를 함께 적었습니다. 할 일은 모두 「국어 마라톤 학습법 가이드북」의 공부법에서 가져왔습니다.</p>' +
       '<div class="flow"><span>근거 데이터</span><i>→</i><span>진단</span><i>→</i><span>처방</span><i>→</i><span>목표</span></div>' +
       M.rx.map(function (r, i) {
-        return '<div class="rxc"><div><div class="k">근거 데이터</div><div class="no">처방 ' + (i + 1) + '</div><h3>' + esc(r.t) + '</h3><div class="ev num">' + esc(String(r.ev)) + (r.evu === '%' ? '%' : '') + '<small>' + esc((r.evu === '일' ? '일 · ' : '') + r.evs) + '</small></div>' + rxSpark(r.sp) + '</div>' +
+        return '<div class="rxc"><div><div class="k">근거 데이터</div><div class="no">처방 ' + (i + 1) + '</div><h3>' + esc(r.t) + '</h3><div class="ev num">' + esc(String(r.ev)) + (r.evu === '%' ? '%' : '') + '<small>' + esc((r.evu === '일' ? '일 · ' : '') + r.evs + (r.kind === 'routine' && S && S.D && S.D.pr && rankTxt(S.D.pr.days, 'days', true) ? ' · ' + rankTxt(S.D.pr.days, 'days', true) : '')) + '</small></div>' + rxSpark(r.sp) + '</div>' +
           '<div><div class="k">진단</div><p>' + esc(r.dx) + '</p></div>' +
           '<div><div class="k">' + (off ? '다시 시작하면 이 처방부터' : '처방 · 할 일') + '</div><ol>' + r.rx.map(function (x) { return '<li><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></li>'; }).join('') + '</ol>' + gmHtml(r.g) + '</div></div>';
       }).join('') +
@@ -1822,6 +1839,99 @@
   }
 
   /* ---------- 그리기 (처음 · 크기 바뀔 때) ---------- */
+  /* ---------- 휴대폰 정리 (20261222c · 정밀 분석 7차 · 시안 v5) — 720px 이하에서만 · PC 는 그대로(칩 · 버튼 · 안내는 CSS 로 숨김 · 접힘은 휴대폰 CSS 에만)
+     목차 칩(sticky · 지금 칸 보라 · 칩 줄이 그 칩을 가운데로) · 접기(정한 높이 + 220 보다 길 때만 · 그려진 뒤 한 번 · 늦은 사진 · 달력 뒤 한 번 더) · 영역 카드 옆으로 넘기기 */
+  var MOB_Q = '(max-width:720px)';
+  var MOB_FOLD = [['#dpNews', 640, '이번 주 소식 모두 보기'], ['#dpMoments', 520, '순간 포착 더 보기'], ['#dpGal', 560, '필기 갤러리 더 보기'],
+                  ['#dpQa', 600, '쌤과 주고받은 기록 더 보기'], ['#dpDiary', 560, '성장 일기 더 보기'], ['#dpCalBox', 620, '1년 기록 더 보기']];
+  function isMob() { return !!(global.matchMedia && matchMedia(MOB_Q).matches); }
+  function mobTop() { var r = S.root, t = r.querySelector('.top'), n = r.querySelector('.mnav'); return (t ? t.offsetHeight : 0) + (n ? n.offsetHeight : 0); }
+  function mobGo(el, smooth) {
+    var r = S.root, y = el.getBoundingClientRect().top - r.getBoundingClientRect().top + r.scrollTop - mobTop() - 4;
+    y = Math.max(0, Math.round(y));
+    if (smooth && !RM() && r.scrollTo) { try { r.scrollTo({ top: y, behavior: 'smooth' }); return; } catch (e) { /* 아래로 */ } }
+    r.scrollTop = y;
+  }
+  function mobFold(el, h, label) {
+    if (!el || el.classList.contains('fold') || el.scrollHeight < h + 220) return 0;
+    el.classList.add('fold'); el.style.setProperty('--fh', h + 'px');
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'foldbtn'; b.textContent = label + ' ▾'; b.setAttribute('aria-expanded', 'false');
+    b.addEventListener('click', function () {
+      var o = el.classList.toggle('open');
+      b.textContent = o ? '접기 ▴' : label + ' ▾'; b.setAttribute('aria-expanded', o ? 'true' : 'false');
+      if (!o) mobGo(el, false);
+    });
+    el.parentNode.insertBefore(b, el.nextSibling);
+    return 1;
+  }
+  function mobFolds() {
+    if (!S || !S.root || !isMob()) return 0;
+    var r = S.root, n = 0;
+    MOB_FOLD.forEach(function (x) { n += mobFold(r.querySelector(x[0]), x[1], x[2]); });
+    [].forEach.call(r.querySelectorAll('#dpSecs > section.sec > .w'), function (w) { n += mobFold(w, 620, '자세히 보기'); });
+    n += mobFold(r.querySelector('#dpRx section.rx > .w'), 1100, '솔루션 모두 보기');
+    return n;
+  }
+  function mobNav() {
+    var r = S.root, top = r.querySelector('.top');
+    if (!top || r.querySelector('.mnav')) return;
+    var full = function (id) { var e = $(id); return e && e.children.length ? e : null; };
+    var items = [
+      ['새 소식', function () { return full('dpNews'); }],
+      ['사진', function () { return full('dpMoments') || full('dpGal'); }],
+      ['쌤과 기록', function () { return full('dpQa'); }],
+      ['1년 기록', function () { return $('dpCalBox'); }],
+      ['분석', function () { return [].filter.call(r.querySelectorAll('#dpSecs > section.sec'), function (s) { return s.getAttribute('data-z') !== 'self'; })[0] || null; }],
+      ['스스로 쓴 기록', function () { return r.querySelector('#dpSecs > section[data-z="self"]'); }],
+      ['솔루션', function () { return r.querySelector('#dpRx section.rx'); }]
+    ].filter(function (x) { return x[1](); });
+    if (!items.length) return;
+    var nav = document.createElement('nav');
+    nav.className = 'mnav'; nav.setAttribute('aria-label', '정밀 분석 목차');
+    nav.style.top = top.offsetHeight + 'px';
+    items.forEach(function (x) {
+      var a = document.createElement('a');
+      a.href = '#'; a.textContent = x[0]; a._el = x[1];
+      a.addEventListener('click', function (e) { e.preventDefault(); var el = x[1](); if (el) mobGo(el, true); });
+      nav.appendChild(a);
+    });
+    top.parentNode.insertBefore(nav, top.nextSibling);
+    var as = [].slice.call(nav.children), raf = 0, my = S;
+    var spy = function () {
+      raf = 0;
+      if (S !== my) return;
+      var lim = r.getBoundingClientRect().top + mobTop() + 60, cur = null;
+      as.forEach(function (a) { var el = a._el(); if (el && el.getBoundingClientRect().top < lim) cur = a; });
+      as.forEach(function (a) { a.classList.toggle('on', a === cur); });
+      nav.scrollLeft = cur ? cur.offsetLeft - nav.clientWidth / 2 + cur.offsetWidth / 2 : 0;
+    };
+    r.addEventListener('scroll', function () { if (!raf) raf = requestAnimationFrame(spy); }, { passive: true });
+    spy();
+  }
+  function mobSwipe() {
+    var r = S.root, am = r.querySelector('#am'), ch = am && am.parentNode;
+    if (!am || !ch || r.querySelector('.swipe') || !am.querySelector('.amc')) return;
+    var p = document.createElement('p');
+    p.className = 'swipe'; p.textContent = '← 옆으로 넘겨 다른 영역 보기';
+    ch.parentNode.insertBefore(p, ch);
+  }
+  function mobTidy() {
+    if (!S || !S.root) return;
+    var my = S;
+    var go = function () {
+      if (S !== my || S.mobDone || !isMob()) return;
+      S.mobDone = true;
+      mobNav(); mobSwipe();
+      S.timers.push(setTimeout(function () { if (S === my) mobFolds(); }, 400));     /* 그래프 · 사진이 그려진 뒤 */
+      S.timers.push(setTimeout(function () { if (S === my) mobFolds(); }, 2200));    /* 늦게 그려지는 사진 · 달력 · 처방 다시 그림 뒤 한 번 더 */
+    };
+    go();
+    if (!S.mobDone && global.matchMedia) {   /* PC 로 연 뒤 휴대폰 폭이 되면 그때 한 번 */
+      var mq = matchMedia(MOB_Q), fn = function () { if (mq.matches) go(); };
+      if (mq.addEventListener) { mq.addEventListener('change', fn); S.mq2 = [mq, fn]; }
+    }
+  }
   function drawAll() {
     if (!S || !S.M) return;
     var M = S.M;
@@ -1968,7 +2078,8 @@
     $('dpGal').innerHTML = galHtml(M, S.D, name);
     $('dpQa').innerHTML = qaHtml(M, S.D, name);
     $('dpDiary').innerHTML = diaryHtml(M, S.D, name);
-    $('dpPeer').innerHTML = peerHtml(M, pr);
+    $('dpPeer').innerHTML = peerHtml(M, pr, name);
+    $('dpAll').innerHTML = allHtml(pr, S.D.care, name);
     if (phFail) { $('dpGal').innerHTML = ''; if (!$('dpMoments').querySelector('.bq')) $('dpMoments').innerHTML = LATER('필기 사진'); }
     if (prFail) $('dpPeer').innerHTML = LATER('전체 속 위치');
     if (!M.base && !M.total) { var cb = $('dpCalBox'); if (cb) cb.remove(); }
@@ -1981,6 +2092,7 @@
     bindFlows();
     galLoop();
     motion();
+    mobTidy();   /* 20261222c — 휴대폰 정리(720px 이하에서만) */
     if (global.ResizeObserver) {
       var w0 = S.root.clientWidth, rt = 0, my2 = S;
       var ro = new ResizeObserver(function () { if (S !== my2 || Math.abs(S.root.clientWidth - w0) < 4) return; w0 = S.root.clientWidth; clearTimeout(rt); rt = setTimeout(function () { if (S === my2) drawAll(); }, 150); });
@@ -2048,6 +2160,7 @@
     s.obs.forEach(function (x) { try { x.disconnect(); } catch (e) { /* 없음 */ } });
     if (s.tio) s.tio.disconnect();
     if (s.mq) s.mq[0].removeEventListener('change', s.mq[1]);
+    if (s.mq2) s.mq2[0].removeEventListener('change', s.mq2[1]);
     document.removeEventListener('keydown', s.onKey);
     document.removeEventListener('mouseout', s.onOut);
     global.removeEventListener('blur', s.onBlur);
@@ -2063,5 +2176,5 @@
   global.Deep = { compute: compute, rank: rank, headline: headline, target: target, weeks: weeks, open: open, close: close, isOpen: isOpen, link: link, BAN: BAN, RX: RX,
                   qaCards: qaCards, diaryList: diaryList, pairs: pairs, topWords: topWords, pickScenes: pickScenes, greet: greet, cliche: cliche, keyOf: keyOf, LOCK_NOTE: LOCK_NOTE,
                   perOf: perOf, monOf: monOf, isoWeek: isoWeek, weekMon: weekMon, weekLabel: weekLabel, solveList: solveList, timeStats: timeStats, hourStats: hourStats, careStats: careStats, topPct: topPct,
-                  diaryDays: diaryDays, bestDays: bestDays, bestQa: bestQa, bestPhotos: bestPhotos, tagsOf: tagsOf, newsCtx: newsCtx, newsOf: newsOf, candidates: candidates, discover: discover, rxFix: rxFix, rxPicks: rxPicks, rxTitle: rxTitle, selfStats: selfStats, selfHtml: selfHtml };
+                  diaryDays: diaryDays, bestDays: bestDays, bestQa: bestQa, bestPhotos: bestPhotos, tagsOf: tagsOf, newsCtx: newsCtx, newsOf: newsOf, candidates: candidates, discover: discover, rxFix: rxFix, rxPicks: rxPicks, rxTitle: rxTitle, selfStats: selfStats, selfHtml: selfHtml, rankTxt: rankTxt, mobFolds: mobFolds };
 })(typeof window !== 'undefined' ? window : globalThis);

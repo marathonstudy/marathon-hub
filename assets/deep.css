@@ -387,6 +387,31 @@ html.dp-lock,html.dp-lock body{overflow:hidden!important}
 .dp .sol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.dp .sol b{color:var(--pu);font-size:15px}.dp .sol p{margin:6px 0 0;font-size:14px;line-height:1.6}
 @media (max-width:720px){.dp .sol{grid-template-columns:minmax(0,1fr)}.dp .ov{grid-template-columns:minmax(0,1fr)}.dp .ov b{grid-row:auto}}
 @media (max-width:420px){.dp .tht th{white-space:normal;word-break:keep-all}}
+/* 20261222c — 맨 아래 「올해 n명이 함께 달렸습니다」 칸 */
+.dp .sec.dpall{padding:26px 0 6px}.dp .dpall .t{font-size:17px;font-weight:800;margin:0}.dp .dpall .note{margin:6px 0 0}
+/* 20261222c — 휴대폰 정리(시안 v5 · 720px 이하에서만 · PC 는 칩 · 버튼 · 안내가 숨겨져 그대로) */
+.dp .mnav,.dp .foldbtn,.dp .swipe{display:none}
+@media (max-width:720px){
+.dp .mnav{display:flex;position:sticky;top:57px;z-index:4;background:var(--bg);border-bottom:1px solid var(--line);gap:6px;overflow-x:auto;padding:9px 16px;scrollbar-width:none}
+.dp .mnav::-webkit-scrollbar{display:none}
+.dp .mnav a{flex:0 0 auto;padding:7px 13px;border-radius:999px;background:var(--soft);color:var(--ink);font-size:13px;font-weight:700;text-decoration:none}
+.dp .mnav a.on{background:var(--pu);color:#fff}
+.dp .fold{max-height:var(--fh);overflow:hidden;position:relative}
+.dp .fold::after{content:"";position:absolute;left:0;right:0;bottom:0;height:110px;background:linear-gradient(to bottom,transparent,var(--bg));pointer-events:none;z-index:2}
+.dp .fold.open{max-height:none}.dp .fold.open::after{display:none}
+.dp .foldbtn{display:block;width:100%;margin:6px 0 4px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--pu);font:inherit;font-weight:800;font-size:14px;cursor:pointer}
+.dp .am{display:flex!important;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px!important;padding-bottom:6px;scrollbar-width:none}
+.dp .am::-webkit-scrollbar{display:none}
+.dp .am>.amc{flex:0 0 84%;scroll-snap-align:start;scroll-snap-stop:always}
+.dp .swipe{display:block;font-size:12px;color:var(--mute);margin:-2px 0 8px}
+.dp .sec .box,.dp .rx .box{border:0;padding:4px 0;border-radius:0}
+.dp .sec{padding-top:34px!important;padding-bottom:34px!important}
+.dp .sec h2,.dp .rx h2{font-size:21px!important;line-height:1.38!important}
+.dp .sec p.d{font-size:13.5px}
+.dp .fact b{font-size:25px!important}
+.dp .rx .fold::after{background:linear-gradient(to bottom,transparent,var(--ink))}
+.dp .rx .foldbtn{background:var(--ink);color:var(--bg);border-color:color-mix(in srgb,var(--bg) 30%,var(--ink))}
+}
 .dp .hb{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3.8em;align-items:center;gap:6px 10px;font-size:14px}
 @media(max-width:600px){.dp .hb{grid-template-columns:7.5em minmax(0,1fr) 3.4em;font-size:13px}}
 .dp .hb small{grid-column:2/4;margin-top:-4px;font-size:12px;color:var(--mute)}
