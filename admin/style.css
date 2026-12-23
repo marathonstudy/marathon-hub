@@ -5631,3 +5631,10 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .aw-cell .sync-wait-sm { font-size: 8px; margin-top: 1px; }
 .hd-c--today:has(.sync-wait-sm), .cg-h--today .cg-hw:has(.sync-wait-sm) { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
 .hd-c .sync-wait-sm, .cg-hw .sync-wait-sm, .sc-days .sync-wait-sm { font-size: 8.5px; }
+/* 🙋 우수자 도전 (20261222n · kings.js) */
+.kr-chal { display: inline-block; margin: 2px 0; padding: 2px 8px; border-radius: 999px; background: #fff1d6; color: #7a4b00; font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
+.kr-chn { display: inline-block; padding: 1px 7px; border-radius: 999px; background: #f4f1ff; color: #3d3566; font-size: 12px; }
+.kr-chl { margin: 4px 0 8px; font-size: 13px; }
+.kr-chl ul { margin: 6px 0 0; padding-left: 18px; }
+.kr-chl li { margin: 0 0 6px; overflow-wrap: anywhere; }
+.kr-ch p { overflow-wrap: anywhere; }

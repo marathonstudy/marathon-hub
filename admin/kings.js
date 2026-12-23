@@ -93,7 +93,7 @@
     var kr = document.getElementById('krHost');
     if (kr) kr.outerHTML = reportHtml();
     /* 20261222j — PDF 쪽 미리보기 빈 칸 채우기 · 그 주 PDF 상태 */
-    if (kr) { setTimeout(fillPages, 0); if (st.sql) pdfLoad(reportWeek()); }
+    if (kr) { setTimeout(fillPages, 0); if (st.sql) { pdfLoad(reportWeek()); chLoad(reportWeek()); } }
     Array.prototype.forEach.call(document.querySelectorAll('[data-kr-badge]'), function (b) { b.innerHTML = badgeHtml(); });   /* 「오늘」 온라인 탭 배지 (20261219b) */
   }
   /* 승인 남은 보고서 줄 수(초안 · 이번 주 없음 후보) — 「오늘」 온라인 탭 이름 옆 「🏆 n」 · 0 이면 없음 (20261219b) */
@@ -261,6 +261,86 @@
       (st.owner ? ' <button type="button" class="btn btn--sm" data-kr-pdf' + (pdfSt.busy || rj.busy ? ' disabled' : '') + '>' + (pdfSt.busy ? '쪽 만드는 중…' : left ? 'PDF 쪽 만들고 다시 판정' : '다시 판정') + '</button>' : '') +
       (pdfSt.msg ? '<p class="' + (pdfSt.err ? 'cs-err' : 'fa-fs__res') + '" role="status">' + esc(pdfSt.msg) + '</p>' : '') + '</div>';
   }
+  /* ---------- 🙋 우수자 도전 (20261222n · migration-199) ----------
+     학생이 러닝노트에서 고른 상 · 날짜 · 한 줄 · 반마다 도전자 수 · 목록 · 「🙋 새 도전 n명」(토 0시 초안 뒤 · 월 0시에 그 반만 다시 계산 · 승인된 줄 그대로)
+     안내 문자 스위치(금 20:00 · 기본 꺼짐) · [테스트 발송](관리자 번호) · 「앱 공지 문구 복사」(앱에 바깥에서 공지 올리는 길이 없음) · 199 전이면 칸 없음 */
+  var chSt = { key: '', v: null, busy: false, msg: '', err: false };
+  var CH_CONF = { yes: '사진 확인', shape: '형태만 확인', blank: '빈 페이지', no: '그 종류 사진 없음', unseen: '아직 안 봄' };
+  var CH_NOTICE = '🙋 이번 주 우수자 도전! 오답정리왕 · 지문장악왕 중 하나를 고르고, 자신 있는 과제 날짜와 한 줄을 남겨 주세요. 러닝노트 홈 「🙋 도전하기」에서 할 수 있어요. 마감: 일요일 밤 12시까지';
+  function chLoad(w, again) {
+    if (!w || (!again && chSt.key === w.lesson) || !sb()) return;
+    chSt.key = w.lesson;
+    Promise.resolve(sb().rpc('king_ch_admin', { p_sat: String(w.lesson).slice(0, 10) })).then(function (r) {
+      chSt.v = r && !r.error && r.data ? r.data : null; paint();
+    }, function () {});
+  }
+  function chCls(cls) { var v = chSt.v; return v && v.classes && v.classes[cls] ? v.classes[cls] : null; }
+  function chOf(cls, sid, kind) { var c = chCls(cls); return c ? (c.list || []).filter(function (x) { return x.sid === sid && (!kind || x.kind === kind); })[0] || null : null; }
+  function chTag(c, r) {
+    var x = c && r ? chOf(r.class, c.sid, r.kind) : null;
+    return x ? '<span class="kr-chal">🙋 도전' + (x.note ? ' · 「' + esc(x.note) + '」' : '') + '</span>' : '';
+  }
+  function chBadge(c) {
+    var x = chCls(c.cls);
+    if (!x || !+x.n) return '';
+    var picked = ['wrong', 'text'].some(function (k) { return c.rows[k] && c.rows[k].status === 'picked'; });
+    return ' <span class="kr-chn num">🙋 도전 ' + x.n + '명</span>' + (+x.new_n ? ' <span class="kg-need" data-kr-chnew title="토요일 0시 초안 뒤에 들어온 도전 — 월요일 0시에 이 반만 다시 계산(10시 자동 승인 전)' + (picked ? ' · 승인된 줄은 그대로' : '') + '">🙋 새 도전 ' + x.new_n + '명' + (+x.unseen ? ' · 반영 전' : '') + '</span>' : '');
+  }
+  function chList(c) {
+    var x = chCls(c.cls);
+    if (!x || !(x.list || []).length) return '';
+    return '<details class="kr-chl"><summary>🙋 도전자 ' + x.list.length + '명 보기</summary><ul>' + x.list.map(function (y) {
+      var K = RK[y.kind] || ['', ''], g = y.r || null;
+      var res = g ? (g.pick === 'draft' ? '초안 1순위' : g.pick === 'spare' ? '예비' : g.rank ? g.rank + '/' + g.of + '위' : '') + (g.sc != null ? ' · ' + g.sc + '점' : '') + ' · ' + (CH_CONF[g.conf] || '') + (g.ai != null ? ' · AI ' + g.ai : '') : '다음 계산 때 반영';
+      return '<li><b>' + esc(y.name || nameOf(y.sid)) + '</b> ' + K[0] + ' ' + esc(K[1]) + ' <span class="num">' + (y.days || []).map(md).join(' · ') + '</span>' +
+        (y.late ? ' <span class="kr-chn">토 0시 뒤</span>' : '') + (y.note ? '<br>「' + esc(y.note) + '」' : '') + '<br><span class="muted-note">' + esc(res) + '</span></li>';
+    }).join('') + '</ul></details>';
+  }
+  function chHtml(w) {
+    var v = chSt.v;
+    if (!v) return '';
+    var cls = w.classes.map(function (c) { var x = chCls(c.cls); return esc(c.cls) + ' ' + (x ? +x.n : 0) + '명' + (x && +x.new_n ? '(새 ' + x.new_n + ')' : ''); }).join(' · ');
+    var tot = w.classes.reduce(function (a, c) { var x = chCls(c.cls); return a + (x ? +x.n : 0); }, 0);
+    var s = v.sends || {}, why = Object.keys(s.why || {}).map(function (k) { return esc(k || '이유 모름') + ' ' + s.why[k]; }).join(' · ');
+    var sent = (+s.ok || +s.fail || +s.skip || +s.sending) ? '지난 금 20:00 안내 — 보냄 ' + (+s.ok || 0) + ' · 실패 ' + (+s.fail || 0) + ' · 못 보냄 ' + (+s.skip || 0) + (+s.sending ? ' · 보내는 중 ' + s.sending : '') + (why ? '(' + why + ')' : '') : '이번 주 안내 문자 기록 없음';
+    var test = s.test ? ' · 마지막 테스트 ' + ago(s.test.at) + ' ' + (s.test.status === 'ok' ? '✓' : '✕ ' + esc(s.test.error || '')) : '';
+    return '<div class="kr-mk kr-ch"><p><b>🙋 우수자 도전</b> <span class="num">' + tot + '명</span> — ' + cls + ' <span class="muted-note">마감 일요일 밤 12시 · 월 0시에 새 도전 반만 다시 계산</span></p>' +
+      '<p class="muted-note">안내 문자(금 20:00 · 반 학생 전원 · 개인 링크) <b>' + (v.challenge_sms ? '켜짐' : '꺼짐') + '</b> · ' + sent + test + ' · 앱 공지 자동 <b>없음</b>(앱에 공지 올리는 길이 없어 문구 복사)</p>' +
+      (v.owner ? '<button type="button" class="btn btn--sm" data-kr-chsw' + (chSt.busy ? ' disabled' : '') + '>안내 문자 ' + (v.challenge_sms ? '끄기' : '켜기') + '</button>' +
+        '<button type="button" class="btn btn--sm" data-kr-chtest' + (chSt.busy ? ' disabled' : '') + '>' + (chSt.busy === 'test' ? '보내는 중…' : '테스트 발송(관리자 번호)') + '</button>' : '') +
+      '<button type="button" class="btn btn--sm btn--ghost" data-kr-chcopy>앱 공지 문구 복사</button>' +
+      (chSt.msg ? '<p class="' + (chSt.err ? 'cs-err' : 'fa-fs__res') + '" role="status">' + esc(chSt.msg) + '</p>' : '') + '</div>';
+  }
+  function chSwitch() {
+    var v = chSt.v;
+    if (!v || !v.owner || chSt.busy) return;
+    chSt.busy = 'sw'; paint();
+    Promise.resolve(sb().rpc('king_ch_cfg_set', { p_on: !v.challenge_sms })).then(function (r) {
+      chSt.busy = false;
+      var d = r && r.data;
+      if (r.error || !d || !d.ok) { chSt.err = true; chSt.msg = '스위치를 바꾸지 못했어요(원장 계정 · migration-199 확인)'; paint(); return; }
+      chSt.err = false; chSt.msg = '안내 문자 ' + (d.challenge_sms ? '켜짐 — 금요일 20:00 에 반 학생 전원에게 나가요' : '꺼짐');
+      chLoad(reportWeek(), true);
+    }, function () { chSt.busy = false; paint(); });
+  }
+  function chTest() {
+    var fns = sb() && sb().functions;
+    if (!fns || chSt.busy) return;
+    chSt.busy = 'test'; chSt.msg = ''; paint();
+    fns.invoke('king-send', { body: { action: 'challenge_test' } }).then(function (r) {
+      var d = (r && r.data) || {};
+      chSt.busy = false; chSt.err = !d.ok;
+      chSt.msg = d.ok ? '테스트 문자를 관리자 번호 ' + d.sent + '/' + d.to + '곳에 보냈어요(학생에게는 안 감)' : '테스트 발송 실패 — ' + (d.message || d.reason || '함수 king-send 배포 확인');
+      chLoad(reportWeek(), true);
+    }, function () { chSt.busy = false; chSt.err = true; chSt.msg = '테스트 발송 실패 — 함수 king-send 배포 확인'; paint(); });
+  }
+  function chCopy() {
+    var done = function (ok) { chSt.err = !ok; chSt.msg = ok ? '앱 공지 문구를 복사했어요 — 앱 반 공지에 붙여 넣어 주세요' : '복사하지 못했어요 — 문구: ' + CH_NOTICE; paint(); };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(CH_NOTICE).then(function () { done(true); }, function () { done(false); });
+      else done(false);
+    } catch (e) { done(false); }
+  }
   /* 원장 — 그 주 쪽 그림 없는 PDF 를 끝까지(하루 한 번 · 개수 · 시도 수 제한 없음 · 동시에 3개 · 자동으로 하던 일은 멈추고 넘겨받음)
      → 끝나면 [이번 주 다시 판정](승인된 줄 그대로) · 창이 닫혀 끊겨도 다음에 누르면 이어서(쪽 그림 있는 PDF 는 건너뜀) */
   function pdfRun() {
@@ -288,7 +368,7 @@
         : pgsOf(c).length ? pgSlot(pgsOf(c)[0], 'kg-img kr-img', (c.name || '') + ' PDF 쪽 크게 보기') : '<span class="kg-img kg-img--none kr-img" aria-hidden="true">—</span>') +
       '<span class="kr-c__m">' + confWarn(c, r) + '<span class="kr-c__n">' + (role ? '<span class="kr-role">' + role + '</span> ' : '') + '<b>' + esc(c.name || '(학생)') + '</b> <span class="kg-score num">' + (+c.score || 0) + '점</span></span>' +
         '<span class="kr-chips">' + chipsHtml(c) + '</span>' +
-        (c.why ? '<span class="kg-why">' + esc(c.why) + '</span>' : '') + (flags ? '<span class="kr-flags">' + flags + '</span>' : '') +
+        chTag(c, r) + (c.why ? '<span class="kg-why">' + esc(c.why) + '</span>' : '') + (flags ? '<span class="kr-flags">' + flags + '</span>' : '') +
         pgsHtml(c) +
         (main && c.sid ? extHtml(r, c.sid) : (c.ext ? '<span class="kr-ext kr-ext--sp"><span class="kr-ext__t">외부용</span> ' + esc(c.ext) + '</span>' : '')) +
         intHtml(c, r) + '</span>' +
@@ -328,7 +408,7 @@
     var n = rows.length ? (rows[0].students || 0) : 0;
     /* 20261222h(migration-193 ⑩) — 금요일 밤 12시 뒤에 받은 앱 기록이 없는 학생 수(아직 승인 안 된 줄 · 받기가 먼저 받는 중 · 다 받으면 [다시 계산]) */
     var sx = rows.map(function (r) { return r.x && r.x.stale && +r.x.stale.n > 0 && (r.status === 'open' || r.status === 'none') ? +r.x.stale.n : 0; }).sort(function (a, b) { return b - a; })[0] || 0;
-    return '<div class="kr-cls" data-kr-cls="' + esc(c.cls) + '"><p class="kr-cls__t"><b>' + esc(c.cls) + '</b> <span class="muted-note num">학생 ' + n + '명</span>' + (sx ? ' <span class="kg-need" data-kr-stale title="금요일 밤 12시 뒤에 받은 앱 기록이 없는 학생 — 앱 기록을 먼저 받는 중이에요. 다 받은 뒤 [후보 다시 계산]">⚠ 기록 미반영 ' + sx + '명</span>' : '') + (pend ? ' <span class="kg-need">승인 ' + pend + '개 남음</span>' : ' <span class="kg-done">✓ 다 정함</span>') + '</p>' +
+    return '<div class="kr-cls" data-kr-cls="' + esc(c.cls) + '"><p class="kr-cls__t"><b>' + esc(c.cls) + '</b> <span class="muted-note num">학생 ' + n + '명</span>' + (sx ? ' <span class="kg-need" data-kr-stale title="금요일 밤 12시 뒤에 받은 앱 기록이 없는 학생 — 앱 기록을 먼저 받는 중이에요. 다 받은 뒤 [후보 다시 계산]">⚠ 기록 미반영 ' + sx + '명</span>' : '') + (pend ? ' <span class="kg-need">승인 ' + pend + '개 남음</span>' : ' <span class="kg-done">✓ 다 정함</span>') + chBadge(c) + '</p>' + chList(c) +
       '<div class="kr-kinds">' + (w ? kindBlock(w) : '') + (t ? kindBlock(t) : '') + '</div>' + afterHtml(c) + '</div>';
   }
 
@@ -924,7 +1004,7 @@
     return '<section class="kr" id="krHost" aria-label="이번 주 우수자 보고서"><details class="kr-d"' + (open ? ' open' : '') + '><summary class="kr-s">🏆 이번 주 우수자 보고서 <span class="kg-s__n num">' + md(w.from) + '~' + md(w.to) + '(월~금) · 반 ' + w.classes.length + '개</span>' +
       (pend ? ' <span class="kg-need">승인 필요 ' + pend + '</span>' : ' <span class="kg-done">✓ 모두 정함</span>') + '</summary>' +
       '<div class="kr-b"><p class="panel__hint kr-hint">토요일 0시에 AI 가 만든 초안이에요 — 사람이 승인하기 전엔 학생에게 아무것도 가지 않아요. 월요일 10시까지 손대지 않으면 1순위로 자동 승인돼요(한 주에 한 학생 한 상 · 후보 순서 그대로). 점수 = 정시 제출 꾸준함(가장 큼) + 앱 두 점수(100 이 흔해 보조) + 사진 빼곡함 + AI(오답정리 1 · 2단계 필수 · 3단계 가산) · 한 번도 안 받은 학생 → 가장 오래전 수상자 순 · 한 주에 한 학생 한 상.</p>' +
-      '<p class="kr-guide" role="note">' + GUIDE + '</p>' + mkHtml() + pdfHtml(w) + autoCfgHtml() + w.classes.map(classBlock).join('') + '</div></details></section>';
+      '<p class="kr-guide" role="note">' + GUIDE + '</p>' + mkHtml() + pdfHtml(w) + chHtml(w) + autoCfgHtml() + w.classes.map(classBlock).join('') + '</div></details></section>';
   }
 
   function loadKids(cls) {
@@ -1019,6 +1099,9 @@
     if ((b = t.closest('[data-kr-copy]'))) { copyPost(b.getAttribute('data-kr-copy')); return; }
     if (t.closest('[data-kr-make]')) { makeNow(); return; }
     if (t.closest('[data-kr-pdf]')) { pdfRun(); return; }
+    if (t.closest('[data-kr-chsw]')) { chSwitch(); return; }
+    if (t.closest('[data-kr-chtest]')) { chTest(); return; }
+    if (t.closest('[data-kr-chcopy]')) { chCopy(); return; }
     if ((b = t.closest('[data-kr-hold]'))) { holdSet(b.getAttribute('data-kr-hold'), b.getAttribute('data-kr-on') === '1'); return; }
     if (t.closest('[data-kr-acfgsave]')) { autoCfgSave(); return; }
     if (t.closest('[data-kr-aphadd]')) { aphoneAdd(); return; }

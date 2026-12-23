@@ -254,7 +254,7 @@
         card('rep', '🗞️', '주간 레포트', rT, '레포트 보기 ›', { go: 'report' }, rNew ? '<span class="gm-go__new">NEW</span>' : '') +
         card('photo', '📷', c.canWrite ? '필기 올리기' : '수업 필기', '수업 필기 사진', '필기 보기 ›', { go: 'video' }) +
         (c.mogoOn && c.mogoOn() ? card('mogo', '📝', '모의고사', mT, '모의고사 보기 ›', { go: 'mogo' }) : '') +
-      '</div>' + deepBtn() + '</section>';
+      '</div>' + deepBtn() + chSlot() + '</section>';
     }
     var finT = fi.fresh ? fi.fresh.label + ' 도착' : '완주증 ' + fi.n + '장';            /* 배지 수는 「내 배지」에만 (20261217e) */
     return '<section class="gm-gos" id="gmGos" aria-label="바로가기"><div class="gm-gos__g">' +
@@ -263,8 +263,16 @@
       card('bdg', '🏅', '배지 · 완주증', finT, '배지 보기 ›', { go: 'best' }, fi.fresh ? '<span class="gm-go__new">NEW</span>' : '') +
       (link ? card('trace', '📝', '<span data-ap-title>' + esc(m + '풀이 흔적') + '</span>', '직접 푼 과제', '풀이 흔적 보기 ↗', { href: link.url })
             : card('trace', '📝', esc(m + '풀이 흔적'), '직접 푼 과제', '풀이 흔적 보기 ›', { go: 'app' })) +
-    '</div>' + deepBtn() + '</section>' +
+    '</div>' + deepBtn() + chSlot() + '</section>' +
     (c.infoOn && c.infoOn() ? '<p class="gm-info"><button type="button" class="gm-link" data-gm-go="info">내 정보 ›</button></p>' : '');
+  }
+  /* 🙋 도전하기 (20261222n · challenge.js) — 그 주 우수자 대상 반일 때만(처음 한 번 물어보고 칸을 채움) */
+  var chPeeked = {};
+  function chSlot() {
+    var C = global.HubChallenge, code = H.ctx && H.ctx.code;
+    if (!C || !code) return '';
+    if (!chPeeked[code]) { chPeeked[code] = 1; C.peek(code, H.ctx.rpc); }
+    return '<div id="gmChSlot">' + C.btnHtml(code) + '</div>';
   }
   /* 📊 정밀 분석 보기 (20261219k · deep.js) — 앱 과제 기록이 있을 때만 · 누르면 전체 화면(#코드/deep) */
   function deepBtn() {

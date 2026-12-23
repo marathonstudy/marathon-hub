@@ -16,6 +16,10 @@
 //    20261222g(migration-192) — 11시 [테스트]: 관리자 번호(king_send_cfg.admin_phones) 전체에 · 비어 있으면 원장 시험 번호 · 수상자 1명당 1통 · 제목 [테스트]
 //      내용 = 반 · 상 · 학생명 + 실제 학생 문구 · 학부모 문구 그대로 + 「선정된 과제 사진 보기 ▶ 짧은 링크」(테스트 링크 · 24시간 · king_link_test)
 //      「테스트가 나가야 본발송」 규칙 그대로(그 반에 [테스트] 성공이 한 줄이라도 있어야 12시 발송)
+//    20261222n(migration-199) — 🙋 우수자 도전 안내: 금 20:00(한국 · 예약 king-challenge-sms · action challenge) 스위치 challenge_sms(기본 꺼짐)가 켜져 있으면
+//      우수자 보고서 대상 반 학생 전원(학생 번호)에게 짧은 문자 1통 「마감 일요일 밤 12시까지」 + 각자 러닝노트 개인 링크(/me/#학생코드/challenge)
+//      학생마다 그 주 한 번(king_ch_claim) · 보낸 · 실패 · 번호 없음 기록(뒤 4자리만) · 시간이 모자라면 다음 예약(10분 뒤)이 이어서
+//      코치룸 [테스트 발송](원장 로그인 · action challenge_test) — 관리자 번호(없으면 원장 시험 번호)로 같은 문구 1통 · 링크는 예시
 //  비밀값(Supabase Secrets · 이름만 · 값은 원장님이 넣음)
 //    SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER — 문자(이미 있음)
 //    GIFTISHOW_AUTH_CODE · GIFTISHOW_AUTH_TOKEN · GIFTISHOW_USER_ID — 기프티콘(없으면 기프티콘 단계는 건너뛰고 「기프티콘 미설정」)
@@ -361,6 +365,76 @@ export async function runSend(nowIso: string) {
   return { ok: true, phase, sat, classes: out, admin, alerted };
 }
 
+/* ---------- 20261222n(migration-199) — 🙋 우수자 도전 안내 ---------- */
+export const SITE = "https://marathonstudy.github.io/marathon-hub";
+export const CH_SUBJECT = "[마라톤국어] 🙋 이번 주 우수자 도전";
+export function chLink(code: unknown) { const c = String(code ?? ""); return /^[A-Za-z0-9]{20,64}$/.test(c) ? SITE + "/me/#" + c + "/challenge" : ""; }
+export function challengeText(url: string) {
+  return ["[마라톤국어] 🙋 이번 주 우수자에 직접 도전해 보세요!",
+    "오답정리왕 · 지문장악왕 중 하나를 고르고, 자신 있는 과제 날짜와 한 줄을 남기면 돼요.",
+    "마감: 일요일 밤 12시까지", "", "▶ " + url].join("\n");
+}
+const CH_BUDGET = 110_000;
+export async function runChallenge(nowIso: string, started = Date.now()) {
+  const k = kst(nowIso);
+  if (k.dow !== 5) return { ok: true, skip: "day" };
+  if (k.h !== 20) return { ok: true, skip: "time" };
+  const sat = addDays(k.d, 1);
+  const plan: Any = await rpc("king_ch_plan", { p_sat: sat });
+  const cfg: Any = plan?.cfg || {};
+  if (!cfg.challenge_sms) return { ok: true, off: true, sat };
+  if (!(env("SOLAPI_API_KEY") && env("SOLAPI_API_SECRET") && env("SOLAPI_SENDER"))) return { ok: false, reason: "nokeys", sat };
+  const sent: string[] = (Array.isArray(plan?.sent) ? plan.sent : []).map(String);
+  const rows: Any[] = (Array.isArray(plan?.rows) ? plan.rows : []).filter((r: Any) => r && r.sid && !sent.includes(String(r.sid)));
+  const res: Any = { ok: true, sat, todo: rows.length, sent: 0, fail: 0, skip: 0, more: false };
+  for (const r of rows) {
+    if (Date.now() - started > CH_BUDGET) { res.more = true; break; }
+    const sid = String(r.sid);
+    const got = await rpc("king_ch_claim", { p_sat: sat, p_key: sid, p_sid: sid, p_class: String(r.class || "") }).then((x: unknown) => x === true, () => false);
+    if (!got) continue;
+    const url = chLink(r.code);
+    if (!phoneOk(r.phone) || !url) {
+      await rpc("king_ch_done", { p_sat: sat, p_key: sid, p_status: "skip", p_error: !url ? "개인 링크 없음" : "학생 번호 없음", p_last4: "" }).catch(() => false);
+      res.skip++; continue;
+    }
+    const x = await sendOne(String(r.phone), challengeText(url), CH_SUBJECT, "");
+    await rpc("king_ch_done", { p_sat: sat, p_key: sid, p_status: x.ok ? "ok" : "fail", p_error: x.error, p_last4: digits(r.phone).slice(-4) }).catch(() => false);
+    if (x.ok) res.sent++; else res.fail++;
+  }
+  return res;
+}
+/* 코치룸 [테스트 발송] — 원장만 · 관리자 번호 전체(없으면 원장 시험 번호) · 학생에게는 안 감 */
+export async function runChallengeTest(nowIso: string) {
+  const k = kst(nowIso);
+  const sat = addDays(k.d, (6 - k.dow + 7) % 7);
+  const plan: Any = await rpc("king_ch_plan", { p_sat: sat });
+  const cfg: Any = plan?.cfg || {};
+  if (!(env("SOLAPI_API_KEY") && env("SOLAPI_API_SECRET") && env("SOLAPI_SENDER"))) return { ok: false, reason: "nokeys", message: "문자 키가 없어요" };
+  const tos = testTargets(adminKeys(cfg.admin_phones), String(plan?.owner_phone || ""));
+  if (!tos.length) return { ok: false, reason: "notest", message: "관리자 번호 · 원장 시험 번호가 없어요" };
+  const n = (Array.isArray(plan?.rows) ? plan.rows : []).length;
+  const text = [`[테스트] 🙋 우수자 도전 안내 — 금 20:00 학생 ${n}명에게 갈 문자(${cfg.challenge_sms ? "자동 켜짐" : "자동 꺼짐"})`, "",
+    challengeText(SITE + "/me/#(학생마다 개인 링크)/challenge")].join("\n");
+  const key = "test:" + Date.now();
+  await rpc("king_ch_claim", { p_sat: sat, p_key: key, p_sid: null, p_class: "" }).catch(() => false);
+  let ok = 0, err = "";
+  for (const to of tos) { const x = await sendOne(to, text, TEST_SUBJECT, ""); if (x.ok) ok++; else err = x.error; }
+  await rpc("king_ch_done", { p_sat: sat, p_key: key, p_status: ok ? "ok" : "fail", p_error: ok ? "" : err, p_last4: tos[0].slice(-4) }).catch(() => false);
+  return { ok: ok > 0, to: tos.length, sent: ok, students: n, message: ok ? "" : err || "보내지 못했어요" };
+}
+const ORIGINS = ["https://marathonstudy.github.io"];
+function corsOf(origin: string | null): Record<string, string> {
+  const ok = !!origin && (ORIGINS.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
+  return { "Access-Control-Allow-Origin": ok ? origin! : ORIGINS[0], "Access-Control-Allow-Methods": "POST, OPTIONS",
+           "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key", "Vary": "Origin" };
+}
+async function rpcUser(name: string, auth: string, apikey: string): Promise<Any> {
+  const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/rpc/${name}`, { method: "POST", headers: { apikey, Authorization: auth, "Content-Type": "application/json" }, body: "{}" });
+  const b = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(`rpc ${name} ${r.status}`);
+  return b;
+}
+
 /* ---------- 20261222e — 보관함 알림 · 매일 ---------- */
 export async function giftAlert(cfg: Any, day: string, haveSms: boolean) {
   const admins = adminKeys(cfg?.admin_phones);
@@ -387,17 +461,30 @@ export async function runDaily(nowIso: string) {
 }
 
 Deno.serve(async (req: Request) => {
+  /* 20261222n — 코치룸 [테스트 발송](원장 로그인)만 브라우저에서 부름 · 나머지는 예약 키 */
+  const cors = corsOf(req.headers.get("origin"));
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ ok: false, reason: "method" }, 405);
   try {
     if (!env("SUPABASE_URL") || !env("SUPABASE_SERVICE_ROLE_KEY")) return json({ ok: false, reason: "config" });
     const cronKey = req.headers.get("x-cron-key") ?? "";
-    if (!cronKey) return json({ ok: false, reason: "auth" }, 403);
+    if (!cronKey) {
+      const auth = req.headers.get("authorization") ?? "", apikey = req.headers.get("apikey") ?? "";
+      const out = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+      if (!/^Bearer\s+\S+/.test(auth) || !apikey) return out({ ok: false, reason: "auth" }, 403);
+      const body: Any = await req.json().catch(() => ({}));
+      if (body.action !== "challenge_test") return out({ ok: false, reason: "input" }, 400);
+      let owner = false;
+      try { owner = (await rpcUser("king_ch_can_test", auth, apikey)) === true; } catch { owner = false; }
+      if (!owner) return out({ ok: false, reason: "owner", message: "원장 계정만 테스트 발송할 수 있어요" }, 403);
+      return out(await runChallengeTest(new Date().toISOString()));
+    }
     let okKey = false;
     try { okKey = (await rpc("note_cron_ok", { p_key: cronKey })) === true; } catch { okKey = false; }
     if (!okKey) return json({ ok: false, reason: "auth" }, 403);
     const body: Any = await req.json().catch(() => ({}));
     const now = typeof body.now === "string" && /^\d{4}-\d{2}-\d{2}T/.test(body.now) ? body.now : new Date().toISOString();
-    return json(body.action === "daily" ? await runDaily(now) : await runSend(now));
+    return json(body.action === "daily" ? await runDaily(now) : body.action === "challenge" ? await runChallenge(now) : await runSend(now));
   } catch (e) {
     console.error("king-send error", String((e as Error).message || e).slice(0, 200));
     return json({ ok: false, reason: "error" });

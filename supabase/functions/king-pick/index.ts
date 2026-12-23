@@ -695,7 +695,8 @@ function skipWhy(z: Any, kind: "wrong" | "text", other: string | null, sat: stri
 }
 export function rankReport(stats: Any[], ctx: Any = {}): Any {
   const sat = String(ctx.sat || ""), hist: Any = ctx.hist || {};
-  const pool = stats.filter((x) => x.sent && x.days > 0);
+  /* 20261222n(migration-199) — 🙋 도전자는 제출 일수와 상관없이 후보 줄에 */
+  const pool = stats.filter((x) => (x.sent && x.days > 0) || !!x.ch);
   /* 20261222f — 잉크는 상마다 그 종류 사진으로만 */
   const maxInkK: Any = { wrong: Math.max(0, ...pool.map((x) => inkK(x, "wrong") ?? 0)), text: Math.max(0, ...pool.map((x) => inkK(x, "text") ?? 0)) };
   const out: Any = {};
@@ -800,10 +801,37 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
   });
   res.order = { wrong: out.wrong.map((y: Any) => y.x.sid), text: out.text.map((y: Any) => y.x.sid) };
   res.base = base; res.wild = wild;
+  res.score = { wrong: Object.fromEntries(out.wrong.map((y: Any) => [y.x.sid, y.sc])), text: Object.fromEntries(out.text.map((y: Any) => [y.x.sid, y.sc])) };
   /* 20261222f — 학생마다 두 상 확인 여부(승인된 줄의 경고 · 자동 승인 막기) · yes · shape · blank · no · unseen */
   res.conf = {};
   pool.forEach((x) => { const c = (k: "wrong" | "text") => eligible(x, k) ? "yes" : confX(x, k) === "yes" ? "shape" : (confX(x, k) || "unseen"); res.conf[x.sid] = { wrong: c("wrong"), text: c("text") }; });
   return res;
+}
+
+/* 20261222n(migration-199) — 🙋 도전자 { sid: { kind, days, note, late } } · 199 전이면 {} */
+export async function chOf(cls: string, sat: string): Promise<Any> {
+  const out: Any = {};
+  try {
+    const r = await rpc("king_ch_list", { p_class: cls, p_sat: sat });
+    (Array.isArray(r) ? r : []).forEach((c: Any) => {
+      const sid = String(c?.sid ?? ""); if (!sid) return;
+      out[sid] = { kind: c.kind === "text" ? "text" : "wrong", days: (Array.isArray(c.days) ? c.days : []).map(String), note: String(c.note ?? "").slice(0, 60), late: !!c.late };
+    });
+  } catch { /* 199 전 */ }
+  return out;
+}
+/* 도전자마다 — 그 상 순서(rank / of) · 점수 · 확인 여부(yes · shape · blank · no · unseen) · AI 점수 · 초안/예비 여부 */
+export function chalOf(pool: Any[], res: Any): Any {
+  const o: Any = {};
+  pool.filter((x) => x.ch).forEach((x) => {
+    const k: "wrong" | "text" = x.ch.kind, ord: string[] = (res.order && res.order[k]) || [];
+    const i = ord.indexOf(x.sid), r = res[k] || { draft: [], spares: [] };
+    o[x.sid] = { k, rank: i >= 0 ? i + 1 : null, of: ord.length, sc: res.score && res.score[k] ? res.score[k][x.sid] ?? null : null,
+                 conf: res.conf && res.conf[x.sid] ? res.conf[x.sid][k] : "unseen", ai: x.ai && x.ai[k] ? x.ai[k].score ?? null : null,
+                 pick: (r.draft || []).some((c: Any) => c.sid === x.sid) ? "draft" : (r.spares || []).some((c: Any) => c.sid === x.sid) ? "spare" : "",
+                 photos: (x.thumbs || []).length, late: !!x.ch.late };
+  });
+  return o;
 }
 
 /* 사진을 볼 학생 — 정시 · 앱 점수 · 수상 이력으로만 매긴 순서(사진 결과와 상관없이 늘 같음)에서 상마다 앞 FOCUS 명 · 번갈아 */
@@ -828,7 +856,10 @@ export async function runReport(key: string, cls: string, sat: string, started =
      단계마다 다시 물어서 받기가 따라잡으면 표시가 사라짐 · 193 전이면 조용히 넘어감 */
   const stale = await staleOf(cls, sat, stats);
   stats.forEach((x) => { x.stale = stale.has(x.sid); });
-  const pool = stats.filter((x) => x.sent && x.days > 0);
+  /* 20261222n(migration-199) — 🙋 도전자(그 반 · 그 주 · 취소 안 한) · 점수와 상관없이 사진 · PDF 쪽 AI 판정 · 고른 날짜 사진 먼저 · 199 전이면 없음 */
+  const chs = await chOf(cls, sat);
+  stats.forEach((x) => { const c = chs[x.sid]; if (c) x.ch = c; });
+  const pool = stats.filter((x) => (x.sent && x.days > 0) || !!x.ch);
   let cache: Any = {};
   try { cache = (await rpc("king_ai_get", { p_class: cls, p_sat: sat })) || {}; } catch { cache = {}; }
   /* 20261222f — 판정 예시 사진(10분 캐시) · 예시가 바뀌면(stamp) 그 주 AI 결과를 다시 봄 */
@@ -836,7 +867,9 @@ export async function runReport(key: string, cls: string, sat: string, started =
   const fix: Any[] = [];
   for (const x of pool) {
     /* 20261219h — 대표 한 장 날의 사진을 먼저 */
-    { const rd = x.rep ? x.thumbs.filter((t: Any) => t.day === x.rep.day) : []; x.thumbs = [...rd, ...x.thumbs.filter((t: Any) => !rd.includes(t))].slice(0, THUMBS_PER); }
+    { const cd = x.ch ? x.thumbs.filter((t: Any) => x.ch.days.includes(String(t.day))) : [];
+      const rd = x.rep ? x.thumbs.filter((t: Any) => t.day === x.rep.day && !cd.includes(t)) : [];
+      x.thumbs = [...cd, ...rd, ...x.thumbs.filter((t: Any) => !cd.includes(t) && !rd.includes(t))].slice(0, THUMBS_PER); }
     x.thumbs.forEach((t: Any) => { if (t.ink === -2) { t.ink = -1; fix.push({ id: t.id, ink: -1 }); } });
     const ids = x.thumbs.map((t: Any) => String(t.id)), c = cache[x.sid];
     /* 20261219f — 실패는 이유 · 횟수를 남기고 AI_TRIES 번까지 다시 봄(한 번 실패로 그 주 내내 「사진 없음」이 되지 않게) */
@@ -853,6 +886,8 @@ export async function runReport(key: string, cls: string, sat: string, started =
   pool.forEach(inkOf);
   /* 볼 학생 = 사진 볼 순서(focus) + 지금 순위의 초안 · 예비(사진이 있으면 AI 를 반드시 봄) */
   const focus = focusOf(pool);
+  /* 20261222n — 🙋 도전자는 꼭 봄(점수 순서와 상관없이 · 승인된 학생 다음) */
+  pool.filter((x) => x.ch).reverse().forEach((x) => { if (!focus.includes(x)) focus.unshift(x); });
   /* 20261222f — 이미 승인된 학생도 새 기준으로 봄(상태는 그대로 · 맞지 않으면 코치룸 경고만) */
   try {
     const pk: Any = await rpc("king_week_picked", { p_class: cls, p_sat: sat });
@@ -914,7 +949,10 @@ export async function runReport(key: string, cls: string, sat: string, started =
   await rpc("king_report_left", { p_class: cls, p_sat: sat, p_left: left }).catch(() => 0);
   /* 20261222f — 학생마다 두 상 확인 여부(승인된 줄도 · 상태는 안 바꿈) */
   await rpc("king_conf_save", { p_class: cls, p_sat: sat, p_conf: res.conf }).catch(() => 0);
-  return { ok: true, report: true, class: cls, lesson: sat, students: stats.length, pool: pool.length, focus: focus.length, worked, ink: inkN, ai: aiN, nokey: !key || undefined,
+  /* 20261222n — 도전자 결과(순위 · 점수 · 확인 여부 · 초안/예비) · 도전 반영 시각(chal_at · 월요일 다시 계산 판단) */
+  const chal = chalOf(pool, res);
+  await rpc("king_chal_save", { p_class: cls, p_sat: sat, p_chal: chal }).catch(() => 0);
+  return { ok: true, report: true, ch: Object.keys(chal).length || undefined, class: cls, lesson: sat, students: stats.length, pool: pool.length, focus: focus.length, worked, ink: inkN, ai: aiN, nokey: !key || undefined,
            left, done: left === 0, finish: finish || undefined, aiFail: aiFail || undefined, cost: c, stale: stale.size || undefined };
 }
 

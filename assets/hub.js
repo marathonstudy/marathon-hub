@@ -2253,6 +2253,7 @@
           scoresP: SCP,
           go: function (v) {
             if (v === 'deep') { navPush('deep'); openDeep(); return; }     /* 📊 정밀 분석 — 전체 화면 (20261219k) */
+            if (v === 'challenge') { navPush('challenge'); openChallenge(); return; }     /* 🙋 우수자 도전 (20261222n · challenge.js) */
             if (v === 'report' || v === 'report-cats' || v === 'notice') { $('#tabReport').classList.remove('has-new'); select('report'); showLatest(); navPush('week'); }
             /* 현강 홈 「현강 공지」 (20261217g) — 레포트 탭 「선생님 공지」 칸까지 내려 줌(칸이 없으면 레포트 맨 위) */
             if (v === 'notice') {
@@ -2378,11 +2379,19 @@
         Deep.open({ code: h.code, name: st.name || '', today: todayISO(), rpc: rpc, data: function () { return appData(h.code); }, week: /^\d{4}-W\d{1,2}$/.test(week || '') ? week : '',
           onClose: function () { if (nav.on && history.state && history.state.hub && history.state.hub.v === 'deep') history.back(); } });
       }
+      /* 🙋 우수자 도전 (20261222n · migration-199) — 창 · 뒤로 가면 닫힘 · 학부모 링크는 보기만 */
+      function openChallenge() {
+        if (!global.HubChallenge) return;
+        HubChallenge.open({ code: h.code, rpc: rpc, role: d.role || '',
+          onClose: function () { if (nav.on && history.state && history.state.hub && history.state.hub.v === 'challenge') history.back(); } });
+      }
       nav.code = h.code;
       nav.on = !PV;
       nav.apply = function (v, arg) {
         if (v !== 'deep' && global.Deep) Deep.close(true);
+        if (v !== 'challenge') { var hcd = document.getElementById('hchDlg'); if (hcd && global.Layer && hcd.open) Layer.hide(hcd); }
         if (v === 'deep') { select(homeOn ? 'home' : 'report'); if (!homeOn) showLatest(); openDeep(arg); return; }
+        if (v === 'challenge') { select(homeOn ? 'home' : 'report'); if (!homeOn) showLatest(); openChallenge(); return; }
         if (v === 'home') { select('home'); return; }
         if (v === 'report' && arg) {
           select('report');
