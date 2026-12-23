@@ -135,8 +135,8 @@
   var NOPHOTO = '📷 사진 없음 — 발송 보류', RECHECK = '⏸ 다시 확인 전 — 발송 보류';
   function holdWhy(r) { return r && r.recheck ? RECHECK : NOPHOTO; }
   /* 20261224a — 페이지 종류(v5) A 지문 장악 · B 오답정리 · C 풀이만 · D 빈 페이지 · 판별 불가 · 근거 페이지 이름 「12/18 사진 2」 */
-  var KN = { text: 'A 지문 장악', wrong: 'B 오답정리', solve: 'C 풀이만', blank: 'D 빈 페이지·판별 불가' };
-  function kcTxt(c) { var k = c && c.kc; return k ? 'A ' + (+k.a || 0) + ' · B ' + (+k.b || 0) + ' · C ' + (+k.c || 0) + ' · D ' + (+k.d || 0) : ''; }
+  var KN = { text: 'A 지문 장악', wrong: 'B 오답정리', solve: 'C 풀이만', blank: 'D 빈 페이지·판별 불가', fail: '판정 실패(다시 봄)' };      /* fail — 20261224b AI 답에 없던 페이지 */
+  function kcTxt(c) { var k = c && c.kc; return k ? 'A ' + (+k.a || 0) + ' · B ' + (+k.b || 0) + ' · C ' + (+k.c || 0) + ' · D ' + (+k.d || 0) + ((+k.f || 0) ? ' · 판정 실패 ' + (+k.f) : '') : ''; }
   function evdHtml(c) { return c && c.evd ? '<span class="kr-evd">근거: ' + esc(c.evd) + '</span>' : ''; }
   function evPage(c, kind) {
     var L = (c && Array.isArray(c.pages) ? c.pages : []).filter(function (p) { return p && p.k === kind; });

@@ -43,7 +43,7 @@ const PRICE_IN = 0.1 / 1_000_000;   // 달러 / 입력 토큰 (text-polish 와 �
 const PRICE_OUT = 0.5 / 1_000_000;  // 달러 / 출력 토큰
 const MAX_IMG = 6, MAX_DOC = 2, MAX_BYTES = 4_500_000, AT_ONCE = 3, BUDGET_MS = 120000, CRON_CLASSES = 2;
 /* 20261223a — 판정 판(v4 · PDF 문서 · 큰 사진) · PDF 한도(Claude 요청 32MB · 한 번에 보내는 쪽 수 100) · 큰 사진 */
-export const JUDGE_V = 5;      /* 20261224a — v5 페이지마다 종류 A · B · C · D */
+export const JUDGE_V = 6;      /* 20261224a — v5 페이지마다 종류 A · B · C · D · 20261224b — v6 학생 사진 이름표 P1 · 예시 R1 · 답에 없는 페이지는 판정 실패(D 아님) */
 export const PDF_DOCS = 5, PDF_PG_CAP = 100, PDF_SEND_MAX = 20_000_000, PDF_GET_MAX = 50_000_000, PDF_TRIES = 3;
 export const BIG_N = 5, BIG_W = 1280, BIG_RAW_MAX = 3_700_000, BIG_TRIES = 2, AI_MS = 110000, REDO_BUDGET_MS = 60000;
 
@@ -669,10 +669,11 @@ export function awardFrom(r: Any): Any {
   const all = [...(r.photos || []).map((k: string, i: number) => ({ k, s: Number(r.ps?.[i]) || 0, b: i + 1, bd: 0, bp: 0 })),
                ...(r.pp || []).map((q: Any) => ({ k: q.k, s: Number(q.s) || 0, b: 0, bd: q.d, bp: q.pg }))];
   r.conf = {};
+  const seen = all.filter((z) => z.k !== "fail");      /* 20261224b — 판정 실패 페이지는 빼고 */
   (["wrong", "text"] as const).forEach((kind) => {
     const L = all.filter((z) => z.k === kind);
-    /* 그 종류 페이지가 없으면 no · 모든 페이지가 D(빈 페이지 · 판별 불가)면 blank(코치룸 「빈 페이지」) */
-    r.conf[kind] = L.length ? "yes" : all.length && all.every((z) => z.k === "blank") ? "blank" : "no";
+    /* 그 종류 페이지가 없으면 no · 모든 페이지가 D(빈 페이지 · 판별 불가)면 blank(코치룸 「빈 페이지」) · 모두 판정 실패면 unseen */
+    r.conf[kind] = L.length ? "yes" : seen.length && seen.every((z) => z.k === "blank") ? "blank" : seen.length ? "no" : "unseen";
     const o = r[kind];
     if (!o) return;
     if (!L.length) { o.score = 0; o.best = 0; o.bd = 0; o.bp = 0; return; }
@@ -702,7 +703,7 @@ export function parseAi5(raw: unknown, n: number, docPages: number[] = []): Any 
 }
 /* 선생님이 고친 페이지 종류 — 판정 결과 위에 덮어씀(사진은 미리보기 id · PDF 쪽은 문서 id + 쪽) · v5 결과만 */
 export function fixApply(ai: Any, fixes: Any[]): Any {
-  if (!ai || ai.v !== 5 || !Array.isArray(fixes) || !fixes.length) return ai;
+  if (!ai || !(Number(ai.v) >= 5) || !Array.isArray(fixes) || !fixes.length) return ai;
   const r: Any = { ...ai, photos: (ai.photos || []).slice(), ps: (ai.ps || []).slice(), pp: (ai.pp || []).map((q: Any) => ({ ...q })),
                    wrong: ai.wrong ? { ...ai.wrong } : ai.wrong, text: ai.text ? { ...ai.text } : ai.text, hp: [] as number[] };
   const pids = (r.pids || []).map(String), dids = (r.dids || []).map(String);
@@ -727,11 +728,126 @@ export function fixHint(fixes: Any[], pids: string[], dids: string[]): string {
     const nm = KIND5_NAME[String(fx?.k || "")];
     if (!nm) return;
     const i = fx.f != null ? pids.map(String).indexOf(String(fx.f)) : -1;
-    if (i >= 0) { out.push("사진 " + (i + 1) + " = " + nm); return; }
+    if (i >= 0) { out.push("학생 사진 P" + (i + 1) + " = " + nm); return; }
     const di = fx.d != null ? dids.map(String).indexOf(String(fx.d)) : -1;
     if (di >= 0 && Number(fx.pg) >= 1) out.push("문서 " + (di + 1) + "의 " + Math.round(Number(fx.pg)) + "쪽 = " + nm);
   });
   return out.length ? "[선생님 확인] 아래 페이지 종류는 선생님이 직접 확인했습니다. 그대로 따르고 그 종류 기준으로 점수를 매기세요: " + out.slice(0, 12).join(" · ") + "\n" : "";
+}
+/* ============================================================
+   20261224b(migration-203) — 판정 v6: 실제 AI 답을 페이지에 잇는 방식 고침
+   원인(12/19 재판정 · 페이지 대부분 D): 학생 사진 이름표가 「사진 1」뿐이고 예시 사진(「예시」 · 번호 없음)이 같은 요청 앞에 섞임 →
+     AI 가 예시까지 세어 번호를 매기거나(9 · 10 · 11) · 0부터 세거나 · 칸 이름을 바꾸면 코드가 그 페이지를 못 찾아 「D 빈 페이지」(s 0)로 채움
+     · A · B 라고 답했어도 wrote 칸이 빠지면 D 로 내림
+   고침: 학생 사진마다 「학생 사진 P1」 · 예시마다 「예시 R1」 이름표 → 답도 page 칸에 「P1」로 받음
+     · 번호만 온 답(1부터 · 0부터 · 예시 포함 번호) · 칸 이름이 다른 답 · 순서만 맞는 답도 읽음 · 예시(R) 답은 버림
+     · 답에 없거나 읽을 수 없는 페이지는 D 가 아니라 「판정 실패(fail)」 → 다시 시도(AI_TRIES 번까지) · 빈 페이지로 확정하지 않음
+     · wrote 가 빠지면 AI 가 고른 종류를 믿음(false 일 때만 내림 · 손글씨 많음이면 C · 아니면 인쇄된 문제 → C · 없으면 D)
+   ============================================================ */
+const P_LABEL = (i: number) => "학생 사진 P" + (i + 1);
+const R_LABEL = (i: number) => "예시 R" + (i + 1);
+export const PROMPT6 = PROMPT5
+  .replace("사진은 photos 에 n(사진 번호)으로,", "학생 사진은 photos 에 page(사진 앞 이름표 「학생 사진 P1」의 P1 · P2 … 그대로)로 학생 사진마다 하나씩,")
+  + "\n[번호] 학생 사진은 「학생 사진 P1」처럼 이름표가 붙어 있습니다. photos 의 page 칸에 P1 · P2 … 를 그대로 적으세요. 「예시 R1」 같은 예시 사진은 photos 에 넣지 마세요.";
+export const AI_TOOL6 = {
+  name: "report",
+  description: AI_TOOL5.description,
+  input_schema: {
+    type: "object",
+    properties: {
+      photos: { type: "array", items: { type: "object", properties: { page: { type: "string", description: "학생 사진 이름표 P1 · P2 …" }, ...PAGE5 }, required: ["page", ...PAGE5_REQ] } },
+      pdf_pages: AI_TOOL5.input_schema.properties.pdf_pages,
+      wrong: AI_TOOL4.input_schema.properties.wrong,
+      text: AI_TOOL4.input_schema.properties.text,
+    },
+    required: ["photos", "pdf_pages", "wrong", "text"],
+  },
+};
+const pickKey = (o: Any, keys: string[]) => { for (const k of keys) if (o && o[k] !== undefined && o[k] !== null) return o[k]; return undefined; };
+const bool6 = (v: unknown) => v === true || v === "true" ? true : v === false || v === "false" ? false : undefined;
+/* 페이지 이름 — 「P3」 · 「R2」 · 「#3」(번호만) · 「」 */
+export function pageKey(o: Any): string {
+  const v = pickKey(o, ["page", "id", "label", "photo", "name", "image", "n", "index", "no", "num", "number"]);
+  if (typeof v === "number" && Number.isFinite(v)) return "#" + Math.round(v);
+  const s = String(v ?? "").replace(/\s+/g, "").toUpperCase();
+  let m = /^(?:학생사진|학생|사진|PHOTO|IMAGE)?P(\d{1,3})$/.exec(s); if (m) return "P" + Number(m[1]);
+  m = /^(?:예시|EXAMPLE|REF)?R(\d{1,3})$/.exec(s); if (m) return "R" + Number(m[1]);
+  if (/^예시/.test(s)) return "R0";
+  m = /^(?:학생사진|학생|사진|PHOTO|IMAGE)?#?(\d{1,3})(?:번)?$/.exec(s); if (m) return "#" + Number(m[1]);
+  return "";
+}
+/* 페이지 한 장 — 종류(칸 이름이 달라도) · 코드 규칙 · 모르는 종류 · 빈 답은 fail(빈 페이지로 확정하지 않음) */
+export function photoKind6(p: Any): string {
+  if (!p || typeof p !== "object") return "fail";
+  const raw = String(pickKey(p, ["kind", "type", "category", "page_kind", "class", "label_kind"]) ?? "").trim();
+  if (!raw) return "fail";
+  let k = PK5[raw] || PK5[raw.charAt(0).toUpperCase()] || PK_MAP[raw] || (PHOTO_KINDS.includes(raw) ? raw : "")
+    || (/지문\s*장악/.test(raw) ? "text" : /오답/.test(raw) ? "wrong" : /풀이/.test(raw) ? "solve" : /빈|판별/.test(raw) ? "blank" : "");
+  if (!k) return "fail";
+  if (k === "shape" || k === "etc") k = "blank";
+  const hand = String(pickKey(p, ["hand", "handwriting", "hand_amount"]) ?? "").trim();
+  const wrote = bool6(pickKey(p, ["wrote", "written", "self_written", "wrote_summary"])), printed = bool6(pickKey(p, ["printed_q", "printed", "printed_question"]));
+  if (k === "text" && printed === true) k = "solve";
+  /* 직접 쓴 글이 없다고 한 A · B — 손글씨 많음이면 C(빈 페이지 아님) · 아니면 v5 그대로(인쇄된 문제 → C · 없으면 D) */
+  if ((k === "text" || k === "wrong") && (wrote === false || hand === "없음")) k = hand === "많음" || printed === true ? "solve" : "blank";
+  return k;
+}
+const score6 = (p: Any, k: string) => (k === "text" || k === "wrong") ? Math.max(0, Math.min(100, Math.round(Number(pickKey(p, ["score", "page_score", "points"])) || 0))) : 0;
+/* 학생 사진 n 장에 답 잇기 — refN = 같은 요청에 넣은 예시 장 수 */
+export function photoMap(j: Any, n: number, refN = 0): Any[] {
+  const arr0 = pickKey(j, ["photos", "photo_pages", "student_photos", "images", "pages"]);
+  const arr: Any[] = (Array.isArray(arr0) ? arr0 : []).filter((o: Any) => o && typeof o === "object");
+  const keyed = arr.map((o) => ({ o, k: pageKey(o) })).filter((z) => !z.k.startsWith("R"));
+  const out: Any[] = Array.from({ length: n }, () => null);
+  const ps = keyed.filter((z) => z.k.startsWith("P"));
+  if (ps.length) { ps.forEach((z) => { const i = Number(z.k.slice(1)) - 1; if (i >= 0 && i < n && !out[i]) out[i] = z.o; }); return out; }
+  const nums = keyed.filter((z) => z.k.startsWith("#")).map((z) => ({ o: z.o, v: Number(z.k.slice(1)) }));
+  if (nums.length) {
+    const has = (lo: number) => Array.from({ length: n }, (_, i) => lo + i).every((v) => nums.some((z) => z.v === v));
+    /* 1부터 · 0부터 · 예시까지 센 번호(R + 1 부터) — 학생 사진이 모두 맞는 쪽 · 없으면 1부터로 맞는 것만 */
+    const base = has(1) && !nums.some((z) => z.v > n) ? 1 : refN > 0 && has(refN + 1) ? refN + 1 : has(0) ? 0 : has(1) ? 1 : nums.some((z) => z.v > n) && refN > 0 ? refN + 1 : 1;
+    nums.forEach((z) => { const i = z.v - base; if (i >= 0 && i < n && !out[i]) out[i] = z.o; });
+    return out;
+  }
+  /* 이름 · 번호가 없는 답 — 개수가 맞을 때만 순서로(예시까지 답했으면 뒤쪽 n 개) */
+  const plain = keyed.map((z) => z.o);
+  if (plain.length === n) return plain;
+  if (refN > 0 && plain.length === n + refN) return plain.slice(refN);
+  return out;
+}
+export function parseAi6(raw: unknown, n: number, docPages: number[] = [], refN = 0): Any {
+  const j = aiJson(raw);
+  const base = parseAi2(j);
+  if (!base || !j) return null;
+  const mp = photoMap(j, n, refN);
+  const kinds: string[] = [], ps: number[] = [], rs: number[] = [];
+  mp.forEach((p) => { const k = photoKind6(p); kinds.push(k); ps.push(score6(p, k)); rs.push(score6(p, "text")); });
+  const pp: Any[] = [];
+  const pa0 = pickKey(j, ["pdf_pages", "pdf", "documents", "doc_pages"]);
+  (Array.isArray(pa0) ? pa0 : []).forEach((p: Any) => {
+    const d = Math.round(Number(pickKey(p, ["doc", "document", "d", "file"]))), g = Math.round(Number(pickKey(p, ["page", "pg", "p", "page_no"])));
+    if (!(d >= 1 && d <= docPages.length && g >= 1 && g <= 9999 && (!docPages[d - 1] || g <= docPages[d - 1]))) return;
+    if (pp.length >= 24 || pp.some((q) => q.d === d && q.pg === g)) return;
+    const k = photoKind6(p);
+    pp.push({ d, pg: g, k, s: score6(p, k), rs: score6(p, "text") });
+  });
+  const pf = kinds.filter((k) => k === "fail").length + pp.filter((q) => q.k === "fail").length;
+  return awardFrom({ ...base, v: JUDGE_V, photos: kinds, ps, rs, pp, pf });
+}
+/* 답 원문 — 학생 정보 없이 모양만(king_ai_runs.raw · 원인 추적) · 글 칸(이유 · 메모)은 글자 수만 · 6000자까지 */
+export function rawShape(input: unknown, labels: string): Any {
+  const FREE = /^(ext_reason|int_note|why|ext|note|reason|comment|text_note)$/;
+  const walk = (v: Any, key = "", d = 0): Any => {
+    if (d > 5) return "…";
+    if (Array.isArray(v)) return v.slice(0, 40).map((x) => walk(x, key, d + 1));
+    if (v && typeof v === "object") return Object.fromEntries(Object.keys(v).slice(0, 20).map((k) => [k.slice(0, 30), walk(v[k], k, d + 1)]));
+    if (typeof v === "string") return FREE.test(key) || v.length > 30 ? "<글 " + v.length + "자>" : v.replace(/\d{6,}/g, "###");
+    return typeof v === "number" || typeof v === "boolean" || v === null ? v : String(v).slice(0, 20);
+  };
+  let s = "";
+  try { s = JSON.stringify(walk(input)); } catch { s = ""; }
+  if (s.length > 6000) s = s.slice(0, 6000);
+  try { return { labels, ans: JSON.parse(s) }; } catch { return { labels, cut: true, ans: s }; }
 }
 /* 근거 페이지 이름 — 「12/18 사진 2」(그 날 낸 사진 순서) · 「12/18 PDF 3쪽」 */
 export function evdOf(x: Any, t: Any, pq: Any = null): string {
@@ -749,7 +865,7 @@ export function evdOf(x: Any, t: Any, pq: Any = null): string {
 /* 근거 표에 남길 페이지 목록(12장까지) · 종류 수(A · B · C · D) */
 export function pagesOf(x: Any): Any[] {
   const ai = x.ai;
-  if (!ai || ai.v !== 5) return [];
+  if (!ai || !(Number(ai.v) >= 5)) return [];
   const T: Any[] = x.allT || x.thumbs || [];
   const hp: number[] = Array.isArray(ai.hp) ? ai.hp : [];
   const pl = (ai.pids || []).map((id: unknown, i: number) => { const t = T.find((z: Any) => String(z.id) === String(id)); return { f: Number(id), k: ai.photos[i], s: Number(ai.ps?.[i]) || 0, day: t ? String(t.day || "") : "", h: hp.includes(i) || undefined }; });
@@ -759,7 +875,7 @@ export function pagesOf(x: Any): Any[] {
   });
   return [...pl, ...dl].slice(0, 12);
 }
-export function kcOf(pages: Any[]): Any { const n = (k: string) => pages.filter((p) => p.k === k).length; return { a: n("text"), b: n("wrong"), c: n("solve"), d: n("blank") }; }
+export function kcOf(pages: Any[]): Any { const n = (k: string) => pages.filter((p) => p.k === k).length; return { a: n("text"), b: n("wrong"), c: n("solve"), d: n("blank"), f: n("fail") }; }      /* f — 판정 실패(20261224b) */
 
 /* ---------- 판정 예시 사진(비공개 저장소 king-ref · 직원이 코치룸에서 올림) — 함수 안 10분 캐시
      20261224a(migration-202) — 예시 8장(종류마다 4장까지 · 모두 8장) + 선생님이 고친 페이지 4장(미리보기 · sub-thumbs · 그 종류 이름표)
@@ -807,10 +923,10 @@ export async function refsGet(now = Date.now()): Promise<{ stamp: string; list: 
 export function refBlocks(list: Ref[]): Any[] {
   const out: Any[] = [];
   let last = "", cacheAt = -1;
-  list.forEach((r) => {
+  list.forEach((r, ri) => {
     const lb = r.fix ? FIX_LABEL[r.kind] || FIX_LABEL.blank : REF_LABEL[r.kind] || REF_LABEL.none;
     if (lb !== last) { out.push({ type: "text", text: lb }); last = lb; }
-    out.push({ type: "text", text: "예시" });
+    out.push({ type: "text", text: R_LABEL(ri) });      /* 20261224b — 예시 R1 · R2 …(학생 사진 P1 과 섞이지 않게) */
     out.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: r.data } });
     if (!r.fix) cacheAt = out.length - 1;
   });
@@ -841,18 +957,18 @@ export function docLabel(d: Any, i: number): string {
   const md = /^\d{4}-\d{2}-\d{2}$/.test(String(d?.day || "")) ? (+d.day.slice(5, 7)) + "/" + (+d.day.slice(8, 10)) + " 제출 · " : "";
   return "문서 " + (i + 1) + " — " + md + (d?.cut ? "전체 " + d.all + "쪽 중 앞 " + d.sent + "쪽만 붙임" : d?.sent ? d.sent + "쪽" : "쪽 수 모름");
 }
-async function scoreImgs(key: string, imgs: (string | { type: string; data: string })[], refs: Ref[] = [], docs: Any[] = [], hint = ""): Promise<{ r: Any; cost: number; inTok: number; outTok: number }> {
-  if (!imgs.length && !docs.length) return { r: null, cost: 0, inTok: 0, outTok: 0 };
+async function scoreImgs(key: string, imgs: (string | { type: string; data: string })[], refs: Ref[] = [], docs: Any[] = [], hint = ""): Promise<{ r: Any; cost: number; inTok: number; outTok: number; raw: Any }> {
+  if (!imgs.length && !docs.length) return { r: null, cost: 0, inTok: 0, outTok: 0, raw: null };
   /* 20261222f — 예시(있으면 · 이름표) → 판정할 사진 → 지시문(사진마다 종류)
      20261223a — 사진 뒤에 PDF 문서 그대로(문서마다 이름표 · 날짜 · 붙인 쪽 수) · 지시문 PROMPT4 · 도구 AI_TOOL4 */
   const content: Any[] = refBlocks(refs);
   if (content.length) content.push({ type: "text", text: docs.length ? "아래부터 판정할 사진 · 문서입니다." : "아래부터 판정할 사진입니다." });
   imgs.forEach((d, i) => {
     const o = typeof d === "string" ? { type: "image/jpeg", data: d } : d;
-    content.push({ type: "text", text: "사진 " + (i + 1) }); content.push({ type: "image", source: { type: "base64", media_type: o.type, data: o.data } });
+    content.push({ type: "text", text: P_LABEL(i) }); content.push({ type: "image", source: { type: "base64", media_type: o.type, data: o.data } });      /* 20261224b — 학생 사진 P1 · P2 … */
   });
   docs.forEach((d, i) => { content.push({ type: "text", text: docLabel(d, i) }); content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: d.data } }); });
-  content.push({ type: "text", text: (imgs.length ? "" : "이번에는 사진이 없습니다(photos 는 빈 배열). ") + (docs.length ? "" : "이번에는 PDF 문서가 없습니다(pdf_pages 는 빈 배열). ") + hint + PROMPT5 });      /* 20261224a — v5 페이지마다 종류 · 선생님 확인 */
+  content.push({ type: "text", text: (imgs.length ? "" : "이번에는 사진이 없습니다(photos 는 빈 배열). ") + (docs.length ? "" : "이번에는 PDF 문서가 없습니다(pdf_pages 는 빈 배열). ") + hint + PROMPT6 });      /* 20261224a — v5 페이지마다 종류 · 선생님 확인 · 20261224b — v6 이름표 */
   const ctl = new AbortController();
   const tm = setTimeout(() => ctl.abort(), AI_MS);
   let res: Response;
@@ -861,7 +977,7 @@ async function scoreImgs(key: string, imgs: (string | { type: string; data: stri
       method: "POST",
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       /* 20261219j — report 도구로 답을 강제(형식이 정해진 칸으로 받음) · 20261223a PDF 쪽 목록까지 3000 토큰 */
-      body: JSON.stringify({ model: MODEL, max_tokens: 4000, tools: [AI_TOOL5], tool_choice: { type: "tool", name: "report" }, messages: [{ role: "user", content }] }),
+      body: JSON.stringify({ model: MODEL, max_tokens: 4000, tools: [AI_TOOL6], tool_choice: { type: "tool", name: "report" }, messages: [{ role: "user", content }] }),
       signal: ctl.signal,
     });
   } catch (e) {
@@ -884,15 +1000,17 @@ async function scoreImgs(key: string, imgs: (string | { type: string; data: stri
   const cw = Number(body?.usage?.cache_creation_input_tokens) || 0, cr = Number(body?.usage?.cache_read_input_tokens) || 0;
   const cost = inTok * PRICE_IN + cw * PRICE_IN * 1.25 + cr * PRICE_IN * 0.1 + outTok * PRICE_OUT;
   const dp = docs.map((d) => Number(d.sent) || 0);
-  const r = (tool && parseAi5(tool.input, imgs.length, dp)) || parseAi5(text, imgs.length, dp);
+  const labels = "R" + refs.length + " P" + imgs.length + " D" + docs.length + " " + String(body?.stop_reason || "");
+  const raw = rawShape(tool ? tool.input : text.slice(0, 4000), labels);
+  const r = (tool && parseAi6(tool.input, imgs.length, dp, refs.length)) || parseAi6(text, imgs.length, dp, refs.length);
   if (!r) {
     /* 답 원문은 로그에 남기지 않음 · 앞 200자만 내부 근거(aiRaw)에 */
     console.error("king-pick ai parse", String(body?.stop_reason || ""));
     const e: Any = new Error("AI 답을 읽지 못함" + (body?.stop_reason === "max_tokens" ? "(답이 잘림)" : ""));
-    e.raw = rawHead(tool ? JSON.stringify(tool.input) : text); e.cost = cost; e.inTok = inTok + cw + cr; e.outTok = outTok;
+    e.raw = rawHead(tool ? JSON.stringify(tool.input) : text); e.rawShape = raw; e.cost = cost; e.inTok = inTok + cw + cr; e.outTok = outTok;
     throw e;
   }
-  return { r, cost, inTok: inTok + cw + cr, outTok };
+  return { r, cost, inTok: inTok + cw + cr, outTok, raw };
 }
 
 /* ---------- 20261219m — 「📊 정밀 분석」 사진 종류(지문 장악 / 오답정리) · 사진마다 한 번만 (migration-182) ----------
@@ -1300,6 +1418,8 @@ export async function runReport(key: string, cls: string, sat: string, started =
       x.ai = c.r;      /* 20261223a — 예전 판정(v3 · PDF 문서 없음 · 미리보기만) · 예시가 바뀐 판정 · [PDF 포함 다시 판정](stale)은 다시 봄 */
       /* PDF 를 못 받아 쪽 그림으로 대신 본 판정 — PDF_TRIES 번까지 다시 */
       if (Array.isArray(c.r.pdfErr) && c.r.pdfErr.length && (Number(c.r.pdfTry) || 1) < PDF_TRIES) x.pdfRetry = true;
+      /* 20261224b — 답에 없던 페이지(판정 실패)가 있으면 다시(빈 페이지로 확정하지 않음) */
+      if ((Number(c.r.pf) || 0) > 0 && (Number(c.r.pfTry) || 1) < AI_TRIES) x.pageRetry = true;
     }
     if (!key && (x.thumbs.length || docsPick(x).length)) x.aiWhy = "AI 키 없음(ANTHROPIC_API_KEY)";
     /* 20261224a — 선생님이 고친 학생: 판정 기억이 없거나 「다시 볼 것」이면 꼭 다시 판정(고친 종류를 알려 줌) */
@@ -1325,7 +1445,7 @@ export async function runReport(key: string, cls: string, sat: string, started =
     (["wrong", "text"] as const).forEach((k) => [...pre[k].draft, ...pre[k].spares].forEach((c: Any) => { const x = pool.find((p) => p.sid === c.sid); if (x && !focus.includes(x)) focus.push(x); }));
   } catch { /* 그대로 */ }
   const needInk = (x: Any) => x.thumbs.some((t: Any) => !isNum(t.ink));
-  const needAi = (x: Any) => !!key && (x.thumbs.length > 0 || docsPick(x).length > 0) && (!x.ai || !!x.pdfRetry) && !x.aiFail;
+  const needAi = (x: Any) => !!key && (x.thumbs.length > 0 || docsPick(x).length > 0) && (!x.ai || !!x.pdfRetry || !!x.pageRetry) && !x.aiFail;
   const need = (x: Any) => needInk(x) || needAi(x);
   /* 20261223a — 큰 사진 다시 판정: 1차가 모두 끝난 뒤 · 지금 순서(1차 점수)로 반 · 상마다 앞 BIG_N 명 · 사진(image)이 있는 학생만(PDF 는 이미 원본 그대로) */
   const hasImg = (x: Any) => x.thumbs.some((t: Any) => t.kind === "image" && absUrl(t.src));
@@ -1373,17 +1493,17 @@ export async function runReport(key: string, cls: string, sat: string, started =
     }
     inkOf(x);
     if (!wantAi) return;
-    let r: Any = null, c = 0, why = "", inTok = 0, outTok = 0;
+    let r: Any = null, c = 0, why = "", inTok = 0, outTok = 0, rawS: Any = null;
     const t0 = Date.now();
     if (!imgs.length && !ld.docs.length) why = ld.errs.length ? "PDF " + String(ld.errs[0].why) : "미리보기를 받지 못함";
     else {
-      try { const g = await scoreImgs(key, imgs, refs.list, ld.docs, fixHint(fixes[x.sid] || [], pids, ld.docs.map((d: Any) => String(d.id)))); r = g.r; c = g.cost; inTok = g.inTok; outTok = g.outTok; }
-      catch (e) { why = String((e as Error).message || "ai"); if (!big) { aiFail = why; x.aiRaw = String((e as Any).raw || ""); } c = Number((e as Any).cost) || 0; inTok = Number((e as Any).inTok) || 0; outTok = Number((e as Any).outTok) || 0; }
+      try { const g = await scoreImgs(key, imgs, refs.list, ld.docs, fixHint(fixes[x.sid] || [], pids, ld.docs.map((d: Any) => String(d.id)))); r = g.r; c = g.cost; inTok = g.inTok; outTok = g.outTok; rawS = g.raw; }
+      catch (e) { why = String((e as Error).message || "ai"); rawS = (e as Any).rawShape || null; if (!big) { aiFail = why; x.aiRaw = String((e as Any).raw || ""); } c = Number((e as Any).cost) || 0; inTok = Number((e as Any).inTok) || 0; outTok = Number((e as Any).outTok) || 0; }
     }
     if (imgs.length || ld.docs.length) {
       const sent = ld.docs.reduce((a: number, d: Any) => a + (Number(d.sent) || 0), 0), all = ld.docs.reduce((a: number, d: Any) => a + (Number(d.all) || 0), 0);
       await rpc("king_ai_run_put", { p_row: { sat, class: cls, sid: x.sid, kind: big ? "big" : ld.docs.length ? "pdf" : "thumb", imgs: imgs.length, docs: ld.docs.length, pages: sent, pages_all: all,
-        cut: ld.docs.some((d: Any) => d.cut), kb, in_tok: inTok, out_tok: outTok, cost: Math.round(c * 1e6) / 1e6, ok: !!r, err: r ? "" : why.slice(0, 80), ms: Date.now() - t0 } }).catch(() => 0);
+        cut: ld.docs.some((d: Any) => d.cut), kb, in_tok: inTok, out_tok: outTok, cost: Math.round(c * 1e6) / 1e6, ok: !!r, err: r ? (Number(r.pf) > 0 ? "판정 실패 페이지 " + r.pf : "") : why.slice(0, 80), ms: Date.now() - t0, raw: rawS } }).catch(() => 0);
     }
     imgs.length = 0;
     cost += c;
@@ -1396,12 +1516,18 @@ export async function runReport(key: string, cls: string, sat: string, started =
       }
       if (ld.errs.length) { r.pdfErr = ld.errs.map((e: Any) => String(e.why)).slice(0, 3); r.pdfTry = (Number(prev?.pdfTry) || 0) + 1; }
       if (big) { r.big = true; r.bigMiss = bigMiss; bigN++; }
-      x.ai = r; x.aiWhy = ""; x.pdfRetry = false; aiN++;
+      /* 20261224b — 판정 실패 페이지 다시 시도 수 */
+      if (Number(r.pf) > 0) r.pfTry = (x.pageRetry && prev ? Number(prev.pfTry) || 1 : 0) + 1;
+      x.ai = r; x.aiWhy = ""; x.pdfRetry = false; x.pageRetry = false; aiN++;
       await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { r, used: ids, ex: refs.stamp }, p_cost: c });
       fixOn(x);
     } else if (big && prev) {
       /* 큰 사진 다시 판정 실패 — 1차 결과 그대로 · 시도 수만 */
       x.ai = { ...prev, bigTry: (Number(prev.bigTry) || 0) + 1, bigWhy: why.slice(0, 60) };
+      await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { r: x.ai, used: ids, ex: refs.stamp }, p_cost: c });
+    } else if (prev && x.pageRetry) {
+      /* 판정 실패 페이지 다시 시도가 실패 — 예전 판정 그대로 · 시도 수만 */
+      x.ai = { ...prev, pfTry: (Number(prev.pfTry) || 1) + 1 }; x.pageRetry = false;
       await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { r: x.ai, used: ids, ex: refs.stamp }, p_cost: c });
     } else if (prev && x.pdfRetry) {
       /* PDF 다시 시도가 실패 — 예전 판정 그대로 · PDF 시도 수만 */
