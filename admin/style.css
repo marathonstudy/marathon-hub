@@ -5207,6 +5207,7 @@ dialog.modal.fa-ps { width: min(620px, calc(100vw - 16px)); max-height: calc(100
 .kr-pgs__a img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .kr-pg--wait { font-size: 18px; }
 .kr-pdf { margin: 6px 0; }
+.kr-pdf__fail { color: var(--bad, #b42318); }
 .kr-ext { display: block; margin: 4px 0; padding: 6px 8px; border-radius: 8px; background: #F7F5FF; font-size: 13px; line-height: 1.5; }
 .kr-ext__t { font-weight: 800; color: #5B42D6; margin-right: 4px; } .kr-ext__ta { width: 100%; margin: 4px 0; } .kr-ext__b { margin-left: 4px; } .kr-ext--sp { background: #FAFAFC; }
 .kr-int { margin-top: 4px; font-size: 13px; } .kr-int summary { cursor: pointer; color: #5B42D6; font-weight: 700; } .kr-int__b p, .kr-int__b ul { margin: 4px 0; } .kr-int__b ul { padding-left: 18px; }

@@ -226,34 +226,58 @@
       });
     }, Promise.resolve()).then(function () { pgBusy = false; paint(); }, function () { pgBusy = false; });
   }
-  /* 그 주 PDF 상태(쪽 만듦 · 아직 · 실패) — 보고서 주가 바뀌면 다시 셈 */
-  var pdfSt = { key: '', v: null, busy: false, msg: '', err: false };
-  function pdfLoad(w) {
-    if (!w || pdfSt.key === w.lesson || !sb()) return;
+  /* 그 주 PDF 상태(쪽 만듦 · 아직 · 실패) — 보고서 주가 바뀌면 다시 셈
+     20261222m(migration-198) — 진행 상황 n/전체 · 하는 중 · 실패 n개(이유별) · 평균 걸린 초(sub_pdf_stat · 198 전이면 sub_pdf_left) */
+  var pdfSt = { key: '', v: null, busy: false, msg: '', err: false, run: null };
+  var PDF_WHY = { fetch: '받기 실패', open: '열기 실패(깨짐 · 암호)', put: '쪽 저장 실패', timeout: '시간 초과', unknown: '이유 모름' };
+  function pdfLoad(w, again) {
+    if (!w || (!again && pdfSt.key === w.lesson) || !sb()) return;
     pdfSt.key = w.lesson;
-    Promise.resolve(sb().rpc('sub_pdf_left', { p_from: String(w.from).slice(0, 10), p_to: String(w.to).slice(0, 10) })).then(function (r) { pdfSt.v = r && !r.error ? r.data : null; paint(); }, function () {});
+    var a = { p_from: String(w.from).slice(0, 10), p_to: String(w.to).slice(0, 10) };
+    Promise.resolve(sb().rpc('sub_pdf_stat', a)).then(function (r) {
+      if (r && !r.error && r.data) { pdfSt.v = r.data; paint(); return; }
+      return Promise.resolve(sb().rpc('sub_pdf_left', a)).then(function (q) {
+        var v = q && !q.error ? q.data : null;
+        pdfSt.v = v ? { total: (+v.left || 0) + (+v.done || 0) + (+v.fail || 0), done: +v.done || 0, left: (+v.left || 0) + (+v.fail || 0), fail: +v.fail || 0, pages: +v.pages || 0, why: {} } : null;
+        paint();
+      });
+    }, function () {});
+  }
+  function whyText(why) {
+    return Object.keys(why || {}).filter(function (k) { return +why[k] > 0; }).map(function (k) { return (PDF_WHY[k] || k) + ' ' + why[k]; }).join(' · ');
   }
   function pdfHtml(w) {
     var v = pdfSt.v;
     if (!v) return '';
-    var left = +v.left || 0, done = +v.done || 0, fail = +v.fail || 0;
-    if (!left && !done && !fail) return '';
-    return '<div class="kr-mk kr-pdf"><span class="muted-note num">📄 이번 주 PDF ' + (left + done + fail) + '개 — 쪽 그림 만듦 ' + done + '개(' + (+v.pages || 0) + '쪽)' + (left ? ' · 아직 ' + left + '개' : '') + (fail ? ' · 못 연 PDF ' + fail + '개' : '') + '</span>' +
+    var total = +v.total || 0, done = +v.done || 0, left = +v.left || 0, fail = +v.fail || 0;
+    if (!total) return '';
+    var run = pdfSt.run, wt = whyText(v.why);
+    var line = '📄 이번 주 PDF 쪽 그림 <b>' + done + '/' + total + '</b>(' + (+v.pages || 0) + '쪽)' +
+      (left ? ' · 남음 ' + left + '개' : ' · 다 만듦') + (+v.running ? ' · 하는 중 ' + v.running : '') +
+      (fail ? ' · <span class="kr-pdf__fail">실패 ' + fail + '개' + (wt ? '(' + esc(wt) + ')' : '') + '</span>' : '') +
+      (+v.sec ? ' · PDF 1개 평균 ' + v.sec + '초' : '');
+    if (run) line += '<br>이번 실행: ' + run.done + '개 끝 · 쪽 ' + run.pages + '장' + (run.fail ? ' · 실패 ' + run.fail + '(' + esc(whyText(run.why)) + ')' : '');
+    return '<div class="kr-mk kr-pdf"><span class="muted-note num" role="status">' + line + '</span>' +
       (st.owner ? ' <button type="button" class="btn btn--sm" data-kr-pdf' + (pdfSt.busy || rj.busy ? ' disabled' : '') + '>' + (pdfSt.busy ? '쪽 만드는 중…' : left ? 'PDF 쪽 만들고 다시 판정' : '다시 판정') + '</button>' : '') +
       (pdfSt.msg ? '<p class="' + (pdfSt.err ? 'cs-err' : 'fa-fs__res') + '" role="status">' + esc(pdfSt.msg) + '</p>' : '') + '</div>';
   }
-  /* 원장 — 그 주 PDF 를 모두 쪽 그림으로(이 브라우저에서 · 몇 분) → [이번 주 다시 판정](승인된 줄 그대로) */
+  /* 원장 — 그 주 쪽 그림 없는 PDF 를 끝까지(하루 한 번 · 개수 · 시도 수 제한 없음 · 동시에 3개 · 자동으로 하던 일은 멈추고 넘겨받음)
+     → 끝나면 [이번 주 다시 판정](승인된 줄 그대로) · 창이 닫혀 끊겨도 다음에 누르면 이어서(쪽 그림 있는 PDF 는 건너뜀) */
   function pdfRun() {
     var w = st.sql ? reportWeek() : null;
     if (!w || !st.owner || pdfSt.busy || !window.SubView || !SubView.batchPdfPages) return;
-    pdfSt.busy = true; pdfSt.err = false; pdfSt.msg = 'PDF 쪽 그리는 중 — 이 창을 닫지 마세요'; paint();
-    SubView.batchPdfPages({ from: String(w.from).slice(0, 10), to: String(w.to).slice(0, 10), max: 400, gap: 300,
-      onStep: function (o) { pdfSt.msg = 'PDF 쪽 그리는 중 — ' + o.done + '개 끝(' + o.pages + '쪽' + (o.fail ? ' · 실패 ' + o.fail : '') + ') · 이 창을 닫지 마세요'; paint(); } }).then(function (o) {
-      pdfSt.busy = false; pdfSt.key = '';
-      o = o || { done: 0, ok: 0, fail: 0, pages: 0 };
-      pdfSt.msg = 'PDF ' + o.ok + '개 → ' + o.pages + '쪽' + (o.fail ? ' · 못 연 PDF ' + o.fail + '개(다음에 다시)' : '') + ' — 이제 다시 판정해요(승인된 줄은 그대로)';
-      paint(); pdfLoad(w);
-      rejudge(function () { pdfSt.msg = ''; pdfSt.key = ''; pdfLoad(reportWeek()); });
+    pdfSt.busy = true; pdfSt.err = false; pdfSt.run = { done: 0, ok: 0, fail: 0, pages: 0, why: {} };
+    pdfSt.msg = 'PDF 쪽 그리는 중 — 이 창을 닫지 마세요(닫혀도 다음에 누르면 이어서)'; paint();
+    var tick = setInterval(function () { pdfLoad(w, true); }, 15000);
+    SubView.batchPdfPages({ from: String(w.from).slice(0, 10), to: String(w.to).slice(0, 10), force: true, par: 3, gap: 200,
+      onStep: function (o) { pdfSt.run = o; paint(); } }).then(function (o) {
+      clearInterval(tick);
+      pdfSt.busy = false;
+      o = o || pdfSt.run || { done: 0, ok: 0, fail: 0, pages: 0, why: {} };
+      pdfSt.run = o;
+      pdfSt.msg = 'PDF ' + o.ok + '개 → ' + o.pages + '쪽' + (o.fail ? ' · 실패 ' + o.fail + '개(' + whyText(o.why) + ' — 다시 누르면 다시 해 봄)' : '') + ' — 이어서 이번 주 다시 판정(승인된 줄은 그대로)';
+      paint(); pdfLoad(w, true);
+      rejudge(function () { pdfSt.msg = ''; pdfSt.run = null; pdfLoad(reportWeek(), true); });
     });
   }
   function candHtml(c, r, role) {

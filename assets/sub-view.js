@@ -299,25 +299,38 @@
     return '';
   }
   function freeCanvas(c) { if (c) { c.width = 0; c.height = 0; } }
-  /* PDF 하나 — 돌려줌 { ok, sum } */
+  /* 20261222m(migration-198) — 그리기 전에 빼기: 글자 · 선 · 그림 · 주석만 먼저 세어(그리지 않음)
+     인쇄만(글자 많고 그림 · 손 선 · 주석 없음) · 아무것도 없는 쪽은 작은 그림도 안 그림 → 잉크를 봐야 하는 쪽만 160px 로 그림 */
+  function preKind(f) {
+    if (f.annot > 0 || f.paint >= PG.HANDPATH) return 0;
+    if (f.text >= PG.TEXT && f.img === 0) return 'print';
+    if (!f.text && !f.img && !f.paint) return 'empty';
+    return 0;
+  }
+  /* PDF 하나 — 돌려줌 { ok, sum, err } · err: fetch(받기) · open(열기 · 깨짐 · 암호) · put(쪽 저장) · timeout(2분 30초) · none(남길 쪽 없음은 됨) */
+  var PDF_MS = 150000;
   function pdfPages(f) {
-    var c = sb();
-    if (!c || !c.functions) return Promise.resolve({ ok: false });
-    var doc = null, sum = { pages: 0, kept: 0, print: 0, empty: 0, big: 0 };
-    return Promise.all([pdfLib(), c.functions.invoke('sub-view', { body: { action: 'pdf', id: f.id } })]).then(function (a) {
+    var c = sb(), t0 = Date.now();
+    if (!c || !c.functions) return Promise.resolve({ ok: false, err: 'fetch' });
+    var doc = null, sum = { pages: 0, kept: 0, print: 0, empty: 0, big: 0, ms: 0 }, dead = false, stage = 'fetch';
+    var work = Promise.all([pdfLib(), c.functions.invoke('sub-view', { body: { action: 'pdf', id: f.id } })]).then(function (a) {
       var lib = a[0], blob = a[1] && a[1].data;
-      if (!blob || typeof blob.arrayBuffer !== 'function') return { ok: false };
+      if (!blob || typeof blob.arrayBuffer !== 'function') return { ok: false, err: 'fetch' };
+      stage = 'open';
       return blob.arrayBuffer().then(function (buf) { return lib.getDocument({ data: new Uint8Array(buf) }).promise; }).then(function (d) {
-        doc = d; sum.pages = d.numPages;
+        doc = d; sum.pages = d.numPages; stage = 'scan';
         var n = Math.min(d.numPages, PG.SCAN), keep = [], i = 1;
         sum.big = Math.max(0, d.numPages - n);
         function look() {
-          if (i > n) return Promise.resolve();
+          if (i > n || dead) return Promise.resolve();
           var k = i++;
           return d.getPage(k).then(function (pg) {
-            return renderPage(d, k, PG.SMALL).then(function (cv) {
-              var ink = inkOf(cv); freeCanvas(cv);
-              return pageFacts(lib, pg).then(function (fx) {
+            return pageFacts(lib, pg).then(function (fx) {
+              var pre = preKind(fx);
+              if (pre === 'print') { sum.print++; return; }
+              if (pre === 'empty') { sum.empty++; return; }
+              return renderPage(d, k, PG.SMALL).then(function (cv) {
+                var ink = inkOf(cv); freeCanvas(cv);
                 var kd = pageKind(fx, ink);
                 if (kd === 'empty') sum.empty++; else if (kd === 'print') sum.print++; else keep.push({ pg: k, hand: kd, ink: ink });
               });
@@ -325,12 +338,13 @@
           }).then(look);
         }
         return look().then(function () {
+          stage = 'put';
           keep.sort(function (x, y) { return (y.hand - x.hand) || (y.ink - x.ink) || (x.pg - y.pg); });
           sum.big += Math.max(0, keep.length - PG.KEEP);
           keep = keep.slice(0, PG.KEEP).sort(function (x, y) { return x.pg - y.pg; });
           var j = 0, okN = 0;
           function put() {
-            if (j >= keep.length) return Promise.resolve();
+            if (j >= keep.length || dead) return Promise.resolve();
             var q = keep[j++];
             return renderPage(d, q.pg, PG.LONG).then(function (cv) {
               var url = jpegFit(cv), ink = inkOf(cv), w = cv.width, h = cv.height; freeCanvas(cv);
@@ -338,41 +352,67 @@
               return invoke({ action: 'page_put', id: f.id, pg: q.pg, jpeg: url, w: w, h: h, ink: Math.round(ink * 10000) / 10000, hand: q.hand }).then(function (r) { if (r && r.ok) okN++; });
             }).then(put);
           }
-          return put().then(function () { sum.kept = okN; return { ok: okN === keep.length, sum: sum }; });
+          return put().then(function () { sum.kept = okN; return okN === keep.length ? { ok: true, sum: sum } : { ok: false, sum: sum, err: 'put' }; });
         });
       });
-    }).catch(function () { return { ok: false, sum: sum }; }).then(function (r) {
+    }).catch(function () { return { ok: false, sum: sum, err: stage === 'fetch' ? 'fetch' : stage === 'put' ? 'put' : 'open' }; });
+    var timer = null;
+    var cap = new Promise(function (res) { timer = setTimeout(function () { dead = true; res({ ok: false, sum: sum, err: 'timeout' }); }, PDF_MS); });
+    return Promise.race([work, cap]).then(function (r) {
+      clearTimeout(timer);
+      sum.ms = Date.now() - t0;
       try { if (doc) doc.destroy(); } catch (e) { /* 그대로 */ }
       return r;
     });
   }
-  var PB = { busy: false };
-  /* 차례대로 — opt: { from, to(그 주만 · 같은 날 다시 해도 됨), max(PDF 수 · 기본 20), gap(ms), onStep(done, ok, fail) } · 돌려줌 { done, ok, fail, pages } */
+  var PB = { busy: false, stop: false, idle: Promise.resolve(), force: false };
+  /* 차례대로 — opt: { from, to(그 주), force(원장 버튼 — 하루 한 번 · 개수 · 시도 수 제한 없이 그 주 남은 것 끝까지 · 누른 뒤 한 번씩),
+     max(PDF 수 · 자동 20), par(동시에 · 원장 3 · 자동 1), gap(ms), onStep(out) } · 돌려줌 { done, ok, fail, pages, why }
+     원장 버튼이 눌리면 자동으로 하던 일은 지금 PDF 만 끝내고 멈춤 → 원장 일 시작(예전: 「이미 하는 중」이라 바로 끝남) */
   function batchPdfPages(opt) {
     opt = opt || {};
-    if (PB.busy) return Promise.resolve(null);
-    PB.busy = true;
-    var out = { done: 0, ok: 0, fail: 0, pages: 0 }, max = Math.max(1, Math.min(+opt.max || 20, 400)), gap = opt.gap == null ? 800 : +opt.gap;
-    var args = { p_limit: 5 }; if (opt.from) { args.p_from = opt.from; args.p_to = opt.to || opt.from; }
-    function round() {
-      if (out.done >= max) return Promise.resolve();
-      args.p_limit = Math.min(5, max - out.done);
-      return rpcSafe('sub_pdf_batch', args).then(function (list) {
-        if (!Array.isArray(list) || !list.length) return;
-        var i = 0;
-        function one() {
-          if (i >= list.length) return Promise.resolve();
-          var f = list[i++];
-          return pdfPages(f).then(function (r) {
-            out.done++;
-            if (r && r.ok) { out.ok++; out.pages += (r.sum && r.sum.kept) || 0; } else out.fail++;
-            return rpcSafe('sub_pdf_done', { p_id: f.id, p_ok: !!(r && r.ok), p_sum: (r && r.sum) || null });
-          }).then(function () { if (opt.onStep) { try { opt.onStep(out); } catch (e) { /* 그대로 */ } } return wait(gap); }).then(one);
-        }
-        return one().then(round);
+    if (PB.busy) {
+      if (!opt.force || PB.force) return Promise.resolve(null);
+      PB.stop = true;
+      return PB.idle.then(function () { return batchPdfPages(opt); });
+    }
+    PB.busy = true; PB.stop = false; PB.force = !!opt.force;
+    var done;
+    PB.idle = new Promise(function (res) { done = res; });
+    var out = { done: 0, ok: 0, fail: 0, pages: 0, why: {} }, max = opt.force ? 100000 : Math.max(1, Math.min(+opt.max || 20, 400));
+    var gap = opt.gap == null ? 800 : +opt.gap, par = Math.max(1, Math.min(+opt.par || (opt.force ? 3 : 1), 4)), taken = 0;
+    var since = new Date().toISOString(), old = false;
+    function take() {
+      var args = { p_limit: 1, p_force: !!opt.force, p_since: since };
+      if (opt.from) { args.p_from = opt.from; args.p_to = opt.to || opt.from; }
+      if (old) return rpcSafe('sub_pdf_batch', { p_limit: 1, p_from: args.p_from, p_to: args.p_to });
+      return rpcSafe('sub_pdf_take', args).then(function (l) {
+        if (l !== null) return l;
+        old = true;                                                       /* 198 전 — 예전 고르기 */
+        return rpcSafe('sub_pdf_batch', { p_limit: 1, p_from: args.p_from, p_to: args.p_to });
       });
     }
-    return round().then(function () { PB.busy = false; return out; }, function () { PB.busy = false; return out; });
+    function end(f, r) {
+      if (old) return rpcSafe('sub_pdf_done', { p_id: f.id, p_ok: !!(r && r.ok), p_sum: (r && r.sum) || null });
+      return rpcSafe('sub_pdf_end', { p_id: f.id, p_ok: !!(r && r.ok), p_sum: (r && r.sum) || null, p_err: (r && !r.ok && r.err) || '' });
+    }
+    function worker() {
+      if (PB.stop || taken >= max) return Promise.resolve();
+      taken++;
+      return take().then(function (list) {
+        if (!Array.isArray(list) || !list.length) { taken = max; return; }
+        var f = list[0];
+        return pdfPages(f).then(function (r) {
+          out.done++;
+          if (r && r.ok) { out.ok++; out.pages += (r.sum && r.sum.kept) || 0; }
+          else { out.fail++; var w = (r && r.err) || 'unknown'; out.why[w] = (out.why[w] || 0) + 1; }
+          return end(f, r);
+        }).then(function () { if (opt.onStep) { try { opt.onStep(out); } catch (e) { /* 그대로 */ } } return wait(gap); }).then(worker);
+      });
+    }
+    var ws = []; for (var k = 0; k < par; k++) ws.push(wait(k * 400).then(worker));
+    function fin() { PB.busy = false; PB.force = false; done(); return out; }
+    return Promise.all(ws).then(fin, fin);
   }
   /* 코치룸(직원 권한) 그 학생 그 기간 제출물 목록만 — 온라인 우수 수행 사진(20261201a · online-best.js subFetch) */
   function staffFetch(student, from, to) {
@@ -401,6 +441,6 @@
 
   global.SubView = { weekHtml: weekHtml, thumbHtml: thumbHtml /* 러닝노트 DAY 상세 작은 미리보기 (20261130b · hw-card.js) */, mountHub: mountHub, hubFetch: hubFetch /* 온라인 우수 수행 사진 (20261118b) */, openStaff: openStaff, staffFetch: staffFetch, openClass: openClass, classBtnHtml: classBtnHtml, lbOpen: lbOpen, lbClose: lbClose,
                      batchThumbs: batchThumbs /* 20261203c · 미리보기 없는 제출물 하루 한 번 (admin/online-final.js) */,
-                     batchPdfPages: batchPdfPages /* 20261222j · PDF 쪽 그림(주간 우수자 · admin/online-final.js · kings.js) */, _pageKind: pageKind, _pageFacts: pageFacts, _PG: PG, _openAttr: openAttr,
+                     batchPdfPages: batchPdfPages /* 20261222j · PDF 쪽 그림(주간 우수자 · admin/online-final.js · kings.js) */, _preKind: preKind, _PB: PB, _pageKind: pageKind, _pageFacts: pageFacts, _PG: PG, _openAttr: openAttr,
                      _inkOf: inkOf, _state: function () { return LB; } };
 })(window);
