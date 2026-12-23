@@ -21,6 +21,12 @@
 //    2) 코치룸 [후보 다시 계산] { action: "calc", class, lesson } — 로그인한 운영진
 //    3) 20261219m — 예약 deep-sort(10분마다 · migration-182) { action: "sort" } + x-cron-key — 정밀 분석 사진 종류(지문 장악 · 오답정리 · 둘 다 · 기타)
 //       미리보기 한 장씩 · 사진마다 한 번만 · 하루 상한(SQL 설정 · 기본 1500장) · 한 장 약 0.0002달러(입력 약 1,500토큰 · 출력 약 30토큰)
+//    4) 20261223a(migration-200) — 예약 king-redo(2분마다) { action: "redo" } + x-cron-key — 코치룸 [PDF 포함 다시 판정] 차례(서버에서 · 창을 닫아도 계속)
+//
+//  20261223a(migration-200) — PDF 는 앱에서 서버로 받아 Claude 에 PDF 문서 그대로(쪽 그림 · 브라우저 변환 없이)
+//    한도(100쪽 · 20MB)를 넘으면 pdf-lib 로 앞쪽만 잘라 보냄(그림 그리기 없음) · 받기 실패 · 한도 초과는 이유를 남기고 3번까지 다시
+//    1차(미리보기 600px)로 반 · 상마다 앞 5명 → 그 학생 사진은 큰 사진(앱 /api/hub/thumb 긴 변 1280px · 안 되면 원본 3.7MB 까지 · 원본은 읽기만)으로 다시 판정
+//    부를 때마다 비용 기록 king_ai_runs(미리보기 · PDF 포함 · 큰 사진 · PDF 받기 실패)
 //  배포: Edge Functions → Deploy a new function → 이름 king-pick → 이 파일 전체 → Verify JWT 끄기
 // ============================================================
 
@@ -30,6 +36,10 @@ const MODEL = "claude-haiku-5-5";
 const PRICE_IN = 0.1 / 1_000_000;   // 달러 / 입력 토큰 (text-polish 와 같은 값)
 const PRICE_OUT = 0.5 / 1_000_000;  // 달러 / 출력 토큰
 const MAX_IMG = 6, MAX_DOC = 2, MAX_BYTES = 4_500_000, AT_ONCE = 3, BUDGET_MS = 120000, CRON_CLASSES = 2;
+/* 20261223a — 판정 판(v4 · PDF 문서 · 큰 사진) · PDF 한도(Claude 요청 32MB · 한 번에 보내는 쪽 수 100) · 큰 사진 */
+export const JUDGE_V = 4;
+export const PDF_DOCS = 5, PDF_PG_CAP = 100, PDF_SEND_MAX = 20_000_000, PDF_GET_MAX = 50_000_000, PDF_TRIES = 3;
+export const BIG_N = 5, BIG_W = 1280, BIG_RAW_MAX = 3_700_000, BIG_TRIES = 2, AI_MS = 110000, REDO_BUDGET_MS = 60000;
 
 function corsHeaders(origin: string | null): Record<string, string> {
   const ok = !!origin && (ALLOWED_ORIGINS.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
@@ -111,20 +121,102 @@ function b64(buf: ArrayBuffer): string {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
-async function loadImage(url: string): Promise<{ type: string; data: string } | null> {
+async function loadImage(url: string, max = MAX_BYTES): Promise<{ type: string; data: string } | null> {
   try {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 12000);
     const r = await fetch(url, { signal: ctl.signal });
     clearTimeout(t);
-    if (!r.ok) return null;
+    if (!r.ok) { await r.body?.cancel().catch(() => 0); return null; }
     let type = String(r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
     if (type === "image/jpg") type = "image/jpeg";
-    if (!IMG_TYPES.includes(type)) return null;
+    if (!IMG_TYPES.includes(type)) { await r.body?.cancel().catch(() => 0); return null; }
     const buf = await r.arrayBuffer();
-    if (!buf.byteLength || buf.byteLength > MAX_BYTES) return null;
+    if (!buf.byteLength || buf.byteLength > max) return null;
     return { type, data: b64(buf) };
   } catch { return null; }
+}
+
+/* ---------- 20261223a(migration-200) — PDF 문서 그대로 · 큰 사진 ----------
+   PDF — 앱 주소(공개 파일)에서 서버로 받음 · 50MB 넘으면 받지 않음 · %PDF 로 시작해야 PDF
+   한도 — 한 번에 보내는 PDF 는 학생마다 5개 · 문서마다 쪽 수(100 ÷ 문서 수 · 적어도 10쪽) · 크기(20MB ÷ 문서 수)를 넘으면 앞쪽만 잘라 새 PDF 로(pdf-lib · 그림 그리기 없음)
+   pdf-lib 로 못 여는 PDF(암호 · 깨짐)는 한도 안이면 그대로 보냄(쪽 수 모름 · AI 가 판단) · 한도 밖이면 「열기 실패」 */
+async function PL(): Promise<Any> { return (globalThis as Any).__pdflib ?? await import("https://esm.sh/pdf-lib@1.17.1"); }
+export async function getPdf(src: unknown): Promise<{ buf?: Uint8Array; why: string; ms: number }> {
+  const u = absUrl(src), t0 = Date.now();
+  if (!u) return { why: "주소 없음", ms: 0 };
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 30000);
+    const r = await fetch(u, { signal: ctl.signal });
+    clearTimeout(t);
+    if (!r.ok) { await r.body?.cancel().catch(() => 0); return { why: "받기 실패(" + r.status + ")", ms: Date.now() - t0 }; }
+    const len = Number(r.headers.get("content-length") || 0);
+    if (len > PDF_GET_MAX) { await r.body?.cancel().catch(() => 0); return { why: "용량 초과(" + Math.round(len / 1e6) + "MB)", ms: Date.now() - t0 }; }
+    const buf = new Uint8Array(await r.arrayBuffer());
+    if (!buf.byteLength) return { why: "빈 파일", ms: Date.now() - t0 };
+    if (buf.byteLength > PDF_GET_MAX) return { why: "용량 초과(" + Math.round(buf.byteLength / 1e6) + "MB)", ms: Date.now() - t0 };
+    if (!(buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46)) return { why: "PDF 아님", ms: Date.now() - t0 };
+    return { buf, why: "", ms: Date.now() - t0 };
+  } catch (e) { return { why: (e as Error)?.name === "AbortError" ? "받기 시간 초과" : "받기 실패(연결)", ms: Date.now() - t0 }; }
+}
+export async function cutPdf(buf: Uint8Array, maxPages: number, maxBytes: number): Promise<{ bytes?: Uint8Array; sent: number; all: number; cut: boolean; why: string }> {
+  let src: Any = null, all = 0;
+  try { const L = await PL(); src = await L.PDFDocument.load(buf, { ignoreEncryption: true, updateMetadata: false }); all = src.getPageCount(); } catch { src = null; }
+  if (!src) return buf.byteLength <= maxBytes ? { bytes: buf, sent: 0, all: 0, cut: false, why: "" } : { sent: 0, all: 0, cut: false, why: "열기 실패(깨짐 · 암호 · " + Math.round(buf.byteLength / 1e6) + "MB)" };
+  if (all <= maxPages && buf.byteLength <= maxBytes) return { bytes: buf, sent: all, all, cut: false, why: "" };
+  let k = Math.min(all, maxPages);
+  try {
+    const L = await PL();
+    while (k >= 1) {
+      const out = await L.PDFDocument.create();
+      const pages = await out.copyPages(src, Array.from({ length: k }, (_, i) => i));
+      pages.forEach((p: Any) => out.addPage(p));
+      const bytes: Uint8Array = await out.save();
+      if (bytes.byteLength <= maxBytes) return { bytes, sent: k, all, cut: true, why: "" };
+      k = k === 1 ? 0 : Math.max(1, Math.floor(k / 2));
+    }
+  } catch { return { sent: 0, all, cut: false, why: "자르기 실패(" + all + "쪽)" }; }
+  return { sent: 0, all, cut: false, why: "용량 초과(첫 쪽도 " + Math.round(maxBytes / 1e6) + "MB 넘음)" };
+}
+/* 학생 한 명 · 그 주 PDF — 도전자가 고른 날 먼저 · 최근 것부터 PDF_DOCS 개 */
+export function docsPick(x: Any): Any[] {
+  const L: Any[] = Array.isArray(x?.docsL) ? x.docsL : [];
+  const days: string[] = x?.ch && Array.isArray(x.ch.days) ? x.ch.days.map(String) : [];
+  return L.filter((d) => days.includes(String(d.day))).concat(L.filter((d) => !days.includes(String(d.day)))).slice(0, PDF_DOCS);
+}
+/* 그 학생 PDF 를 받아 한도에 맞춤 → { docs(보낼 것), errs(이유) } */
+export async function loadDocs(x: Any): Promise<{ docs: Any[]; errs: Any[] }> {
+  const pick = docsPick(x), docs: Any[] = [], errs: Any[] = [];
+  const perPages = Math.max(10, Math.floor(PDF_PG_CAP / Math.max(1, pick.length))), perBytes = Math.floor(PDF_SEND_MAX / Math.max(1, pick.length));
+  for (const d of pick) {
+    const g = await getPdf(d.src);
+    if (!g.buf) { errs.push({ id: d.id, why: g.why, ms: g.ms }); continue; }
+    const c = await cutPdf(g.buf, perPages, perBytes);
+    if (!c.bytes) { errs.push({ id: d.id, why: c.why, ms: g.ms, all: c.all }); continue; }
+    docs.push({ id: d.id, day: String(d.day || ""), data: b64(c.bytes.buffer.slice(c.bytes.byteOffset, c.bytes.byteOffset + c.bytes.byteLength) as ArrayBuffer), kb: Math.round(c.bytes.byteLength / 1024), sent: c.sent, all: c.all, cut: c.cut });
+  }
+  return { docs, errs };
+}
+/* 큰 사진 — 앱이 만든 긴 변 1280px JPEG(미리보기와 같은 길 · 원본은 앱에서 읽기만) → 안 되면 원본(3.7MB 까지 · 사진 형식만) → 없으면 null(미리보기 그대로) */
+export async function bigImage(src: unknown): Promise<{ type: string; data: string; how: string } | null> {
+  const raw = String(src ?? "").trim(), u = absUrl(raw);
+  if (!u) return null;
+  const key = env("HUB_READ_KEY");
+  if (key) {
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 25000);
+      const r = await fetch(`${APP_BASE}/api/hub/thumb?u=${encodeURIComponent(rawOf(u))}&w=${BIG_W}`, { headers: { "x-hub-key": key }, signal: ctl.signal });
+      clearTimeout(t);
+      if (r.ok) {
+        const buf = new Uint8Array(await r.arrayBuffer());
+        if (buf.byteLength && buf.byteLength <= BIG_RAW_MAX && buf[0] === 0xFF && buf[1] === 0xD8) return { type: "image/jpeg", data: b64(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer), how: "app" };
+      } else await r.body?.cancel().catch(() => 0);
+    } catch { /* 아래 원본 */ }
+  }
+  const o = await loadImage(u, BIG_RAW_MAX);
+  return o ? { ...o, how: "raw" } : null;
 }
 
 /* ---------- AI ---------- */
@@ -431,6 +523,70 @@ export function parseAi3(raw: unknown, n: number): Any {
   return { ...base, v: 3, photos: kinds, conf };
 }
 
+/* ============================================================
+   20261223a(migration-200) — 판정 v4: 사진 + PDF 문서 그대로
+   PDF 쪽도 사진과 같은 종류(지문 장악 · 오답정리 · 빈 페이지 · 형태만 확인 · 해당 없음) · 판정에 쓴 쪽 번호(pdf_pages)
+   best — 사진 번호(PDF 쪽이 더 잘 보여 주면 0 + best_doc · best_page)
+   ============================================================ */
+export const PDF_RULE4 = [
+  "[PDF 문서]",
+  "- 「문서 k」로 붙인 PDF 는 학생이 낸 과제 파일 그대로입니다. 이 PDF에서 학생이 손으로 쓴 오답정리 쪽과 지문 장악 쪽을 찾아, 사진과 같은 기준 · 위 예시 사진과 같은 방식으로 평가하세요.",
+  "- 인쇄된 표지 · 안내 · 해설 · 지문 본문은 손글씨로 세지 마세요(인쇄된 밑줄 · 기호도 학생 표시가 아닙니다). 태블릿으로 쓴 필기는 손글씨입니다.",
+  "- 판정에 쓴 쪽은 pdf_pages 에 doc(문서 번호) · page(그 문서 안 쪽 번호 · 1부터) · kind · printed_q · hand 로 적으세요(손글씨가 있는 쪽 위주 · 12쪽까지).",
+  "- 그 상을 가장 잘 보여 주는 것이 PDF 쪽이면 best 는 0 으로 두고 best_doc · best_page 에 그 쪽을 적으세요(사진이면 best_doc · best_page 는 0).",
+].join("\n") + "\n";
+export const PROMPT4 = PROMPT3.replace(/- PDF 로 낸 과제는[^\n]*\n/, "") .replace("[점수 — ", PDF_RULE4 + "\n[점수 — ")
+  .replace("그 종류 사진이 하나도 없으면 그 칸은 score 0 · best 0.", "그 종류 사진 · PDF 쪽이 하나도 없으면 그 칸은 score 0 · best 0.");
+const PP_ITEM = { type: "object", properties: { doc: { type: "integer" }, page: { type: "integer" }, kind: { type: "string", enum: KIND_ENUM }, printed_q: { type: "boolean" }, hand: { type: "string", enum: ["없음", "조금", "많음"] } }, required: ["doc", "page", "kind", "printed_q", "hand"] };
+export const AI_TOOL4 = {
+  name: "report",
+  description: "사진 · PDF 쪽마다 종류 · 오답정리(wrong) · 지문 장악(text) 판단 결과",
+  input_schema: {
+    type: "object",
+    properties: {
+      photos: AI_TOOL3.input_schema.properties.photos,
+      pdf_pages: { type: "array", items: PP_ITEM },
+      wrong: { ...AI_TOOL3.input_schema.properties.wrong, properties: { ...AI_TOOL3.input_schema.properties.wrong.properties, best_doc: { type: "integer" }, best_page: { type: "integer" } } },
+      text: { ...AI_TOOL3.input_schema.properties.text, properties: { ...AI_TOOL3.input_schema.properties.text.properties, best_doc: { type: "integer" }, best_page: { type: "integer" } } },
+    },
+    required: ["photos", "pdf_pages", "wrong", "text"],
+  },
+};
+/* n = 판정한 사진 수 · docPages = 문서마다 보낸 쪽 수(모르면 0 · 쪽 번호 확인 안 함) */
+export function parseAi4(raw: unknown, n: number, docPages: number[] = []): Any {
+  const j = aiJson(raw);
+  const base = parseAi2(j);
+  if (!base || !j) return null;
+  const arr: Any[] = Array.isArray(j.photos) ? j.photos : [];
+  const kinds: string[] = [];
+  for (let i = 1; i <= n; i++) kinds.push(photoKind(arr.find((p: Any) => Math.round(Number(p?.n)) === i) || arr[i - 1]));
+  const pp: Any[] = [];
+  (Array.isArray(j.pdf_pages) ? j.pdf_pages : []).forEach((p: Any) => {
+    const d = Math.round(Number(p?.doc)), g = Math.round(Number(p?.page));
+    if (!(d >= 1 && d <= docPages.length && g >= 1 && g <= 9999 && (!docPages[d - 1] || g <= docPages[d - 1]))) return;
+    if (pp.length >= 24 || pp.some((q) => q.d === d && q.pg === g)) return;
+    pp.push({ d, pg: g, k: photoKind(p) });
+  });
+  const all = [...kinds, ...pp.map((q) => q.k)];
+  const conf = { wrong: confOf(all, "wrong"), text: confOf(all, "text") };
+  (["wrong", "text"] as const).forEach((k) => {
+    const o = base[k];
+    if (!o) return;
+    o.bd = 0; o.bp = 0;
+    if (conf[k] !== "yes") { o.score = 0; o.best = 0; return; }
+    const src: Any = j[k] || {}, b = Math.round(Number(src.best)) || 0, bd = Math.round(Number(src.best_doc)) || 0, bp = Math.round(Number(src.best_page)) || 0;
+    const hit = pp.find((q) => q.d === bd && q.pg === bp && q.k === k);
+    if (b >= 1 && kinds[b - 1] === k) o.best = b;
+    else if (hit) { o.best = 0; o.bd = bd; o.bp = bp; }
+    else {
+      const i = kinds.indexOf(k);
+      if (i >= 0) o.best = i + 1;
+      else { const q = pp.find((z) => z.k === k); o.best = 0; o.bd = q ? q.d : 0; o.bp = q ? q.pg : 0; }
+    }
+  });
+  return { ...base, v: JUDGE_V, photos: kinds, pp, conf };
+}
+
 /* ---------- 판정 예시 사진(비공개 저장소 king-ref · 직원이 코치룸에서 올림) — 종류마다 2장 · 모두 4장까지 · 함수 안 10분 캐시 ---------- */
 const REF_BUCKET = "king-ref", REF_TTL = 10 * 60000, REF_PER = 2, REF_MAX = 4, REF_BYTES = 1_500_000;
 const REF_LABEL: Record<string, string> = { text: "아래는 지문 장악 예시입니다(판정 대상 아님).", wrong: "아래는 오답정리 예시입니다(판정 대상 아님).", none: "아래는 해당 없음 예시입니다 — 지문 장악도 오답정리도 아닙니다(판정 대상 아님)." };
@@ -493,19 +649,39 @@ const AI_TOOL = {
   },
 };
 
-async function scoreImgs(key: string, imgs: string[], refs: { kind: string; data: string }[] = []): Promise<{ r: Any; cost: number }> {
-  if (!imgs.length) return { r: null, cost: 0 };
-  /* 20261222f — 예시(있으면 · 이름표) → 판정할 사진 → 지시문(PROMPT3 · 사진마다 종류) */
+/* imgs — base64 JPEG 글 또는 { type, data }(큰 사진 원본은 png · webp 일 수 있음) · docs — { data(base64 PDF), day, sent, all, cut } */
+export function docLabel(d: Any, i: number): string {
+  const md = /^\d{4}-\d{2}-\d{2}$/.test(String(d?.day || "")) ? (+d.day.slice(5, 7)) + "/" + (+d.day.slice(8, 10)) + " 제출 · " : "";
+  return "문서 " + (i + 1) + " — " + md + (d?.cut ? "전체 " + d.all + "쪽 중 앞 " + d.sent + "쪽만 붙임" : d?.sent ? d.sent + "쪽" : "쪽 수 모름");
+}
+async function scoreImgs(key: string, imgs: (string | { type: string; data: string })[], refs: { kind: string; data: string }[] = [], docs: Any[] = []): Promise<{ r: Any; cost: number; inTok: number; outTok: number }> {
+  if (!imgs.length && !docs.length) return { r: null, cost: 0, inTok: 0, outTok: 0 };
+  /* 20261222f — 예시(있으면 · 이름표) → 판정할 사진 → 지시문(사진마다 종류)
+     20261223a — 사진 뒤에 PDF 문서 그대로(문서마다 이름표 · 날짜 · 붙인 쪽 수) · 지시문 PROMPT4 · 도구 AI_TOOL4 */
   const content: Any[] = refBlocks(refs);
-  if (content.length) content.push({ type: "text", text: "아래부터 판정할 사진입니다." });
-  imgs.forEach((d, i) => { content.push({ type: "text", text: "사진 " + (i + 1) }); content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: d } }); });
-  content.push({ type: "text", text: PROMPT3 });
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    /* 20261219j — report 도구로 답을 강제(형식이 정해진 칸으로 받음) · 20261222f 사진 종류까지 2000 토큰 */
-    body: JSON.stringify({ model: MODEL, max_tokens: 2000, tools: [AI_TOOL3], tool_choice: { type: "tool", name: "report" }, messages: [{ role: "user", content }] }),
+  if (content.length) content.push({ type: "text", text: docs.length ? "아래부터 판정할 사진 · 문서입니다." : "아래부터 판정할 사진입니다." });
+  imgs.forEach((d, i) => {
+    const o = typeof d === "string" ? { type: "image/jpeg", data: d } : d;
+    content.push({ type: "text", text: "사진 " + (i + 1) }); content.push({ type: "image", source: { type: "base64", media_type: o.type, data: o.data } });
   });
+  docs.forEach((d, i) => { content.push({ type: "text", text: docLabel(d, i) }); content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: d.data } }); });
+  content.push({ type: "text", text: (imgs.length ? "" : "이번에는 사진이 없습니다(photos 는 빈 배열). ") + (docs.length ? "" : "이번에는 PDF 문서가 없습니다(pdf_pages 는 빈 배열). ") + PROMPT4 });
+  const ctl = new AbortController();
+  const tm = setTimeout(() => ctl.abort(), AI_MS);
+  let res: Response;
+  try {
+    res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      /* 20261219j — report 도구로 답을 강제(형식이 정해진 칸으로 받음) · 20261223a PDF 쪽 목록까지 3000 토큰 */
+      body: JSON.stringify({ model: MODEL, max_tokens: 3000, tools: [AI_TOOL4], tool_choice: { type: "tool", name: "report" }, messages: [{ role: "user", content }] }),
+      signal: ctl.signal,
+    });
+  } catch (e) {
+    clearTimeout(tm);
+    throw new Error((e as Error)?.name === "AbortError" ? "AI 시간 초과" : "AI 연결 실패");
+  }
+  clearTimeout(tm);
   const body: Any = await res.json().catch(() => null);
   if (!res.ok) {
     /* 20261219f — 실패 이유를 남김(로그 · 내부 근거) · 키 값은 남기지 않음 */
@@ -520,15 +696,16 @@ async function scoreImgs(key: string, imgs: string[], refs: { kind: string; data
   /* 캐시 — 쓰기 1.25배 · 읽기 0.1배 */
   const cw = Number(body?.usage?.cache_creation_input_tokens) || 0, cr = Number(body?.usage?.cache_read_input_tokens) || 0;
   const cost = inTok * PRICE_IN + cw * PRICE_IN * 1.25 + cr * PRICE_IN * 0.1 + outTok * PRICE_OUT;
-  const r = (tool && parseAi3(tool.input, imgs.length)) || parseAi3(text, imgs.length);
+  const dp = docs.map((d) => Number(d.sent) || 0);
+  const r = (tool && parseAi4(tool.input, imgs.length, dp)) || parseAi4(text, imgs.length, dp);
   if (!r) {
     /* 답 원문은 로그에 남기지 않음 · 앞 200자만 내부 근거(aiRaw)에 */
     console.error("king-pick ai parse", String(body?.stop_reason || ""));
     const e: Any = new Error("AI 답을 읽지 못함" + (body?.stop_reason === "max_tokens" ? "(답이 잘림)" : ""));
-    e.raw = rawHead(tool ? JSON.stringify(tool.input) : text); e.cost = cost;
+    e.raw = rawHead(tool ? JSON.stringify(tool.input) : text); e.cost = cost; e.inTok = inTok + cw + cr; e.outTok = outTok;
     throw e;
   }
-  return { r, cost };
+  return { r, cost, inTok: inTok + cw + cr, outTok };
 }
 
 /* ---------- 20261219m — 「📊 정밀 분석」 사진 종류(지문 장악 / 오답정리) · 사진마다 한 번만 (migration-182) ----------
@@ -616,6 +793,8 @@ export function statOf(s: Any): Any {
     sid: String(s?.sid ?? ""), days, on, late: hist.filter((h) => h?.late).length, sent: !!sent, rate: days ? on / days : 0,
     app: { wrong: avg(wa), text: avg(tc) }, has100: { wrong: wa.includes(100), text: tc.includes(100) }, has0: { wrong: wa.includes(0), text: tc.includes(0) },
     ungraded, rejected, thumbs, subs, urls: photosOf(subs), docs: docsOf(subs), pdfs: Math.max(0, Number(s?.pdfs) || 0),
+    /* 20261223a(migration-200) — 그 주 PDF 줄(id · 앱 주소 · 날짜) · 200 전이면 빈 목록(예전처럼 쪽 그림 · 대표 그림만) */
+    docsL: (Array.isArray(s?.docs) ? s.docs : []).filter((d: Any) => d && /^\d{1,18}$/.test(String(d.id)) && absUrl(d.src)),
     last: /^\d{4}-\d{2}-\d{2}$/.test(String(s?.award?.last ?? "")) ? String(s.award.last) : null, times: Math.max(0, Number(s?.award?.times) || 0),
     ink: null as number | null, ai: null as Any,
   };
@@ -659,7 +838,9 @@ const dayN = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") 
    confX — 그 상 종류 사진 확인 여부(yes · shape · blank · no) · AI 가 아직 안 본 학생은 null
    eligible — 1순위(초안) · 월요일 자동 승인이 될 수 있는 학생 = 확인됨(yes) + 내용을 읽음(형태만 확인은 안 됨) */
 export const NOCONF: Record<string, string> = { text: "지문 장악 페이지 확인 안 됨", wrong: "오답정리 확인 안 됨" };
-const aiV3 = (x: Any) => !!(x && x.ai && x.ai.v === 3 && Array.isArray(x.ai.photos));
+const aiV3 = (x: Any) => !!(x && x.ai && (x.ai.v === 3 || x.ai.v === JUDGE_V) && Array.isArray(x.ai.photos));
+/* 20261223a — 그 상 종류로 확인된 PDF 쪽이 있음(PDF 문서 그대로 판정) */
+export const pdfKind = (x: Any, kind: "wrong" | "text") => !!(aiV3(x) && Array.isArray(x.ai.pp) && x.ai.pp.some((q: Any) => q && q.k === kind));
 export function confX(x: Any, kind: "wrong" | "text"): string | null {
   if (!x || !x.ai) return null;
   return aiV3(x) && x.ai.conf ? String(x.ai.conf[kind] || "no") : "no";
@@ -671,14 +852,22 @@ export function eligible(x: Any, kind: "wrong" | "text"): boolean {
 export function kindOfThumb(x: Any, id: unknown): string {
   if (!aiV3(x) || !Array.isArray(x.ai.pids)) return "";
   const i = x.ai.pids.map(String).indexOf(String(id));
-  return i >= 0 ? String(x.ai.photos[i] || "") : "";
+  if (i >= 0) return String(x.ai.photos[i] || "");
+  /* 20261223a — PDF 쪽 그림(쪽 줄 · 화면용)은 AI 가 PDF 에서 판정한 쪽(pp · 문서 id dids)과 맞춤 */
+  const t = (x.thumbs || []).find((z: Any) => String(z.id) === String(id));
+  if (t && t.kind === "page" && Array.isArray(x.ai.pp) && Array.isArray(x.ai.dids)) {
+    const q = x.ai.pp.find((z: Any) => String(x.ai.dids[z.d - 1]) === String(t.par) && Number(z.pg) === Number(t.pg));
+    return q ? String(q.k || "") : "";
+  }
+  return "";
 }
-/* 그 상의 잉크 — 그 종류 사진만(섞지 않음) · 아직 안 본 학생은 전체 평균(예전 그대로 · 초안은 될 수 없음) */
+/* 그 상의 잉크 — 그 종류 사진만(섞지 않음) · 아직 안 본 학생은 전체 평균(예전 그대로 · 초안은 될 수 없음)
+   20261223a — PDF 쪽으로만 확인되고 잴 그림이 없으면 null(점수에서 AI 점수로 대신 · 0 으로 깎지 않음) */
 export function inkK(x: Any, kind: "wrong" | "text"): number | null {
   if (!aiV3(x) || !Array.isArray(x.ai.pids)) return x.ink;
-  return avg((x.thumbs || []).filter((t: Any) => kindOfThumb(x, t.id) === kind).map((t: Any) => t.ink).filter((v: unknown) => isNum(v) && (v as number) >= 0)) ?? 0;
+  return avg((x.thumbs || []).filter((t: Any) => kindOfThumb(x, t.id) === kind).map((t: Any) => t.ink).filter((v: unknown) => isNum(v) && (v as number) >= 0)) ?? (pdfKind(x, kind) ? null : 0);
 }
-const tierOf = (y: Any, kind: "wrong" | "text") => eligible(y.x, kind) ? 2 : (!y.x.ai && (y.x.thumbs || []).length && !y.x.aiFail && !y.x.photoFail) ? 1 : 0;
+const tierOf = (y: Any, kind: "wrong" | "text") => eligible(y.x, kind) ? 2 : (!y.x.ai && ((y.x.thumbs || []).length || (y.x.docsL || []).length) && !y.x.aiFail && !y.x.photoFail) ? 1 : 0;
 /* 확인됨 → 아직 안 봄(사진 있음) → 나머지 · 같은 칸 안에서는 예전 순서 그대로(안정 정렬) */
 function tierSort(list: Any[], kind: "wrong" | "text"): Any[] {
   return list.map((y, i) => ({ y, i, t: tierOf(y, kind) })).sort((a, b) => (b.t - a.t) || (a.i - b.i)).map((z) => z.y);
@@ -703,8 +892,9 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
   const scoreOf = (x: Any, kind: "wrong" | "text") => {
     const app = x.app[kind], ai = x.ai && x.ai[kind] ? x.ai[kind].score : null;
     const ik = inkK(x, kind), maxInk = maxInkK[kind];
-    const inkN = ik != null && maxInk > 0 ? ik / maxInk : 0;
     const appN = app != null ? app / 100 : 0.5, aiN = ai != null ? ai / 100 : appN;
+    /* 20261223a — PDF 쪽으로만 확인(잴 그림 없음) → 빼곡함 자리는 AI 점수로(PDF 학생이 0 으로 깎이지 않게) */
+    const inkN = ik != null && maxInk > 0 ? ik / maxInk : ik == null && pdfKind(x, kind) ? aiN : 0;
     return Math.round(50 * x.rate + 15 * appN + 20 * inkN + 15 * aiN);
   };
   const qual = (x: Any, kind: "wrong" | "text", sc: number) => x.rate >= 0.6 && sc >= 50
@@ -760,7 +950,9 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
              photos: y.x.thumbs.length, aiWhy: y.x.aiWhy ? String(y.x.aiWhy).slice(0, 100) : "", aiRaw: y.x.aiWhy && y.x.aiRaw ? String(y.x.aiRaw).slice(0, 200) : "",
              sub: y.x.subDays || 0, wild: kind === "wrong" && !!y.wild,
              pk: aiV3(y.x) ? PHOTO_KINDS.reduce((o: Any, k) => { const n = y.x.ai.photos.filter((p: string) => p === k).length; if (n) o[k] = n; return o; }, {}) : null,
-             rep: kind === "wrong" && y.x.rep ? { day: y.x.rep.day, wa: Math.round(y.x.rep.wa), photo: repPhoto } : null };
+             rep: kind === "wrong" && y.x.rep ? { day: y.x.rep.day, wa: Math.round(y.x.rep.wa), photo: repPhoto } : null,
+             /* 20261223a — 큰 사진으로 다시 판정 · PDF 문서 그대로(보낸 수 · 쪽 · 잘림 · 실패 이유) */
+             big: !!(y.x.ai && y.x.ai.big), pdfd: y.x.ai && y.x.ai.pdfInfo ? y.x.ai.pdfInfo : null, pdfWhy: y.x.ai && Array.isArray(y.x.ai.pdfErr) ? y.x.ai.pdfErr.join(" · ").slice(0, 80) : "" };
   };
   const cand = (y: Any, kind: "wrong" | "text") => {
     const x = y.x, app = x.app[kind], ai = x.ai && x.ai[kind] ? x.ai[kind] : null;
@@ -769,15 +961,25 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
     const cf = confX(x, kind), ok = eligible(x, kind);
     /* 20261222f — 확인된 학생은 그 종류 사진만(AI 가 고른 사진 먼저 · 대표 한 장 날 · 빼곡한 순) · 최대 2장(카드 · 카드 페이지) */
     const kts = cf === "yes" ? x.thumbs.filter((t: Any) => kindOfThumb(x, t.id) === kind) : [];
-    const aiBest = cf === "yes" && ai && ai.best >= 1 && Array.isArray(x.ai.pids) ? String(x.ai.pids[ai.best - 1] ?? "") : "";
+    /* 20261223a — AI 가 PDF 쪽을 가장 잘 보여 준다고 고르면(bd · bp) 그 쪽 그림(있으면)을 먼저 */
+    const dids: string[] = cf === "yes" && Array.isArray(x.ai.dids) ? x.ai.dids.map(String) : [];
+    const bdId = ai && ai.bd >= 1 ? String(dids[ai.bd - 1] ?? "") : "";
+    const aiBestPg = bdId ? x.thumbs.find((t: Any) => t.kind === "page" && String(t.par) === bdId && Number(t.pg) === Number(ai.bp)) : null;
+    const aiBest = aiBestPg ? String(aiBestPg.id) : cf === "yes" && ai && ai.best >= 1 && Array.isArray(x.ai.pids) ? String(x.ai.pids[ai.best - 1] ?? "") : "";
     const ordered = kts.slice().sort((a: Any, b: Any) => (Number(String(b.id) === aiBest) - Number(String(a.id) === aiBest)) || (Number(repTs.includes(b)) - Number(repTs.includes(a))) || ((b.ink ?? -1) - (a.ink ?? -1)));
-    const best = ordered[0] || (repTs.length ? repTs : x.thumbs.slice(0, THUMBS_PER)).slice().sort((a: Any, b: Any) => (b.ink ?? -1) - (a.ink ?? -1))[0];
+    /* 20261223a(migration-200) — 판정에 쓴 그 종류 PDF 쪽(가장 잘 보여 주는 쪽 먼저 · 4개까지) · 쪽 그림이 없어도 PDF 해당 쪽 링크로(앱 주소 + 쪽) */
+    const pdfp: Any[] = cf === "yes" && Array.isArray(x.ai.pp) ? x.ai.pp.filter((q: Any) => q && q.k === kind)
+      .sort((a: Any, b: Any) => Number(b.d === ai?.bd && b.pg === ai?.bp) - Number(a.d === ai?.bd && a.pg === ai?.bp))
+      .map((q: Any) => { const id = dids[q.d - 1], d = (x.docsL || []).find((z: Any) => String(z.id) === String(id)); return id && d ? { id: Number(id), pg: q.pg, u: absUrl(d.src) } : null; })
+      .filter((q: Any) => q && q.u).slice(0, 4) : [];
+    const pdfOnly = cf === "yes" && !ordered.length && pdfp.length > 0;
+    const best = ordered[0] || (pdfOnly ? null : (repTs.length ? repTs : x.thumbs.slice(0, THUMBS_PER)).slice().sort((a: Any, b: Any) => (b.ink ?? -1) - (a.ink ?? -1))[0]);
     const fids = (ordered.length ? ordered : best ? [best] : []).slice(0, 2).map((t: Any) => t.id);
     /* 20261222j(migration-195) — PDF 쪽(kind page)은 앱 주소가 PDF 라 그림 주소로 못 씀 → img 없이 · 쪽 미리보기 id(pgs · 판정한 쪽 · 그 종류 쪽 먼저) · PDF 제출 표시 */
-    const img = best && best.kind === "page" ? "" : best ? absUrl(best.src) : (x.urls[0] || "");
+    const img = best && (best.kind === "page" || best.kind === "pdf") ? "" : best ? absUrl(best.src) : pdfOnly ? "" : (x.urls[0] || "");
     const pageTs = x.thumbs.filter((t: Any) => t.kind === "page");
     const pgs = [...kts.filter((t: Any) => t.kind === "page"), ...pageTs.filter((t: Any) => !kts.includes(t))].slice(0, 4).map((t: Any) => t.id);
-    const pdf = x.pdfs > 0 || (x.docs || []).length > 0 || pageTs.length > 0;
+    const pdf = x.pdfs > 0 || (x.docs || []).length > 0 || (x.docsL || []).length > 0 || pageTs.length > 0;
     const ik = inkK(x, kind), maxInk = maxInkK[kind];
     const inkPct = ik != null && maxInk > 0 ? Math.round(100 * ik / maxInk) : null;
     const steps = kind === "wrong" && ai && ai.readable ? " · 1단계 " + (ai.s1 ? "✓" : "✕") + " 2단계 " + (ai.s2 ? "✓" : "✕") + " 3단계 " + (ai.s3 ? "✓" : "✕") : "";
@@ -790,7 +992,7 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
       : (x.thumbs.length && (x.aiWhy || x.photoFail || x.aiFail)) ? "fail" : "score";
     const flags = flagsOf(x, kind);
     if (!ok) flags.unshift(NOCONF[kind]);
-    return { sid: x.sid, score: y.sc, why, img, fid: best ? best.id : null, fids, pdf, pgs, conf: ok ? "yes" : (cf === "yes" ? "shape" : cf || "unseen"), on: x.on, days: x.days, app: app != null ? Math.round(app) : null,
+    return { sid: x.sid, score: y.sc, why, img, fid: best ? best.id : pdfp.length ? pdfp[0].id : null, fids, pdf, pgs, pdfp, conf: ok ? "yes" : (cf === "yes" ? "shape" : cf || "unseen"), on: x.on, days: x.days, app: app != null ? Math.round(app) : null,
              ink: inkPct, ai: ai ? ai.score : null, last: x.last, times: x.times, flags: flags.slice(0, 5),
              mode, ext: extOf(x, kind, ai, mode), int: intOf(y, kind, ai, repTs.length > 0) };
   };
@@ -865,21 +1067,36 @@ export async function runReport(key: string, cls: string, sat: string, started =
   /* 20261222f — 판정 예시 사진(10분 캐시) · 예시가 바뀌면(stamp) 그 주 AI 결과를 다시 봄 */
   const refs = key ? await refsGet() : { stamp: "", list: [] };
   const fix: Any[] = [];
+  /* 판정 기억이 맞는지 — 미리보기 id + PDF id(d…) */
+  const idsOf = (x: Any) => [...x.thumbs.map((t: Any) => String(t.id)), ...docsPick(x).map((d: Any) => "d" + d.id)];
   for (const x of pool) {
     /* 20261219h — 대표 한 장 날의 사진을 먼저 */
     { const cd = x.ch ? x.thumbs.filter((t: Any) => x.ch.days.includes(String(t.day))) : [];
       const rd = x.rep ? x.thumbs.filter((t: Any) => t.day === x.rep.day && !cd.includes(t)) : [];
-      x.thumbs = [...cd, ...rd, ...x.thumbs.filter((t: Any) => !cd.includes(t) && !rd.includes(t))].slice(0, THUMBS_PER); }
+      const all = [...cd, ...rd, ...x.thumbs.filter((t: Any) => !cd.includes(t) && !rd.includes(t))];
+      /* 20261223a — PDF 는 문서 그대로 판정 → 미리보기는 사진(image) THUMBS_PER 장 + 쪽 그림 · PDF 대표 그림 THUMBS_PER 장(빼곡함 · 화면용) */
+      x.thumbs = docsPick(x).length ? [...all.filter((t: Any) => t.kind === "image").slice(0, THUMBS_PER), ...all.filter((t: Any) => t.kind !== "image").slice(0, THUMBS_PER)] : all.slice(0, THUMBS_PER); }
     x.thumbs.forEach((t: Any) => { if (t.ink === -2) { t.ink = -1; fix.push({ id: t.id, ink: -1 }); } });
-    const ids = x.thumbs.map((t: Any) => String(t.id)), c = cache[x.sid];
+    const ids = idsOf(x), c = cache[x.sid];
+    const same = (z: Any) => sameIds(z.used, ids) && String(z.ex || "") === refs.stamp && !z.stale;
     /* 20261219f — 실패는 이유 · 횟수를 남기고 AI_TRIES 번까지 다시 봄(한 번 실패로 그 주 내내 「사진 없음」이 되지 않게) */
     if (c && c.trying) {
-      const n = (Number(c.n) || 0) + 1;
-      x.aiWhy = "AI 계산 중 멈춤"; x.aiTries = n; if (n >= AI_TRIES) x.aiFail = true;
-      await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { fail: true, fv: 3, ex: refs.stamp, used: ids, n, why: x.aiWhy }, p_cost: 0 }).catch(() => 0);
-    } else if (c && c.fail && c.fv === 3 && sameIds(c.used, ids) && String(c.ex || "") === refs.stamp) {      /* 20261219j — 예전 읽기(fv 없음)로 실패한 학생은 다시 봄 */ x.aiTries = Number(c.n) || 1; x.aiWhy = String(c.why || "AI 실패"); x.aiRaw = String(c.raw || ""); if (x.aiTries >= AI_TRIES) x.aiFail = true; }
-    else if (c && c.r && c.r.v === 3 && sameIds(c.used, ids) && String(c.ex || "") === refs.stamp) x.ai = c.r;      /* 20261222f — 예전 판정(v2 · 사진 종류 없음) · 예시가 바뀐 판정은 다시 봄 */
-    if (!key && x.thumbs.length) x.aiWhy = "AI 키 없음(ANTHROPIC_API_KEY)";
+      if (c.keep && c.keep.v === JUDGE_V && same(c)) {
+        /* 20261223a — 큰 사진 다시 판정 중에 멈춤 → 1차 결과는 살리고 큰 사진 시도 수만 올림 */
+        x.ai = { ...c.keep, bigTry: (Number(c.keep.bigTry) || 0) + 1 };
+        await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { r: x.ai, used: ids, ex: refs.stamp }, p_cost: 0 }).catch(() => 0);
+      } else {
+        const n = (Number(c.n) || 0) + 1;
+        x.aiWhy = "AI 계산 중 멈춤"; x.aiTries = n; if (n >= AI_TRIES) x.aiFail = true;
+        await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { fail: true, fv: JUDGE_V, ex: refs.stamp, used: ids, n, why: x.aiWhy }, p_cost: 0 }).catch(() => 0);
+      }
+    } else if (c && c.fail && c.fv === JUDGE_V && same(c)) { x.aiTries = Number(c.n) || 1; x.aiWhy = String(c.why || "AI 실패"); x.aiRaw = String(c.raw || ""); if (x.aiTries >= AI_TRIES) x.aiFail = true; }
+    else if (c && c.r && c.r.v === JUDGE_V && same(c)) {
+      x.ai = c.r;      /* 20261223a — 예전 판정(v3 · PDF 문서 없음 · 미리보기만) · 예시가 바뀐 판정 · [PDF 포함 다시 판정](stale)은 다시 봄 */
+      /* PDF 를 못 받아 쪽 그림으로 대신 본 판정 — PDF_TRIES 번까지 다시 */
+      if (Array.isArray(c.r.pdfErr) && c.r.pdfErr.length && (Number(c.r.pdfTry) || 1) < PDF_TRIES) x.pdfRetry = true;
+    }
+    if (!key && (x.thumbs.length || docsPick(x).length)) x.aiWhy = "AI 키 없음(ANTHROPIC_API_KEY)";
   }
   if (fix.length) await rpc("king_ink_set", { p_rows: fix }).catch(() => 0);
   const inkOf = (x: Any) => { x.ink = avg(x.thumbs.map((t: Any) => t.ink).filter((v: unknown) => isNum(v) && (v as number) >= 0)); x.inkFail = x.thumbs.some((t: Any) => t.ink === -1); };
@@ -898,47 +1115,116 @@ export async function runReport(key: string, cls: string, sat: string, started =
     (["wrong", "text"] as const).forEach((k) => [...pre[k].draft, ...pre[k].spares].forEach((c: Any) => { const x = pool.find((p) => p.sid === c.sid); if (x && !focus.includes(x)) focus.push(x); }));
   } catch { /* 그대로 */ }
   const needInk = (x: Any) => x.thumbs.some((t: Any) => !isNum(t.ink));
-  const needAi = (x: Any) => !!key && x.thumbs.length > 0 && !x.ai && !x.aiFail;
+  const needAi = (x: Any) => !!key && (x.thumbs.length > 0 || docsPick(x).length > 0) && (!x.ai || !!x.pdfRetry) && !x.aiFail;
   const need = (x: Any) => needInk(x) || needAi(x);
-  let cost = 0, aiN = 0, inkN = 0, aiFail = "", worked = 0, crashed = false;
+  /* 20261223a — 큰 사진 다시 판정: 1차가 모두 끝난 뒤 · 지금 순서(1차 점수)로 반 · 상마다 앞 BIG_N 명 · 사진(image)이 있는 학생만(PDF 는 이미 원본 그대로) */
+  const hasImg = (x: Any) => x.thumbs.some((t: Any) => t.kind === "image" && absUrl(t.src));
+  /* 큰 사진 몇 명(반 · 상마다) — 함수 설정 KING_BIG_N(0 ~ 10 · 0 = 끔) · 없으면 BIG_N(5) */
+  const bigRaw = String(env("KING_BIG_N") ?? "").trim(), bigCap = /^\d{1,2}$/.test(bigRaw) ? Math.min(10, Number(bigRaw)) : BIG_N;
+  const needBig = (x: Any) => bigCap > 0 && !!key && !!x.ai && !x.ai.big && !x.aiFail && hasImg(x) && (Number(x.ai.bigTry) || 0) < BIG_TRIES;
+  const bigTargets = (): Any[] => {
+    const r = rankReport(pool), out: Any[] = [];
+    (["wrong", "text"] as const).forEach((k) => (r.order[k] || []).map((sid: string) => pool.find((p) => p.sid === sid)).filter((x: Any) => x && x.ai).slice(0, bigCap).forEach((x: Any) => { if (!out.includes(x)) out.push(x); }));
+    return out;
+  };
+  let cost = 0, aiN = 0, inkN = 0, aiFail = "", worked = 0, crashed = false, bigN = 0, pdfN = 0;
+  /* 학생 한 명 판정 — big = 큰 사진 다시 판정(1차 결과는 실패해도 그대로) */
+  const judge = async (x: Any, big: boolean) => {
+    const wantAi = big || (needAi(x) && aiFail !== "badkey"), imgs: (string | { type: string; data: string })[] = [], pids: string[] = [], ids = idsOf(x);
+    const prev = x.ai && x.ai.v === JUDGE_V ? x.ai : null;
+    if (wantAi) await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { trying: true, used: ids, n: x.aiTries || 0, ...(big && prev ? { keep: prev, ex: refs.stamp } : {}) }, p_cost: 0 });
+    /* PDF — 문서 그대로(받기 · 한도에 맞춰 자르기) · 실패하면 쪽 그림 · 대표 그림을 사진으로 대신 */
+    const ld = wantAi && docsPick(x).length ? await loadDocs(x) : { docs: [], errs: [] };
+    for (const e of ld.errs) await rpc("king_ai_run_put", { p_row: { sat, class: cls, sid: x.sid, kind: "pdf_get", docs: 1, pages_all: e.all || 0, ok: false, err: e.why, ms: e.ms || 0 } }).catch(() => 0);
+    const useDoc = new Set(ld.docs.map((d: Any) => String(d.id)));
+    let bigMiss = 0, kb = ld.docs.reduce((a: number, d: Any) => a + (Number(d.kb) || 0), 0);
+    for (const t of x.thumbs) {
+      const wantInk = !isNum(t.ink);
+      /* 문서로 보낸 PDF 의 쪽 그림 · 대표 그림은 AI 에 다시 보내지 않음(같은 쪽을 두 번 세지 않게) */
+      const asImg = wantAi && !(t.kind === "page" && useDoc.has(String(t.par))) && !(t.kind === "pdf" && useDoc.has(String(t.id)));
+      if (!wantInk && !asImg) continue;
+      if (wantInk) await rpc("king_ink_set", { p_rows: [{ id: t.id, ink: -2 }] });
+      let bytes: Uint8Array | null = (wantInk || !(big && t.kind === "image")) ? await thumbBytes(String(t.path)) : null;
+      if (wantInk) {
+        const v = bytes ? await inkOfBytes(bytes) : null;
+        t.ink = v ?? -1; inkN++;
+        await rpc("king_ink_set", { p_rows: [{ id: t.id, ink: t.ink }] });
+      }
+      if (asImg) {
+        const bg = big && t.kind === "image" ? await bigImage(t.src) : null;
+        if (bg) { imgs.push({ type: bg.type, data: bg.data }); kb += Math.round(bg.data.length * 0.75 / 1024); }
+        else {
+          if (!bytes) bytes = await thumbBytes(String(t.path));
+          if (bytes) { imgs.push(b64(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)); kb += Math.round(bytes.byteLength / 1024); if (big && t.kind === "image") bigMiss++; }
+        }
+        if (imgs.length > pids.length) pids.push(String(t.id));
+      }
+      bytes = null;
+    }
+    inkOf(x);
+    if (!wantAi) return;
+    let r: Any = null, c = 0, why = "", inTok = 0, outTok = 0;
+    const t0 = Date.now();
+    if (!imgs.length && !ld.docs.length) why = ld.errs.length ? "PDF " + String(ld.errs[0].why) : "미리보기를 받지 못함";
+    else {
+      try { const g = await scoreImgs(key, imgs, refs.list, ld.docs); r = g.r; c = g.cost; inTok = g.inTok; outTok = g.outTok; }
+      catch (e) { why = String((e as Error).message || "ai"); if (!big) { aiFail = why; x.aiRaw = String((e as Any).raw || ""); } c = Number((e as Any).cost) || 0; inTok = Number((e as Any).inTok) || 0; outTok = Number((e as Any).outTok) || 0; }
+    }
+    if (imgs.length || ld.docs.length) {
+      const sent = ld.docs.reduce((a: number, d: Any) => a + (Number(d.sent) || 0), 0), all = ld.docs.reduce((a: number, d: Any) => a + (Number(d.all) || 0), 0);
+      await rpc("king_ai_run_put", { p_row: { sat, class: cls, sid: x.sid, kind: big ? "big" : ld.docs.length ? "pdf" : "thumb", imgs: imgs.length, docs: ld.docs.length, pages: sent, pages_all: all,
+        cut: ld.docs.some((d: Any) => d.cut), kb, in_tok: inTok, out_tok: outTok, cost: Math.round(c * 1e6) / 1e6, ok: !!r, err: r ? "" : why.slice(0, 80), ms: Date.now() - t0 } }).catch(() => 0);
+    }
+    imgs.length = 0;
+    cost += c;
+    if (r) {
+      r.pids = pids.slice();
+      r.dids = ld.docs.map((d: Any) => String(d.id));
+      if (ld.docs.length || ld.errs.length) {
+        r.pdfInfo = { n: ld.docs.length, sent: ld.docs.reduce((a: number, d: Any) => a + (Number(d.sent) || 0), 0), all: ld.docs.reduce((a: number, d: Any) => a + (Number(d.all) || 0), 0), cut: ld.docs.some((d: Any) => d.cut), err: ld.errs.length };
+        pdfN += ld.docs.length;
+      }
+      if (ld.errs.length) { r.pdfErr = ld.errs.map((e: Any) => String(e.why)).slice(0, 3); r.pdfTry = (Number(prev?.pdfTry) || 0) + 1; }
+      if (big) { r.big = true; r.bigMiss = bigMiss; bigN++; }
+      x.ai = r; x.aiWhy = ""; x.pdfRetry = false; aiN++;
+      await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { r, used: ids, ex: refs.stamp }, p_cost: c });
+    } else if (big && prev) {
+      /* 큰 사진 다시 판정 실패 — 1차 결과 그대로 · 시도 수만 */
+      x.ai = { ...prev, bigTry: (Number(prev.bigTry) || 0) + 1, bigWhy: why.slice(0, 60) };
+      await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { r: x.ai, used: ids, ex: refs.stamp }, p_cost: c });
+    } else if (prev && x.pdfRetry) {
+      /* PDF 다시 시도가 실패 — 예전 판정 그대로 · PDF 시도 수만 */
+      x.ai = { ...prev, pdfTry: (Number(prev.pdfTry) || 1) + 1 }; x.pdfRetry = false;
+      await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { r: x.ai, used: ids, ex: refs.stamp }, p_cost: c });
+    } else {
+      const n = (x.aiTries || 0) + 1;
+      x.aiWhy = why === "badkey" ? "AI 키가 맞지 않음" : why; x.aiTries = n; if (n >= AI_TRIES || why === "badkey") x.aiFail = true;
+      await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { fail: true, fv: JUDGE_V, ex: refs.stamp, used: ids, n, why: x.aiWhy, raw: x.aiRaw || "" }, p_cost: c });
+    }
+  };
+  const timeUp = () => worked >= STEP_STUDENTS || Date.now() - started > STEP_MS;
   if (!opt.finish) {
     try {
       for (const x of focus) {
-        if (worked >= STEP_STUDENTS || Date.now() - started > STEP_MS) break;
+        if (timeUp()) break;
         if (!need(x)) continue;
-        worked++;
-        const wantAi = needAi(x) && aiFail !== "badkey", imgs: string[] = [], pids: string[] = [], ids = x.thumbs.map((t: Any) => String(t.id));
-        if (wantAi) await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: { trying: true, used: ids, n: x.aiTries || 0 }, p_cost: 0 });
-        for (const t of x.thumbs) {
-          const wantInk = !isNum(t.ink);
-          if (!wantInk && !wantAi) continue;
-          if (wantInk) await rpc("king_ink_set", { p_rows: [{ id: t.id, ink: -2 }] });
-          let bytes: Uint8Array | null = await thumbBytes(String(t.path));
-          if (wantInk) {
-            const v = bytes ? await inkOfBytes(bytes) : null;
-            t.ink = v ?? -1; inkN++;
-            await rpc("king_ink_set", { p_rows: [{ id: t.id, ink: t.ink }] });
-          }
-          if (wantAi && bytes) { imgs.push(b64(bytes.buffer as ArrayBuffer)); pids.push(String(t.id)); }
-          bytes = null;
-        }
-        inkOf(x);
-        if (wantAi) {
-          let r: Any = null, c = 0;
-          let why = "";
-          if (!imgs.length) why = "미리보기를 받지 못함";
-          else { try { const g = await scoreImgs(key, imgs, refs.list); r = g.r; c = g.cost; if (r) r.pids = pids.slice(); } catch (e) { why = String((e as Error).message || "ai"); aiFail = why; x.aiRaw = String((e as Any).raw || ""); c = Number((e as Any).cost) || 0; } }
-          imgs.length = 0;
-          cost += c;
-          const n = (x.aiTries || 0) + 1;
-          if (r) { x.ai = r; x.aiWhy = ""; aiN++; } else { x.aiWhy = why === "badkey" ? "AI 키가 맞지 않음" : why; x.aiTries = n; if (n >= AI_TRIES || why === "badkey") x.aiFail = true; }
-          await rpc("king_ai_put", { p_class: cls, p_sat: sat, p_student: x.sid, p_result: r ? { r, used: ids, ex: refs.stamp } : { fail: true, fv: 3, ex: refs.stamp, used: ids, n, why: x.aiWhy, raw: x.aiRaw || "" }, p_cost: c });
+        /* PDF 학생은 한 단계에 혼자(받기 · 큰 요청) */
+        worked += needAi(x) && docsPick(x).length ? STEP_STUDENTS : 1;
+        await judge(x, false);
+      }
+      /* 1차가 모두 끝났으면 큰 사진 — 순서가 바뀌면 새로 앞 5명에 든 학생도(정해질 때까지) */
+      if (!focus.some(need) && aiFail !== "badkey") {
+        for (let round = 0; round < 4 && !timeUp(); round++) {
+          const tg = bigTargets().filter(needBig);
+          if (!tg.length) break;
+          for (const x of tg) { if (timeUp()) break; worked++; await judge(x, true); }
         }
       }
     } catch { crashed = true; }
   }
   const finish = !!opt.finish || crashed;
-  const left = finish ? 0 : focus.filter(need).length;
+  const bigLeft = finish || focus.some(need) ? 0 : bigTargets().filter(needBig).length;
+  const left = finish ? 0 : focus.filter(need).length + bigLeft;
   pool.forEach((x) => { x.photoFail = x.inkFail || (finish && focus.includes(x) && need(x)); });
   let hist: Any = {};
   try { hist = (await rpc("king_hist", { p_class: cls, p_sat: sat })) || {}; } catch { hist = {}; }
@@ -953,6 +1239,7 @@ export async function runReport(key: string, cls: string, sat: string, started =
   const chal = chalOf(pool, res);
   await rpc("king_chal_save", { p_class: cls, p_sat: sat, p_chal: chal }).catch(() => 0);
   return { ok: true, report: true, ch: Object.keys(chal).length || undefined, class: cls, lesson: sat, students: stats.length, pool: pool.length, focus: focus.length, worked, ink: inkN, ai: aiN, nokey: !key || undefined,
+           pdf: pdfN || undefined, big: bigN || undefined, bigLeft: bigLeft || undefined,
            left, done: left === 0, finish: finish || undefined, aiFail: aiFail || undefined, cost: c, stale: stale.size || undefined };
 }
 
@@ -964,15 +1251,19 @@ async function stepSelf(cronKey: string, body: Any): Promise<Any> {
     return r.ok && j ? j : { ok: false, reason: "step", status: r.status };
   } catch { return { ok: false, reason: "step" }; }
 }
-async function runReportCron(key: string, cronKey: string, cls: string, sat: string, started: number) {
+async function runReportCron(key: string, cronKey: string, cls: string, sat: string, started: number, budget = BUDGET_MS) {
   let last: Any = null;
+  /* 20261223a — 단계마다 판정 수(AI · PDF · 큰 사진)를 더해 돌려줌(다시 판정 진행 표시) */
+  const sum = { ai: 0, pdf: 0, big: 0 };
+  const tot = (r: Any) => ({ ...r, ai: sum.ai + (Number(r?.ai) || 0), pdf: sum.pdf + (Number(r?.pdf) || 0), big: sum.big + (Number(r?.big) || 0) });
   for (let i = 0; i < 40; i++) {
-    if (Date.now() - started > BUDGET_MS) return { ...(last || {}), ok: true, report: true, class: cls, lesson: sat, done: false, more: true };
+    if (Date.now() - started > budget) return { ...(last || {}), ...sum, ok: true, report: true, class: cls, lesson: sat, done: false, more: true };
     last = await stepSelf(cronKey, { action: "step", class: cls, lesson: sat });
-    if (!last.ok) return await runReport(key, cls, sat, started, { finish: true });
-    if (last.done) return last;
+    if (!last.ok) return tot(await runReport(key, cls, sat, started, { finish: true }));
+    if (last.done) return tot(last);
+    sum.ai += Number(last.ai) || 0; sum.pdf += Number(last.pdf) || 0; sum.big += Number(last.big) || 0;
   }
-  return await runReport(key, cls, sat, started, { finish: true });
+  return tot(await runReport(key, cls, sat, started, { finish: true }));
 }
 
 async function handle(req: Request, cors: Record<string, string>) {
@@ -995,6 +1286,18 @@ async function handle(req: Request, cors: Record<string, string>) {
       try { return json({ ok: true, sort: await runSort(key, started) }, cors); } catch (e) {
         return json({ ok: false, reason: String((e as Error).message) === "badkey" ? "badkey" : "error" }, cors);
       }
+    }
+    /* 20261223a(migration-200) — [PDF 포함 다시 판정] 차례(2분마다 · 한 반 · 가져감 표시 5분 · 60초 안에 시작한 단계까지) */
+    if (body.action === "redo") {
+      const tk: Any = await rpc("king_redo_take", { p_now: new Date().toISOString() }).catch(() => null);
+      if (!tk || !tk.class || !/^\d{4}-\d{2}-\d{2}$/.test(String(tk.lesson))) return json({ ok: true, redo: null }, cors);
+      const rc = String(tk.class), rl = String(tk.lesson);
+      let r: Any = null;
+      try { r = await runReportCron(key, cronKey, rc, rl, started, REDO_BUDGET_MS); } catch (e) { r = { ok: false, reason: String((e as Error).message) === "badkey" ? "badkey" : "error" }; }
+      const done = !!(r && r.ok && r.done);
+      await rpc("king_redo_mark", { p_sat: rl, p_class: rc, p_done: done, p_last: { left: r && typeof r.left === "number" ? r.left : null, ai: Number(r?.ai) || 0, pdf: Number(r?.pdf) || 0, big: Number(r?.big) || 0,
+        fail: r?.aiFail ? String(r.aiFail).slice(0, 60) : r && !r.ok ? String(r.reason || "error") : "" } }).catch(() => 0);
+      return json({ ok: true, redo: { class: rc, lesson: rl, done, left: r?.left ?? null } }, cors);
     }
     /* 20261219a — 보고서 한 단계(예약이 자기 자신을 부름 · 단계마다 따로 계산 한도) */
     if (body.action === "step") {

@@ -40,6 +40,10 @@
   .cp-ph__t { margin: 0 16px 8px; font-size: 14px; font-weight: 700; color: var(--gold); }
   .cp-ph button { display: block; width: 100%; margin: 0 0 10px; padding: 0; border: 0; background: #fff; cursor: zoom-in; }
   .cp-ph img { display: block; width: 100%; height: auto; }
+  /* 20261223a — PDF 로 낸 과제: 그 쪽을 여는 링크(앱 PDF · 읽기만) */
+  .cp-pdf { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 16px 10px; }
+  .cp-pdf a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 22px; background: #fff; color: #222; font-weight: 700; font-size: 14px; text-decoration: none; }
+  .cp-pdf a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   .cp-msg { margin: 28vh 24px 0; text-align: center; font-size: 17px; font-weight: 700; line-height: 1.6; }
   .cp-msg small { display: block; margin-top: 8px; font-size: 13px; font-weight: 500; color: var(--sub); }
   .cp-f { margin: 26px 20px 0; text-align: center; font-size: 12px; color: var(--sub); line-height: 1.6; }
@@ -62,7 +66,7 @@
   @keyframes cp-r { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .cp-wait { animation: none; } }
 </style>
-<script src="../assets/config.js?v=20261222n"></script>
+<script src="../assets/config.js?v=20261223a"></script>
 </head>
 <body>
 <main class="cp" id="cp" aria-live="polite"><div class="cp-wait" role="status" aria-label="불러오는 중"></div></main>
@@ -89,7 +93,8 @@
     .then(function (d) {
       if (!d || !d.ok) { if (d && d.reason === 'expired') expired(); else fail(); return; }
       var card = safe(d.card), photos = (d.photos || []).filter(function (p) { return p && safe(p.big); });
-      if (!card && !photos.length) { expired(); return; }
+      var pdfs = (d.pdfs || []).filter(function (p) { return p && /^https:\/\/(www\.)?marathonstudy\.com\//.test(String(p.url || '')); });
+      if (!card && !photos.length && !pdfs.length) { expired(); return; }
       var title = (d.week ? d.week + ' · ' : '') + (d.award || '이번 주 우수자');
       document.title = '마라톤국어 · ' + title;
       /* 전체 화면 보기에 들어갈 그림 — 카드 먼저, 그다음 과제 사진 */
@@ -102,6 +107,9 @@
           return '<button type="button" data-cv="' + (i + (card ? 1 : 0)) + '" aria-label="선정된 과제 사진 ' + (i + 1) + ' 크게 보기"><img src="' + esc(p.big) + '" alt="선정된 과제 사진 ' + (i + 1) + '" loading="' + (i ? 'lazy' : 'eager') + '"' +
             (p.w && p.h ? ' width="' + (+p.w) + '" height="' + (+p.h) + '"' : '') + '></button>';
         }).join('') + '</section>' : '') +
+        (pdfs.length ? '<section class="cp-ph" aria-label="선정된 과제 PDF"><h2 class="cp-ph__t">' + (photos.length ? '함께 낸 PDF 과제' : '선정된 과제(PDF)') + '</h2><p class="cp-pdf">' + pdfs.map(function (p) {
+          return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">📄 ' + (+p.pg || 1) + '쪽 열기 ↗</a>';
+        }).join('') + '</p></section>' : '') +
         '<footer class="cp-f">' + (STD[d.award] ? '<p>' + esc(STD[d.award]) + '</p>' : '') +
         '<p class="cp-f__s">스토리에 공유해 보세요! @marathonstudy</p>' +
         '<p>마라톤국어 · ' + (until ? esc(until) + '까지 열려요' : '이 링크는 기간이 지나면 열리지 않아요') + '</p></footer>';

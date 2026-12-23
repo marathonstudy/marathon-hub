@@ -93,7 +93,7 @@
     var kr = document.getElementById('krHost');
     if (kr) kr.outerHTML = reportHtml();
     /* 20261222j — PDF 쪽 미리보기 빈 칸 채우기 · 그 주 PDF 상태 */
-    if (kr) { setTimeout(fillPages, 0); if (st.sql) { pdfLoad(reportWeek()); chLoad(reportWeek()); } }
+    if (kr) { setTimeout(fillPages, 0); if (st.sql) { pdfLoad(reportWeek()); chLoad(reportWeek()); redoLoad(reportWeek()); costLoad(reportWeek()); } }
     Array.prototype.forEach.call(document.querySelectorAll('[data-kr-badge]'), function (b) { b.innerHTML = badgeHtml(); });   /* 「오늘」 온라인 탭 배지 (20261219b) */
   }
   /* 승인 남은 보고서 줄 수(초안 · 이번 주 없음 후보) — 「오늘」 온라인 탭 이름 옆 「🏆 n」 · 0 이면 없음 (20261219b) */
@@ -185,13 +185,23 @@
     return (M ? '<span class="kr-mode kr-mode--' + esc(c.mode || 'score') + '">' + M[0] + ' ' + M[1] + '</span>' : '') +
       (c.mode !== 'fail' && (c.flags || []).indexOf('사진 계산 실패') >= 0 ? '<span class="kr-mode kr-mode--fail">⚠ 사진 계산 실패</span>' : '') +
       (I.wild ? '<span class="kr-mode kr-mode--wild">🃏 와일드카드</span>' : '') +
-      (c.pdf ? '<span class="kr-mode kr-mode--pdf" title="이번 주 PDF 로 낸 과제가 있어요 — 쪽마다 그림으로 바꿔 사진과 같은 기준으로 봐요">📄 PDF 제출</span>' : '') +
+      (I.big ? '<span class="kr-mode kr-mode--big" title="1차(미리보기)로 앞 5명에 들어 큰 사진(긴 변 1280px)으로 다시 판정했어요">🔍 큰 사진 판정</span>' : '') +
+      (c.pdf ? '<span class="kr-mode kr-mode--pdf" title="이번 주 PDF 로 낸 과제가 있어요 — 서버가 PDF 를 그대로 AI 에 넣어 사진과 같은 기준으로 봐요">📄 PDF 제출</span>' : '') +
       (I.rank ? '<span class="kr-rank num">' + I.rank + '위 / ' + (I.of || 0) + '명</span>' : '');
   }
   /* ---------- 20261222j(migration-195) — PDF 쪽 미리보기 · PDF 쪽 만들기 ----------
      후보의 pgs(판정한 PDF 쪽 줄 id · 4개까지) → 함수 sub-view {action:"pages"} 로 서명 주소(10분) · 화면을 그릴 때마다 빈 칸만 채움 */
   var PGC = {};      /* id → { url, pg, pages, at } */
   function pgsOf(c) { return c && Array.isArray(c.pgs) ? c.pgs.slice(0, 4) : []; }
+  /* 20261223a(migration-200) — 판정에 쓴 PDF 쪽(쪽 그림이 없어도) → 앱 PDF 그 쪽 링크(marathonstudy.com 만) */
+  function pdfpOf(c) { return c && Array.isArray(c.pdfp) ? c.pdfp.filter(function (p) { return p && /^https:\/\/(www\.)?marathonstudy\.com\//.test(String(p.u || '')) && +p.pg >= 1; }).slice(0, 4) : []; }
+  function pdfpHtml(c) {
+    var L = pdfpOf(c), I = c.int || {}, d = I.pdfd;
+    if (!L.length && !d && !I.pdfWhy) return '';
+    return '<span class="kr-pdfp">' + (L.length ? '판정에 쓴 PDF 쪽 ' + L.map(function (p) { return '<a href="' + esc(p.u + '#page=' + p.pg) + '" target="_blank" rel="noopener" class="num">' + (+p.pg) + '쪽 ↗</a>'; }).join(' ') : '') +
+      (d && +d.n ? ' <span class="muted-note num">(PDF ' + d.n + '개 · ' + (+d.sent || 0) + '쪽' + (d.cut ? ' · 전체 ' + d.all + '쪽 중 앞쪽만' : '') + ')</span>' : '') +
+      (I.pdfWhy ? ' <span class="kg-need">⚠ PDF ' + esc(I.pdfWhy) + ' — 다음 계산 때 다시</span>' : '') + '</span>';
+  }
   function pgSlot(id, cls, label) {
     var x = PGC[String(id)], ok = x && x.url && Date.now() - x.at < 9 * 60000;
     return ok ? '<a class="' + cls + ' kr-pg" href="' + esc(x.url) + '" target="_blank" rel="noopener" data-kr-pgid="' + esc(id) + '" data-kr-pgok="1" aria-label="' + esc(label + ' ' + x.pg + '쪽') + '"><img src="' + esc(x.url) + '" alt="" loading="lazy"></a>'
@@ -246,20 +256,79 @@
   function whyText(why) {
     return Object.keys(why || {}).filter(function (k) { return +why[k] > 0; }).map(function (k) { return (PDF_WHY[k] || k) + ' ' + why[k]; }).join(' · ');
   }
+  /* 20261223a(migration-200) — PDF 는 서버(king-pick)가 앱에서 받아 문서 그대로 AI 판정 · 쪽 그림(브라우저 pdf.js)은 화면용 선택 기능
+     [PDF 포함 다시 판정](원장) → 서버 차례 king_redo(2분마다 한 반 · 창을 닫아도 계속 · 승인된 줄 그대로) · 진행은 king_redo_stat · 비용은 king_cost_week */
+  var redoSt = { key: '', v: null, busy: false, msg: '', err: false, timer: 0 };
+  function redoLoad(w, again) {
+    if (!w || (!again && redoSt.key === w.lesson) || !sb()) return;
+    redoSt.key = w.lesson;
+    Promise.resolve(sb().rpc('king_redo_stat', { p_sat: String(w.lesson).slice(0, 10) })).then(function (r) {
+      var was = redoOn();
+      redoSt.v = r && !r.error && Array.isArray(r.data) ? r.data : null;
+      clearTimeout(redoSt.timer);
+      if (redoOn()) redoSt.timer = setTimeout(function () { var x = reportWeek(); if (x) { redoLoad(x, true); costLoad(x, true); } }, 20000);
+      else if (was) { redoSt.msg = '다시 판정이 끝났어요(승인된 줄은 그대로 · 맞지 않으면 ⚠)'; redoSt.err = false; load(); return; }
+      paint();
+    }, function () {});
+  }
+  function redoOn() { return (redoSt.v || []).some(function (x) { return !x.done && !x.stop; }); }
+  var costSt = { key: '', v: null };
+  function costLoad(w, again) {
+    if (!w || (!again && costSt.key === w.lesson) || !sb()) return;
+    costSt.key = w.lesson;
+    Promise.resolve(sb().rpc('king_cost_week', { p_sat: String(w.lesson).slice(0, 10) })).then(function (r) { costSt.v = r && !r.error && r.data ? r.data : null; paint(); }, function () {});
+  }
+  function usd(v) { return v == null ? '–' : '$' + (+v < 0.01 ? (+v).toFixed(4) : (+v).toFixed(3)); }
+  function redoLine() {
+    var L = redoSt.v || [];
+    if (!L.length) return '';
+    var done = L.filter(function (x) { return x.done; }).length, stop = L.filter(function (x) { return x.stop; }).length;
+    var left = L.reduce(function (s, x) { return s + (!x.done && typeof x.left === 'number' ? x.left : 0); }, 0);
+    var busy = L.filter(function (x) { return x.busy; }).map(function (x) { return x.class; });
+    var fail = L.map(function (x) { return x.fail; }).filter(Boolean)[0];
+    return '🔁 PDF 포함 다시 판정 <b>' + done + '/' + L.length + '반</b> 끝' + (done < L.length ? (busy.length ? ' · 지금 ' + esc(busy.join(', ')) : ' · 차례 기다림(2분마다)') + (left ? ' · 남은 학생 ' + left + '명' : '') : '') +
+      (stop ? ' · <span class="kr-pdf__fail">멈춤 ' + stop + '반(3일 · 200단계 넘음 — 다시 누르면 처음부터)</span>' : '') + (fail ? ' · <span class="kr-pdf__fail">마지막 실패: ' + esc(String(fail)) + '</span>' : '');
+  }
+  function costLine() {
+    var c = costSt.v;
+    if (!c) return '';
+    var n = c.runs && c.runs.n ? c.runs.n : {};
+    return '💰 AI 비용(추정) — PDF 1개 평균 ' + usd(c.avg_doc) + ' · 큰 사진 다시 판정 1명 평균 ' + usd(c.avg_big) + ' · 미리보기 판정 1명 ' + usd(c.avg_thumb) +
+      ' · 이번 주 쓴 돈 ' + usd(c.spent) + ' · 예상 ' + usd(c.est) + ' <span class="muted-note">(PDF ' + (+c.week_pdfs || 0) + '개 · 반 ' + (+c.classes || 0) + '개 · 판정 ' + ((+n.thumb || 0) + (+n.pdf || 0)) + '번 · 큰 사진 ' + (+n.big || 0) + '번' +
+      (+n.pdf_get ? ' · PDF 받기 실패 ' + n.pdf_get : '') + (+n.cut ? ' · 앞쪽만 보냄 ' + n.cut : '') + ')</span>';
+  }
   function pdfHtml(w) {
-    var v = pdfSt.v;
-    if (!v) return '';
-    var total = +v.total || 0, done = +v.done || 0, left = +v.left || 0, fail = +v.fail || 0;
-    if (!total) return '';
-    var run = pdfSt.run, wt = whyText(v.why);
-    var line = '📄 이번 주 PDF 쪽 그림 <b>' + done + '/' + total + '</b>(' + (+v.pages || 0) + '쪽)' +
-      (left ? ' · 남음 ' + left + '개' : ' · 다 만듦') + (+v.running ? ' · 하는 중 ' + v.running : '') +
-      (fail ? ' · <span class="kr-pdf__fail">실패 ' + fail + '개' + (wt ? '(' + esc(wt) + ')' : '') + '</span>' : '') +
-      (+v.sec ? ' · PDF 1개 평균 ' + v.sec + '초' : '');
-    if (run) line += '<br>이번 실행: ' + run.done + '개 끝 · 쪽 ' + run.pages + '장' + (run.fail ? ' · 실패 ' + run.fail + '(' + esc(whyText(run.why)) + ')' : '');
-    return '<div class="kr-mk kr-pdf"><span class="muted-note num" role="status">' + line + '</span>' +
-      (st.owner ? ' <button type="button" class="btn btn--sm" data-kr-pdf' + (pdfSt.busy || rj.busy ? ' disabled' : '') + '>' + (pdfSt.busy ? '쪽 만드는 중…' : left ? 'PDF 쪽 만들고 다시 판정' : '다시 판정') + '</button>' : '') +
+    var v = pdfSt.v, total = v ? +v.total || 0 : 0, done = v ? +v.done || 0 : 0, left = v ? +v.left || 0 : 0, fail = v ? +v.fail || 0 : 0;
+    var rl = redoLine(), cl = costLine();
+    if (!total && !rl && !cl) return '';
+    var run = pdfSt.run, wt = v ? whyText(v.why) : '';
+    var line = total ? '📄 이번 주 PDF <b>' + total + '개</b> — 서버가 PDF 를 그대로 AI 에 넣어 판정해요(쪽 그림 없어도 됨) · 쪽 그림(화면용 · 선택) ' + done + '/' + total +
+      (+v.running ? ' · 그리는 중 ' + v.running : '') + (fail ? ' · <span class="kr-pdf__fail">그림 실패 ' + fail + '개' + (wt ? '(' + esc(wt) + ')' : '') + '</span>' : '') : '';
+    if (run) line += '<br>쪽 그림 이번 실행: ' + run.done + '개 끝 · 쪽 ' + run.pages + '장' + (run.fail ? ' · 실패 ' + run.fail + '(' + esc(whyText(run.why)) + ')' : '');
+    var on = redoOn();
+    return '<div class="kr-mk kr-pdf">' + (line ? '<p class="muted-note num" role="status">' + line + '</p>' : '') + (rl ? '<p class="muted-note num" role="status">' + rl + '</p>' : '') +
+      (cl ? '<p class="muted-note num">' + cl + '</p>' : '') +
+      (st.owner ? '<button type="button" class="btn btn--sm" data-kr-redo' + (redoSt.busy || on ? ' disabled' : '') + '>' + (on ? '다시 판정 중(서버)…' : 'PDF 포함 다시 판정') + '</button>' +
+        (left ? ' <button type="button" class="btn btn--sm btn--ghost" data-kr-pdf' + (pdfSt.busy ? ' disabled' : '') + '>' + (pdfSt.busy ? '쪽 그림 그리는 중…' : 'PDF 쪽 그림 만들기(선택)') + '</button>' : '') : '') +
+      (redoSt.msg ? '<p class="' + (redoSt.err ? 'cs-err' : 'fa-fs__res') + '" role="status">' + esc(redoSt.msg) + '</p>' : '') +
       (pdfSt.msg ? '<p class="' + (pdfSt.err ? 'cs-err' : 'fa-fs__res') + '" role="status">' + esc(pdfSt.msg) + '</p>' : '') + '</div>';
+  }
+  /* 원장 — [PDF 포함 다시 판정]: 그 주 보고서 대상 반을 서버 차례에 넣기만(판정은 서버 · 창을 닫아도 계속) */
+  function redoReq() {
+    var w = st.sql ? reportWeek() : null;
+    if (!w || !st.owner || redoSt.busy || !sb()) return;
+    redoSt.busy = true; redoSt.err = false; redoSt.msg = ''; paint();
+    Promise.resolve(sb().rpc('king_redo_req', { p_sat: String(w.lesson).slice(0, 10) })).then(function (r) {
+      redoSt.busy = false;
+      var d = r && r.data;
+      if (r.error || !d || !d.ok) {
+        redoSt.err = true;
+        redoSt.msg = d && d.reason === 'owner' ? '원장 계정만 다시 판정할 수 있어요' : d && d.reason === 'input' ? '4주 넘은 주는 다시 판정하지 않아요' : '차례에 넣지 못했어요(migration-200 확인)';
+        paint(); return;
+      }
+      redoSt.msg = '반 ' + d.n + '개를 서버 차례에 넣었어요 — PDF 는 그대로 · 앞 5명은 큰 사진으로 다시 봐요. 이 창을 닫아도 계속돼요(반마다 몇 분 · 승인된 줄은 그대로)';
+      redoLoad(w, true);
+    }, function () { redoSt.busy = false; redoSt.err = true; redoSt.msg = '차례에 넣지 못했어요(연결)'; paint(); });
   }
   /* ---------- 🙋 우수자 도전 (20261222n · migration-199) ----------
      학생이 러닝노트에서 고른 상 · 날짜 · 한 줄 · 반마다 도전자 수 · 목록 · 「🙋 새 도전 n명」(토 0시 초안 뒤 · 월 0시에 그 반만 다시 계산 · 승인된 줄 그대로)
@@ -341,8 +410,8 @@
       else done(false);
     } catch (e) { done(false); }
   }
-  /* 원장 — 그 주 쪽 그림 없는 PDF 를 끝까지(하루 한 번 · 개수 · 시도 수 제한 없음 · 동시에 3개 · 자동으로 하던 일은 멈추고 넘겨받음)
-     → 끝나면 [이번 주 다시 판정](승인된 줄 그대로) · 창이 닫혀 끊겨도 다음에 누르면 이어서(쪽 그림 있는 PDF 는 건너뜀) */
+  /* 원장 — [PDF 쪽 그림 만들기(선택)] 그 주 쪽 그림 없는 PDF 를 끝까지(동시에 3개 · 창이 닫혀 끊겨도 다음에 누르면 이어서)
+     20261223a — 화면용(카드 · 쪽 미리보기)만 · 끝나도 다시 판정하지 않음(판정은 서버가 PDF 그대로) */
   function pdfRun() {
     var w = st.sql ? reportWeek() : null;
     if (!w || !st.owner || pdfSt.busy || !window.SubView || !SubView.batchPdfPages) return;
@@ -355,9 +424,8 @@
       pdfSt.busy = false;
       o = o || pdfSt.run || { done: 0, ok: 0, fail: 0, pages: 0, why: {} };
       pdfSt.run = o;
-      pdfSt.msg = 'PDF ' + o.ok + '개 → ' + o.pages + '쪽' + (o.fail ? ' · 실패 ' + o.fail + '개(' + whyText(o.why) + ' — 다시 누르면 다시 해 봄)' : '') + ' — 이어서 이번 주 다시 판정(승인된 줄은 그대로)';
+      pdfSt.msg = '쪽 그림 PDF ' + o.ok + '개 → ' + o.pages + '쪽' + (o.fail ? ' · 실패 ' + o.fail + '개(' + whyText(o.why) + ' — 다시 누르면 다시 해 봄)' : '') + ' — 화면용(판정은 서버가 PDF 그대로)';
       paint(); pdfLoad(w, true);
-      rejudge(function () { pdfSt.msg = ''; pdfSt.run = null; pdfLoad(reportWeek(), true); });
     });
   }
   function candHtml(c, r, role) {
@@ -365,11 +433,13 @@
     var main = role === '초안' || role === '';
     return '<div class="kr-c">' +
       (c.img ? '<a class="kg-img kr-img" href="' + esc(c.img) + '" target="_blank" rel="noopener" aria-label="' + esc((c.name || '') + ' 사진 크게 보기') + '"><img src="' + esc(c.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>'
-        : pgsOf(c).length ? pgSlot(pgsOf(c)[0], 'kg-img kr-img', (c.name || '') + ' PDF 쪽 크게 보기') : '<span class="kg-img kg-img--none kr-img" aria-hidden="true">—</span>') +
+        : pgsOf(c).length ? pgSlot(pgsOf(c)[0], 'kg-img kr-img', (c.name || '') + ' PDF 쪽 크게 보기')
+        : pdfpOf(c).length ? '<a class="kg-img kr-img kr-pg kr-pg--pdf" href="' + esc(pdfpOf(c)[0].u + '#page=' + pdfpOf(c)[0].pg) + '" target="_blank" rel="noopener" aria-label="' + esc((c.name || '') + ' PDF ' + pdfpOf(c)[0].pg + '쪽 열기') + '">📄<small class="num">' + pdfpOf(c)[0].pg + '쪽</small></a>'
+        : '<span class="kg-img kg-img--none kr-img" aria-hidden="true">—</span>') +
       '<span class="kr-c__m">' + confWarn(c, r) + '<span class="kr-c__n">' + (role ? '<span class="kr-role">' + role + '</span> ' : '') + '<b>' + esc(c.name || '(학생)') + '</b> <span class="kg-score num">' + (+c.score || 0) + '점</span></span>' +
         '<span class="kr-chips">' + chipsHtml(c) + '</span>' +
         chTag(c, r) + (c.why ? '<span class="kg-why">' + esc(c.why) + '</span>' : '') + (flags ? '<span class="kr-flags">' + flags + '</span>' : '') +
-        pgsHtml(c) +
+        pgsHtml(c) + pdfpHtml(c) +
         (main && c.sid ? extHtml(r, c.sid) : (c.ext ? '<span class="kr-ext kr-ext--sp"><span class="kr-ext__t">외부용</span> ' + esc(c.ext) + '</span>' : '')) +
         intHtml(c, r) + '</span>' +
     '</div>';
@@ -1099,6 +1169,7 @@
     if ((b = t.closest('[data-kr-copy]'))) { copyPost(b.getAttribute('data-kr-copy')); return; }
     if (t.closest('[data-kr-make]')) { makeNow(); return; }
     if (t.closest('[data-kr-pdf]')) { pdfRun(); return; }
+    if (t.closest('[data-kr-redo]')) { redoReq(); return; }
     if (t.closest('[data-kr-chsw]')) { chSwitch(); return; }
     if (t.closest('[data-kr-chtest]')) { chTest(); return; }
     if (t.closest('[data-kr-chcopy]')) { chCopy(); return; }

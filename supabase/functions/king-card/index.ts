@@ -68,6 +68,11 @@ export async function openCard(code: unknown): Promise<Any> {
       const big = scans[String(p?.scan || "")] || absUrl(p?.src) || thumbs[String(p?.path || "")] || "";
       return big ? { big, small: thumbs[String(p?.path || "")] || big, w: Number(p?.w) || null, h: Number(p?.h) || null } : null;
     }).filter(Boolean),
+    /* 20261223a(migration-200) — PDF 로 낸 과제(쪽 그림이 없는 쪽) — 앱의 PDF 그 쪽으로 여는 링크만(PDF 는 읽기만) */
+    pdfs: (Array.isArray(d.pdfs) ? d.pdfs : []).slice(0, 4).map((p: Any) => {
+      const u = absUrl(p?.src), pg = Math.max(1, Math.min(9999, Math.round(Number(p?.pg) || 1)));
+      return u ? { url: u + "#page=" + pg, pg } : null;
+    }).filter(Boolean),
   };
 }
 
