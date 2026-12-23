@@ -5644,3 +5644,6 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .kr-pdfp a { display: inline-block; min-height: 32px; line-height: 32px; padding: 0 6px; color: #1E6B34; font-weight: 700; }
 .kr-pg--pdf { display: grid; place-items: center; align-content: center; gap: 2px; background: #E6F4EA; color: #1E6B34; font-size: 22px; text-decoration: none; }
 .kr-pg--pdf small { font-size: 11px; font-weight: 700; }
+/* 20261223b(migration-201) — 승인 학생 사진 없음 · 발송 보류 */
+.kr-nophoto { display: block; margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #FDECEC; }
+.kr-nophoto .muted-note { display: block; margin-top: 2px; }

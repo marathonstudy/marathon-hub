@@ -22,6 +22,8 @@
 //    3) 20261219m — 예약 deep-sort(10분마다 · migration-182) { action: "sort" } + x-cron-key — 정밀 분석 사진 종류(지문 장악 · 오답정리 · 둘 다 · 기타)
 //       미리보기 한 장씩 · 사진마다 한 번만 · 하루 상한(SQL 설정 · 기본 1500장) · 한 장 약 0.0002달러(입력 약 1,500토큰 · 출력 약 30토큰)
 //    4) 20261223a(migration-200) — 예약 king-redo(2분마다) { action: "redo" } + x-cron-key — 코치룸 [PDF 포함 다시 판정] 차례(서버에서 · 창을 닫아도 계속)
+//       20261223b(migration-201) — 차례 mode 'ev' = 근거 채우기(AI 없이 · 판정 기억 그대로 · 승인된 학생 중 기억이 아예 없는 학생만 AI)
+//    단계마다 판정한 학생 전부의 근거 → king_evidence_save(고치기만 · 지우지 않음 · 승인 고정본 pick_ev 은 트리거가)
 //
 //  20261223a(migration-200) — PDF 는 앱에서 서버로 받아 Claude 에 PDF 문서 그대로(쪽 그림 · 브라우저 변환 없이)
 //    한도(100쪽 · 20MB)를 넘으면 pdf-lib 로 앞쪽만 잘라 보냄(그림 그리기 없음) · 받기 실패 · 한도 초과는 이유를 남기고 3번까지 다시
@@ -1001,6 +1003,9 @@ export function rankReport(stats: Any[], ctx: Any = {}): Any {
     const d = kind === "wrong" ? w : t;
     res[kind] = { draft: d ? [cand(d, kind)] : [], spares: out[kind].filter((y: Any) => !taken.includes(y.x.sid)).slice(0, 2).map((y: Any) => cand(y, kind)) };
   });
+  /* 20261223b(migration-201) — 그 주에 판정한 학생 전부의 근거(상 종류마다 · 사진 · PDF 쪽 · fid · 점수 · 이유 · conf) → king_evidence
+     j = AI 로 본 근거(안 본 근거가 AI 로 본 근거를 덮지 않게) */
+  res.all = (["wrong", "text"] as const).flatMap((kind) => out[kind].map((y: Any) => ({ kind, j: !!y.x.ai, cand: cand(y, kind) })));
   res.order = { wrong: out.wrong.map((y: Any) => y.x.sid), text: out.text.map((y: Any) => y.x.sid) };
   res.base = base; res.wild = wild;
   res.score = { wrong: Object.fromEntries(out.wrong.map((y: Any) => [y.x.sid, y.sc])), text: Object.fromEntries(out.text.map((y: Any) => [y.x.sid, y.sc])) };
@@ -1080,7 +1085,14 @@ export async function runReport(key: string, cls: string, sat: string, started =
     const ids = idsOf(x), c = cache[x.sid];
     const same = (z: Any) => sameIds(z.used, ids) && String(z.ex || "") === refs.stamp && !z.stale;
     /* 20261219f — 실패는 이유 · 횟수를 남기고 AI_TRIES 번까지 다시 봄(한 번 실패로 그 주 내내 「사진 없음」이 되지 않게) */
-    if (c && c.trying) {
+    /* 20261223b(migration-201) — 근거 채우기(AI 없이 · opt.ev): 판정 기억을 그대로(「다시 볼 것」 표시 · 예시 바뀜 · 사진 목록 바뀜이어도) · 기억에 아무것도 안 씀 */
+    const evR = opt.ev && c ? (c.r && (c.r.v === 3 || c.r.v === JUDGE_V) ? c.r : c.trying && c.keep && (c.keep.v === 3 || c.keep.v === JUDGE_V) ? c.keep : null) : null;
+    if (evR) x.ai = evR;
+    else if (opt.ev && c && (c.trying || c.fail)) {
+      /* 기억 없음 — 아래에서 승인된 학생만 AI · 실패는 AI_TRIES 번까지(계속 실패해도 2분마다 돈이 새지 않게) */
+      x.aiTries = (Number(c.n) || 0) + (c.trying ? 1 : 0); if (x.aiTries >= AI_TRIES) x.aiFail = true;
+    }
+    else if (c && c.trying) {
       if (c.keep && c.keep.v === JUDGE_V && same(c)) {
         /* 20261223a — 큰 사진 다시 판정 중에 멈춤 → 1차 결과는 살리고 큰 사진 시도 수만 올림 */
         x.ai = { ...c.keep, bigTry: (Number(c.keep.bigTry) || 0) + 1 };
@@ -1108,7 +1120,7 @@ export async function runReport(key: string, cls: string, sat: string, started =
   /* 20261222f — 이미 승인된 학생도 새 기준으로 봄(상태는 그대로 · 맞지 않으면 코치룸 경고만) */
   try {
     const pk: Any = await rpc("king_week_picked", { p_class: cls, p_sat: sat });
-    (Array.isArray(pk) ? pk : []).map(String).reverse().forEach((sid: string) => { const x = pool.find((p) => p.sid === sid); if (x && !focus.includes(x)) focus.unshift(x); });
+    (Array.isArray(pk) ? pk : []).map(String).reverse().forEach((sid: string) => { const x = pool.find((p) => p.sid === sid); if (x) { x.pickedNow = true; if (!focus.includes(x)) focus.unshift(x); } });
   } catch { /* 191 전 */ }
   try {
     const pre = rankReport(pool);
@@ -1203,7 +1215,18 @@ export async function runReport(key: string, cls: string, sat: string, started =
     }
   };
   const timeUp = () => worked >= STEP_STUDENTS || Date.now() - started > STEP_MS;
-  if (!opt.finish) {
+  /* 20261223b — 근거 채우기(opt.ev)는 승인된 학생 중 판정 기억이 아예 없는 학생만 AI(새 비용은 꼭 필요한 학생만) · 큰 사진 없음 */
+  const evNeed = (x: Any) => !!x.pickedNow && !x.ai && needAi(x);
+  if (opt.ev && !opt.finish) {
+    try {
+      for (const x of focus) {
+        if (timeUp()) break;
+        if (!evNeed(x)) continue;
+        worked += docsPick(x).length ? STEP_STUDENTS : 1;
+        await judge(x, false);
+      }
+    } catch { crashed = true; }
+  } else if (!opt.finish) {
     try {
       for (const x of focus) {
         if (timeUp()) break;
@@ -1223,13 +1246,20 @@ export async function runReport(key: string, cls: string, sat: string, started =
     } catch { crashed = true; }
   }
   const finish = !!opt.finish || crashed;
-  const bigLeft = finish || focus.some(need) ? 0 : bigTargets().filter(needBig).length;
-  const left = finish ? 0 : focus.filter(need).length + bigLeft;
-  pool.forEach((x) => { x.photoFail = x.inkFail || (finish && focus.includes(x) && need(x)); });
+  const bigLeft = opt.ev || finish || focus.some(need) ? 0 : bigTargets().filter(needBig).length;
+  const left = finish ? 0 : opt.ev ? focus.filter(evNeed).length : focus.filter(need).length + bigLeft;
+  pool.forEach((x) => { x.photoFail = x.inkFail || (!opt.ev && finish && focus.includes(x) && need(x)); });
   let hist: Any = {};
   try { hist = (await rpc("king_hist", { p_class: cls, p_sat: sat })) || {}; } catch { hist = {}; }
   const res = rankReport(pool, { sat, hist });
   const c = Math.round(cost * 100000) / 100000;
+  /* 20261223b(migration-201) — 판정한 학생 전부의 근거(고치기만 · 지우지 않음) · 사진이 없던 승인 고정본은 여기서 채워짐 */
+  const evN = await rpc("king_evidence_save", { p_class: cls, p_sat: sat, p_rows: res.all }).catch(() => null);
+  if (opt.ev) {
+    /* 근거 채우기 — 초안 · 예비 · 확인 여부 · 도전 결과는 그대로(근거와 비용 기록만) */
+    return { ok: true, report: true, ev: typeof evN === "number" ? evN : null, class: cls, lesson: sat, students: stats.length, pool: pool.length, worked, ai: aiN, pdf: pdfN || undefined,
+             left, done: left === 0, finish: finish || undefined, aiFail: aiFail || undefined, cost: c };
+  }
   await rpc("king_report_save", { p_class: cls, p_sat: sat, p_kind: "wrong", p_draft: res.wrong.draft, p_spares: res.wrong.spares, p_students: stats.length, p_cost: c });
   await rpc("king_report_save", { p_class: cls, p_sat: sat, p_kind: "text", p_draft: res.text.draft, p_spares: res.text.spares, p_students: stats.length, p_cost: 0 });
   await rpc("king_report_left", { p_class: cls, p_sat: sat, p_left: left }).catch(() => 0);
@@ -1251,19 +1281,19 @@ async function stepSelf(cronKey: string, body: Any): Promise<Any> {
     return r.ok && j ? j : { ok: false, reason: "step", status: r.status };
   } catch { return { ok: false, reason: "step" }; }
 }
-async function runReportCron(key: string, cronKey: string, cls: string, sat: string, started: number, budget = BUDGET_MS) {
+async function runReportCron(key: string, cronKey: string, cls: string, sat: string, started: number, budget = BUDGET_MS, ev = false) {
   let last: Any = null;
   /* 20261223a — 단계마다 판정 수(AI · PDF · 큰 사진)를 더해 돌려줌(다시 판정 진행 표시) */
   const sum = { ai: 0, pdf: 0, big: 0 };
   const tot = (r: Any) => ({ ...r, ai: sum.ai + (Number(r?.ai) || 0), pdf: sum.pdf + (Number(r?.pdf) || 0), big: sum.big + (Number(r?.big) || 0) });
   for (let i = 0; i < 40; i++) {
     if (Date.now() - started > budget) return { ...(last || {}), ...sum, ok: true, report: true, class: cls, lesson: sat, done: false, more: true };
-    last = await stepSelf(cronKey, { action: "step", class: cls, lesson: sat });
-    if (!last.ok) return tot(await runReport(key, cls, sat, started, { finish: true }));
+    last = await stepSelf(cronKey, { action: "step", class: cls, lesson: sat, ...(ev ? { ev: true } : {}) });
+    if (!last.ok) return tot(await runReport(key, cls, sat, started, { finish: true, ev }));
     if (last.done) return tot(last);
     sum.ai += Number(last.ai) || 0; sum.pdf += Number(last.pdf) || 0; sum.big += Number(last.big) || 0;
   }
-  return tot(await runReport(key, cls, sat, started, { finish: true }));
+  return tot(await runReport(key, cls, sat, started, { finish: true, ev }));
 }
 
 async function handle(req: Request, cors: Record<string, string>) {
@@ -1291,19 +1321,19 @@ async function handle(req: Request, cors: Record<string, string>) {
     if (body.action === "redo") {
       const tk: Any = await rpc("king_redo_take", { p_now: new Date().toISOString() }).catch(() => null);
       if (!tk || !tk.class || !/^\d{4}-\d{2}-\d{2}$/.test(String(tk.lesson))) return json({ ok: true, redo: null }, cors);
-      const rc = String(tk.class), rl = String(tk.lesson);
+      const rc = String(tk.class), rl = String(tk.lesson), ev = tk.mode === "ev";
       let r: Any = null;
-      try { r = await runReportCron(key, cronKey, rc, rl, started, REDO_BUDGET_MS); } catch (e) { r = { ok: false, reason: String((e as Error).message) === "badkey" ? "badkey" : "error" }; }
+      try { r = await runReportCron(key, cronKey, rc, rl, started, REDO_BUDGET_MS, ev); } catch (e) { r = { ok: false, reason: String((e as Error).message) === "badkey" ? "badkey" : "error" }; }
       const done = !!(r && r.ok && r.done);
-      await rpc("king_redo_mark", { p_sat: rl, p_class: rc, p_done: done, p_last: { left: r && typeof r.left === "number" ? r.left : null, ai: Number(r?.ai) || 0, pdf: Number(r?.pdf) || 0, big: Number(r?.big) || 0,
+      await rpc("king_redo_mark", { p_sat: rl, p_class: rc, p_done: done, p_last: { left: r && typeof r.left === "number" ? r.left : null, ai: Number(r?.ai) || 0, pdf: Number(r?.pdf) || 0, big: Number(r?.big) || 0, ...(ev ? { ev: typeof r?.ev === "number" ? r.ev : null } : {}),
         fail: r?.aiFail ? String(r.aiFail).slice(0, 60) : r && !r.ok ? String(r.reason || "error") : "" } }).catch(() => 0);
-      return json({ ok: true, redo: { class: rc, lesson: rl, done, left: r?.left ?? null } }, cors);
+      return json({ ok: true, redo: { class: rc, lesson: rl, mode: ev ? "ev" : "judge", done, left: r?.left ?? null } }, cors);
     }
     /* 20261219a — 보고서 한 단계(예약이 자기 자신을 부름 · 단계마다 따로 계산 한도) */
     if (body.action === "step") {
       const sc = String(body.class ?? "").trim().slice(0, 60), sl = String(body.lesson ?? "");
       if (!sc || !/^\d{4}-\d{2}-\d{2}$/.test(sl) || new Date(sl + "T00:00:00Z").getUTCDay() !== 6) return json({ ok: false, reason: "input" }, cors, 400);
-      return json(await runReport(key, sc, sl, started, { finish: body.finish === true }), cors);
+      return json(await runReport(key, sc, sl, started, { finish: body.finish === true, ev: body.ev === true }), cors);
     }
     const now = typeof body.now === "string" && /^\d{4}-\d{2}-\d{2}T/.test(body.now) ? body.now : new Date().toISOString();
     const auto = await rpc("king_auto", { p_now: now }).catch(() => 0);

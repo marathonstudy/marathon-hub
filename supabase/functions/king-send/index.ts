@@ -20,6 +20,8 @@
 //      우수자 보고서 대상 반 학생 전원(학생 번호)에게 짧은 문자 1통 「마감 일요일 밤 12시까지」 + 각자 러닝노트 개인 링크(/me/#학생코드/challenge)
 //      학생마다 그 주 한 번(king_ch_claim) · 보낸 · 실패 · 번호 없음 기록(뒤 4자리만) · 시간이 모자라면 다음 예약(10분 뒤)이 이어서
 //      코치룸 [테스트 발송](원장 로그인 · action challenge_test) — 관리자 번호(없으면 원장 시험 번호)로 같은 문구 1통 · 링크는 예시
+//    20261223b(migration-201) — 승인 학생 사진이 없는 줄(king_send_plan photo false)은 시험 · 실제 · 기프티콘 모두 보류 · 관리자 목록에 「사진 없음 — 발송 보류」
+//      카드는 사진 있는 새 판(card_v 3)만 계획에 들어옴 → 사진 없는 카드는 첨부되지 않음
 //  비밀값(Supabase Secrets · 이름만 · 값은 원장님이 넣음)
 //    SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER — 문자(이미 있음)
 //    GIFTISHOW_AUTH_CODE · GIFTISHOW_AUTH_TOKEN · GIFTISHOW_USER_ID — 기프티콘(없으면 기프티콘 단계는 건너뛰고 「기프티콘 미설정」)
@@ -118,6 +120,8 @@ export function phoneFmt(p: unknown) {
   return d.length === 11 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : d;
 }
 const mdOf = (d: string) => `${+String(d).slice(5, 7)}/${+String(d).slice(8, 10)}`;
+/* 20261223b(migration-201) — 승인 학생 사진(그 종류 사진 · 쪽 그림)이 없는 줄 = 발송 보류(시험 · 실제 · 기프티콘 · 사진 없는 카드는 절대 안 나감) · 201 전 계획(photo 없음)은 예전처럼 */
+export const noPhoto = (r: Any) => !!r && r.photo === false;
 export function adminKeys(phones: unknown): { phone: string; key: string }[] {
   const seen: Record<string, number> = {}, out: { phone: string; key: string }[] = [];
   (Array.isArray(phones) ? phones : []).map(digits).filter((p, i, a) => phoneOk(p) && a.indexOf(p) === i).slice(0, 5).forEach((p) => {
@@ -132,6 +136,7 @@ export function adminText(sat: string, rows: Any[], gift: "off" | "on", g: Recor
   const from = String(rows[0]?.from || addDays(sat, -5)).slice(0, 10), to = String(rows[0]?.to || addDays(sat, -1)).slice(0, 10);
   const held: string[] = [], lines: string[] = [];
   rows.forEach((r) => { if (r.hold) { if (!held.includes(r.class)) held.push(r.class); return; }
+    if (noPhoto(r)) { lines.push(`[${r.class}] · ${AWARD[r.kind]} · ${r.name} · 사진 없음 — 발송 보류(코치룸에서 사진 확인)`); return; }
     const sp = digits(r.student_phone), pp = [r.parent_phone, r.parent_phone2].map(digits).find(phoneOk) || "";
     const who = phoneOk(sp) ? phoneFmt(sp) : "학생 번호 없음 · " + (pp ? "학부모 " + phoneFmt(pp) : "학부모 번호 없음");
     const x = gift === "on" ? (g[String(r.id)] || {}) : {}, er = String(x.error || "").replace(/\s+/g, " ").slice(0, 30);
@@ -268,8 +273,9 @@ export async function runSend(nowIso: string) {
     if (phase === "test") {
       if (!cfg.sms_auto) continue;
       const tos = testTargets(admins, owner);
-      const todo = list.filter((r) => !r.sent?.test);
-      if (!todo.length) { res.test = "already"; continue; }
+      const todo = list.filter((r) => !r.sent?.test && !noPhoto(r));
+      if (list.some(noPhoto)) res.nophoto = list.filter(noPhoto).length;
+      if (!todo.length) { res.test = list.every(noPhoto) ? "nophoto" : "already"; continue; }
       res.test = []; res.testTo = tos.length;
       for (const r of todo) {
         if (!(await claim(r.id, "test"))) { res.test.push("already"); continue; }
@@ -292,6 +298,7 @@ export async function runSend(nowIso: string) {
     const testOk = list.some((r) => r.sent?.test === "ok");
     res.sms = 0; res.gift = 0;
     for (const r of list) {
+      if (noPhoto(r)) { res.nophoto = (res.nophoto || 0) + 1; continue; }      /* 사진 없음 — 이 줄은 문자 · 기프티콘 모두 보류 */
       if (cfg.sms_auto && haveSms && testOk) {
         await media(r);
         const sp = digits(r.student_phone), p1 = digits(r.parent_phone), p2 = digits(r.parent_phone2);

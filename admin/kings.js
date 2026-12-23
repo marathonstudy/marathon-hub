@@ -118,9 +118,20 @@
     list.sort(function (a, b) { return a.cls.localeCompare(b.cls, 'ko'); });
     return { lesson: L, from: rows[0].from, to: rows[0].to, classes: list, rows: rows };
   }
+  /* 20261223b(migration-201) — 근거 찾기: 승인 고정본(pick_ev) → 그 주 전체 근거(ev · 판정한 학생 전부) → 후보 · 예비 · 사진 있는 것 먼저
+     예전에는 후보 1명 · 예비 2명에만 사진 · 점수가 있어서 그 밖의 학생을 승인하면 사진 「—」 · 0점이 됐음 */
+  function photoOk(c) { return !!(c && ((Array.isArray(c.fids) && c.fids.length) || (Array.isArray(c.pgs) && c.pgs.length) || (c.fid && c.img))); }
   function candOf(r, sid) {
-    return (r.cands || []).concat(r.spares || []).find(function (c) { return c.sid === sid; }) || null;
+    if (!r || !sid) return null;
+    var L = [];
+    if (r.pick_ev && r.pick_ev.sid === sid && r.status === 'picked' && r.picked === sid) L.push(r.pick_ev);
+    var e = (r.ev || []).find(function (c) { return c.sid === sid; }); if (e) L.push(e);
+    var c = (r.cands || []).concat(r.spares || []).find(function (c) { return c.sid === sid; }); if (c) L.push(c);
+    return L.find(photoOk) || L[0] || null;
   }
+  /* 승인 줄 — 사진 있음(카드 · 축하 문자 · 기프티콘을 보낼 수 있음) · 없으면 발송 보류 */
+  function sendable(r) { return !!(r && r.status === 'picked' && r.picked && photoOk(candOf(r, r.picked))); }
+  var NOPHOTO = '📷 사진 없음 — 발송 보류';
   function awardTxt(a) { return a && a.times ? '수상 ' + a.times + '회 · 마지막 ' + md(a.last) : '첫 수상'; }
   /* ---------- 20261219c(migration-176) — 선정 이유 외부용(발표 글 · 카드 · 축하 문자) · 내부 근거(코치룸만) ---------- */
   var MODE = { content: ['🔎', '내용 확인'], shape: ['🖼', '형태만 확인(불확실)'], score: ['📊', '사진 없음 · 점수만'], fail: ['⚠', '사진 계산 실패'], blank: ['⬜', '빈 페이지'] };
@@ -138,7 +149,7 @@
   }
   function nameOf(sid) {
     var n = '';
-    st.rows.some(function (r) { return (r.cands || []).concat(r.spares || []).some(function (c) { if (c.sid === sid && c.name) { n = c.name; return true; } return false; }) || (r.picked === sid && r.picked_name && (n = r.picked_name)); });
+    st.rows.some(function (r) { return (r.cands || []).concat(r.spares || [], r.ev || []).some(function (c) { if (c.sid === sid && c.name) { n = c.name; return true; } return false; }) || (r.picked === sid && r.picked_name && (n = r.picked_name)); });
     if (!n && window.UI && UI.activeStudents) (UI.activeStudents() || []).some(function (x) { if (x.id === sid) { n = x.name; return true; } return false; });
     return n || '(학생)';
   }
@@ -286,7 +297,8 @@
     var left = L.reduce(function (s, x) { return s + (!x.done && typeof x.left === 'number' ? x.left : 0); }, 0);
     var busy = L.filter(function (x) { return x.busy; }).map(function (x) { return x.class; });
     var fail = L.map(function (x) { return x.fail; }).filter(Boolean)[0];
-    return '🔁 PDF 포함 다시 판정 <b>' + done + '/' + L.length + '반</b> 끝' + (done < L.length ? (busy.length ? ' · 지금 ' + esc(busy.join(', ')) : ' · 차례 기다림(2분마다)') + (left ? ' · 남은 학생 ' + left + '명' : '') : '') +
+    var evAll = L.every(function (x) { return x.mode === 'ev'; });
+    return (evAll ? '🧾 근거 채우기(AI 없이) <b>' : '🔁 PDF 포함 다시 판정 <b>') + done + '/' + L.length + '반</b> 끝' + (done < L.length ? (busy.length ? ' · 지금 ' + esc(busy.join(', ')) : ' · 차례 기다림(2분마다)') + (left ? ' · 남은 학생 ' + left + '명' : '') : '') +
       (stop ? ' · <span class="kr-pdf__fail">멈춤 ' + stop + '반(3일 · 200단계 넘음 — 다시 누르면 처음부터)</span>' : '') + (fail ? ' · <span class="kr-pdf__fail">마지막 실패: ' + esc(String(fail)) + '</span>' : '');
   }
   function costLine() {
@@ -300,7 +312,7 @@
   function pdfHtml(w) {
     var v = pdfSt.v, total = v ? +v.total || 0 : 0, done = v ? +v.done || 0 : 0, left = v ? +v.left || 0 : 0, fail = v ? +v.fail || 0 : 0;
     var rl = redoLine(), cl = costLine();
-    if (!total && !rl && !cl) return '';
+    if (!total && !rl && !cl && !st.owner) return '';      /* 20261223b — 원장은 늘 버튼([PDF 포함 다시 판정] · [근거 다시 채우기]) */
     var run = pdfSt.run, wt = v ? whyText(v.why) : '';
     var line = total ? '📄 이번 주 PDF <b>' + total + '개</b> — 서버가 PDF 를 그대로 AI 에 넣어 판정해요(쪽 그림 없어도 됨) · 쪽 그림(화면용 · 선택) ' + done + '/' + total +
       (+v.running ? ' · 그리는 중 ' + v.running : '') + (fail ? ' · <span class="kr-pdf__fail">그림 실패 ' + fail + '개' + (wt ? '(' + esc(wt) + ')' : '') + '</span>' : '') : '';
@@ -309,6 +321,7 @@
     return '<div class="kr-mk kr-pdf">' + (line ? '<p class="muted-note num" role="status">' + line + '</p>' : '') + (rl ? '<p class="muted-note num" role="status">' + rl + '</p>' : '') +
       (cl ? '<p class="muted-note num">' + cl + '</p>' : '') +
       (st.owner ? '<button type="button" class="btn btn--sm" data-kr-redo' + (redoSt.busy || on ? ' disabled' : '') + '>' + (on ? '다시 판정 중(서버)…' : 'PDF 포함 다시 판정') + '</button>' +
+        ' <button type="button" class="btn btn--sm btn--ghost" data-kr-ev' + (redoSt.busy || on ? ' disabled' : '') + ' title="이미 있는 판정 기억으로 판정한 학생 전부의 근거(사진 · 점수)를 채워요 — AI 는 승인된 학생 중 판정 기억이 아예 없는 학생만">근거 다시 채우기</button>' +
         (left ? ' <button type="button" class="btn btn--sm btn--ghost" data-kr-pdf' + (pdfSt.busy ? ' disabled' : '') + '>' + (pdfSt.busy ? '쪽 그림 그리는 중…' : 'PDF 쪽 그림 만들기(선택)') + '</button>' : '') : '') +
       (redoSt.msg ? '<p class="' + (redoSt.err ? 'cs-err' : 'fa-fs__res') + '" role="status">' + esc(redoSt.msg) + '</p>' : '') +
       (pdfSt.msg ? '<p class="' + (pdfSt.err ? 'cs-err' : 'fa-fs__res') + '" role="status">' + esc(pdfSt.msg) + '</p>' : '') + '</div>';
@@ -327,6 +340,23 @@
         paint(); return;
       }
       redoSt.msg = '반 ' + d.n + '개를 서버 차례에 넣었어요 — PDF 는 그대로 · 앞 5명은 큰 사진으로 다시 봐요. 이 창을 닫아도 계속돼요(반마다 몇 분 · 승인된 줄은 그대로)';
+      redoLoad(w, true);
+    }, function () { redoSt.busy = false; redoSt.err = true; redoSt.msg = '차례에 넣지 못했어요(연결)'; paint(); });
+  }
+  /* 20261223b(migration-201) — 원장 [근거 다시 채우기]: 그 주 보고서 반을 서버 차례(mode ev)에 · 판정 기억 그대로(새 AI 는 꼭 필요한 학생만) · 승인 · 초안은 그대로 */
+  function evReq() {
+    var w = st.sql ? reportWeek() : null;
+    if (!w || !st.owner || redoSt.busy || !sb()) return;
+    redoSt.busy = true; redoSt.err = false; redoSt.msg = ''; paint();
+    Promise.resolve(sb().rpc('king_ev_req', { p_sat: String(w.lesson).slice(0, 10) })).then(function (r) {
+      redoSt.busy = false;
+      var d = r && r.data;
+      if (r.error || !d || !d.ok) {
+        redoSt.err = true;
+        redoSt.msg = d && d.reason === 'owner' ? '원장 계정만 할 수 있어요' : d && d.reason === 'input' ? '4주 넘은 주는 하지 않아요' : '차례에 넣지 못했어요(migration-201 확인)';
+        paint(); return;
+      }
+      redoSt.msg = '반 ' + d.n + '개를 근거 채우기 차례에 넣었어요 — 이미 있는 판정 기억으로 사진 · 점수를 채워요(창을 닫아도 계속 · 승인된 줄 그대로)';
       redoLoad(w, true);
     }, function () { redoSt.busy = false; redoSt.err = true; redoSt.msg = '차례에 넣지 못했어요(연결)'; paint(); });
   }
@@ -448,13 +478,23 @@
     var k = rp.kids[r.class];
     if (!k) return '<p class="muted-note">반 학생 불러오는 중…</p>';
     return '<label class="kr-sel"><span class="muted-note">반 학생 중에서</span> <select class="input kg-sel" data-kr-sel="' + r.id + '" aria-label="' + esc((RK[r.kind] || ['', ''])[1] + ' 반 학생 고르기') + '"><option value="">학생 고르기</option>' +
-      k.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + ' · ' + esc(awardTxt(s.award)) + '</option>'; }).join('') + '</select></label>';
+      k.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + ' · ' + esc(awardTxt(s.award)) + (photoOk(candOf(r, s.id)) ? ' · 📷 사진 있음' : ' · 사진 없음') + '</option>'; }).join('') + '</select></label>';
+  }
+  /* 20261223b — [바꾸기] 목록: 그 상 conf yes 학생 전부(초안 빼고 · 점수순) → 남은 예비 · 근거가 없으면(201 전) 예비만 */
+  function swapList(r) {
+    var draft = (r.cands || [])[0], skip = draft ? draft.sid : '', seen = {}, out = [], sp = (r.spares || []).map(function (c) { return c.sid; });
+    (r.ev || []).filter(function (c) { return c.sid && c.sid !== skip && confOf(c, r) === 'yes'; })
+      .sort(function (a, b) { return (+b.score || 0) - (+a.score || 0); })
+      .forEach(function (c, i) { seen[c.sid] = 1; var k = sp.indexOf(c.sid); out.push({ c: c, yes: true, role: '확인 ' + (i + 1) + '위' + (k >= 0 ? ' · 예비 ' + (k + 1) : '') }); });
+    (r.spares || []).forEach(function (c, i) { if (c.sid && c.sid !== skip && !seen[c.sid]) { seen[c.sid] = 1; out.push({ c: candOf(r, c.sid) || c, yes: false, role: '예비 ' + (i + 1) }); } });
+    return out;
   }
   function kindBlock(r) {
     var K = RK[r.kind], h = '<div class="kr-k kr-k--' + r.kind + '" data-kr-row="' + r.id + '"><p class="kr-k__t"><span aria-hidden="true">' + K[0] + '</span> <b>' + K[1] + '</b> ';
     if (r.status === 'picked') {
       var pc = candOf(r, r.picked) || { name: r.picked_name, sid: r.picked };
       h += '<span class="kg-done">✓ 승인 <small>(' + esc(r.picked_by || '') + ')</small></span></p>' + candHtml(pc, r, '') +
+        (photoOk(pc) ? '' : '<p class="kg-need kr-nophoto" role="note">' + NOPHOTO + ' <span class="muted-note">카드 · 축하 문자 · 기프티콘이 안 나가요 — 원장 [근거 다시 채우기] 또는 승인을 풀고 사진 있는 학생으로</span></p>') +
         '<div class="kg-acts"><button type="button" class="btn btn--sm btn--ghost" data-kr-unpick="' + r.id + '">승인 풀기</button></div>';
     } else if (r.status === 'skip') {
       h += '<span class="kr-skip">이번 주 없음</span></p><div class="kg-acts"><button type="button" class="btn btn--sm btn--ghost" data-kr-unskip="' + r.id + '">되돌리기</button></div>';
@@ -465,8 +505,9 @@
         '<button type="button" class="btn btn--sm" data-kr-swap="' + r.id + '" aria-expanded="' + String(!!rp.swap[String(r.id)]) + '">바꾸기</button>' +
         '<button type="button" class="btn btn--sm btn--ghost" data-kr-skip="' + r.id + '">이번 주 없음</button></div>';
       if (rp.swap[String(r.id)]) {
-        h += '<div class="kr-swap">' + ((r.spares || []).length ? '<p class="kr-swap__t">예비</p>' + r.spares.map(function (c, i) {
-          return '<div class="kr-sp">' + candHtml(c, r, '예비 ' + (i + 1)) + '<button type="button" class="btn btn--sm" data-kr-ok="' + r.id + '" data-kr-sid="' + esc(c.sid) + '">이 학생으로</button></div>';
+        var SL = swapList(r), ny = SL.filter(function (x) { return x.yes; }).length;
+        h += '<div class="kr-swap" data-kr-swaplist="' + r.id + '">' + (SL.length ? '<p class="kr-swap__t">' + ((r.ev || []).length ? '그 상 확인된 학생 <b class="num">' + ny + '명</b> · 점수순' + (SL.length > ny ? ' + 예비' : '') : '예비') + ' <span class="muted-note">사진을 누르면 크게 봐요</span></p>' + SL.map(function (x) {
+          return '<div class="kr-sp">' + candHtml(x.c, r, x.role) + '<button type="button" class="btn btn--sm" data-kr-ok="' + r.id + '" data-kr-sid="' + esc(x.c.sid) + '">이 학생으로</button></div>';
         }).join('') : '<p class="muted-note">예비 후보가 없어요</p>') + kidsSel(r) + '</div>';
       }
     }
@@ -496,10 +537,10 @@
     return rows.length && rows.every(function (r) { return r.sms_test_at && Date.now() - new Date(r.sms_test_at).getTime() < 24 * 3600000; });
   }
   function smsPanel(c) {
-    var S = sm[c.cls] || {}, rows = pickedOf(c), todo = rows.filter(function (r) { return !(r.sms_n > 0); });
+    var S = sm[c.cls] || {}, rows = pickedOf(c), todo = rows.filter(function (r) { return !(r.sms_n > 0) && sendable(r); });
     var h = '<div class="kr-sms" data-kr-smsbox="' + esc(c.cls) + '"><p class="kr-swap__t">축하 문자 — 학생 본인 번호 · 자동으로는 안 나가요</p>';
     h += '<ul class="kr-sms__to">' + rows.map(function (r) {
-      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b>' + (r.sms_n > 0 ? ' <span class="kg-done">✓ 보냄 (' + esc(r.sms_by || '') + ' · ' + ago(r.sms_at) + ')</span>' : '') + '</li>';
+      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b>' + (r.sms_n > 0 ? ' <span class="kg-done">✓ 보냄 (' + esc(r.sms_by || '') + ' · ' + ago(r.sms_at) + ')</span>' : !sendable(r) ? ' <span class="kg-need">' + NOPHOTO + '</span>' : '') + '</li>';
     }).join('') + '</ul>';
     var first = todo[0] || rows[0];
     if (first) h += '<p class="fa-fs__msg kr-sms__pv"><small>미리보기 · ' + esc(first.picked_name || '') + '</small>' + esc(smsText(tplNow(), first.picked_name, first.kind)) + '</p>';
@@ -539,7 +580,7 @@
     if (test) h += '<p class="muted-note">시험 발송: ' + sendChip(test, 'test') + ' <small>' + esc(ago(test.at)) + '</small></p>';
     h += '<ul class="kr-sms__to">' + rows.map(function (r) {
       var S = sendsOf(r), chips = ['student', 'parent1', 'parent2', 'gift'].map(function (t) { return sendChip(S[t], t, r); }).filter(Boolean).join(' · ');
-      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (chips || (r.sms_n > 0 ? '<span class="kg-done">✓ 이미 보냄</span>' : '<span class="muted-note">아직 안 보냄</span>')) + '</li>';
+      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (chips || (r.sms_n > 0 ? '<span class="kg-done">✓ 이미 보냄</span>' : !sendable(r) ? '<span class="kg-need">' + NOPHOTO + '</span>' : '<span class="muted-note">아직 안 보냄</span>')) + '</li>';
     }).join('') + '</ul>';
     if (!anySent && lesson) h += '<div class="kr-after">' + (held ? '<span class="kg-need">⏸ 보류 중' + (heldBy ? ' (' + esc(heldBy) + ')' : '') + ' — 자동으로 안 나가요</span> <button type="button" class="btn btn--sm" data-kr-hold="' + esc(c.cls) + '" data-kr-on="0">보류 풀기</button>'
       : '<button type="button" class="btn btn--sm btn--ghost" data-kr-hold="' + esc(c.cls) + '" data-kr-on="1">⏸ 보류</button> <span class="muted-note">12:00 전에 누르면 이 반은 자동으로 안 나가요</span>') + '</div>';
@@ -628,7 +669,7 @@
   }
   function smsTest(name) {
     var c = clsOf(name); if (!c) return;
-    var S = sm[name] = sm[name] || {}, rows = pickedOf(c).filter(function (r) { return !(r.sms_n > 0); }), x = rows[0];
+    var S = sm[name] = sm[name] || {}, rows = pickedOf(c).filter(function (r) { return !(r.sms_n > 0) && sendable(r); }), x = rows[0];
     if (!x || S.busy) return;
     S.busy = true; S.msg = '시험 발송 중…'; S.err = false; paint(name);
     smsCall({ action: 'test', items: [{ student_id: x.picked, to: 'student' }], body: smsBody(tplNow(), x.kind), purpose: 'king', kings: rows.map(function (r) { return r.id; }), label: '우수자 축하 시험 ' + x.lesson }).then(function (r) {
@@ -643,7 +684,7 @@
   }
   function smsSend(name) {
     var c = clsOf(name); if (!c) return;
-    var S = sm[name] = sm[name] || {}, rows = pickedOf(c).filter(function (r) { return !(r.sms_n > 0); });
+    var S = sm[name] = sm[name] || {}, rows = pickedOf(c).filter(function (r) { return !(r.sms_n > 0) && sendable(r); });
     if (!rows.length || S.busy) return;
     if (isNight()) { S.err = true; S.msg = '밤 9시 ~ 아침 8시에는 보내지 않아요.'; paint(name); return; }
     UI.confirmAsk('축하 문자 보내기', rows.map(function (r) { return RK[r.kind][1] + ' ' + (r.picked_name || ''); }).join(' · ') + ' — 학생 본인 번호로 보낼까요?', rows.length + '명에게 보내기').then(function (ok) {
@@ -823,7 +864,7 @@
   /* ---------- 20261222f(migration-191) — 개인 카드 새 디자인(판 2) ----------
      맨 위 한 줄 「🏆 12월 3주 · 지문장악왕 · 이름」 → 선정된 과제 사진이 카드 면적의 약 63%(980×1330 · 페이지 전체가 보이게 contain · 2장이면 나란히)
      → 맨 아래 작은 글씨로 「~왕의 기준」 · 외부용 이유 · 1080×1920 · Pretendard · 이모지 · 문자용 JPG 200KB 미만 그대로 · 사진이 없으면 예전 모양 */
-  var CARD_V = 2, PH = { x: 50, y: 262, w: 980, h: 1330, gap: 12 };
+  var CARD_V = 3, PH = { x: 50, y: 262, w: 980, h: 1330, gap: 12 };
   function wk2(r) { var w = weekNo(r.to); return w.m + '월 ' + w.n + '주'; }
   function fitLine(g, s, maxW, size, weight, min) {
     var z = size;
@@ -914,7 +955,7 @@
   /* 선정된 과제 사진 — 후보의 fids(그 종류 사진 최대 2장 · 191) · 없으면 fid 한 장 · 원본을 함수 sub-view 로(읽기만) */
   function photoIds(r) {
     var cd = candOf(r, r.picked);
-    var ids = cd && Array.isArray(cd.fids) && cd.fids.length ? cd.fids : cd && cd.fid ? [cd.fid] : [];
+    var ids = cd && Array.isArray(cd.fids) && cd.fids.length ? cd.fids : cd && Array.isArray(cd.pgs) && cd.pgs.length ? cd.pgs : cd && cd.fid ? [cd.fid] : [];
     return ids.slice(0, 2);
   }
   function photoBitmaps(r) {
@@ -929,11 +970,12 @@
     }, Promise.resolve([]));
   }
   function oneInfo(r) { return { week: wk2(r), award: RK[r.kind][1], cls: r.class, name: r.picked_name || nameOf(r.picked), ext: reasonOf(r, r.picked), std: STD[r.kind] || '' }; }
-  /* 개인 카드 — 과제 사진을 크게 넣어 보고, 안 되면(사진 없음 · 브라우저가 막음) 사진 없이 */
+  /* 개인 카드 — 과제 사진을 크게 넣음 · 20261223b: 사진을 못 받으면(사진 없음 · 브라우저가 막음) 카드를 만들지 않음(nophoto) — 사진 없는 카드는 절대 안 나감 */
   function cardFiles(r) {
     return fontsReady().then(function () { return photoBitmaps(r); }).then(function (bms) {
-      var make = function (b) { var cv = drawOne(oneInfo(r), b); return blobOf(cv, 'image/png').then(function (png) { return jpgSmall(cv).then(function (jpg) { return { png: png, jpg: jpg }; }); }); };
-      return make(bms).then(null, function (e) { if (bms.length) return make([]); throw e; });
+      if (!bms.length) throw new Error('nophoto');
+      var cv = drawOne(oneInfo(r), bms);
+      return blobOf(cv, 'image/png').then(function (png) { return jpgSmall(cv).then(function (jpg) { return { png: png, jpg: jpg }; }); });
     });
   }
   function cardStored(r) { return !!(r && r.x && r.x.card_jpg && r.x.card_sid === r.picked); }
@@ -956,7 +998,7 @@
     var r = rowById(id);
     if (!r || !r.report || r.status !== 'picked' || !(sb() && sb().storage)) return Promise.resolve();
     return cardSave(r).then(function () { toast('수상 카드를 만들어 저장했어요 — 축하 문자에 붙어 가요', 'good'); return load(); },
-      function () { toast('수상 카드를 만들지 못했어요 — [🖼 카드 받기]에서 다시 만들 수 있어요', 'bad'); });
+      function (e) { toast(e && e.message === 'nophoto' ? '사진이 없어 수상 카드를 만들지 않았어요 — 발송 보류(사진 없는 카드는 안 나가요)' : '수상 카드를 만들지 못했어요 — [🖼 카드 받기]에서 다시 만들 수 있어요', 'bad'); });
   }
   /* 20261222d(migration-189) — 월요일 10시 자동 승인 줄은 카드가 없음(서버에서는 같은 모양을 못 만듦) → 직원이 코치룸을 열면 이 브라우저가 대신 만들어 저장
      이번 주 보고서 · 자동 승인 · 카드 없음 · 축하 문자 전 · 한 번 열 때 줄마다 한 번만 · 실패해도 조용히(문자는 카드 없이 나감) */
@@ -981,7 +1023,7 @@
     return '<div class="kr-post kr-card"><p class="kr-swap__t">수상 카드 — 앱 발표 글에는 「반 전체 카드 1장 + 원본 사진 2장([📷 사진 받기])」 · 개인 카드는 축하 문자에 붙어 가요</p>' +
       '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-cardcls="' + esc(c.cls) + '">반 전체 카드 받기</button></div>' +
       '<ul class="kr-sms__to">' + rows.map(function (r) {
-        return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (cardStored(r) ? '<span class="kg-done">✓ 저장됨</span>' : '<span class="kg-need">아직 저장 안 됨</span>') +
+        return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (!sendable(r) ? '<span class="kg-need">' + NOPHOTO + '</span>' : cardStored(r) && !cardOld(r) ? '<span class="kg-done">✓ 저장됨</span>' : '<span class="kg-need">아직 저장 안 됨</span>') +
           ' <button type="button" class="btn btn--sm" data-kr-cardone="' + r.id + '">개인 카드 받기</button></li>';
       }).join('') + '</ul></div>';
   }
@@ -992,7 +1034,7 @@
       save(f.png, file);
       if (!cardStored(r)) return cardSave(r, f).then(function () { toast('개인 카드를 받고 저장했어요', 'good'); return load(); }, function () { toast('카드는 받았지만 저장하지 못했어요', 'bad'); });
       toast('개인 카드를 받았어요', 'good');
-    }, function () { toast('카드를 만들지 못했어요 — 이 브라우저에서 그림을 만들 수 없어요', 'bad'); });
+    }, function (e) { toast(e && e.message === 'nophoto' ? '사진이 없어 카드를 만들지 않았어요 — 발송 보류' : '카드를 만들지 못했어요 — 이 브라우저에서 그림을 만들 수 없어요', 'bad'); });
   }
   function cardClassGet(name) {
     var c = clsOf(name), rows = c ? pickedOf(c) : [];
@@ -1170,6 +1212,7 @@
     if (t.closest('[data-kr-make]')) { makeNow(); return; }
     if (t.closest('[data-kr-pdf]')) { pdfRun(); return; }
     if (t.closest('[data-kr-redo]')) { redoReq(); return; }
+    if (t.closest('[data-kr-ev]')) { evReq(); return; }
     if (t.closest('[data-kr-chsw]')) { chSwitch(); return; }
     if (t.closest('[data-kr-chtest]')) { chTest(); return; }
     if (t.closest('[data-kr-chcopy]')) { chCopy(); return; }
