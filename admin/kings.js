@@ -106,7 +106,7 @@
      [승인] [바꾸기](예비 또는 반 학생) [이번 주 없음] — 조교 · 원장 모두 · 승인 전엔 학생에게 아무것도 안 나감
      ============================================================ */
   var RK = { wrong: ['📝', '오답정리왕'], text: ['🔍', '지문장악왕'] };
-  var rp = { swap: {}, open: null, kids: {}, kidsBusy: {}, ext: {} };
+  var rp = { swap: {}, open: null, kids: {}, kidsBusy: {}, ext: {}, altAll: {} };
   /* 가장 최근 보고서 토요일 · 반마다 두 줄 */
   function reportWeek() {
     var rows = st.rows.filter(function (r) { return r.report && (r.kind === 'wrong' || r.kind === 'text'); });
@@ -130,8 +130,18 @@
     return L.find(photoOk) || L[0] || null;
   }
   /* 승인 줄 — 사진 있음(카드 · 축하 문자 · 기프티콘을 보낼 수 있음) · 없으면 발송 보류 */
-  function sendable(r) { return !!(r && r.status === 'picked' && r.picked && photoOk(candOf(r, r.picked))); }
-  var NOPHOTO = '📷 사진 없음 — 발송 보류';
+  /* 20261224a(migration-202) — 다시 판정 뒤 사람이 [다시 확인 완료]를 누르기 전(recheck)도 발송 보류 */
+  function sendable(r) { return !!(r && r.status === 'picked' && r.picked && !r.recheck && photoOk(candOf(r, r.picked))); }
+  var NOPHOTO = '📷 사진 없음 — 발송 보류', RECHECK = '⏸ 다시 확인 전 — 발송 보류';
+  function holdWhy(r) { return r && r.recheck ? RECHECK : NOPHOTO; }
+  /* 20261224a — 페이지 종류(v5) A 지문 장악 · B 오답정리 · C 풀이만 · D 빈 페이지 · 판별 불가 · 근거 페이지 이름 「12/18 사진 2」 */
+  var KN = { text: 'A 지문 장악', wrong: 'B 오답정리', solve: 'C 풀이만', blank: 'D 빈 페이지·판별 불가' };
+  function kcTxt(c) { var k = c && c.kc; return k ? 'A ' + (+k.a || 0) + ' · B ' + (+k.b || 0) + ' · C ' + (+k.c || 0) + ' · D ' + (+k.d || 0) : ''; }
+  function evdHtml(c) { return c && c.evd ? '<span class="kr-evd">근거: ' + esc(c.evd) + '</span>' : ''; }
+  function evPage(c, kind) {
+    var L = (c && Array.isArray(c.pages) ? c.pages : []).filter(function (p) { return p && p.k === kind; });
+    return L.find(function (p) { return p.f && String(p.f) === String(c.fid); }) || L.sort(function (a, b) { return (+b.s || 0) - (+a.s || 0); })[0] || null;
+  }
   function awardTxt(a) { return a && a.times ? '수상 ' + a.times + '회 · 마지막 ' + md(a.last) : '첫 수상'; }
   /* ---------- 20261219c(migration-176) — 선정 이유 외부용(발표 글 · 카드 · 축하 문자) · 내부 근거(코치룸만) ---------- */
   var MODE = { content: ['🔎', '내용 확인'], shape: ['🖼', '형태만 확인(불확실)'], score: ['📊', '사진 없음 · 점수만'], fail: ['⚠', '사진 계산 실패'], blank: ['⬜', '빈 페이지'] };
@@ -461,13 +471,13 @@
   function candHtml(c, r, role) {
     var flags = (c.flags || []).filter(function (f) { return f !== '사진 계산 실패' && f !== NOCONF.text && f !== NOCONF.wrong; }).map(function (f) { return '<span class="kr-flag">⚠ ' + esc(f) + '</span>'; }).join('');
     var main = role === '초안' || role === '';
-    return '<div class="kr-c">' +
+    return '<div class="kr-c"><span class="kr-c__ph">' +
       (c.img ? '<a class="kg-img kr-img" href="' + esc(c.img) + '" target="_blank" rel="noopener" aria-label="' + esc((c.name || '') + ' 사진 크게 보기') + '"><img src="' + esc(c.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>'
         : pgsOf(c).length ? pgSlot(pgsOf(c)[0], 'kg-img kr-img', (c.name || '') + ' PDF 쪽 크게 보기')
         : pdfpOf(c).length ? '<a class="kg-img kr-img kr-pg kr-pg--pdf" href="' + esc(pdfpOf(c)[0].u + '#page=' + pdfpOf(c)[0].pg) + '" target="_blank" rel="noopener" aria-label="' + esc((c.name || '') + ' PDF ' + pdfpOf(c)[0].pg + '쪽 열기') + '">📄<small class="num">' + pdfpOf(c)[0].pg + '쪽</small></a>'
-        : '<span class="kg-img kg-img--none kr-img" aria-hidden="true">—</span>') +
+        : '<span class="kg-img kg-img--none kr-img" aria-hidden="true">—</span>') + evdHtml(c) + '</span>' +
       '<span class="kr-c__m">' + confWarn(c, r) + '<span class="kr-c__n">' + (role ? '<span class="kr-role">' + role + '</span> ' : '') + '<b>' + esc(c.name || '(학생)') + '</b> <span class="kg-score num">' + (+c.score || 0) + '점</span></span>' +
-        '<span class="kr-chips">' + chipsHtml(c) + '</span>' +
+        '<span class="kr-chips">' + chipsHtml(c) + '</span>' + (c.kc ? '<span class="kr-kc num">페이지 ' + kcTxt(c) + '</span>' : '') +
         chTag(c, r) + (c.why ? '<span class="kg-why">' + esc(c.why) + '</span>' : '') + (flags ? '<span class="kr-flags">' + flags + '</span>' : '') +
         pgsHtml(c) + pdfpHtml(c) +
         (main && c.sid ? extHtml(r, c.sid) : (c.ext ? '<span class="kr-ext kr-ext--sp"><span class="kr-ext__t">외부용</span> ' + esc(c.ext) + '</span>' : '')) +
@@ -480,36 +490,66 @@
     return '<label class="kr-sel"><span class="muted-note">반 학생 중에서</span> <select class="input kg-sel" data-kr-sel="' + r.id + '" aria-label="' + esc((RK[r.kind] || ['', ''])[1] + ' 반 학생 고르기') + '"><option value="">학생 고르기</option>' +
       k.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + ' · ' + esc(awardTxt(s.award)) + (photoOk(candOf(r, s.id)) ? ' · 📷 사진 있음' : ' · 사진 없음') + '</option>'; }).join('') + '</select></label>';
   }
-  /* 20261223b — [바꾸기] 목록: 그 상 conf yes 학생 전부(초안 빼고 · 점수순) → 남은 예비 · 근거가 없으면(201 전) 예비만 */
-  function swapList(r) {
-    var draft = (r.cands || [])[0], skip = draft ? draft.sid : '', seen = {}, out = [], sp = (r.spares || []).map(function (c) { return c.sid; });
-    (r.ev || []).filter(function (c) { return c.sid && c.sid !== skip && confOf(c, r) === 'yes'; })
-      .sort(function (a, b) { return (+b.score || 0) - (+a.score || 0); })
-      .forEach(function (c, i) { seen[c.sid] = 1; var k = sp.indexOf(c.sid); out.push({ c: c, yes: true, role: '확인 ' + (i + 1) + '위' + (k >= 0 ? ' · 예비 ' + (k + 1) : '') }); });
-    (r.spares || []).forEach(function (c, i) { if (c.sid && c.sid !== skip && !seen[c.sid]) { seen[c.sid] = 1; out.push({ c: candOf(r, c.sid) || c, yes: false, role: '예비 ' + (i + 1) }); } });
-    return out;
+  /* 20261224a(migration-202) — [대안 보기] 모든 칸(승인 전 · 승인 후 · 이번 주 없음) · 원장 · 조교
+     그 주 제출한 반 학생 전부(근거 표) · 점수순 · 「AI 추천만」(그 상 페이지 확인 · 기본) / 「전체」 · 근거 페이지 사진 · 종류 A/B/C/D · 다른 상 수상
+     [이 학생으로 바꾸기] — 승인을 풀지 않고 바로 교체(king_swap · 누가 언제 · 한 학생 한 상은 경고만) */
+  function otherAward(r, sid) {
+    var o = st.rows.find(function (x) { return x.report && x.class === r.class && String(x.lesson) === String(r.lesson) && x.kind !== r.kind && x.status === 'picked' && x.picked === sid; });
+    return o ? '⚠ 이번 주 ' + RK[o.kind][1] + ' 수상(한 학생 한 상)' : '';
   }
+  function altList(r) {
+    var seen = {}, out = [];
+    (r.ev || []).concat(r.cands || [], r.spares || []).forEach(function (c) {
+      if (!c || !c.sid || seen[c.sid]) return;
+      seen[c.sid] = 1; out.push(c);
+    });
+    out.sort(function (a, b) { return (+b.score || 0) - (+a.score || 0); });
+    var ai = out.filter(function (c) { return confOf(c, r) === 'yes'; });
+    return { all: out, ai: ai, list: rp.altAll[String(r.id)] ? out : ai };
+  }
+  function altItem(c, r, n, cur) {
+    var yes = confOf(c, r) === 'yes', ow = otherAward(r, c.sid), K = r.kind === 'text' ? '지문 장악' : '오답정리', evp = yes ? evPage(c, r.kind) : null;
+    var st0 = yes ? '<span class="kg-done">✓ AI 추천(' + K + ' 페이지 확인)</span>' : '<span class="muted-note">' + (+c.v >= 5 ? '추천 아님 — ' + K + ' 페이지 없음' : c.mode === 'score' || !c.ai ? 'AI 판정 전' : '추천 아님') + '</span>';
+    return '<div class="kr-sp kr-alt__i" data-kr-alt-sid="' + esc(c.sid) + '">' + candHtml(c, r, (c.sid === cur ? '지금 승인 · ' : '') + n + '위') +
+      '<p class="kr-alt__m">' + st0 + (ow ? ' <span class="kg-need">' + esc(ow) + '</span>' : '') + ' <span class="muted-note">' + esc(awardTxt(c)) + '</span></p>' +
+      '<div class="kg-acts">' + (c.sid === cur ? '<span class="kg-done">지금 승인된 학생</span>' : '<button type="button" class="btn btn--sm btn--primary" data-kr-swapto="' + r.id + '" data-kr-sid="' + esc(c.sid) + '">이 학생으로 바꾸기</button>') +
+        '<button type="button" class="btn btn--sm" data-kr-view="' + r.id + '" data-kr-sid="' + esc(c.sid) + '">사진 넘겨 보기</button>' +
+        (evp ? '<button type="button" class="btn btn--sm btn--ghost" data-kr-fix="' + r.id + '" data-kr-sid="' + esc(c.sid) + '" data-kr-f="' + esc(evp.f || '') + '" data-kr-d="' + esc(evp.d || '') + '" data-kr-pg="' + esc(evp.pg || '') + '" data-kr-k="solve">' + K + ' 아님</button>' : '') +
+      '</div></div>';
+  }
+  function altHtml(r) {
+    var A = altList(r), all = !!rp.altAll[String(r.id)], cur = r.status === 'picked' ? r.picked : '';
+    return '<div class="kr-swap kr-alt" data-kr-swaplist="' + r.id + '"><p class="kr-swap__t">대안 — 그 주 제출한 학생 · 점수순 <span class="muted-note">사진을 누르면 크게 · [사진 넘겨 보기]로 그 주 제출 전부 · 페이지 종류를 고칠 수 있어요</span></p>' +
+      '<div class="kg-acts kr-alt__f" role="group" aria-label="대안 거르기">' +
+        '<button type="button" class="btn btn--sm' + (all ? '' : ' btn--primary') + '" data-kr-altf="' + r.id + '" data-kr-v="ai" aria-pressed="' + String(!all) + '">AI 추천만 <span class="num">' + A.ai.length + '</span></button>' +
+        '<button type="button" class="btn btn--sm' + (all ? ' btn--primary' : '') + '" data-kr-altf="' + r.id + '" data-kr-v="all" aria-pressed="' + String(all) + '">전체 <span class="num">' + A.all.length + '</span></button></div>' +
+      (A.list.length ? A.list.map(function (c, i) { return altItem(c, r, i + 1, cur); }).join('')
+        : '<p class="muted-note">' + (A.all.length ? 'AI 추천 학생이 없어요 — [전체]에서 사진을 보고 고르세요' : '근거가 아직 없어요(다시 판정이 끝나면 생겨요) — 아래에서 반 학생을 고를 수 있어요') + '</p>') +
+      kidsSel(r) + '</div>';
+  }
+  function redoBusy(cls) { return (redoSt.v || []).some(function (x) { return x.class === cls && !x.done && !x.stop; }); }
+  function altBtn(r) { return '<button type="button" class="btn btn--sm" data-kr-swap="' + r.id + '" aria-expanded="' + String(!!rp.swap[String(r.id)]) + '">대안 보기</button>'; }
   function kindBlock(r) {
     var K = RK[r.kind], h = '<div class="kr-k kr-k--' + r.kind + '" data-kr-row="' + r.id + '"><p class="kr-k__t"><span aria-hidden="true">' + K[0] + '</span> <b>' + K[1] + '</b> ';
     if (r.status === 'picked') {
       var pc = candOf(r, r.picked) || { name: r.picked_name, sid: r.picked };
+      var ne = (r.ev || []).find(function (c) { return c.sid === r.picked; }), sw = (r.swaps || [])[0], busy = redoBusy(r.class);
       h += '<span class="kg-done">✓ 승인 <small>(' + esc(r.picked_by || '') + ')</small></span></p>' + candHtml(pc, r, '') +
-        (photoOk(pc) ? '' : '<p class="kg-need kr-nophoto" role="note">' + NOPHOTO + ' <span class="muted-note">카드 · 축하 문자 · 기프티콘이 안 나가요 — 원장 [근거 다시 채우기] 또는 승인을 풀고 사진 있는 학생으로</span></p>') +
-        '<div class="kg-acts"><button type="button" class="btn btn--sm btn--ghost" data-kr-unpick="' + r.id + '">승인 풀기</button></div>';
+        (r.recheck ? '<p class="kg-need kr-recheck" role="note">' + RECHECK + ' <span class="muted-note">' + (busy ? '새 방식으로 다시 판정 중이에요 — 끝나면 사진 · 판정을 보고 확인해 주세요' : '새 판정을 보고 이 학생이 맞으면 [다시 확인 완료], 아니면 [대안 보기]에서 바꾸기') + '</span>' +
+          (busy ? '' : ' <button type="button" class="btn btn--sm btn--primary" data-kr-recheck="' + r.id + '">다시 확인 완료</button>') + '</p>' : '') +
+        (ne && +ne.v >= 5 && ne.conf !== 'yes' ? '<p class="kr-warn kr-mismatch" role="note">⚠ 새 판정과 안 맞음 — ' + (r.kind === 'text' ? '지문 장악(A)' : '오답정리(B)') + ' 페이지가 없어요' + (ne.kc ? ' (새 판정 ' + kcTxt(ne) + ')' : '') + ' · [대안 보기]에서 사진을 보고 정해 주세요</p>' : '') +
+        (photoOk(pc) ? '' : '<p class="kg-need kr-nophoto" role="note">' + NOPHOTO + ' <span class="muted-note">카드 · 축하 문자 · 기프티콘이 안 나가요 — 원장 [근거 다시 채우기] 또는 [대안 보기]에서 사진 있는 학생으로</span></p>') +
+        (r.retest ? '<p class="kg-need kr-retest" role="note">🔁 다시 시험 발송 필요 — 학생을 바꿔서 이전 시험 발송은 무효예요</p>' : '') +
+        (sw ? '<p class="muted-note kr-swlog">바꿈 기록: ' + esc(sw.from || '(승인 전)') + ' → ' + esc(sw.to || '') + ' · ' + esc(sw.by || '') + ' · ' + esc(ago(sw.at)) + (sw.dup ? ' · ⚠ 한 학생 두 상' : '') + '</p>' : '') +
+        '<div class="kg-acts">' + altBtn(r) + '<button type="button" class="btn btn--sm btn--ghost" data-kr-unpick="' + r.id + '">승인 풀기</button></div>' + (rp.swap[String(r.id)] ? altHtml(r) : '');
     } else if (r.status === 'skip') {
-      h += '<span class="kr-skip">이번 주 없음</span></p><div class="kg-acts"><button type="button" class="btn btn--sm btn--ghost" data-kr-unskip="' + r.id + '">되돌리기</button></div>';
+      h += '<span class="kr-skip">이번 주 없음</span></p><div class="kg-acts">' + altBtn(r) + '<button type="button" class="btn btn--sm btn--ghost" data-kr-unskip="' + r.id + '">되돌리기</button></div>' + (rp.swap[String(r.id)] ? altHtml(r) : '');
     } else {
       var d = (r.cands || [])[0];
       h += '<span class="kg-need">승인 필요</span></p>' + (d ? candHtml(d, r, '초안') : '<p class="muted-note kg-none">이번 주 낸 학생이 없거나 기준을 넘은 학생이 없어요 — [바꾸기]로 고르거나 [이번 주 없음]</p>') +
         '<div class="kg-acts">' + (d ? '<button type="button" class="btn btn--sm btn--primary" data-kr-ok="' + r.id + '" data-kr-sid="' + esc(d.sid) + '">승인</button>' : '') +
-        '<button type="button" class="btn btn--sm" data-kr-swap="' + r.id + '" aria-expanded="' + String(!!rp.swap[String(r.id)]) + '">바꾸기</button>' +
-        '<button type="button" class="btn btn--sm btn--ghost" data-kr-skip="' + r.id + '">이번 주 없음</button></div>';
-      if (rp.swap[String(r.id)]) {
-        var SL = swapList(r), ny = SL.filter(function (x) { return x.yes; }).length;
-        h += '<div class="kr-swap" data-kr-swaplist="' + r.id + '">' + (SL.length ? '<p class="kr-swap__t">' + ((r.ev || []).length ? '그 상 확인된 학생 <b class="num">' + ny + '명</b> · 점수순' + (SL.length > ny ? ' + 예비' : '') : '예비') + ' <span class="muted-note">사진을 누르면 크게 봐요</span></p>' + SL.map(function (x) {
-          return '<div class="kr-sp">' + candHtml(x.c, r, x.role) + '<button type="button" class="btn btn--sm" data-kr-ok="' + r.id + '" data-kr-sid="' + esc(x.c.sid) + '">이 학생으로</button></div>';
-        }).join('') : '<p class="muted-note">예비 후보가 없어요</p>') + kidsSel(r) + '</div>';
-      }
+        altBtn(r) + '<button type="button" class="btn btn--sm btn--ghost" data-kr-skip="' + r.id + '">이번 주 없음</button></div>';
+      if (rp.swap[String(r.id)]) h += altHtml(r);
     }
     return h + '</div>';
   }
@@ -540,7 +580,7 @@
     var S = sm[c.cls] || {}, rows = pickedOf(c), todo = rows.filter(function (r) { return !(r.sms_n > 0) && sendable(r); });
     var h = '<div class="kr-sms" data-kr-smsbox="' + esc(c.cls) + '"><p class="kr-swap__t">축하 문자 — 학생 본인 번호 · 자동으로는 안 나가요</p>';
     h += '<ul class="kr-sms__to">' + rows.map(function (r) {
-      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b>' + (r.sms_n > 0 ? ' <span class="kg-done">✓ 보냄 (' + esc(r.sms_by || '') + ' · ' + ago(r.sms_at) + ')</span>' : !sendable(r) ? ' <span class="kg-need">' + NOPHOTO + '</span>' : '') + '</li>';
+      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b>' + (r.sms_n > 0 ? ' <span class="kg-done">✓ 보냄 (' + esc(r.sms_by || '') + ' · ' + ago(r.sms_at) + ')</span>' : !sendable(r) ? ' <span class="kg-need">' + holdWhy(r) + '</span>' : '') + '</li>';
     }).join('') + '</ul>';
     var first = todo[0] || rows[0];
     if (first) h += '<p class="fa-fs__msg kr-sms__pv"><small>미리보기 · ' + esc(first.picked_name || '') + '</small>' + esc(smsText(tplNow(), first.picked_name, first.kind)) + '</p>';
@@ -580,7 +620,7 @@
     if (test) h += '<p class="muted-note">시험 발송: ' + sendChip(test, 'test') + ' <small>' + esc(ago(test.at)) + '</small></p>';
     h += '<ul class="kr-sms__to">' + rows.map(function (r) {
       var S = sendsOf(r), chips = ['student', 'parent1', 'parent2', 'gift'].map(function (t) { return sendChip(S[t], t, r); }).filter(Boolean).join(' · ');
-      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (chips || (r.sms_n > 0 ? '<span class="kg-done">✓ 이미 보냄</span>' : !sendable(r) ? '<span class="kg-need">' + NOPHOTO + '</span>' : '<span class="muted-note">아직 안 보냄</span>')) + '</li>';
+      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (chips || (r.sms_n > 0 ? '<span class="kg-done">✓ 이미 보냄</span>' : !sendable(r) ? '<span class="kg-need">' + holdWhy(r) + '</span>' : '<span class="muted-note">아직 안 보냄</span>')) + '</li>';
     }).join('') + '</ul>';
     if (!anySent && lesson) h += '<div class="kr-after">' + (held ? '<span class="kg-need">⏸ 보류 중' + (heldBy ? ' (' + esc(heldBy) + ')' : '') + ' — 자동으로 안 나가요</span> <button type="button" class="btn btn--sm" data-kr-hold="' + esc(c.cls) + '" data-kr-on="0">보류 풀기</button>'
       : '<button type="button" class="btn btn--sm btn--ghost" data-kr-hold="' + esc(c.cls) + '" data-kr-on="1">⏸ 보류</button> <span class="muted-note">12:00 전에 누르면 이 반은 자동으로 안 나가요</span>') + '</div>';
@@ -893,7 +933,9 @@
     txt(g, o.cls, W / 2, 224, 30, 500, 'rgba(255,255,255,.72)');
     if (list.length === 1) photoFit(g, list[0], PH.x, PH.y, PH.w, PH.h);
     else { var hw = (PH.w - PH.gap) / 2; photoFit(g, list[0], PH.x, PH.y, hw, PH.h); photoFit(g, list[1], PH.x + hw + PH.gap, PH.y, hw, PH.h); }
+    /* 20261224a — 사진 아래 근거 페이지 이름(「근거: 12/18 사진 2」) */
     var y = PH.y + PH.h + 56;
+    if (o.evd) { txt(g, '근거: ' + o.evd, W / 2, PH.y + PH.h + 40, 24, 600, GOLD); y += 28; }
     g.font = '500 26px ' + FONT;
     lines(g, o.std || '', W - 160, 2).forEach(function (l) { txt(g, l, W / 2, y, 26, 500, 'rgba(255,255,255,.78)'); y += 36; });
     y += 8;
@@ -969,7 +1011,7 @@
       });
     }, Promise.resolve([]));
   }
-  function oneInfo(r) { return { week: wk2(r), award: RK[r.kind][1], cls: r.class, name: r.picked_name || nameOf(r.picked), ext: reasonOf(r, r.picked), std: STD[r.kind] || '' }; }
+  function oneInfo(r) { return { week: wk2(r), award: RK[r.kind][1], cls: r.class, name: r.picked_name || nameOf(r.picked), ext: reasonOf(r, r.picked), std: STD[r.kind] || '', evd: (candOf(r, r.picked) || {}).evd || '' }; }
   /* 개인 카드 — 과제 사진을 크게 넣음 · 20261223b: 사진을 못 받으면(사진 없음 · 브라우저가 막음) 카드를 만들지 않음(nophoto) — 사진 없는 카드는 절대 안 나감 */
   function cardFiles(r) {
     return fontsReady().then(function () { return photoBitmaps(r); }).then(function (bms) {
@@ -1023,7 +1065,7 @@
     return '<div class="kr-post kr-card"><p class="kr-swap__t">수상 카드 — 앱 발표 글에는 「반 전체 카드 1장 + 원본 사진 2장([📷 사진 받기])」 · 개인 카드는 축하 문자에 붙어 가요</p>' +
       '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-cardcls="' + esc(c.cls) + '">반 전체 카드 받기</button></div>' +
       '<ul class="kr-sms__to">' + rows.map(function (r) {
-        return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (!sendable(r) ? '<span class="kg-need">' + NOPHOTO + '</span>' : cardStored(r) && !cardOld(r) ? '<span class="kg-done">✓ 저장됨</span>' : '<span class="kg-need">아직 저장 안 됨</span>') +
+        return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (!sendable(r) ? '<span class="kg-need">' + holdWhy(r) + '</span>' : cardStored(r) && !cardOld(r) ? '<span class="kg-done">✓ 저장됨</span>' : '<span class="kg-need">아직 저장 안 됨</span>') +
           ' <button type="button" class="btn btn--sm" data-kr-cardone="' + r.id + '">개인 카드 받기</button></li>';
       }).join('') + '</ul></div>';
   }
@@ -1158,6 +1200,100 @@
       return load().then(function () { if (sid && r && r.report) return cardAfterPick(id); });
     }).then(function () { if (r) paint(r.class); });
   }
+  /* 20261224a(migration-202) — [이 학생으로 바꾸기] · 한 학생 한 상은 경고만(사람이 정함) · 카드는 새 학생으로 다시 */
+  function swapTo(id, sid, force) {
+    var r = rowById(id);
+    return Promise.resolve(sb().rpc('king_swap', { p_id: +id, p_student: sid, p_force: !!force })).then(function (x) {
+      var d = x && x.data;
+      if (x.error || !d) { toast('바꾸지 못했어요 (migration-202 확인)', 'bad'); return; }
+      if (!d.ok && d.reason === 'dup') {
+        return Promise.resolve(UI.confirmAsk('같은 주 다른 상 수상자', nameOf(sid) + ' 학생은 이번 주 다른 상을 이미 받았어요(한 학생 한 상 규칙). 그래도 이 학생으로 바꿀까요?', '그래도 바꾸기'))
+          .then(function (yes) { if (yes) return swapTo(id, sid, true); });
+      }
+      if (!d.ok) { toast('바꾸지 못했어요' + (d.reason === 'sent' ? ' — 이미 학생 · 학부모에게 보낸 칸이에요' : d.reason === 'class' ? ' — 그 반 학생만 고를 수 있어요' : ''), 'bad'); return; }
+      rp.swap[String(id)] = false;
+      toast(nameOf(sid) + ' 학생으로 바꿨어요 — 카드 · 발표 글 · 발송 대상이 새 학생으로 바뀌어요' + (d.retest ? ' · 🔁 이미 시험 발송한 칸이라 다시 시험 발송이 필요해요' : '') + (d.dup ? ' · ⚠ 한 학생 두 상' : ''), 'good');
+      return load().then(function () { return cardAfterPick(id); });
+    }, function () { toast('바꾸지 못했어요(연결)', 'bad'); }).then(function () { if (r) paint(r.class); });
+  }
+  function recheckOk(id) {
+    var r = rowById(id);
+    return Promise.resolve(sb().rpc('king_recheck_ok', { p_id: +id })).then(function (x) {
+      var d = x && x.data;
+      if (x.error || !d || !d.ok) { toast(d && d.reason === 'redo' ? '아직 다시 판정 중이에요 — 끝난 뒤에 확인해 주세요' : '확인 표시를 하지 못했어요 (migration-202 확인)', 'bad'); return; }
+      toast('다시 확인했어요 — 이제 발송할 수 있어요(카드는 새 근거 사진으로 다시 만들어요)', 'good');
+      return load().then(function () { return cardAfterPick(id); });
+    }, function () { toast('확인 표시를 하지 못했어요(연결)', 'bad'); }).then(function () { if (r) paint(r.class); });
+  }
+  /* 사진 넘겨 보기 — 그 주 그 학생 사진 · 쪽 그림 전부(king_week_photos) · 원본은 sub-view 로 읽기만 · 페이지마다 종류 고치기 */
+  var VW = null;
+  function pageKinds(c) { var o = {}; (c && c.pages || []).forEach(function (p) { if (p && p.f) o[String(p.f)] = { k: p.k, h: !!p.h, s: +p.s || 0 }; }); return o; }
+  function viewOpen(id, sid) {
+    var r = rowById(id);
+    if (!r || !sb()) return Promise.resolve();
+    return Promise.resolve(sb().rpc('king_week_photos', { p_class: r.class, p_sat: String(r.lesson).slice(0, 10), p_sid: sid })).then(function (x) {
+      var L = x && !x.error && Array.isArray(x.data) ? x.data : null;
+      if (!L) { toast('사진 목록을 불러오지 못했어요 (migration-202 확인)', 'bad'); return; }
+      if (!L.length) { toast('그 주에 낸 사진이 없어요 — PDF 는 [PDF 쪽] 링크로 봐 주세요', 'bad'); return; }
+      var c = (r.ev || []).find(function (e) { return e.sid === sid; }) || candOf(r, sid) || {};
+      var at = L.findIndex(function (p) { return String(p.f) === String(c.fid); });
+      viewClose();
+      VW = { id: id, sid: sid, name: c.name || nameOf(sid), list: L, i: Math.max(0, at), url: {}, k: pageKinds(c) };
+      viewPaint();
+    }, function () { toast('사진 목록을 불러오지 못했어요', 'bad'); });
+  }
+  function viewLoad(f) {
+    var v = VW, fns = sb() && sb().functions;
+    if (!v || v.url[f] !== undefined) return;
+    v.url[f] = '';
+    if (!fns) { v.url[f] = 'x'; return; }
+    Promise.resolve(fns.invoke('sub-view', { body: { action: 'img', id: Number(f) } })).then(function (x) {
+      var b = x && x.data;
+      if (v !== VW) return;
+      v.url[f] = b && typeof b.size === 'number' && b.size && window.URL && URL.createObjectURL ? URL.createObjectURL(b) : 'x';
+      viewPaint();
+    }, function () { if (v === VW) { v.url[f] = 'x'; viewPaint(); } });
+  }
+  function viewPaint() {
+    if (!VW) return;
+    var host = document.getElementById('krView');
+    if (!host) {
+      host = document.createElement('div'); host.id = 'krView'; host.className = 'kr-view';
+      host.setAttribute('role', 'dialog'); host.setAttribute('aria-modal', 'true'); document.body.appendChild(host);
+    }
+    var p = VW.list[VW.i], f = String(p.f), kk = VW.k[f];
+    if (VW.url[f] === undefined) viewLoad(f);
+    var u = VW.url[f], lab = md(p.day) + (p.kind === 'page' ? ' PDF ' + (+p.pg || 1) + '쪽' : ' 사진 ' + (+p.n || 1));
+    host.setAttribute('aria-label', VW.name + ' 사진 크게 보기');
+    host.innerHTML = '<div class="kr-view__box"><p class="kr-view__t"><b>' + esc(VW.name) + '</b> <span class="num">' + (VW.i + 1) + ' / ' + VW.list.length + '</span> · ' + esc(lab) +
+      ' · 종류 <b>' + (kk ? esc(KN[kk.k] || kk.k) + (kk.h ? '(선생님)' : '(AI)') : '판정 안 한 페이지') + '</b>' + (kk && (kk.k === 'text' || kk.k === 'wrong') ? ' <span class="num">' + kk.s + '점</span>' : '') + '</p>' +
+      '<div class="kr-view__img">' + (u && u !== 'x' ? '<img src="' + esc(u) + '" alt="' + esc(lab) + '">' : '<p class="muted-note">' + (u === 'x' ? '사진을 불러오지 못했어요' : '불러오는 중…') + '</p>') + '</div>' +
+      '<div class="kg-acts kr-view__nav"><button type="button" class="btn btn--sm" data-kr-vprev' + (VW.i ? '' : ' disabled') + '>◀ 이전</button>' +
+        '<button type="button" class="btn btn--sm" data-kr-vnext' + (VW.i < VW.list.length - 1 ? '' : ' disabled') + '>다음 ▶</button>' +
+        '<button type="button" class="btn btn--sm btn--ghost" data-kr-vclose>닫기</button></div>' +
+      '<div class="kg-acts kr-view__fix" role="group" aria-label="이 페이지 종류 고치기"><span class="muted-note">이 페이지 종류 고치기</span>' + ['text', 'wrong', 'solve', 'blank'].map(function (k) {
+        return '<button type="button" class="btn btn--sm' + (kk && kk.k === k ? ' btn--primary' : '') + '" data-kr-vfix="' + k + '" aria-pressed="' + String(!!(kk && kk.k === k)) + '">' + KN[k] + '</button>';
+      }).join('') + '</div></div>';
+  }
+  function viewClose() {
+    if (VW) Object.keys(VW.url).forEach(function (f) { var u = VW.url[f]; if (u && u !== 'x' && window.URL && URL.revokeObjectURL) URL.revokeObjectURL(u); });
+    VW = null;
+    var h = document.getElementById('krView'); if (h && h.parentNode) h.parentNode.removeChild(h);
+  }
+  function viewMove(d) { if (!VW) return; VW.i = Math.max(0, Math.min(VW.list.length - 1, VW.i + d)); viewPaint(); }
+  /* 페이지 종류 고치기 — 근거 표 바로 반영 · 그 학생만 2분 안에 다시 판정 · 다음 판정 예시 */
+  function pageFix(id, sid, f, d, pg, k) {
+    var r = rowById(id);
+    if (!r || !sb()) return Promise.resolve();
+    return Promise.resolve(sb().rpc('king_page_fix_set', { p_class: r.class, p_sat: String(r.lesson).slice(0, 10), p_sid: sid, p_fid: f ? Number(f) : null, p_doc: d ? Number(d) : null, p_pg: pg ? Number(pg) : null, p_kind: k })).then(function (x) {
+      var dd = x && x.data;
+      if (x.error || !dd || !dd.ok) { toast('페이지 종류를 고치지 못했어요' + (dd && dd.reason === 'photo' ? ' — 그 주 이 학생 사진이 아니에요' : ' (migration-202 확인)'), 'bad'); return; }
+      if (VW && f) VW.k[String(f)] = { k: k, h: true, s: (VW.k[String(f)] || {}).s || 0 };
+      toast('「' + KN[k] + '」로 고쳤어요 — 이 학생만 2분 안에 다시 판정하고, 다음 판정 예시로도 써요', 'good');
+      viewPaint();
+      return load();
+    }, function () { toast('페이지 종류를 고치지 못했어요(연결)', 'bad'); });
+  }
   function calc(cls, lesson) {
     var fns = sb() && sb().functions;
     if (!fns || st.busy[cls]) return;
@@ -1202,6 +1338,15 @@
       if (rp.swap[key]) loadKids(sr.class);
       paint(sr.class); return;
     }
+    if ((b = t.closest('[data-kr-swapto]'))) { swapTo(b.getAttribute('data-kr-swapto'), b.getAttribute('data-kr-sid'), false); return; }
+    if ((b = t.closest('[data-kr-altf]'))) { var ar = rowById(b.getAttribute('data-kr-altf')); if (ar) { rp.altAll[String(ar.id)] = b.getAttribute('data-kr-v') === 'all'; paint(ar.class); } return; }
+    if ((b = t.closest('[data-kr-view]'))) { viewOpen(b.getAttribute('data-kr-view'), b.getAttribute('data-kr-sid')); return; }
+    if ((b = t.closest('[data-kr-fix]'))) { pageFix(b.getAttribute('data-kr-fix'), b.getAttribute('data-kr-sid'), b.getAttribute('data-kr-f'), b.getAttribute('data-kr-d'), b.getAttribute('data-kr-pg'), b.getAttribute('data-kr-k')); return; }
+    if ((b = t.closest('[data-kr-recheck]'))) { recheckOk(b.getAttribute('data-kr-recheck')); return; }
+    if (t.closest('[data-kr-vprev]')) { viewMove(-1); return; }
+    if (t.closest('[data-kr-vnext]')) { viewMove(1); return; }
+    if (t.closest('[data-kr-vclose]') || (t.id === 'krView')) { viewClose(); return; }
+    if ((b = t.closest('[data-kr-vfix]'))) { if (VW) { var vp = VW.list[VW.i]; pageFix(VW.id, VW.sid, vp.f, null, null, b.getAttribute('data-kr-vfix')); } return; }
     if ((b = t.closest('[data-kr-sms]'))) { var sn = b.getAttribute('data-kr-sms'); sm[sn] = sm[sn] || {}; sm[sn].open = !sm[sn].open; paint(sn); return; }
     if ((b = t.closest('[data-kr-cfg]'))) { var cn = b.getAttribute('data-kr-cfg'); sm[cn] = sm[cn] || {}; sm[cn].cfg = !sm[cn].cfg; paint(cn); return; }
     if ((b = t.closest('[data-kr-tplsave]'))) { tplSave(b.getAttribute('data-kr-tplsave')); return; }
@@ -1225,9 +1370,13 @@
     if ((b = t.closest('[data-kr-cardcls]'))) { cardClassGet(b.getAttribute('data-kr-cardcls')); return; }
     if ((b = t.closest('[data-kr-cardone]'))) { cardOneGet(b.getAttribute('data-kr-cardone')); return; }
   });
+  document.addEventListener('keydown', function (e) {
+    if (!VW) return;
+    if (e.key === 'Escape') viewClose(); else if (e.key === 'ArrowLeft') viewMove(-1); else if (e.key === 'ArrowRight') viewMove(1);
+  });
   document.addEventListener('change', function (e) {
     var t = e.target;
-    if (t.matches && t.matches('[data-kr-sel]') && t.value) { pick(t.getAttribute('data-kr-sel'), t.value); return; }
+    if (t.matches && t.matches('[data-kr-sel]') && t.value) { var sx = rowById(t.getAttribute('data-kr-sel')); if (sx && sx.report) swapTo(sx.id, t.value, false); else pick(t.getAttribute('data-kr-sel'), t.value); return; }
     if (t.matches && t.matches('[data-kg-sel]') && t.value) { pick(t.getAttribute('data-kg-sel'), t.value); return; }
     if (t.matches && (t.matches('[data-kg-hours]') || t.matches('[data-kg-on]'))) saveCfg(t.closest('.kg-b'));
   });

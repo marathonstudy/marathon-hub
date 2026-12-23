@@ -5647,3 +5647,19 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 /* 20261223b(migration-201) — 승인 학생 사진 없음 · 발송 보류 */
 .kr-nophoto { display: block; margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #FDECEC; }
 .kr-nophoto .muted-note { display: block; margin-top: 2px; }
+/* 20261224a(migration-202) — 근거 페이지 이름 · 페이지 종류 수 · 대안 보기 · 다시 확인 전 · 다시 시험 발송 · 사진 넘겨 보기 */
+.kr-c__ph { display: grid; gap: 2px; justify-items: center; align-content: start; }
+.kr-evd { font-size: 11px; font-weight: 700; color: #4B3AA8; text-align: center; line-height: 1.3; max-width: 64px; word-break: keep-all; }
+.kr-kc { font-size: 11.5px; color: var(--ink-mid); }
+.kr-alt__f { gap: 4px; }
+.kr-alt__i { grid-template-columns: 1fr; padding: 6px 0; border-bottom: 1px dotted #E2DDF5; }
+.kr-alt__m { margin: 0; font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.kr-recheck, .kr-retest { display: block; margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #FFF4D6; }
+.kr-recheck .muted-note { display: block; margin: 2px 0 4px; }
+.kr-swlog { margin: 0; font-size: 12px; }
+.kr-view { position: fixed; inset: 0; z-index: 9000; background: rgba(15, 10, 40, .78); display: grid; place-items: center; padding: 12px; }
+.kr-view__box { width: min(960px, 100%); max-height: 100%; overflow: auto; background: #fff; border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
+.kr-view__t { margin: 0; font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.kr-view__img { display: grid; place-items: center; min-height: 200px; background: #F6F5FB; border-radius: 10px; }
+.kr-view__img img { display: block; max-width: 100%; max-height: 70vh; height: auto; }
+.kr-view__nav, .kr-view__fix { flex-wrap: wrap; gap: 6px; align-items: center; }

@@ -22,6 +22,7 @@
 //      코치룸 [테스트 발송](원장 로그인 · action challenge_test) — 관리자 번호(없으면 원장 시험 번호)로 같은 문구 1통 · 링크는 예시
 //    20261223b(migration-201) — 승인 학생 사진이 없는 줄(king_send_plan photo false)은 시험 · 실제 · 기프티콘 모두 보류 · 관리자 목록에 「사진 없음 — 발송 보류」
 //      카드는 사진 있는 새 판(card_v 3)만 계획에 들어옴 → 사진 없는 카드는 첨부되지 않음
+//    20261224a(migration-202) — 다시 판정 뒤 사람이 [다시 확인 완료]를 누르기 전인 줄(recheck)도 시험 · 실제 · 기프티콘 모두 보류 · 관리자 목록 「다시 확인 전 — 발송 보류」
 //  비밀값(Supabase Secrets · 이름만 · 값은 원장님이 넣음)
 //    SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER — 문자(이미 있음)
 //    GIFTISHOW_AUTH_CODE · GIFTISHOW_AUTH_TOKEN · GIFTISHOW_USER_ID — 기프티콘(없으면 기프티콘 단계는 건너뛰고 「기프티콘 미설정」)
@@ -122,6 +123,9 @@ export function phoneFmt(p: unknown) {
 const mdOf = (d: string) => `${+String(d).slice(5, 7)}/${+String(d).slice(8, 10)}`;
 /* 20261223b(migration-201) — 승인 학생 사진(그 종류 사진 · 쪽 그림)이 없는 줄 = 발송 보류(시험 · 실제 · 기프티콘 · 사진 없는 카드는 절대 안 나감) · 201 전 계획(photo 없음)은 예전처럼 */
 export const noPhoto = (r: Any) => !!r && r.photo === false;
+/* 20261224a(migration-202) — 다시 판정 뒤 사람이 다시 확인하기 전(recheck) · 사진 없음 = 이 줄은 보류 */
+export const reCheck = (r: Any) => !!r && r.recheck === true;
+export const held = (r: Any) => noPhoto(r) || reCheck(r);
 export function adminKeys(phones: unknown): { phone: string; key: string }[] {
   const seen: Record<string, number> = {}, out: { phone: string; key: string }[] = [];
   (Array.isArray(phones) ? phones : []).map(digits).filter((p, i, a) => phoneOk(p) && a.indexOf(p) === i).slice(0, 5).forEach((p) => {
@@ -136,6 +140,7 @@ export function adminText(sat: string, rows: Any[], gift: "off" | "on", g: Recor
   const from = String(rows[0]?.from || addDays(sat, -5)).slice(0, 10), to = String(rows[0]?.to || addDays(sat, -1)).slice(0, 10);
   const held: string[] = [], lines: string[] = [];
   rows.forEach((r) => { if (r.hold) { if (!held.includes(r.class)) held.push(r.class); return; }
+    if (reCheck(r)) { lines.push(`[${r.class}] · ${AWARD[r.kind]} · ${r.name} · 다시 확인 전 — 발송 보류(코치룸 [다시 확인 완료])`); return; }
     if (noPhoto(r)) { lines.push(`[${r.class}] · ${AWARD[r.kind]} · ${r.name} · 사진 없음 — 발송 보류(코치룸에서 사진 확인)`); return; }
     const sp = digits(r.student_phone), pp = [r.parent_phone, r.parent_phone2].map(digits).find(phoneOk) || "";
     const who = phoneOk(sp) ? phoneFmt(sp) : "학생 번호 없음 · " + (pp ? "학부모 " + phoneFmt(pp) : "학부모 번호 없음");
@@ -273,9 +278,10 @@ export async function runSend(nowIso: string) {
     if (phase === "test") {
       if (!cfg.sms_auto) continue;
       const tos = testTargets(admins, owner);
-      const todo = list.filter((r) => !r.sent?.test && !noPhoto(r));
+      const todo = list.filter((r) => !r.sent?.test && !held(r));
       if (list.some(noPhoto)) res.nophoto = list.filter(noPhoto).length;
-      if (!todo.length) { res.test = list.every(noPhoto) ? "nophoto" : "already"; continue; }
+      if (list.some(reCheck)) res.recheck = list.filter(reCheck).length;
+      if (!todo.length) { res.test = list.every(reCheck) ? "recheck" : list.every(held) ? "nophoto" : "already"; continue; }
       res.test = []; res.testTo = tos.length;
       for (const r of todo) {
         if (!(await claim(r.id, "test"))) { res.test.push("already"); continue; }
@@ -298,7 +304,9 @@ export async function runSend(nowIso: string) {
     const testOk = list.some((r) => r.sent?.test === "ok");
     res.sms = 0; res.gift = 0;
     for (const r of list) {
+      if (reCheck(r)) { res.recheck = (res.recheck || 0) + 1; continue; }      /* 다시 확인 전 — 이 줄은 문자 · 기프티콘 모두 보류 */
       if (noPhoto(r)) { res.nophoto = (res.nophoto || 0) + 1; continue; }      /* 사진 없음 — 이 줄은 문자 · 기프티콘 모두 보류 */
+      if (r.retest === true && r.sent?.test !== "ok") { res.retest = (res.retest || 0) + 1; continue; }      /* 20261224a — 학생을 바꿨는데 다시 시험 발송 전 */
       if (cfg.sms_auto && haveSms && testOk) {
         await media(r);
         const sp = digits(r.student_phone), p1 = digits(r.parent_phone), p2 = digits(r.parent_phone2);

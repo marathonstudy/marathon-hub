@@ -38,6 +38,7 @@
   .cp-tip { margin: 8px 16px 0; font-size: 12.5px; color: var(--sub); text-align: center; line-height: 1.5; min-height: 1.5em; }
   .cp-ph { margin-top: 22px; }
   .cp-ph__t { margin: 0 16px 8px; font-size: 14px; font-weight: 700; color: var(--gold); }
+  .cp-evd { margin: -4px 16px 8px; font-size: 12.5px; font-weight: 600; opacity: .8; }
   .cp-ph button { display: block; width: 100%; margin: 0 0 10px; padding: 0; border: 0; background: #fff; cursor: zoom-in; }
   .cp-ph img { display: block; width: 100%; height: auto; }
   /* 20261223a — PDF 로 낸 과제: 그 쪽을 여는 링크(앱 PDF · 읽기만) */
@@ -66,7 +67,7 @@
   @keyframes cp-r { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .cp-wait { animation: none; } }
 </style>
-<script src="../assets/config.js?v=20261223b"></script>
+<script src="../assets/config.js?v=20261224a"></script>
 </head>
 <body>
 <main class="cp" id="cp" aria-live="polite"><div class="cp-wait" role="status" aria-label="불러오는 중"></div></main>
@@ -103,7 +104,7 @@
       host.innerHTML = '<header class="cp-h"><h1 class="cp-h__t">🏆 ' + esc(title) + '</h1><p class="cp-h__s">마라톤국어 이번 주 우수자</p></header>' +
         (card ? '<button type="button" class="cp-card" data-cv="0" aria-label="수상 카드 크게 보기"><img src="' + esc(card) + '" alt="수상 카드"></button>' +
           '<button type="button" class="cp-save" data-save>⬇ 카드 저장하기</button><p class="cp-tip" data-tip aria-live="polite"></p>' : '') +
-        (photos.length ? '<section class="cp-ph" aria-label="선정된 과제 사진"><h2 class="cp-ph__t">선정된 과제 사진</h2>' + photos.map(function (p, i) {
+        (photos.length ? '<section class="cp-ph" aria-label="선정된 과제 사진"><h2 class="cp-ph__t">선정된 과제 사진</h2>' + (d.evd ? '<p class="cp-evd">근거: ' + esc(String(d.evd).slice(0, 40)) + '</p>' : '') + photos.map(function (p, i) {
           return '<button type="button" data-cv="' + (i + (card ? 1 : 0)) + '" aria-label="선정된 과제 사진 ' + (i + 1) + ' 크게 보기"><img src="' + esc(p.big) + '" alt="선정된 과제 사진 ' + (i + 1) + '" loading="' + (i ? 'lazy' : 'eager') + '"' +
             (p.w && p.h ? ' width="' + (+p.w) + '" height="' + (+p.h) + '"' : '') + '></button>';
         }).join('') + '</section>' : '') +

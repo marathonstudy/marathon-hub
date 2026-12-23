@@ -62,6 +62,8 @@ export async function openCard(code: unknown): Promise<Any> {
   const scans = await sign("sub-scan", photos.map((p) => String(p?.scan || "")));
   const thumbs = await sign("sub-thumbs", photos.map((p) => String(p?.path || "")));
   return {
+    /* 20261224a(migration-202) — 사진 아래 근거 페이지 이름(「12/18 사진 2」) */
+    evd: String(d.evd || "").replace(/[<>"\r\n\t]+/g, " ").slice(0, 40),
     ok: true, award: AWARD[d.kind] || "", week: d.to ? weekLabel(String(d.to)) : "", expires: d.expires || null,
     card: cards[String(d.card_png || "")] || cards[String(d.card_jpg || "")] || "",
     photos: photos.map((p) => {
