@@ -9,6 +9,9 @@
 (function () {
   'use strict';
   var BUCKET = 'king-gifts', MMS_MAX = 195000, MIN_SIDE = 480;
+  /* 20261224h(migration-209) — 문자용 이미지 가로 · 세로 한도(휴대폰 캡처 원래 크기 그대로면 솔라피 MMS 첨부가 막힘 · 수상 카드 1080 × 1350 은 됨)
+     처음부터 가로 1000 · 세로 1440 안으로 고르게 줄임(바코드 흐려지지 않게 · 고화질로 줄이고 화질은 높은 것부터) · 원본(orig/)은 그대로 */
+  var MAX_W = 1000, MAX_H = 1440;
   var ST = { wait: '대기', sending: '보내는 중', sent: '발송됨', fail: '발송 실패', soon: '기간 임박', expired: '기간 만료', stop: '사용 중지' };
   var AWARD = { wrong: '오답정리왕', text: '지문장악왕' };
   var st = { sql: null, loading: false, rows: [], sum: null, open: false, items: [], busy: false, msg: '', err: false, arm: {} };
@@ -31,6 +34,8 @@
       if (!r || r.error || !r.data) { st.sql = false; paint(); return; }
       st.sql = true; st.rows = r.data.rows || []; st.sum = r.data.sum || null;
       paint();
+      /* 20261224h — 예전 문자용 이미지가 있으면 다시 만들고 → 상품권 대기 학생이 있으면 이어서 */
+      if (+(st.sum && st.sum.fix) > 0 && !RM.busy) remake().then(function (n) { if (RM.done) { if (+(st.sum && st.sum.waiting) > 0) fill(); else load(); } });
       if (window.Kings && Kings.paint && document.getElementById('krHost')) Kings.paint();     /* 수상자 줄에 「기프티콘 G-0002」 */
     }, function () { st.loading = false; st.sql = false; paint(); });
   }
@@ -46,7 +51,8 @@
     return '<span class="' + (low ? 'kg-need' : 'kg-s__n') + ' num">대기 ' + (+s.wait || 0) + '장</span> · <span class="kg-s__n num">이번 달 발송 ' + (+s.month || 0) + '장</span> · ' +
       '<span class="' + (+s.soon ? 'kg-need' : 'kg-s__n') + ' num">기간 임박 ' + (+s.soon || 0) + '장</span> · <span class="kg-s__n num">다음 주 필요 ' + (+s.need || 0) + '장</span>' +
       /* 20261224f(migration-207) — 이미지가 모자라 기다리는 학생 · 올리면 바로 이어서 보냄 */
-      (+s.waiting ? ' · <span class="kg-need num">🎁 상품권 대기 ' + (+s.waiting) + '명 — 올리면 자동 발송</span>' : '');
+      (+s.waiting ? ' · <span class="kg-need num">🎁 상품권 대기 ' + (+s.waiting) + '명 — 올리면 자동 발송</span>' : '') +
+      (+s.fix ? ' · <span class="kg-need num">문자용 이미지 다시 만들기 ' + (+s.fix) + '장' + (RM.busy ? ' — 만드는 중…' : ' — 이 창을 열면 자동') + '</span>' : '');
   }
   function itemHtml(it, i) {
     var stt = it.state === 'read' ? '<span class="muted-note">읽는 중…</span>' : it.state === 'up' ? '<span class="muted-note">올리는 중…</span>' : it.state === 'prep' ? '<span class="muted-note">줄이는 중…</span>'
@@ -86,6 +92,10 @@
       (st.items.length ? '<ul class="gf-items">' + st.items.map(itemHtml).join('') + '</ul><div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-gf-save' + (st.busy || !ready ? ' disabled' : '') + '>저장 (' + ready + '장)</button> ' +
         '<button type="button" class="btn btn--sm btn--ghost" data-gf-clear' + (st.busy ? ' disabled' : '') + '>목록 비우기</button></div>' : '') +
       (st.msg ? '<p class="' + (st.err ? 'cs-err' : 'fa-fs__res') + '" role="status">' + esc(st.msg) + '</p>' : '') +
+      '<div class="kr-after gf-probe"><button type="button" class="btn btn--sm btn--ghost" data-gf-probe="new">이미지 시험(솔라피 업로드만)</button> ' +
+        '<button type="button" class="btn btn--sm btn--ghost" data-gf-probe="old">예전 이미지 시험</button> ' +
+        '<button type="button" class="btn btn--sm" data-gf-probe="test">상품권 문자 시험(원장 번호 1통)</button>' +
+        (st.probe ? '<p class="muted-note" role="status">' + esc(st.probe) + '</p>' : '') + '<p class="muted-note">원장만 · 시험은 장을 쓰지 않아요 · 학생에게 안 가요</p></div>' +
       (st.rows.length ? '<div class="gf-tw"><table class="gf-t"><thead><tr><th>번호</th><th>상품</th><th>유효기간</th><th>상태</th><th>받은 학생</th><th>보낸 날</th><th></th></tr></thead><tbody>' + st.rows.map(rowHtml).join('') + '</tbody></table></div>'
         : '<p class="muted-note">아직 넣은 기프티콘이 없어요.</p>') +
       '<p class="muted-note">월요일 12:00 — 수상자마다 대기 중 유효기간이 가장 짧은 것(오늘 + 14일 이후)부터 학생 번호로 보내요 · 실패하면 다시 대기 · 부족하거나 기간 임박이면 관리자 번호로 알림(하루 한 번)</p>' +
@@ -115,7 +125,7 @@
       var W = x.im.naturalWidth || x.im.width, H = x.im.naturalHeight || x.im.height;
       URL.revokeObjectURL(x.url);
       if (!W || !H) throw new Error('size');
-      var scale = 1;
+      var scale = Math.min(1, MAX_W / W, MAX_H / H);
       function draw() {
         var w = Math.max(1, Math.round(W * scale)), h = Math.max(1, Math.round(H * scale)), cv = document.createElement('canvas');
         cv.width = w; cv.height = h;
@@ -200,7 +210,7 @@
       }
       Promise.resolve(sb().rpc('king_gift_add', { p: { goods: it.goods.trim(), expires: it.expires, bar4: it.bar4, img_path: it.orig, mms_path: it.mms, img_kb: Math.round(it.size / 1024), mms_kb: Math.round(it.jpg.size / 1024) } })).then(function (r) {
         var d = r && !r.error ? r.data : null;
-        if (d && d.ok) { it.state = 'saved'; it.code = d.code; ok++; } else if (d && d.reason === 'dup') { it.state = 'dup'; it.dup = d.code || ''; dup++; } else { it.state = 'bad'; it.err = '저장하지 못했어요'; fail++; }
+        if (d && d.ok) { it.state = 'saved'; it.code = d.code; ok++; if (d.id) sb().rpc('king_gift_mms_set', { p_id: d.id, p_path: it.mms, p_kb: Math.max(1, Math.round(it.jpg.size / 1024)), p_w: it.w, p_h: it.h }).then(function () {}, function () {}); } else if (d && d.reason === 'dup') { it.state = 'dup'; it.dup = d.code || ''; dup++; } else { it.state = 'bad'; it.err = '저장하지 못했어요'; fail++; }
         next(i + 1);
       }, function () { it.state = 'bad'; it.err = '저장하지 못했어요'; fail++; next(i + 1); });
     })(0);
@@ -216,6 +226,50 @@
       else if (d.fill) toast('상품권 대기 학생 ' + d.fill + '명에게 보냈어요' + (d.left ? ' · 아직 ' + d.left + '명 대기' : ''), 'good');
       else if (d.ok === false) toast('상품권 대기 학생에게 보내지 못했어요 — 5분 안에 예약이 다시 보내요', 'bad');
     }, function () { toast('상품권 대기 학생에게 보내지 못했어요 — 5분 안에 예약이 다시 보내요', 'bad'); }).then(function () { load(); });
+  }
+
+  /* ---------- 20261224h(migration-209) — 예전 문자용 이미지 다시 만들기(보관함을 불러올 때 · 원본 orig/ 를 읽어 새 경로 mms2/ · 원본은 그대로) ---------- */
+  var RM = { busy: false, done: 0, fail: 0 };
+  function remake() {
+    if (RM.busy || !sb()) return Promise.resolve(null);
+    RM.busy = true; RM.done = 0; RM.fail = 0;
+    return Promise.resolve(sb().rpc('king_gift_mms_due')).then(function (r) {
+      var list = r && !r.error && Array.isArray(r.data) ? r.data : [];
+      var stg = sb().storage.from(BUCKET);
+      return list.reduce(function (p, g) {
+        return p.then(function () {
+          return Promise.resolve(stg.download(g.img)).then(function (x) {
+            if (!x || x.error || !x.data) throw new Error('read');
+            return toJpg(x.data);
+          }).then(function (j) {
+            var path = 'mms2/' + rid() + '.jpg';
+            return Promise.resolve(stg.upload(path, j.blob, { contentType: 'image/jpeg', upsert: false })).then(function (u) {
+              if (u && u.error) throw new Error('upload');
+              return sb().rpc('king_gift_mms_set', { p_id: g.id, p_path: path, p_kb: Math.max(1, Math.round(j.blob.size / 1024)), p_w: j.w, p_h: j.h });
+            });
+          }).then(function (m) { if (m && !m.error && m.data && m.data.ok) RM.done++; else RM.fail++; }, function () { RM.fail++; });
+        });
+      }, Promise.resolve()).then(function () { return list.length; });
+    }, function () { return 0; }).then(function (n) {
+      RM.busy = false;
+      if (RM.done) toast('문자용 이미지 ' + RM.done + '장을 다시 만들었어요(원본은 그대로)' + (RM.fail ? ' · ' + RM.fail + '장 실패' : ''), RM.fail ? 'bad' : 'good');
+      else if (RM.fail) toast('문자용 이미지를 다시 만들지 못했어요 ' + RM.fail + '장', 'bad');
+      return n;
+    });
+  }
+  /* 원장 — 솔라피 업로드만 시험(문자 안 보냄) · 원장 시험 번호로 상품권 문자 1통(장은 소모 안 함) */
+  function probe(kind) {
+    var fns = sb() && sb().functions;
+    if (!fns) return;
+    st.probe = kind === 'test' ? '원장 시험 번호로 보내는 중…' : '솔라피에 올려 보는 중…'; paint();
+    Promise.resolve(fns.invoke('king-send', { body: kind === 'test' ? { action: 'gift_test' } : { action: 'gift_probe', old: kind === 'old' } })).then(function (x) {
+      var d = (x && x.data) || {};
+      var dim = d.w ? ' · ' + d.w + '×' + d.h : '';
+      st.probe = d.reason === 'owner' ? '원장 계정만 할 수 있어요' : d.reason === 'none' ? (kind === 'old' ? '예전 이미지 장이 없어요(모두 다시 만듦)' : '새로 만든 대기 장이 없어요') :
+        kind === 'test' ? (d.ok ? '✓ 원장 시험 번호로 상품권 문자를 보냈어요(' + (d.code || '') + ' · 장은 그대로) — 받아 보고 바코드가 잘 보이면 학생에게 보내세요' : '✕ 시험 문자 실패 — ' + (d.error || d.reason || '이유 모름')) :
+        (d.ok ? '✓ 솔라피 업로드 성공(' + (d.code || '') + ' · ' + (d.kb || 0) + 'KB' + dim + ' · 문자는 안 보냄)' : '✕ 솔라피 업로드 실패(' + (d.code || '') + ' · ' + (d.kb || 0) + 'KB' + dim + ') — ' + (d.error || d.reason || '이유 모름'));
+      paint();
+    }, function () { st.probe = '시험하지 못했어요(연결)'; paint(); });
   }
 
   /* ---------- 표 버튼 ---------- */
@@ -287,6 +341,7 @@
     if ((b = t.closest('[data-gf-view]'))) { view(b.getAttribute('data-gf-view')); return; }
     if ((b = t.closest('[data-gf-hold]'))) { hold(b.getAttribute('data-gf-hold'), b.getAttribute('data-gf-on') === '1'); return; }
     if ((b = t.closest('[data-gf-resend]'))) { resend(b.getAttribute('data-gf-resend')); return; }
+    if ((b = t.closest('[data-gf-probe]'))) { probe(b.getAttribute('data-gf-probe')); return; }
   });
   document.addEventListener('toggle', function (e) { if (e.target && e.target.matches && e.target.matches('[data-gf-d]')) st.open = e.target.open; }, true);
   document.addEventListener('input', function (e) {
@@ -317,5 +372,5 @@
     dropFiles(e.dataTransfer).then(addFiles);
   });
 
-  window.Gifts = { html: html, load: load, paint: paint, codeOf: codeOf, toJpg: toJpg, state: function () { return st; } };
+  window.Gifts = { html: html, load: load, paint: paint, codeOf: codeOf, toJpg: toJpg, remake: remake, _RM: RM, state: function () { return st; } };
 })();

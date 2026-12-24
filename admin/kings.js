@@ -618,10 +618,30 @@
   function sendsOf(r) { return (st.sends || {})[String(r.id)] || {}; }
   /* 20261222e(migration-190) — 보관함에서 나간 기프티콘 번호(G-0002) */
   function giftCode(r) { return r && window.Gifts && Gifts.codeOf ? Gifts.codeOf(r.id) : ''; }
+  var GR = { arm: 0, busy: 0 };
+  function giftRetry(id) {
+    id = +id;
+    if (!id || GR.busy) return;
+    if (GR.arm !== id) { GR.arm = id; paint(); setTimeout(function () { if (GR.arm === id) { GR.arm = 0; paint(); } }, 6000); return; }
+    GR.arm = 0; GR.busy = id; paint();
+    var fns = window.SB && SB.client && SB.client.functions;
+    Promise.resolve(fns ? fns.invoke('king-send', { body: { action: 'gift_retry', week: id } }) : null).then(function (x) {
+      var d = (x && x.data) || {}, f = d.fill || {};
+      if (!d.ok) toast(d.reason === 'sent' ? '이 칸은 이미 기프티콘을 받았어요 — 다시 보내지 않아요' : d.reason === 'owner' ? '원장 계정만 할 수 있어요' : '다시 보내지 못했어요 (migration-209 · 함수 king-send 배포 확인)', 'bad');
+      else if (f.night) toast('상품권 대기로 바꿨어요 — 밤이라 아침 9시에 보내요', 'good');
+      else if (f.fill) toast('기프티콘을 다시 보냈어요' + (f.left ? ' · 아직 상품권 대기 ' + f.left + '명' : ''), 'good');
+      else toast('상품권 대기로 바꿨어요 — 보낼 수 있는 이미지가 생기면 자동으로 보내요(기프티콘 보관함 확인)', 'good');
+    }, function () { toast('다시 보내지 못했어요', 'bad'); }).then(function () { GR.busy = 0; return load(); }).then(function () { paint(); }, function () { paint(); });
+  }
   function sendChip(x, t, r) {
     if (!x) return '';
     /* 20261224f(migration-207) — 보관함 이미지가 모자라 기다리는 학생 · 충전하면 자동으로 감 */
-    if (t === 'gift' && x.status === 'wait') return '<span class="kg-need">🎁 상품권 대기</span>';
+    if (t === 'gift' && x.status === 'wait') return '<span class="kg-need">🎁 상품권 대기' + (/^상품권 이미지 문제|이미지 문제로 다시/.test(String(x.error || '')) ? ' (이미지 다시 만들면 자동)' : '') + '</span>';
+    /* 20261224h(migration-209) — 기프티콘 실패 칸 [기프티콘 다시 보내기](원장 · 두 번 눌러 확인 · 축하 문자는 다시 안 보냄 · 이미 받은 칸은 서버가 막음) */
+    if (t === 'gift' && x.status === 'fail' && r && st.owner) {
+      var arm = GR.arm === r.id;
+      return '<span class="kg-need">' + TG[t] + ' ✕' + (x.error ? ' ' + esc(x.error) : '') + '</span> <button type="button" class="btn btn--sm' + (arm ? ' btn--primary' : '') + '" data-kr-giftretry="' + esc(r.id) + '"' + (GR.busy ? ' disabled' : '') + '>' + (GR.busy === r.id ? '보내는 중…' : arm ? '한 번 더 누르면 보냄' : '기프티콘 다시 보내기') + '</button>';
+    }
     var ok = x.status === 'ok', cls = ok ? 'kg-done' : x.status === 'skip' ? 'kr-skip' : x.status === 'pending' ? 'muted-note' : 'kg-need';
     var gc = t === 'gift' && ok ? giftCode(r) : '';
     var tail = gc ? ' ' + esc(gc) : t === 'gift' && ok && x.coupon4 ? ' 끝 ' + esc(x.coupon4) : (!ok && x.error ? ' ' + esc(x.error) : '');
@@ -1454,6 +1474,7 @@
     if ((b = t.closest('[data-kr-review]'))) { reviewOk(b.getAttribute('data-kr-review')); return; }
     if ((b = t.closest('[data-kr-unreview]'))) { reviewUndo(b.getAttribute('data-kr-unreview')); return; }
     if ((b = t.closest('[data-kr-go]'))) { goSend(b.getAttribute('data-kr-go')); return; }
+    if ((b = t.closest('[data-kr-giftretry]'))) { if (!b.disabled) giftRetry(b.getAttribute('data-kr-giftretry')); return; }
     if (t.closest('[data-kr-vprev]')) { viewMove(-1); return; }
     if (t.closest('[data-kr-vnext]')) { viewMove(1); return; }
     if (t.closest('[data-kr-vclose]') || (t.id === 'krView')) { viewClose(); return; }
