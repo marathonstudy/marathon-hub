@@ -28,8 +28,11 @@
       st.sql = true; st.rows = r.data.rows || []; st.cfg = r.data.cfg || st.cfg; st.owner = !!r.data.owner; st.tpl = r.data.sms_tpl || '';
       /* 20261219e(migration-178) — 자동 발송 설정 · 보낸 기록 · 없으면(178 전) 예전처럼 수동 */
       return Promise.all([Promise.resolve(sb().rpc('king_send_cfg_get')).then(function (x) { return x && !x.error ? x.data : null; }, function () { return null; }),
-                          Promise.resolve(sb().rpc('king_send_list', { p_days: 21 })).then(function (x) { return x && !x.error ? x.data : null; }, function () { return null; })]).then(function (a) {
-        st.scfg = a[0] || null; st.sends = {};
+                          Promise.resolve(sb().rpc('king_send_list', { p_days: 21 })).then(function (x) { return x && !x.error ? x.data : null; }, function () { return null; }),
+                          /* 20261224e(migration-206) — 반마다 조교 검수 · 시험 문자 · 자동 발송 예정 · 보류(206 전이면 null) */
+                          Promise.resolve(sb().rpc('king_flow_list', { p_days: 21 })).then(function (x) { return x && !x.error && Array.isArray(x.data) ? x.data : null; }, function () { return null; })]).then(function (a) {
+        st.scfg = a[0] || null; st.sends = {}; st.flows = null;
+        if (a[2]) { st.flows = {}; a[2].forEach(function (f) { st.flows[String(f.sat).slice(0, 10) + '|' + f.class] = f; }); }
         (a[1] || []).forEach(function (x) { (st.sends[String(x.week)] = st.sends[String(x.week)] || {})[x.target] = x; });
         paint();
         autoCards();
@@ -130,10 +133,13 @@
     return L.find(photoOk) || L[0] || null;
   }
   /* 승인 줄 — 사진 있음(카드 · 축하 문자 · 기프티콘을 보낼 수 있음) · 없으면 발송 보류 */
-  /* 20261224a(migration-202) — 다시 판정 뒤 사람이 [다시 확인 완료]를 누르기 전(recheck)도 발송 보류 */
-  function sendable(r) { return !!(r && r.status === 'picked' && r.picked && !r.recheck && photoOk(candOf(r, r.picked))); }
-  var NOPHOTO = '📷 사진 없음 — 발송 보류', RECHECK = '⏸ 다시 확인 전 — 발송 보류';
-  function holdWhy(r) { return r && r.recheck ? RECHECK : NOPHOTO; }
+  /* 20261224a(migration-202) — 다시 판정 뒤 사람이 [다시 확인 완료]를 누르기 전(recheck)도 발송 보류
+     20261224e(migration-206) — 매주 모든 칸 [조교 검수 완료] 필수(review_at) · 206 전이면 예전 recheck */
+  function hasReview(r) { return !!(r && r.x && 'review_at' in r.x); }
+  function reviewed(r) { return hasReview(r) ? !!r.x.review_at : !(r && r.recheck); }
+  function sendable(r) { return !!(r && r.status === 'picked' && r.picked && reviewed(r) && photoOk(candOf(r, r.picked))); }
+  var NOPHOTO = '📷 사진 없음 — 발송 보류', RECHECK = '⏸ 조교 검수 전 — 발송 보류';
+  function holdWhy(r) { return r && !reviewed(r) ? RECHECK : NOPHOTO; }
   /* 20261224a — 페이지 종류(v5) A 지문 장악 · B 오답정리 · C 풀이만 · D 빈 페이지 · 판별 불가 · 근거 페이지 이름 「12/18 사진 2」 */
   var KN = { text: 'A 지문 장악', wrong: 'B 오답정리', solve: 'C 풀이만', blank: 'D 빈 페이지', unread: 'D 판별 불가', fail: '판정 실패(다시 봄)' };      /* unread — 20261224c 글씨는 있는데 못 읽음(더 크게 다시 봄) */      /* fail — 20261224b AI 답에 없던 페이지 */
   function kcTxt(c) { var k = c && c.kc; return k ? 'A ' + (+k.a || 0) + ' · B ' + (+k.b || 0) + ' · C ' + (+k.c || 0) + ' · D 빈 ' + (+k.d || 0) + ((+k.u || 0) ? ' · D 판별 불가 ' + (+k.u) : '') + ((+k.f || 0) ? ' · 판정 실패 ' + (+k.f) : '') : ''; }
@@ -529,21 +535,32 @@
   }
   function redoBusy(cls) { return (redoSt.v || []).some(function (x) { return x.class === cls && !x.done && !x.stop; }); }
   function altBtn(r) { return '<button type="button" class="btn btn--sm" data-kr-swap="' + r.id + '" aria-expanded="' + String(!!rp.swap[String(r.id)]) + '">대안 보기</button>'; }
+  /* 20261224e(migration-206) — [조교 검수 완료](누가 언제) · 수상자가 바뀌면 다시 검수 전 · 보낸 칸은 취소 못 함 */
+  function sentRow(r) { var S = sendsOf(r); return (r.sms_n || 0) > 0 || !!(r.x && r.x.flow_done_at) || ['student', 'parent1', 'parent2', 'gift'].some(function (t) { return S[t] && S[t].status === 'ok'; }); }
+  function reviewHtml(r, busy) {
+    if (!hasReview(r)) {
+      return r.recheck ? '<p class="kg-need kr-recheck" role="note">⏸ 다시 확인 전 — 발송 보류 <span class="muted-note">' + (busy ? '새 방식으로 다시 판정 중이에요' : '새 판정을 보고 이 학생이 맞으면 [다시 확인 완료]') + '</span>' +
+        (busy ? '' : ' <button type="button" class="btn btn--sm btn--primary" data-kr-recheck="' + r.id + '">다시 확인 완료</button>') + '</p>' : '';
+    }
+    if (r.x.review_at) return '<p class="kr-review kr-review--ok" role="note"><span class="kg-done">✓ 조교 검수 완료</span> <span class="muted-note">' + esc(r.x.review_by || '') + ' · ' + esc(ago(r.x.review_at)) + '</span>' +
+      (sentRow(r) ? '' : ' <button type="button" class="btn btn--sm btn--ghost" data-kr-unreview="' + r.id + '">검수 취소</button>') + '</p>';
+    return '<p class="kg-need kr-review" role="note">' + RECHECK + ' <span class="muted-note">' + (busy ? '다시 판정 중이에요 — 끝나면 사진 · 판정을 보고 검수해 주세요' : r.status === 'skip' ? '이번 주 없음이 맞으면 [조교 검수 완료]' : '사진 · 근거를 보고 이 학생이 맞으면 [조교 검수 완료], 아니면 [대안 보기]에서 바꾸기') + '</span>' +
+      (busy ? '' : ' <button type="button" class="btn btn--sm btn--primary" data-kr-review="' + r.id + '">조교 검수 완료</button>') + '</p>';
+  }
   function kindBlock(r) {
     var K = RK[r.kind], h = '<div class="kr-k kr-k--' + r.kind + '" data-kr-row="' + r.id + '"><p class="kr-k__t"><span aria-hidden="true">' + K[0] + '</span> <b>' + K[1] + '</b> ';
     if (r.status === 'picked') {
       var pc = candOf(r, r.picked) || { name: r.picked_name, sid: r.picked };
       var ne = (r.ev || []).find(function (c) { return c.sid === r.picked; }), sw = (r.swaps || [])[0], busy = redoBusy(r.class);
       h += '<span class="kg-done">✓ 승인 <small>(' + esc(r.picked_by || '') + ')</small></span></p>' + candHtml(pc, r, '') +
-        (r.recheck ? '<p class="kg-need kr-recheck" role="note">' + RECHECK + ' <span class="muted-note">' + (busy ? '새 방식으로 다시 판정 중이에요 — 끝나면 사진 · 판정을 보고 확인해 주세요' : '새 판정을 보고 이 학생이 맞으면 [다시 확인 완료], 아니면 [대안 보기]에서 바꾸기') + '</span>' +
-          (busy ? '' : ' <button type="button" class="btn btn--sm btn--primary" data-kr-recheck="' + r.id + '">다시 확인 완료</button>') + '</p>' : '') +
+        reviewHtml(r, busy) +
         (ne && +ne.v >= 5 && ne.conf !== 'yes' ? '<p class="kr-warn kr-mismatch" role="note">⚠ 새 판정과 안 맞음 — ' + (r.kind === 'text' ? '지문 장악(A)' : '오답정리(B)') + ' 페이지가 없어요' + (ne.kc ? ' (새 판정 ' + kcTxt(ne) + ')' : '') + ' · [대안 보기]에서 사진을 보고 정해 주세요</p>' : '') +
         (photoOk(pc) ? '' : '<p class="kg-need kr-nophoto" role="note">' + NOPHOTO + ' <span class="muted-note">카드 · 축하 문자 · 기프티콘이 안 나가요 — 원장 [근거 다시 채우기] 또는 [대안 보기]에서 사진 있는 학생으로</span></p>') +
-        (r.retest ? '<p class="kg-need kr-retest" role="note">🔁 다시 시험 발송 필요 — 학생을 바꿔서 이전 시험 발송은 무효예요</p>' : '') +
+        (r.retest && !hasReview(r) ? '<p class="kg-need kr-retest" role="note">🔁 다시 시험 발송 필요 — 학생을 바꿔서 이전 시험 발송은 무효예요</p>' : '') +
         (sw ? '<p class="muted-note kr-swlog">바꿈 기록: ' + esc(sw.from || '(승인 전)') + ' → ' + esc(sw.to || '') + ' · ' + esc(sw.by || '') + ' · ' + esc(ago(sw.at)) + (sw.dup ? ' · ⚠ 한 학생 두 상' : '') + '</p>' : '') +
         '<div class="kg-acts">' + altBtn(r) + '<button type="button" class="btn btn--sm btn--ghost" data-kr-unpick="' + r.id + '">승인 풀기</button></div>' + (rp.swap[String(r.id)] ? altHtml(r) : '');
     } else if (r.status === 'skip') {
-      h += '<span class="kr-skip">이번 주 없음</span></p><div class="kg-acts">' + altBtn(r) + '<button type="button" class="btn btn--sm btn--ghost" data-kr-unskip="' + r.id + '">되돌리기</button></div>' + (rp.swap[String(r.id)] ? altHtml(r) : '');
+      h += '<span class="kr-skip">이번 주 없음</span></p>' + reviewHtml(r, redoBusy(r.class)) + '<div class="kg-acts">' + altBtn(r) + '<button type="button" class="btn btn--sm btn--ghost" data-kr-unskip="' + r.id + '">되돌리기</button></div>' + (rp.swap[String(r.id)] ? altHtml(r) : '');
     } else {
       var d = (r.cands || [])[0];
       h += '<span class="kg-need">승인 필요</span></p>' + (d ? candHtml(d, r, '초안') : '<p class="muted-note kg-none">이번 주 낸 학생이 없거나 기준을 넘은 학생이 없어요 — [바꾸기]로 고르거나 [이번 주 없음]</p>') +
@@ -615,7 +632,7 @@
     var test = rows.map(function (r) { return sendsOf(r).test; }).find(Boolean);
     var lesson = (c.rows.wrong || c.rows.text || {}).lesson;
     var h = '<div class="kr-sms kr-auto"><p class="kr-swap__t">🤖 자동 발송 — ' + (cfg.sms_auto ? '축하 문자(학생 · 학부모 · 카드 첨부)' : '') + (cfg.sms_auto && cfg.gift_auto ? ' + ' : '') + (cfg.gift_auto ? '기프티콘(학생)' : '') +
-      ' · 월 11:00 원장 시험 번호로 1통 → 12:00 보류가 없으면 승인된 수상자 전원</p>';
+      ' · migration-206 을 실행하면 조교 검수 완료 → [발송하기] / 2시간 뒤 자동으로 나가요</p>';
     if (cfg.gift_auto && cfg.gift_mode === 'giftishow' && !cfg.gift_goods) h += '<p class="kg-need">🎁 기프티콘 미설정 — 원장 설정에서 상품 코드를 넣어 주세요</p>';
     if (test) h += '<p class="muted-note">시험 발송: ' + sendChip(test, 'test') + ' <small>' + esc(ago(test.at)) + '</small></p>';
     h += '<ul class="kr-sms__to">' + rows.map(function (r) {
@@ -623,12 +640,54 @@
       return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (chips || (r.sms_n > 0 ? '<span class="kg-done">✓ 이미 보냄</span>' : !sendable(r) ? '<span class="kg-need">' + holdWhy(r) + '</span>' : '<span class="muted-note">아직 안 보냄</span>')) + '</li>';
     }).join('') + '</ul>';
     if (!anySent && lesson) h += '<div class="kr-after">' + (held ? '<span class="kg-need">⏸ 보류 중' + (heldBy ? ' (' + esc(heldBy) + ')' : '') + ' — 자동으로 안 나가요</span> <button type="button" class="btn btn--sm" data-kr-hold="' + esc(c.cls) + '" data-kr-on="0">보류 풀기</button>'
-      : '<button type="button" class="btn btn--sm btn--ghost" data-kr-hold="' + esc(c.cls) + '" data-kr-on="1">⏸ 보류</button> <span class="muted-note">12:00 전에 누르면 이 반은 자동으로 안 나가요</span>') + '</div>';
+      : '<button type="button" class="btn btn--sm btn--ghost" data-kr-hold="' + esc(c.cls) + '" data-kr-on="1">⏸ 보류</button> <span class="muted-note">누르면 이 반은 자동으로 안 나가요</span>') + '</div>';
+    return h + '</div>';
+  }
+  /* 20261224e(migration-206) — 반 흐름: 조교 검수 n/2 → 시험 문자(원장 시험 번호) → [발송하기] 또는 자동 발송 예정(2시간 뒤 · 밤이면 아침 9시) · [보류] */
+  function flowOf(c) { var r = c.rows.wrong || c.rows.text; return r && st.flows ? st.flows[String(r.lesson).slice(0, 10) + '|' + c.cls] || null : null; }
+  function leftTxt(iso) {
+    var ms = Date.parse(iso) - Date.now();
+    if (!isFinite(ms)) return '';
+    if (ms <= 0) return '곧 나가요';
+    var m = Math.ceil(ms / 60000), h = Math.floor(m / 60);
+    return (h ? h + '시간 ' : '') + (m % 60) + '분 남음';
+  }
+  var TEST_TXT = { ok: '✓ 시험 문자 보냄(원장 시험 번호)', fail: '✕ 시험 문자 실패 — 자동 발송은 기다려요 · [발송하기]로 보낼 수 있어요', busy: '시험 문자 보내는 중', card: '카드 만드는 중 — 카드가 생기면 시험 문자가 나가요(30분 안에 안 생기면 카드 없이)', wait: '시험 문자 곧 나가요', none: '' };
+  function flowHtml(c) {
+    var f = flowOf(c), rows = pickedOf(c);
+    if (!f) return '';
+    var h = '<div class="kr-sms kr-flow" data-kr-flow="' + esc(c.cls) + '"><p class="kr-swap__t">📮 발송 — 조교 검수 <span class="num">' + (+f.rev || 0) + '/' + (+f.n || 0) + '</span>' +
+      (f.ready ? ' <span class="kg-done">✓ 검수 완료</span>' : ' <span class="kg-need">두 칸 모두 [조교 검수 완료]를 눌러야 보낼 수 있어요</span>') + '</p>';
+    if (!f.ready) return h + '</div>';
+    if (!rows.length) return h + '<p class="muted-note">보낼 수상자가 없어요(이번 주 없음)</p></div>';
+    var sentAll = +f.pending === 0 && +f.done > 0;
+    if (TEST_TXT[f.test]) h += '<p class="' + (f.test === 'ok' ? 'kg-done' : f.test === 'fail' ? 'kg-need' : 'muted-note') + ' kr-flow__test">' + TEST_TXT[f.test] + '</p>';
+    h += '<ul class="kr-sms__to">' + rows.map(function (r) {
+      var S = sendsOf(r), chips = ['student', 'parent1', 'parent2', 'gift'].map(function (t) { return sendChip(S[t], t, r); }).filter(Boolean).join(' · ');
+      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (chips || (r.sms_n > 0 ? '<span class="kg-done">✓ 이미 보냄</span>' : !sendable(r) ? '<span class="kg-need">' + holdWhy(r) + '</span>' : '<span class="muted-note">아직 안 보냄</span>')) + '</li>';
+    }).join('') + '</ul>';
+    if (sentAll) return h + '<p class="kg-done">✓ 보냄' + (f.go_by ? ' ([발송하기] ' + esc(f.go_by) + ')' : ' (자동)') + '</p></div>';
+    if (+f.pending === 0) return h + '</div>';
+    var when = f.go_at ? '<span class="kg-done">[발송하기] ' + esc(f.go_by || '') + ' · ' + esc(ago(f.go_at)) + ' — 보내는 중</span>'
+      : f.hold ? '<span class="kg-need">⏸ 보류 중' + (f.hold_by ? ' (' + esc(f.hold_by) + ')' : '') + ' — 자동으로 안 나가요</span>'
+      : f.due ? '<span class="kr-flow__due">자동 발송 예정 <b class="num">' + esc(ago(f.due)) + '</b> <span class="muted-note">(' + esc(leftTxt(f.due)) + (f.test === 'ok' ? '' : ' · 시험 문자가 나간 뒤') + ')</span></span>'
+      : '<span class="muted-note">자동 발송 꺼짐(원장 설정) — [발송하기]로 보내요</span>';
+    h += '<p class="kr-flow__when">' + when + '</p>';
+    if (!f.go_at) h += '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-go="' + esc(c.cls) + '">발송하기</button>' +
+      (f.hold ? '<button type="button" class="btn btn--sm" data-kr-hold="' + esc(c.cls) + '" data-kr-on="0">보류 풀기</button> <span class="muted-note">풀면 그때부터 2시간 뒤 자동</span>'
+        : '<button type="button" class="btn btn--sm btn--ghost" data-kr-hold="' + esc(c.cls) + '" data-kr-on="1">⏸ 보류</button>') + '</div>';
     return h + '</div>';
   }
   function afterHtml(c) {
     var rows = pickedOf(c);
-    if (!rows.length) return '';
+    if (!rows.length) return flowOf(c) ? '<div class="kr-afterbox">' + flowHtml(c) + '</div>' : '';
+    if (flowOf(c)) {
+      /* 206 — 발송은 반 흐름으로 · 자동이 실패한 학생이 있을 때만 예전 수동 패널 */
+      var S0 = sm[c.cls] || {}, failed0 = rows.some(function (r) { var x = sendsOf(r).student; return x && x.status === 'fail' && !(r.sms_n > 0); });
+      return '<div class="kr-afterbox"><div class="kr-after"><span class="kr-swap__t">승인 뒤</span>' +
+        (failed0 ? '<button type="button" class="btn btn--sm" data-kr-sms="' + esc(c.cls) + '" aria-expanded="' + String(!!S0.open) + '">🎉 실패분 수동 발송</button>' : '') +
+        postBtns(c) + '</div>' + flowHtml(c) + postPanel(c) + cardPanel(c) + (failed0 && S0.open ? smsPanel(c) : '') + '</div>';
+    }
     var S = sm[c.cls] || {}, sent = rows.filter(function (r) { return r.sms_n > 0; }).length, auto = autoOn();
     /* 자동이 켜지면 수동 [축하 문자 보내기]는 숨김 — 자동이 실패한 학생이 있을 때만 「실패분 수동 발송」 */
     var failed = auto && st.scfg.sms_auto && rows.some(function (r) { var x = sendsOf(r).student; return x && x.status === 'fail' && !(r.sms_n > 0); });
@@ -645,8 +704,8 @@
     var c = st.scfg;
     var box = c.gift_mode !== 'giftishow';
     return '<details class="kr-acfg"' + (acfg.open ? ' open' : '') + '><summary>⚙ 자동 발송 설정 (원장) <span class="muted-note">축하 문자 ' + (c.sms_auto ? '<b>켜짐</b>' : '꺼짐') + ' · 기프티콘 ' + (c.gift_auto ? '<b>켜짐</b>' : '꺼짐') + ' · ' + (box ? '보관함' : '기프티쇼') + (c.gift_auto && !box && !c.gift_goods ? ' (미설정)' : '') + '</span></summary>' +
-      '<div class="kr-acfg__b"><label class="kr-tg"><input type="checkbox" data-kr-acfg="sms_auto"' + (c.sms_auto ? ' checked' : '') + '> 축하 문자 자동 — 학생 · 학부모 · 카드 첨부 · 월 11:00 시험 → 12:00 발송</label>' +
-      '<label class="kr-tg"><input type="checkbox" data-kr-acfg="gift_auto"' + (c.gift_auto ? ' checked' : '') + '> 기프티콘 자동 — 학생 번호로 1장 · 12:00</label>' +
+      '<div class="kr-acfg__b"><label class="kr-tg"><input type="checkbox" data-kr-acfg="sms_auto"' + (c.sms_auto ? ' checked' : '') + '> 축하 문자 자동 — 반의 두 칸 조교 검수 완료 2시간 뒤(밤이면 아침 9시) · 학생 · 학부모 · 카드 첨부</label>' +
+      '<label class="kr-tg"><input type="checkbox" data-kr-acfg="gift_auto"' + (c.gift_auto ? ' checked' : '') + '> 기프티콘 자동 — 학생 번호로 1장 · 축하 문자와 같이</label>' +
       '<fieldset class="kr-gmode"><legend class="field__label">기프티콘 보내는 방법</legend>' +
       '<label class="kr-tg"><input type="radio" name="krGmode" value="box" data-kr-gmode' + (box ? ' checked' : '') + '> 🎁 보관함 — 올려 둔 기프티콘 이미지를 문자(MMS)로 · 유효기간 짧은 것부터</label>' +
       '<label class="kr-tg"><input type="radio" name="krGmode" value="giftishow" data-kr-gmode' + (!box ? ' checked' : '') + '> 기프티쇼 — 상품 코드로 사서 보냄</label></fieldset>' +
@@ -665,7 +724,7 @@
   }
   function aphonesBox(c) {
     if (!acfg.dirty) acfg.phones = (c.admin_phones || []).slice();
-    return '<p class="field__label">관리자 번호 <span class="muted-note">최대 5개 · 월 12:00 수상자 목록(학생 번호 · 기프티콘 결과)을 문자로 받음 · 축하 문자 자동이 꺼져 있어도 감</span></p>' +
+    return '<p class="field__label">관리자 번호 <span class="muted-note">최대 5개 · 반을 보낼 때 수상자 목록(학생 번호 · 기프티콘 결과) · 검수 독려 문자(매일 10:00 · 16:00)를 받음</span></p>' +
       '<ul class="kr-sms__to" data-kr-aphones>' + aphonesList() + '</ul>' +
       '<div class="kr-after"><input class="input" type="tel" inputmode="numeric" maxlength="13" placeholder="010-0000-0000" aria-label="관리자 번호 더하기" data-kr-aphnew> <button type="button" class="btn btn--sm" data-kr-aphadd>더하기</button></div>';
   }
@@ -697,7 +756,7 @@
     if (!r) return;
     Promise.resolve(sb().rpc('king_hold', { p_class: name, p_sat: String(r.lesson).slice(0, 10), p_on: on })).then(function (x) {
       if (x.error || !x.data || !x.data.ok) { toast('보류를 바꾸지 못했습니다', 'bad'); return; }
-      toast(on ? '보류했습니다 — 이 반은 자동으로 안 나가요' : '보류를 풀었습니다 — 12:00 이후 다음 자동 실행 때 나가요', 'good');
+      toast(on ? '보류했습니다 — 이 반은 자동으로 안 나가요([발송하기]로는 보낼 수 있어요)' : '보류를 풀었습니다 — 지금부터 2시간 뒤 자동으로 나가요(밤이면 아침 9시)', 'good');
       return load();
     });
   }
@@ -1195,7 +1254,7 @@
       var why = x.data && x.data.reason;
       if (x.error || !x.data || !x.data.ok) { toast((r && r.report ? '승인하지 못했습니다' : '확정하지 못했습니다') + (why === 'class' ? ' — 그 반 학생만 고를 수 있어요' : why === 'dup' ? ' — 같은 주에 다른 상을 받은 학생이에요(한 주에 한 상만)' : ''), 'bad'); return; }
       st.other[String(id)] = false; rp.swap[String(id)] = false;
-      if (r && r.report) toast(sid ? '승인했습니다 — 학생 러닝노트에 수상 기록이 생겨요 (축하 문자는 ' + (st.scfg && st.scfg.sms_auto ? '월요일 12:00 자동' : '[축하 문자 보내기]로 따로') + ')' : '승인을 풀었습니다', 'good');
+      if (r && r.report) toast(sid ? '승인했습니다 — 학생 러닝노트에 수상 기록이 생겨요 (축하 문자는 ' + (st.flows ? '[조교 검수 완료] 뒤 [발송하기] 또는 2시간 뒤 자동' : '[조교 검수 완료] 뒤') + ')' : '승인을 풀었습니다', 'good');
       else toast(sid ? '확정했습니다 — 학생 러닝노트 「내 배지」에 쌓여요 (문자는 가지 않아요)' : '확정을 풀었습니다', 'good');
       return load().then(function () { if (sid && r && r.report) return cardAfterPick(id); });
     }).then(function () { if (r) paint(r.class); });
@@ -1215,6 +1274,53 @@
       toast(nameOf(sid) + ' 학생으로 바꿨어요 — 카드 · 발표 글 · 발송 대상이 새 학생으로 바뀌어요' + (d.retest ? ' · 🔁 이미 시험 발송한 칸이라 다시 시험 발송이 필요해요' : '') + (d.dup ? ' · ⚠ 한 학생 두 상' : ''), 'good');
       return load().then(function () { return cardAfterPick(id); });
     }, function () { toast('바꾸지 못했어요(연결)', 'bad'); }).then(function () { if (r) paint(r.class); });
+  }
+  /* 20261224e(migration-206) — [조교 검수 완료] — 카드가 없거나 예전 판이면 먼저 만들어 둠(시험 문자에 붙어 가게) · 두 칸 다 끝나면 시험 문자 바로(kick) */
+  function kick(r) {
+    var fns = sb() && sb().functions;
+    if (!fns || !r) return Promise.resolve();
+    return Promise.resolve(fns.invoke('king-send', { body: { action: 'kick', sat: String(r.lesson).slice(0, 10), class: r.class } })).then(function () { return load(); }, function () {});
+  }
+  function cardsFor(cls) {
+    var rows = st.rows.filter(function (r) { return r.class === cls && r.report && r.status === 'picked' && r.picked && (!cardStored(r) || cardOld(r)) && photoOk(candOf(r, r.picked)); });
+    if (!rows.length || !(sb() && sb().storage)) return Promise.resolve(false);
+    return rows.reduce(function (p, r) { return p.then(function () { return cardSave(r).then(function () {}, function () {}); }); }, Promise.resolve()).then(function () { return true; });
+  }
+  function reviewOk(id) {
+    var r = rowById(id);
+    return Promise.resolve(sb().rpc('king_review_ok', { p_id: +id })).then(function (x) {
+      var d = x && x.data;
+      if (x.error || !d || !d.ok) { toast(d && d.reason === 'redo' ? '아직 다시 판정 중이에요 — 끝난 뒤에 검수해 주세요' : d && d.reason === 'open' ? '먼저 승인하거나 [이번 주 없음]을 눌러 주세요' : '검수 표시를 하지 못했어요 (migration-206 확인)', 'bad'); return; }
+      var ready = !!(d.flow && d.flow.ready);
+      toast(ready ? '조교 검수 완료 — 이 반 두 칸 모두 끝났어요. 원장 시험 번호로 시험 문자가 가고, [발송하기]를 안 누르면 2시간 뒤 자동으로 나가요' : '조교 검수 완료 — 나머지 칸도 검수하면 보낼 수 있어요', 'good');
+      return load().then(function () { return cardsFor(r ? r.class : ''); }).then(function (made) { if (ready) return kick(rowById(id) || r); if (made) return load(); });
+    }, function () { toast('검수 표시를 하지 못했어요(연결)', 'bad'); }).then(function () { if (r) paint(r.class); });
+  }
+  function reviewUndo(id) {
+    var r = rowById(id);
+    return Promise.resolve(sb().rpc('king_review_undo', { p_id: +id })).then(function (x) {
+      var d = x && x.data;
+      if (x.error || !d || !d.ok) { toast(d && d.reason === 'sent' ? '이미 학생 · 학부모에게 보낸 칸이라 취소할 수 없어요' : '검수를 취소하지 못했어요', 'bad'); return; }
+      toast('검수를 취소했어요 — 이 반은 다시 검수할 때까지 안 나가요', 'good');
+      return load();
+    }, function () { toast('검수를 취소하지 못했어요(연결)', 'bad'); }).then(function () { if (r) paint(r.class); });
+  }
+  var GO_WHY = { review: '두 칸 모두 조교 검수 완료가 필요해요', night: '밤 10시 ~ 아침 8시에는 보낼 수 없어요(자동은 아침 9시)', nothing: '보낼 수상자가 없어요(이미 보냈거나 사진 없음)', auth: '직원 로그인이 필요해요' };
+  function goSend(name) {
+    var c = clsOf(name), r = c && (c.rows.wrong || c.rows.text), f = c && flowOf(c), fns = sb() && sb().functions;
+    if (!r || !f || !fns) return Promise.resolve();
+    var who = pickedOf(c).filter(sendable).map(function (x) { return RK[x.kind][1] + ' ' + (x.picked_name || ''); }).join(' · ');
+    var msg = name + ' — ' + (who || '수상자') + '\n학생 · 학부모 축하 문자(카드 첨부)와 기프티콘을 지금 바로 보냅니다. 보낸 뒤에는 바꾸거나 취소할 수 없어요.';
+    return Promise.resolve(UI.confirmAsk('지금 실제 발송', msg, '발송하기')).then(function (yes) {
+      if (!yes) return;
+      return Promise.resolve(fns.invoke('king-send', { body: { action: 'go', sat: String(r.lesson).slice(0, 10), class: name } })).then(function (x) {
+        var d = x && x.data;
+        if (!d || !d.ok) { toast('보내지 못했어요 — ' + (GO_WHY[d && d.reason] || '함수 king-send 배포 · migration-206 확인'), 'bad'); return load(); }
+        var cl = (d.classes || [])[0] || {};
+        toast('보냈어요 — 축하 문자 ' + (+cl.sms || 0) + '통 · 기프티콘 ' + (+cl.gift || 0) + '장' + (cl.nokeys ? ' (문자 키 없음)' : ''), 'good');
+        return load();
+      }, function () { toast('보내지 못했어요(연결)', 'bad'); });
+    }).then(function () { paint(name); });
   }
   function recheckOk(id) {
     var r = rowById(id);
@@ -1343,6 +1449,9 @@
     if ((b = t.closest('[data-kr-view]'))) { viewOpen(b.getAttribute('data-kr-view'), b.getAttribute('data-kr-sid')); return; }
     if ((b = t.closest('[data-kr-fix]'))) { pageFix(b.getAttribute('data-kr-fix'), b.getAttribute('data-kr-sid'), b.getAttribute('data-kr-f'), b.getAttribute('data-kr-d'), b.getAttribute('data-kr-pg'), b.getAttribute('data-kr-k')); return; }
     if ((b = t.closest('[data-kr-recheck]'))) { recheckOk(b.getAttribute('data-kr-recheck')); return; }
+    if ((b = t.closest('[data-kr-review]'))) { reviewOk(b.getAttribute('data-kr-review')); return; }
+    if ((b = t.closest('[data-kr-unreview]'))) { reviewUndo(b.getAttribute('data-kr-unreview')); return; }
+    if ((b = t.closest('[data-kr-go]'))) { goSend(b.getAttribute('data-kr-go')); return; }
     if (t.closest('[data-kr-vprev]')) { viewMove(-1); return; }
     if (t.closest('[data-kr-vnext]')) { viewMove(1); return; }
     if (t.closest('[data-kr-vclose]') || (t.id === 'krView')) { viewClose(); return; }
