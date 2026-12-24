@@ -36,3 +36,13 @@ select to_char((cover_at at time zone 'Asia/Seoul')::date, 'MM-DD') as "날짜",
   from public.sub_files
  where kind = 'pdf' and cover_v >= 2 and cover_at > now() - interval '7 days'
  group by 1 order by 1 desc;
+
+/* 20261225c(migration-212) — 546 원인 · 단계 · 사진 해설 표시(숫자만) */
+select 21 as n, '최근 24시간 546 — 전체 / pdf-cover' as what, coalesce(public.sub_cover_546(24) ->> 'all', '-') || ' / ' || coalesce(public.sub_cover_546(24) ->> 'mine', '-') as value
+union all select 22, 'pdf-cover 요청(최근 24시간) — 끝남 / 끊김(끝 없이 5분 넘음)', (select count(*) filter (where done_at is not null) || ' / ' || count(*) filter (where done_at is null and at < now() - interval '5 minutes') from public.fn_runs where fn = 'pdf-cover' and at > now() - interval '24 hours')
+union all select 23, '끊긴 단계 — 받기 / 열기 / 그리기 / JPEG / 저장 / 사진 / 차례', (select count(*) filter (where stage = 'fetch') || ' / ' || count(*) filter (where stage like 'open%') || ' / ' || count(*) filter (where stage like 'draw%') || ' / ' || count(*) filter (where stage like 'jpeg%') || ' / ' || count(*) filter (where stage = 'save') || ' / ' || count(*) filter (where stage like 'photo%') || ' / ' || count(*) filter (where stage in ('take', '')) from public.fn_runs where fn = 'pdf-cover' and done_at is null and at > now() - interval '24 hours' and at < now() - interval '5 minutes')
+union all select 24, 'pdf-cover 메모리 최고(MB) · 계산 시간 평균(ms)', (select coalesce(max(peak_mb), 0) || ' · ' || coalesce(round(avg((info ->> 'cpu')::numeric)), 0) from public.fn_runs where fn = 'pdf-cover' and at > now() - interval '24 hours')
+union all select 25, '이어 하는 중인 PDF(쪽이 많아 나눠 그림)', (select count(*) from public.sub_files where kind = 'pdf' and cover_v < 2 and cover_srv = '' and cover_next > 0)::text
+union all select 26, '사진 해설 표시 — 끝 / 해설 사진 / 남음(1/1 부터)', (select count(*) filter (where photo_cv <> 0) || ' / ' || count(*) filter (where photo_solv) || ' / ' || count(*) filter (where photo_cv = 0 and status = 'ok') from public.sub_files where kind in ('image', 'page') and sub_day >= date '2026-01-01')
+union all select 27, '12월 사진 해설 표시 — 끝 / 전체', (select count(*) filter (where photo_cv <> 0) || ' / ' || count(*) from public.sub_files where kind in ('image', 'page') and status = 'ok' and sub_day >= date '2026-12-01')
+order by n;

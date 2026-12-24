@@ -89,7 +89,7 @@
       var v = r && !r.error ? r.data : null;
       /* 20261225b(migration-211) — 서버가 고름(코치룸을 닫아도) · 서버에서 안 된 것만 밤에 이 브라우저가 · 하루 처리 · 12월 */
       el.textContent = v ? 'PDF 대표 쪽 다시 고르기(1/1 부터) — ' + (+v.done || 0) + ' / ' + (+v.total || 0) + '개 끝' +
-        ('srv' in v ? ' (서버 ' + (+v.srv || 0) + ' · 브라우저 ' + (+v.web || 0) + ') · 12월 ' + (+v.dec_done || 0) + ' / ' + (+v.dec || 0) + ' · 최근 24시간 ' + (+v.day || 0) + '개(서버 ' + (+v.day_srv || 0) + ' · 브라우저 ' + (+v.day_web || 0) + ') · 서버 남음 ' + (+v.srv_left || 0) + '개' + (+v.web_left ? ' · 서버에서 안 돼 밤에 브라우저로 ' + v.web_left + '개' : '')
+        ('srv' in v ? ' (서버 ' + (+v.srv || 0) + ' · 브라우저 ' + (+v.web || 0) + ') · 12월 ' + (+v.dec_done || 0) + ' / ' + (+v.dec || 0) + ' · 최근 24시간 ' + (+v.day || 0) + '개(서버 ' + (+v.day_srv || 0) + ' · 브라우저 ' + (+v.day_web || 0) + ') · 서버 남음 ' + (+v.srv_left || 0) + '개' + (+v.web_left ? ' · 서버에서 안 돼 밤에 브라우저로 ' + v.web_left + '개' : '') + (+v.srv_mid ? ' · 쪽이 많아 나눠 그리는 중 ' + v.srv_mid + '개' : '') + ('ph_done' in v ? ' · 사진 해설 표시 ' + (+v.ph_done || 0) + '장(해설 ' + (+v.ph_solv || 0) + ' · 남음 ' + (+v.ph_left || 0) + ')' : '')
           : ' · 남음 ' + (+v.left || 0) + '개') +
         ' · 해설 쪽 뺌 ' + (+v.skip_pages || 0) + '쪽' + (+v.staff ? ' · 직원이 고름 ' + v.staff + '개' : '') + (+v.gave_up ? ' · 안 돼 그만둠 ' + v.gave_up + '개' : '') : '';
     }, function () {});
