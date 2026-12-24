@@ -2,6 +2,9 @@
 //  king-send — 이번 주 우수자 축하 문자(MMS) · 기프티콘 자동 발송 (20261219e · migration-178)
 //    예약(pg_cron 「king-send」 · 5분마다 · 「king-nudge」 매일 10:00 · 16:00 · 헤더 x-cron-key) · 코치룸(직원 로그인) [발송하기] · 검수 완료 직후 · [테스트 발송]
 //    (예전 11시대 · 12시 고정 발송은 20261224e 에서 없앰 — 아래 runFlow)
+//    20261224f(migration-207) — 기프티콘은 항상 켜짐 · 보관함 고정 · 보관함이 비면 그 학생은 「상품권 대기」(king_sends gift = 'wait' · skip 아님)
+//      → 관리자 번호로 「상품권 이미지가 부족합니다. 충전해주세요. (대기 n명)」(같은 날 같은 글 한 번) · 검수 완료(시험 문자) 때 모자라면 미리 같은 글
+//      → 코치룸에서 이미지를 올리면(gift_fill · 직원) 또는 예약(아침 9시 ~ 밤 10시)이 대기 학생에게 오래 기다린 순으로 이어서 보냄(runGiftFill)
 //    축하 문자 · 기프티콘 · 관리자 목록 규칙은 그대로(승인 안 된 줄 · 「이번 주 없음」 줄은 계획에 없음)
 //      축하 문자 = 학생 · 학부모(번호 있는 쪽 · 같은 번호는 한 번) · 개인 카드 JPG 첨부(MMS) · 고화질 카드 링크(14일 서명 URL)
 //      기프티콘 = 기프티쇼 비즈 오픈API · 학생 번호로만 1장 · 실패하면 원장 번호로 알림 1통 · 잔액 부족이면 그 주 전체 멈춤
@@ -153,7 +156,7 @@ export function adminText(sat: string, rows: Any[], gift: "off" | "on", g: Recor
     const sp = digits(r.student_phone), pp = [r.parent_phone, r.parent_phone2].map(digits).find(phoneOk) || "";
     const who = phoneOk(sp) ? phoneFmt(sp) : "학생 번호 없음 · " + (pp ? "학부모 " + phoneFmt(pp) : "학부모 번호 없음");
     const x = gift === "on" ? (g[String(r.id)] || {}) : {}, er = String(x.error || "").replace(/\s+/g, " ").slice(0, 30);
-    const tail = x.status === "ok" ? (x.code ? ` · 기프티콘 ${x.code} 발송` : x.coupon4 ? ` · 기프티콘 발송(쿠폰 …${x.coupon4})` : " · 기프티콘 발송")
+    const tail = x.status === "wait" ? " · 🎁 상품권 대기 — 충전하면 자동 발송" : x.status === "ok" ? (x.code ? ` · 기프티콘 ${x.code} 발송` : x.coupon4 ? ` · 기프티콘 발송(쿠폰 …${x.coupon4})` : " · 기프티콘 발송")
       : x.status === "fail" ? ` · 기프티콘 실패(${er || "이유 모름"}) — 직접 보내 주세요`
       : x.status === "skip" && er && !/미설정|번호 없음/.test(er) ? ` · 기프티콘 미발송(${er}) — 직접 보내 주세요` : " · 기프티콘 미발송 — 직접 보내 주세요";
     lines.push(`[${r.class}] · ${AWARD[r.kind]} · ${r.name} · ${who}${tail}`);
@@ -263,6 +266,12 @@ export function nudgeText(classes: string[]) {
   return `[마라톤 코치룸] 이번 주 우수자 조교 검수 대기: ${classes.join(" · ")} — 검수 완료하면 바로 발송됩니다`;
 }
 
+/* 예약 기본 — 흐름(시험 · 발송) 뒤 상품권 대기 이어 보내기 */
+export async function runCron(nowIso: string) {
+  const a: Any = await runFlow(nowIso);
+  const g: Any = await runGiftFill(nowIso, false);
+  return { ...a, giftFill: g };
+}
 export async function runFlow(nowIso: string, only: { sat?: string; cls?: string } | null = null) {
   const due: Any = await rpc("king_flow_due", { p_now: nowIso, p_sat: only?.sat || null, p_class: only?.cls || null });
   const list: Any[] = Array.isArray(due) ? due : [];
@@ -270,16 +279,18 @@ export async function runFlow(nowIso: string, only: { sat?: string; cls?: string
   const haveSms = !!(env("SOLAPI_API_KEY") && env("SOLAPI_API_SECRET") && env("SOLAPI_SENDER"));
   const haveGift = !!(env("GIFTISHOW_AUTH_CODE") && env("GIFTISHOW_AUTH_TOKEN") && env("GIFTISHOW_USER_ID"));
   const plans: Record<string, Any> = {}, out: Any[] = [];
-  let alerted: Any = null, boxSat = "";
+  let alerted: Any = null, boxSat = "", anyWait = false;
   for (const f of list) {
     const sat = String(f.sat).slice(0, 10), cls = String(f.class || "");
     if (!plans[sat]) plans[sat] = await rpc("king_send_plan", { p_sat: sat });
-    const r = await flowClass(plans[sat], sat, cls, f, haveSms, haveGift);
+    const r = await flowClass(plans[sat], sat, cls, { ...f, now_day: kst(nowIso).d }, haveSms, haveGift);
     out.push(r);
     if (r.giftBox && !boxSat) boxSat = sat;
+    if (r.giftWait) anyWait = true;
   }
   /* 보관함 부족 알림 — 이번에 보낸 반을 모두 마친 뒤 한 번(남은 장 수가 맞게) */
-  if (boxSat) alerted = await giftAlert(plans[boxSat]?.cfg || {}, kst(nowIso).d, haveSms);
+  /* 20261224f — 상품권 대기가 생겼으면 충전 알림(giftShortAlert)이 이미 감 → 예전 「기프티콘 대기 n장」 알림은 겹치지 않게 뺌 */
+  if (boxSat && !anyWait) alerted = await giftAlert(plans[boxSat]?.cfg || {}, kst(nowIso).d, haveSms);
   return { ok: true, classes: out, alerted };
 }
 
@@ -328,6 +339,15 @@ async function flowClass(plan: Any, sat: string, cls: string, f: Any, haveSms: b
       if (okTo) r.sent = { ...(r.sent || {}), test: "ok" };
     }
     res.test = !res.test.length ? "none" : res.test.includes("ok") ? "ok" : res.test[0];
+    /* 20261224f — 미리 알림: 보낼 수 있는 상품권 이미지가 이 반에 필요한 장수(+ 이미 기다리는 학생)보다 적으면 */
+    if (box) {
+      const need = list.filter((r) => !r.sent?.gift && !held(r) && !r.flow_done && phoneOk(r.student_phone)).length;
+      if (need) {
+        const stt: Any = await rpc("king_gift_stat", {}).catch(() => null);
+        const ready = stt ? Number(stt.ready) || 0 : 0, waiting = stt ? Number(stt.waiting) || 0 : 0;
+        if (stt && ready < need + waiting) res.short = await giftShortAlert(cfg, owner, f.now_day || "", haveSms, need + waiting - ready);
+      }
+    }
   }
 
   /* 실제 발송 — [발송하기](manual) 또는 자동 시각 */
@@ -352,7 +372,11 @@ async function flowClass(plan: Any, sat: string, cls: string, f: Any, haveSms: b
         }
       }
       if (giftOn && !r.sent?.gift) {
-        if (box) { res.giftBox = true; if (await giftBoxOne(r, haveSms, claim, done, giftNow)) res.gift++; }
+        if (box) {
+          res.giftBox = true;
+          const gb = await giftBoxOne(r, haveSms, claim, done, giftNow);
+          if (gb === "ok") res.gift++; else if (gb === "wait") res.giftWait = (res.giftWait || 0) + 1;
+        }
         else {
           const g = await giftShowOne(r, cfg, sat, haveGift, claim, done, alert, cls);
           if (g === "ok") res.gift++; else if (g === "off") res.giftOff = true;
@@ -362,6 +386,8 @@ async function flowClass(plan: Any, sat: string, cls: string, f: Any, haveSms: b
     }
     if (doneIds.length) await rpc("king_flow_done", { p_ids: doneIds }).catch(() => 0);
     res.done = doneIds.length;
+    /* 20261224f — 상품권 대기가 생기면 바로 충전 알림(관리자 번호 · 같은 날 같은 글 한 번) */
+    if (res.giftWait) res.short = await giftShortAlert(cfg, owner, f.now_day || "", haveSms, null);
     /* 관리자 목록 — 반마다 번호마다 한 번(카드 없음) */
     if (admins.length && doneIds.length) {
       res.admin = 0;
@@ -382,19 +408,24 @@ async function flowClass(plan: Any, sat: string, cls: string, f: Any, haveSms: b
 }
 
 /* 보관함(기본): 대기 중 유효기간 가장 짧은 것 1장 · 학생 번호로 MMS(바코드 이미지) */
-async function giftBoxOne(r: Any, haveSms: boolean, claim: (id: number, t: string) => Promise<boolean>, done: Any, giftNow: Record<string, Any>): Promise<boolean> {
-  if (!phoneOk(r.student_phone)) { if (await claim(r.id, "gift")) await done(r.id, "gift", "skip", "학생 번호 없음"); return false; }
-  if (!haveSms) { if (await claim(r.id, "gift")) await done(r.id, "gift", "skip", "문자 키 없음"); return false; }
-  if (!(await claim(r.id, "gift"))) return false;
+export const GIFT_WAIT_ERR = "상품권 이미지 부족 — 충전하면 자동 발송";
+async function giftBoxOne(r: Any, haveSms: boolean, claim: (id: number, t: string) => Promise<boolean>, done: Any, giftNow: Record<string, Any>): Promise<string> {
+  if (!phoneOk(r.student_phone)) { if (await claim(r.id, "gift")) await done(r.id, "gift", "skip", "학생 번호 없음"); return "skip"; }
+  if (!haveSms) { if (await claim(r.id, "gift")) await done(r.id, "gift", "skip", "문자 키 없음"); return "skip"; }
+  if (!(await claim(r.id, "gift"))) return "already";
+  return await giftBoxSend(r, done, giftNow);
+}
+/* 보관함 1장 보내기(잡은 뒤) — 이미지가 없으면 「상품권 대기」로 남김(20261224f) */
+async function giftBoxSend(r: Any, done: Any, giftNow: Record<string, Any>): Promise<string> {
   const g: Any = await rpc("king_gift_take", { p_week: r.id, p_student: r.sid }).catch(() => null);
-  if (!g || !g.id) { await done(r.id, "gift", "skip", "보관함에 보낼 기프티콘 없음"); return false; }
+  if (!g || !g.id) { await done(r.id, "gift", "wait", GIFT_WAIT_ERR); giftNow[String(r.id)] = { ...(giftNow[String(r.id)] || {}), status: "wait", error: GIFT_WAIT_ERR }; return "wait"; }
   const img = await cardImageId(String(g.mms_path || ""), GIFT_BUCKET);
   const sp = digits(r.student_phone);
   const x = img ? await sendOne(sp, giftText(r, g), `[마라톤국어] ${AWARD[r.kind]} 축하 상품`, img) : { ok: false, error: "기프티콘 이미지를 읽지 못함" };
   await rpc("king_gift_done", { p_id: g.id, p_ok: x.ok, p_to4: sp.slice(-4), p_error: x.error }).catch(() => false);
   await done(r.id, "gift", x.ok ? "ok" : "fail", x.error, sp.slice(-4), "");
-  if (x.ok) giftNow[String(r.id)].code = g.code;
-  return x.ok;
+  if (x.ok && giftNow[String(r.id)]) giftNow[String(r.id)].code = g.code;
+  return x.ok ? "ok" : "fail";
 }
 /* 기프티쇼(설정 「기프티쇼」) — 잔액 부족이면 그 주 멈춤 · 실패는 원장 번호로 알림 */
 async function giftShowOne(r: Any, cfg: Any, sat: string, haveGift: boolean, claim: (id: number, t: string) => Promise<boolean>, done: Any, alert: Any, cls: string): Promise<string> {
@@ -504,6 +535,49 @@ async function rpcUser(name: string, auth: string, apikey: string, args: Record<
   return b;
 }
 
+/* ---------- 20261224f(migration-207) — 상품권 대기 · 충전 알림 · 충전하면 이어서 보냄 ---------- */
+export function shortText(n: number) { return `[마라톤국어 알림] 상품권 이미지가 부족합니다. 충전해주세요. (대기 ${n}명)`; }
+/* n 이 없으면 지금 대기 학생 수 · 관리자 번호(없으면 원장 시험 번호) · 같은 날 같은 글은 한 번 */
+export async function giftShortAlert(cfg: Any, owner: string, day: string, haveSms: boolean, n: number | null) {
+  if (!haveSms || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  let k = n;
+  if (k === null) { const s: Any = await rpc("king_gift_stat", {}).catch(() => null); k = s ? Number(s.waiting) || 0 : 0; }
+  if (!k || k < 1) return { ok: true, n: 0 };
+  const tos = adminKeys(cfg?.admin_phones).map((a) => a.phone);
+  if (!tos.length && phoneOk(owner)) tos.push(digits(owner));
+  if (!tos.length) return { ok: false, reason: "nophone" };
+  const text = shortText(k);
+  const first = await rpc("king_gift_alert_claim", { p_day: day, p_hash: text }).then((x: unknown) => x === true, () => false);
+  if (!first) return { ok: true, n: 0, already: true };
+  let sent = 0;
+  for (const ph of tos) { const x = await sendOne(ph, text, "[마라톤국어 알림]", ""); if (x.ok) sent++; }
+  return { ok: true, n: sent, wait: k };
+}
+/* 충전하면 이어서 — 오래 기다린 순 · 예약은 아침 9시 ~ 밤 10시 · 코치룸(올린 직후)은 아침 8시 ~ 밤 10시 */
+export async function runGiftFill(nowIso: string, browser = false) {
+  const k = kst(nowIso);
+  if (k.h >= 22 || k.h < (browser ? 8 : 9)) return { ok: true, fill: 0, night: true };
+  const list: Any = await rpc("king_gift_wait_list", {}).catch(() => null);
+  if (!Array.isArray(list) || !list.length) return { ok: true, fill: 0, idle: true };
+  const haveSms = !!(env("SOLAPI_API_KEY") && env("SOLAPI_API_SECRET") && env("SOLAPI_SENDER"));
+  if (!haveSms) return { ok: false, reason: "nokeys" };
+  const plan: Any = await rpc("king_send_plan", { p_sat: String(list[0].lesson).slice(0, 10) }).catch(() => null);
+  const cfg: Any = plan?.cfg || {}, owner = String(plan?.owner_phone || "");
+  const done = (id: number, t: string, st: string, err = "", last4 = "", coupon4 = "") =>
+    rpc("king_send_done", { p_week: id, p_target: t, p_status: st, p_error: err, p_last4: last4, p_coupon4: coupon4 }).catch(() => false);
+  const out: Any = { ok: true, fill: 0, fail: 0, left: 0 };
+  for (const r of list) {
+    if (!(await rpc("king_gift_wait_claim", { p_week: r.id }).then((x: unknown) => x === true, () => false))) continue;
+    if (!phoneOk(r.student_phone)) { await done(r.id, "gift", "skip", "학생 번호 없음"); continue; }
+    const g = await giftBoxSend(r, done, {});
+    if (g === "ok") out.fill++; else if (g === "wait") break; else out.fail++;
+  }
+  const s: Any = await rpc("king_gift_stat", {}).catch(() => null);
+  out.left = s ? Number(s.waiting) || 0 : 0;
+  if (out.left > 0) out.short = await giftShortAlert(cfg, owner, k.d, haveSms, out.left);
+  return out;
+}
+
 /* ---------- 20261222e — 보관함 알림 · 매일 ---------- */
 export async function giftAlert(cfg: Any, day: string, haveSms: boolean) {
   const admins = adminKeys(cfg?.admin_phones);
@@ -557,6 +631,13 @@ Deno.serve(async (req: Request) => {
         }
         return out(await runFlow(new Date().toISOString(), { sat, cls }));
       }
+      /* 20261224f — 코치룸 기프티콘 보관함에 올린 직후(직원) — 상품권 대기 학생에게 이어서 */
+      if (body.action === "gift_fill") {
+        let can = false;
+        try { can = (await rpcUser("king_flow_can", auth, apikey)) === true; } catch { can = false; }
+        if (!can) return out({ ok: false, reason: "auth" }, 403);
+        return out(await runGiftFill(new Date().toISOString(), true));
+      }
       if (body.action !== "challenge_test") return out({ ok: false, reason: "input" }, 400);
       let owner = false;
       try { owner = (await rpcUser("king_ch_can_test", auth, apikey)) === true; } catch { owner = false; }
@@ -569,7 +650,7 @@ Deno.serve(async (req: Request) => {
     const body: Any = await req.json().catch(() => ({}));
     const now = typeof body.now === "string" && /^\d{4}-\d{2}-\d{2}T/.test(body.now) ? body.now : new Date().toISOString();
     return json(body.action === "daily" ? await runDaily(now) : body.action === "challenge" ? await runChallenge(now)
-      : body.action === "nudge" ? await runNudge(now) : await runFlow(now));
+      : body.action === "nudge" ? await runNudge(now) : await runCron(now));
   } catch (e) {
     console.error("king-send error", String((e as Error).message || e).slice(0, 200));
     return json({ ok: false, reason: "error" });

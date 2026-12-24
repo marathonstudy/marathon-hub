@@ -44,7 +44,9 @@
     var s = st.sum || {};
     var low = (+s.wait || 0) < (+s.need || 0);
     return '<span class="' + (low ? 'kg-need' : 'kg-s__n') + ' num">대기 ' + (+s.wait || 0) + '장</span> · <span class="kg-s__n num">이번 달 발송 ' + (+s.month || 0) + '장</span> · ' +
-      '<span class="' + (+s.soon ? 'kg-need' : 'kg-s__n') + ' num">기간 임박 ' + (+s.soon || 0) + '장</span> · <span class="kg-s__n num">다음 주 필요 ' + (+s.need || 0) + '장</span>';
+      '<span class="' + (+s.soon ? 'kg-need' : 'kg-s__n') + ' num">기간 임박 ' + (+s.soon || 0) + '장</span> · <span class="kg-s__n num">다음 주 필요 ' + (+s.need || 0) + '장</span>' +
+      /* 20261224f(migration-207) — 이미지가 모자라 기다리는 학생 · 올리면 바로 이어서 보냄 */
+      (+s.waiting ? ' · <span class="kg-need num">🎁 상품권 대기 ' + (+s.waiting) + '명 — 올리면 자동 발송</span>' : '');
   }
   function itemHtml(it, i) {
     var stt = it.state === 'read' ? '<span class="muted-note">읽는 중…</span>' : it.state === 'up' ? '<span class="muted-note">올리는 중…</span>' : it.state === 'prep' ? '<span class="muted-note">줄이는 중…</span>'
@@ -192,7 +194,9 @@
       var it = todo[i];
       if (!it) {
         st.busy = false; st.err = !!fail; st.msg = '저장 ' + ok + '장' + (dup ? ' · 이미 있음 ' + dup + '장' : '') + (fail ? ' · 실패 ' + fail + '장' : '');
-        toast(st.msg, fail ? 'bad' : 'good'); load(); return;
+        toast(st.msg, fail ? 'bad' : 'good');
+        if (ok && st.sum && +st.sum.waiting > 0) fill(); else load();
+        return;
       }
       Promise.resolve(sb().rpc('king_gift_add', { p: { goods: it.goods.trim(), expires: it.expires, bar4: it.bar4, img_path: it.orig, mms_path: it.mms, img_kb: Math.round(it.size / 1024), mms_kb: Math.round(it.jpg.size / 1024) } })).then(function (r) {
         var d = r && !r.error ? r.data : null;
@@ -200,6 +204,18 @@
         next(i + 1);
       }, function () { it.state = 'bad'; it.err = '저장하지 못했어요'; fail++; next(i + 1); });
     })(0);
+  }
+
+  /* 20261224f — 충전 직후 상품권 대기 학생에게 이어서 보냄(king-send gift_fill · 직원 · 밤 10시 ~ 아침 8시면 아침 9시에 예약이 보냄) */
+  function fill() {
+    var fns = sb() && sb().functions;
+    if (!fns) { load(); return; }
+    Promise.resolve(fns.invoke('king-send', { body: { action: 'gift_fill' } })).then(function (x) {
+      var d = (x && x.data) || {};
+      if (d.night) toast('지금은 밤이라 상품권 대기 학생에게 아침 9시에 보내요', 'good');
+      else if (d.fill) toast('상품권 대기 학생 ' + d.fill + '명에게 보냈어요' + (d.left ? ' · 아직 ' + d.left + '명 대기' : ''), 'good');
+      else if (d.ok === false) toast('상품권 대기 학생에게 보내지 못했어요 — 5분 안에 예약이 다시 보내요', 'bad');
+    }, function () { toast('상품권 대기 학생에게 보내지 못했어요 — 5분 안에 예약이 다시 보내요', 'bad'); }).then(function () { load(); });
   }
 
   /* ---------- 표 버튼 ---------- */
