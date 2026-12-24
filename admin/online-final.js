@@ -47,6 +47,7 @@
   }
 
   /* ---------- 20261224g(migration-208) — PDF 대표 쪽 다시 고르기(밤 · 1/1 부터) ----------
+     20261225b(migration-211) — 이제 서버(함수 pdf-cover · 예약)가 고름 · 이 브라우저 작업은 서버에서 2번 안 된 PDF(cover_srv fail)만 가져감
      코치룸이 열려 있으면 30초마다 시각만 봄 — 밤 22시 ~ 아침 7시 · 5분마다 4분째(서버 sub_cover_take 가 시각을 다시 봄)에만 한 번에 하나씩
      기록 받기 · 사진 미리보기와 겹치지 않게 · 이 브라우저의 미리보기 만들기 · PDF 쪽 그림 만들기가 도는 중이면 쉼 */
   var CN = { timer: 0, runs: 0 };
@@ -86,7 +87,11 @@
     c.rpc('sub_cover_stat').then(function (r) {
       var el = $('#ofCover'); if (!el) return;
       var v = r && !r.error ? r.data : null;
-      el.textContent = v ? 'PDF 대표 쪽 다시 고르기(1/1 부터 · 밤에만) — ' + (+v.done || 0) + ' / ' + (+v.total || 0) + '개 끝 · 남음 ' + (+v.left || 0) + '개 · 해설 쪽 뺌 ' + (+v.skip_pages || 0) + '쪽' + (+v.staff ? ' · 직원이 고름 ' + v.staff + '개' : '') + (+v.gave_up ? ' · 안 돼 그만둠 ' + v.gave_up + '개' : '') : '';
+      /* 20261225b(migration-211) — 서버가 고름(코치룸을 닫아도) · 서버에서 안 된 것만 밤에 이 브라우저가 · 하루 처리 · 12월 */
+      el.textContent = v ? 'PDF 대표 쪽 다시 고르기(1/1 부터) — ' + (+v.done || 0) + ' / ' + (+v.total || 0) + '개 끝' +
+        ('srv' in v ? ' (서버 ' + (+v.srv || 0) + ' · 브라우저 ' + (+v.web || 0) + ') · 12월 ' + (+v.dec_done || 0) + ' / ' + (+v.dec || 0) + ' · 최근 24시간 ' + (+v.day || 0) + '개(서버 ' + (+v.day_srv || 0) + ' · 브라우저 ' + (+v.day_web || 0) + ') · 서버 남음 ' + (+v.srv_left || 0) + '개' + (+v.web_left ? ' · 서버에서 안 돼 밤에 브라우저로 ' + v.web_left + '개' : '')
+          : ' · 남음 ' + (+v.left || 0) + '개') +
+        ' · 해설 쪽 뺌 ' + (+v.skip_pages || 0) + '쪽' + (+v.staff ? ' · 직원이 고름 ' + v.staff + '개' : '') + (+v.gave_up ? ' · 안 돼 그만둠 ' + v.gave_up + '개' : '') : '';
     }, function () {});
     c.rpc('online_final_log7').then(function (r) { paintLog(r.error ? null : r.data); }, function () { paintLog(null); });
   }
