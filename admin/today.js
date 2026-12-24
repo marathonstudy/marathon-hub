@@ -486,11 +486,18 @@
     if (!v) return '';
     var lc = v.last_cron ? Date.parse(v.last_cron) : NaN, stop = v.job === false || (isFinite(lc) && Date.now() - lc > 30 * 60000);
     var n = +v.late6 || 0, ht = healText(v), ha = v.heal_at ? Date.parse(v.heal_at) : NaN;
-    if (!n && !stop) return ht && isFinite(ha) && Date.now() - ha < 2 * 3600000 ? '<span class="td-applate num" id="tdAppLate"> · <span id="tdAppHeal">' + esc(ht) + '</span></span>' : '';
+    /* 20261224d(migration-205) — 지금 반 / 끝난 반 나눠 표시: 「갱신 늦음」은 지금 반만 · 끝난 반은 2일 넘게 밀린 학생만 따로 */
+    var ol = +v.old_late || 0, od = /^\d{4}-\d{2}-\d{2}$/.test(String(v.old_oldest || '')) ? (+v.old_oldest.slice(5, 7)) + '/' + (+v.old_oldest.slice(8, 10)) : '';
+    var oldTxt = ol ? '끝난 반 밀림 ' + ol + '명' : '';
+    if (!n && !stop && !ol) return ht && isFinite(ha) && Date.now() - ha < 2 * 3600000 ? '<span class="td-applate num" id="tdAppLate"> · <span id="tdAppHeal">' + esc(ht) + '</span></span>' : '';
     var tip = '지금 반 학생 ' + (+v.cur || 0) + '명 중 6시간 넘게 앱 기록이 갱신되지 않은 학생 ' + n + '명 (24시간 넘음 ' + (+v.late24 || 0) + '명)' +
+              (v.old != null ? ' / 끝난 반 학생 ' + (+v.old || 0) + '명 중 다음 차례가 지난 학생 ' + (+v.old_due || 0) + '명 · 2일 넘게 밀림 ' + ol + '명' + (od ? '(가장 오래 받은 날 ' + od + ')' : '') : '') +
               (v.last_cron ? ' · 마지막 자동 받기 ' + hhmm(v.last_cron) : '') + ' · 최근 1시간 자동 받기 ' + (+v.cron_1h || 0) + '번';
-    return '<span class="td-applate num" id="tdAppLate" title="' + esc(tip) + '"> · ' +
-      (n ? '앱 기록 갱신 늦음 ' + n + '명' : '') + (stop ? (n ? ' · ' : '') + '자동 받기 멈춤' : '') +
+    var parts = [];
+    if (n) parts.push('지금 반 앱 기록 갱신 늦음 ' + n + '명');
+    if (oldTxt) parts.push('<span id="tdAppOld">' + esc(oldTxt) + '</span>');
+    if (stop) parts.push('자동 받기 멈춤');
+    return '<span class="td-applate num" id="tdAppLate" title="' + esc(tip) + '"> · ' + parts.join(' · ') +
       (ht ? ' · <span id="tdAppHeal">' + esc(ht) + '</span>' : '') + '</span>';
   }
   /* 필기 사진 진행 (20261222a · migration-187 app_sync_late.photo) — 직원만 · 「필기 사진 목록 n% · 미리보기 n% · 분류 n%」 · 다 100% 면 안 보임 · 숫자만 */
