@@ -266,6 +266,17 @@
     '</div>' + deepBtn() + chSlot() + '</section>' +
     (c.infoOn && c.infoOn() ? '<p class="gm-info"><button type="button" class="gm-link" data-gm-go="info">내 정보 ›</button></p>' : '');
   }
+  /* 🎯 달성 목표 (20261225d · achieve.js · migration-213) — 홈 맨 위 「곧 달성」 · 배지 탭 [달성함 보기] · 축하 창
+     서버에 저장된 결과만 읽음 · 공개 전 · 계산 전 · 오류면 그 칸만 숨김(나머지 러닝노트는 그대로) */
+  function achSlot() { try { return global.HubAchieve ? global.HubAchieve.slotHtml() : ''; } catch (e) { return ''; } }
+  function achBtn() { try { return global.HubAchieve ? global.HubAchieve.btnSlot() : ''; } catch (e) { return ''; } }
+  function achPaint() {
+    try {
+      var A = global.HubAchieve, c = H && H.ctx;
+      if (!A || !c) return;
+      A.paint({ code: c.code, rpc: c.preview ? null : c.rpc, role: c.role || '', name: (c.student && c.student.name) || '', preview: !!c.preview });
+    } catch (e) { var s = document.getElementById('gmAchSlot'); if (s) { s.innerHTML = ''; s.hidden = true; } }
+  }
   /* 🙋 도전하기 (20261222n · challenge.js) — 그 주 우수자 대상 반일 때만(처음 한 번 물어보고 칸을 채움) */
   var chPeeked = {};
   function chSlot() {
@@ -288,16 +299,16 @@
       if (!it) return;
       if (!it.querySelector('#gmAnaHost')) it.innerHTML = '<div class="gm-home gm-side gm-side--info"><div id="gmInfoProf"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div></div>';
       var ip = document.getElementById('gmInfoProf');
-      if (ip) ip.innerHTML = profileHtml(true) + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div>';
-      paintBadge(); paintFinish(); paintAbility(); paintAnalysis();
+      if (ip) ip.innerHTML = profileHtml(true) + badgeHtml() + achBtn() + '<div id="gmFinNew"></div><div id="gmFinRow"></div>';
+      paintBadge(); paintFinish(); paintAbility(); paintAnalysis(); achPaint();
       return;
     }
     if (it && it.innerHTML) it.innerHTML = '';                                      /* 인강으로 바꾸면 비움(같은 id 겹침 없게) */
     var a = document.getElementById('panelAna');
     if (a && !a.querySelector('#gmAnaHost')) a.innerHTML = '<div class="gm-home gm-side"><div id="gmAnaHost"></div><div id="gmAbilityHost"></div></div>';
     var t = document.getElementById('hubBadgeTop');
-    if (t) t.innerHTML = '<div class="gm-home gm-side">' + profileHtml(true) + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div></div>';
-    paintBadge(); paintFinish(); paintAbility(); paintAnalysis();
+    if (t) t.innerHTML = '<div class="gm-home gm-side">' + profileHtml(true) + badgeHtml() + achBtn() + '<div id="gmFinNew"></div><div id="gmFinRow"></div></div>';
+    paintBadge(); paintFinish(); paintAbility(); paintAnalysis(); achPaint();
     dot();
   }
   /* 20261217d — 앱 상자(?app=…&embed=app)에서는 분석 · 배지 탭을 볼 때만 그린다(홈을 다시 그릴 때마다 미리 그리지 않음 · 탭을 누르면 hub.js select 가 paintSide)
@@ -537,24 +548,26 @@
        → ⑤ 레벨 · 연속(프로필) · 배지 · 완주증 · 학습 분석(지문 장악 · 오답정리) · 능력치 — 지우지 않고 아래로 · 현강 학생 화면은 그대로 */
     /* 20261204i — 온라인 첫 화면 간결하게: 학생 카드 → 📊 과제 요약 → 👉 바로가기 4개 · 나머지는 탭(달력 · 기록 · 분석 · 배지)으로 옮김(paintSide) */
     if (lite()) {
-      H.host.innerHTML = '<div class="gm-home gm-home--online gm-home--front gm-home--lite">' + topHtml() + modeSlot + heroHtml() + (H.data ? emptyNote() : '') + frontHtml() + shortcutsHtml() + '</div>';
+      H.host.innerHTML = '<div class="gm-home gm-home--online gm-home--front gm-home--lite">' + topHtml() + modeSlot + achSlot() + heroHtml() + (H.data ? emptyNote() : '') + frontHtml() + shortcutsHtml() + '</div>';
       if (mbIn) { var sl = document.getElementById('gmModeSlot'); if (sl) sl.appendChild(mb); }
       if (H.ctx.placeMode) H.ctx.placeMode();
       if (H.ctx.afterPaint) H.ctx.afterPaint(H.host);
+      achPaint();
       sideLater();
       var hb = document.getElementById('hubBar');
       if (hb) { hb.innerHTML = barHtml(); hb.hidden = false; }
       return;
     }
     ['panelAna', 'hubBadgeTop'].forEach(function (id) { var x = document.getElementById(id); if (x && x.innerHTML) x.innerHTML = ''; });   /* 현강으로 바꾸면 옮겨 둔 칸 비움(같은 id 겹침 없게) */
-    if (isOnline() && runOn()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + topHtml() + profileHtml() + modeSlot + (H.data ? emptyNote() : '') + runHtml() + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
+    if (isOnline() && runOn()) H.host.innerHTML = '<div class="gm-home gm-home--online">' + topHtml() + achSlot() + profileHtml() + modeSlot + (H.data ? emptyNote() : '') + runHtml() + badgeHtml() + '<div id="gmFinNew"></div><div id="gmFinRow"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' + videoHtml() + '</div>';
     /* 20261217g — 현강 홈도 인강과 같은 틀: 보라 학생 카드(이름 · Lv. · 🔥 n일 연속) → 이번 주 5칸 → 「이번 주 n일 중 n일 제출」 → 바로가기 카드
        (프로필 2칸 · 어두운 분석 칸 · 「이번 주 퀘스트」 · 레포트 · 모의고사 줄 카드는 홈에서 뺌 · 프로필 · 배지 · 완주증 · 학습 분석 · 능력치는 내 정보 탭 맨 위로 — paintSide) */
     else {
-      H.host.innerHTML = '<div class="gm-home gm-home--front gm-home--lite gm-home--hyeon">' + topHtml() + modeSlot + heroHtml() + (H.data ? emptyNote() : '') + hyeonFront() + shortcutsHtml() + '</div>';
+      H.host.innerHTML = '<div class="gm-home gm-home--front gm-home--lite gm-home--hyeon">' + topHtml() + modeSlot + achSlot() + heroHtml() + (H.data ? emptyNote() : '') + hyeonFront() + shortcutsHtml() + '</div>';
       if (mbIn) { var sh = document.getElementById('gmModeSlot'); if (sh) sh.appendChild(mb); }
       if (H.ctx.placeMode) H.ctx.placeMode();
       if (H.ctx.afterPaint) H.ctx.afterPaint(H.host);
+      achPaint();
       sideLater();
       var bh = document.getElementById('hubBar');
       if (bh) { bh.innerHTML = barHtml(); bh.hidden = false; }
@@ -567,6 +580,7 @@
     paintFinish();
     paintAbility();
     paintAnalysis();
+    achPaint();
     var bar = document.getElementById('hubBar');
     if (bar) { bar.innerHTML = barHtml(); bar.hidden = false; }
   }

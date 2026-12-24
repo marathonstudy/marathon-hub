@@ -14,23 +14,23 @@
 <link rel="stylesheet" as="style" crossorigin
       href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
 <!-- 탭 아이콘 · 홈 화면 아이콘 — 보라 동그라미 (코치룸만 · 러닝노트 RUN 아이콘 · 학생 입구는 그대로 · 20261101b) -->
-<link rel="icon" type="image/svg+xml" href="../assets/coach-icon.svg?v=20261225c">
-<link rel="icon" type="image/png" sizes="192x192" href="../assets/coach-icon-192.png?v=20261225c">
-<link rel="apple-touch-icon" href="../assets/coach-icon-180.png?v=20261225c">
+<link rel="icon" type="image/svg+xml" href="../assets/coach-icon.svg?v=20261225d">
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/coach-icon-192.png?v=20261225d">
+<link rel="apple-touch-icon" href="../assets/coach-icon-180.png?v=20261225d">
 <!-- 홈 화면 앱 「코치룸」 (20261101k · a2hs.js) — 범위 /marathon-hub/admin/ · 시작 = 코치룸 첫 화면 (러닝노트와 따로) -->
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="코치룸">
-<link rel="stylesheet" href="style.css?v=20261225c">
-<link rel="stylesheet" href="class-c.css?v=20261225c">
-<link rel="stylesheet" href="../assets/award.css?v=20261225c">
-<link rel="stylesheet" href="../assets/ability.css?v=20261225c">
-<link rel="stylesheet" href="../assets/online-run.css?v=20261225c">
-<link rel="stylesheet" href="../assets/hw-card.css?v=20261225c">
-<link rel="stylesheet" href="../assets/analysis.css?v=20261225c">
-<link rel="stylesheet" href="../assets/sub-view.css?v=20261225c">
-<link rel="stylesheet" href="../assets/finish.css?v=20261225c">
+<link rel="stylesheet" href="style.css?v=20261225d">
+<link rel="stylesheet" href="class-c.css?v=20261225d">
+<link rel="stylesheet" href="../assets/award.css?v=20261225d">
+<link rel="stylesheet" href="../assets/ability.css?v=20261225d">
+<link rel="stylesheet" href="../assets/online-run.css?v=20261225d">
+<link rel="stylesheet" href="../assets/hw-card.css?v=20261225d">
+<link rel="stylesheet" href="../assets/analysis.css?v=20261225d">
+<link rel="stylesheet" href="../assets/sub-view.css?v=20261225d">
+<link rel="stylesheet" href="../assets/finish.css?v=20261225d">
 </head>
 <body class="is-locked">
 
@@ -2047,6 +2047,8 @@
   </div>
   <!-- 「+ 과제 링크 연결」 칸 (applink.js) — 카드 머리 아래 그 자리에 -->
   <div class="cd-albox" id="cardAlBox"></div>
+  <!-- 🎯 달성 목표 (achieve-admin.js · 20261225d) — 달성 날짜 · 원장 취소 -->
+  <div class="cd-achbox" id="cardAch"></div>
   <div class="modal__body cd-body" id="cardBody"></div>
 </dialog>
 
@@ -2418,121 +2420,122 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
 <!-- config.js 와 brand.js 가 먼저 와야 한다. 나머지가 이 값을 읽는다. -->
-<script src="../assets/config.js?v=20261225c"></script>
-<script src="../assets/err-ko.js?v=20261225c"></script>
-<script src="../assets/layer.js?v=20261225c"></script>
-<script src="../assets/a2hs.js?v=20261225c"></script>
-<script src="../assets/brand.js?v=20261225c"></script>
-<script src="../assets/lesson.js?v=20261225c"></script>
-<script src="sb-page.js?v=20261225c"></script>
-<script src="supabase.js?v=20261225c"></script>
-<script src="db.js?v=20261225c"></script>
-<script src="store.js?v=20261225c"></script>
-<script src="report.js?v=20261225c"></script>
-<script src="aipolish.js?v=20261225c"></script>
-<script src="app.js?v=20261225c"></script>
-<script src="import.js?v=20261225c"></script>
-<script src="appfetch.js?v=20261225c"></script>
-<script src="profile.js?v=20261225c"></script>
-<script src="course.js?v=20261225c"></script>
-<script src="write.js?v=20261225c"></script>
-<script src="publish.js?v=20261225c"></script>
-<script src="send.js?v=20261225c"></script>
-<script src="kakao.js?v=20261225c"></script>
-<script src="sms.js?v=20261225c"></script>
-<script src="welcome.js?v=20261225c"></script>
-<script src="contacts.js?v=20261225c"></script>
-<script src="notice.js?v=20261225c"></script>
-<script src="tb.js?v=20261225c"></script>
-<script src="tb-dash.js?v=20261225c"></script>
-<script src="tb-issue.js?v=20261225c"></script>
-<script src="tb-stock.js?v=20261225c"></script>
-<script src="tb-bill.js?v=20261225c"></script>
-<script src="../assets/dday.js?v=20261225c"></script>
-<script src="../assets/tip.js?v=20261225c"></script>
-<script src="../assets/sync-pend.js?v=20261225c"></script><!-- 집계 중 · 앱 기록 반영 n분 전 (20261222h) -->
-<script src="../assets/app-week.js?v=20261225c"></script>
-<script src="../assets/hw-card.js?v=20261225c"></script>
-<script src="../assets/ability.js?v=20261225c"></script>
-<script src="../assets/note-stats.js?v=20261225c"></script>
-<script src="../assets/online-run.js?v=20261225c"></script>
-<script src="../assets/note-check.js?v=20261225c"></script>
-<script src="../assets/year-sum.js?v=20261225c"></script>
-<script src="../assets/analysis.js?v=20261225c"></script>
-<script src="../assets/sub-view.js?v=20261225c"></script>
-<script src="card.js?v=20261225c"></script>
-<script src="exams.js?v=20261225c"></script>
-<script src="photo.js?v=20261225c"></script>
-<script src="setstate.js?v=20261225c"></script>
-<script src="applink.js?v=20261225c"></script>
-<script src="skips.js?v=20261225c"></script>
-<script src="reviewnote.js?v=20261225c"></script>
-<script src="hwfix.js?v=20261225c"></script>
-<script src="attend.js?v=20261225c"></script>
-<script src="attbook.js?v=20261225c"></script>
-<script src="../assets/game.js?v=20261225c"></script>
-<script src="../assets/face-crop.js?v=20261225c"></script>
-<script src="faces.js?v=20261225c"></script>
-<script src="dday.js?v=20261225c"></script>
-<script src="appneed.js?v=20261225c"></script>
-<script src="stucard.js?v=20261225c"></script>
-<script src="online-run-admin.js?v=20261225c"></script>
-<script src="promo-card.js?v=20261225c"></script>
-<script src="student-notes.js?v=20261225c"></script>
-<script src="class-glance.js?v=20261225c"></script>
-<script src="online-ended.js?v=20261225c"></script>
-<script src="note-check-admin.js?v=20261225c"></script>
-<script src="online-today.js?v=20261225c"></script>
-<script src="../assets/online-best.js?v=20261225c"></script>
-<script src="online-best-admin.js?v=20261225c"></script>
-<script src="quicknote.js?v=20261225c"></script>
-<script src="mogo.js?v=20261225c"></script>
-<script src="kings.js?v=20261225c"></script>
-<script src="gifts.js?v=20261225c"></script>
-<script src="refs.js?v=20261225c"></script>
-<script src="worry.js?v=20261225c"></script>
-<script src="leaves.js?v=20261225c"></script>
-<script src="holidays.js?v=20261225c"></script>
-<script src="tip.js?v=20261225c"></script>
-<script src="today.js?v=20261225c"></script>
-<script src="staff.js?v=20261225c"></script>
-<script src="notes.js?v=20261225c"></script>
-<script src="app-note.js?v=20261225c"></script>
-<script src="roster-fix.js?v=20261225c"></script>
-<script src="note-keep.js?v=20261225c"></script>
-<script src="../assets/scan.js?v=20261225c"></script><!-- 필기 사진 보정(종이 찾기 · 반듯하게 · 하얀 바탕 · 20261222e) -->
-<script src="deep-scan.js?v=20261225c"></script>
-<script src="deep-diary.js?v=20261225c"></script><!-- 성장 일기 카드 숨기기 · 보이기(migration-182 · 20261222e) --><!-- 정밀 분석 보정본 만들기(하루 한 번 · migration-182 · 20261222e) -->
-<script src="online-final.js?v=20261225c"></script>
-<script src="hwstat.js?v=20261225c"></script>
-<script src="app-err.js?v=20261225c"></script>
-<script src="online.js?v=20261225c"></script>
-<script src="classes.js?v=20261225c"></script>
-<script src="weekly.js?v=20261225c"></script>
-<script src="vidlink.js?v=20261225c"></script>
-<script src="rupd.js?v=20261225c"></script>
-<script src="../assets/award-view.js?v=20261225c"></script>
-<script src="../assets/finish.js?v=20261225c"></script>
-<script src="finish-letter.js?v=20261225c"></script>
-<script src="finish-pdf.js?v=20261225c"></script>
-<script src="roster.js?v=20261225c"></script>
-<script src="online-report.js?v=20261225c"></script>
-<script src="yearend.js?v=20261225c"></script>
-<script src="finish-rec.js?v=20261225c"></script>
-<script src="finish-admin.js?v=20261225c"></script>
-<script src="award.js?v=20261225c"></script>
-<script src="badges.js?v=20261225c"></script>
-<script src="filethumb.js?v=20261225c"></script>
-<script src="ytbm.js?v=20261225c"></script>
-<script src="summary.js?v=20261225c"></script>
-<script src="weeks.js?v=20261225c"></script>
-<script src="../assets/photos.js?v=20261225c"></script>
-<script src="review.js?v=20261225c"></script>
-<script src="draftguard.js?v=20261225c"></script>
-<script src="preview.js?v=20261225c"></script>
-<script src="rtabs.js?v=20261225c"></script>
-<script src="nav.js?v=20261225c"></script>
-<script src="sync.js?v=20261225c"></script>
-<script src="auth.js?v=20261225c"></script>
+<script src="../assets/config.js?v=20261225d"></script>
+<script src="../assets/err-ko.js?v=20261225d"></script>
+<script src="../assets/layer.js?v=20261225d"></script>
+<script src="../assets/a2hs.js?v=20261225d"></script>
+<script src="../assets/brand.js?v=20261225d"></script>
+<script src="../assets/lesson.js?v=20261225d"></script>
+<script src="sb-page.js?v=20261225d"></script>
+<script src="supabase.js?v=20261225d"></script>
+<script src="db.js?v=20261225d"></script>
+<script src="store.js?v=20261225d"></script>
+<script src="report.js?v=20261225d"></script>
+<script src="aipolish.js?v=20261225d"></script>
+<script src="app.js?v=20261225d"></script>
+<script src="import.js?v=20261225d"></script>
+<script src="appfetch.js?v=20261225d"></script>
+<script src="profile.js?v=20261225d"></script>
+<script src="course.js?v=20261225d"></script>
+<script src="write.js?v=20261225d"></script>
+<script src="publish.js?v=20261225d"></script>
+<script src="send.js?v=20261225d"></script>
+<script src="kakao.js?v=20261225d"></script>
+<script src="sms.js?v=20261225d"></script>
+<script src="welcome.js?v=20261225d"></script>
+<script src="contacts.js?v=20261225d"></script>
+<script src="notice.js?v=20261225d"></script>
+<script src="tb.js?v=20261225d"></script>
+<script src="tb-dash.js?v=20261225d"></script>
+<script src="tb-issue.js?v=20261225d"></script>
+<script src="tb-stock.js?v=20261225d"></script>
+<script src="tb-bill.js?v=20261225d"></script>
+<script src="../assets/dday.js?v=20261225d"></script>
+<script src="../assets/tip.js?v=20261225d"></script>
+<script src="../assets/sync-pend.js?v=20261225d"></script><!-- 집계 중 · 앱 기록 반영 n분 전 (20261222h) -->
+<script src="../assets/app-week.js?v=20261225d"></script>
+<script src="../assets/hw-card.js?v=20261225d"></script>
+<script src="../assets/ability.js?v=20261225d"></script>
+<script src="../assets/note-stats.js?v=20261225d"></script>
+<script src="../assets/online-run.js?v=20261225d"></script>
+<script src="../assets/note-check.js?v=20261225d"></script>
+<script src="../assets/year-sum.js?v=20261225d"></script>
+<script src="../assets/analysis.js?v=20261225d"></script>
+<script src="../assets/sub-view.js?v=20261225d"></script>
+<script src="card.js?v=20261225d"></script>
+<script src="exams.js?v=20261225d"></script>
+<script src="photo.js?v=20261225d"></script>
+<script src="setstate.js?v=20261225d"></script>
+<script src="applink.js?v=20261225d"></script>
+<script src="skips.js?v=20261225d"></script>
+<script src="reviewnote.js?v=20261225d"></script>
+<script src="hwfix.js?v=20261225d"></script>
+<script src="attend.js?v=20261225d"></script>
+<script src="attbook.js?v=20261225d"></script>
+<script src="../assets/game.js?v=20261225d"></script>
+<script src="../assets/face-crop.js?v=20261225d"></script>
+<script src="faces.js?v=20261225d"></script>
+<script src="dday.js?v=20261225d"></script>
+<script src="appneed.js?v=20261225d"></script>
+<script src="stucard.js?v=20261225d"></script>
+<script src="online-run-admin.js?v=20261225d"></script>
+<script src="promo-card.js?v=20261225d"></script>
+<script src="student-notes.js?v=20261225d"></script>
+<script src="class-glance.js?v=20261225d"></script>
+<script src="online-ended.js?v=20261225d"></script>
+<script src="note-check-admin.js?v=20261225d"></script>
+<script src="online-today.js?v=20261225d"></script>
+<script src="../assets/online-best.js?v=20261225d"></script>
+<script src="online-best-admin.js?v=20261225d"></script>
+<script src="quicknote.js?v=20261225d"></script>
+<script src="mogo.js?v=20261225d"></script>
+<script src="kings.js?v=20261225d"></script>
+<script src="gifts.js?v=20261225d"></script>
+<script src="refs.js?v=20261225d"></script>
+<script src="worry.js?v=20261225d"></script>
+<script src="leaves.js?v=20261225d"></script>
+<script src="holidays.js?v=20261225d"></script>
+<script src="tip.js?v=20261225d"></script>
+<script src="today.js?v=20261225d"></script>
+<script src="staff.js?v=20261225d"></script>
+<script src="notes.js?v=20261225d"></script>
+<script src="app-note.js?v=20261225d"></script>
+<script src="roster-fix.js?v=20261225d"></script>
+<script src="note-keep.js?v=20261225d"></script>
+<script src="../assets/scan.js?v=20261225d"></script><!-- 필기 사진 보정(종이 찾기 · 반듯하게 · 하얀 바탕 · 20261222e) -->
+<script src="deep-scan.js?v=20261225d"></script>
+<script src="deep-diary.js?v=20261225d"></script><!-- 성장 일기 카드 숨기기 · 보이기(migration-182 · 20261222e) --><!-- 정밀 분석 보정본 만들기(하루 한 번 · migration-182 · 20261222e) -->
+<script src="online-final.js?v=20261225d"></script>
+<script src="hwstat.js?v=20261225d"></script>
+<script src="app-err.js?v=20261225d"></script>
+<script src="online.js?v=20261225d"></script>
+<script src="classes.js?v=20261225d"></script>
+<script src="weekly.js?v=20261225d"></script>
+<script src="vidlink.js?v=20261225d"></script>
+<script src="rupd.js?v=20261225d"></script>
+<script src="../assets/award-view.js?v=20261225d"></script>
+<script src="../assets/finish.js?v=20261225d"></script>
+<script src="finish-letter.js?v=20261225d"></script>
+<script src="finish-pdf.js?v=20261225d"></script>
+<script src="roster.js?v=20261225d"></script>
+<script src="online-report.js?v=20261225d"></script>
+<script src="yearend.js?v=20261225d"></script>
+<script src="finish-rec.js?v=20261225d"></script>
+<script src="finish-admin.js?v=20261225d"></script>
+<script src="award.js?v=20261225d"></script>
+<script src="badges.js?v=20261225d"></script>
+<script src="achieve-admin.js?v=20261225d"></script>
+<script src="filethumb.js?v=20261225d"></script>
+<script src="ytbm.js?v=20261225d"></script>
+<script src="summary.js?v=20261225d"></script>
+<script src="weeks.js?v=20261225d"></script>
+<script src="../assets/photos.js?v=20261225d"></script>
+<script src="review.js?v=20261225d"></script>
+<script src="draftguard.js?v=20261225d"></script>
+<script src="preview.js?v=20261225d"></script>
+<script src="rtabs.js?v=20261225d"></script>
+<script src="nav.js?v=20261225d"></script>
+<script src="sync.js?v=20261225d"></script>
+<script src="auth.js?v=20261225d"></script>
 </body>
 </html>

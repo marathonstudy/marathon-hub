@@ -116,6 +116,7 @@
     /* 이름 옆 「마지막 로그인 10/24」 · 학생 한 명 [문자] (20261031e) */
     $('#cardLogin').textContent = '';
     $('#cardWelcome').textContent = '';
+    if (window.AchAdmin) try { AchAdmin.paint(sid); } catch (e) { /* 달성 칸만 */ }   /* 🎯 달성 목표 · 달성 날짜 · 원장 취소 (213 · 20261225d) */
     if (window.Badges) Badges.paintCard(sid);                 /* 배지 줄 「⭐ 주간 배지 6개 · 🏅 월간 배지 2개(10월 · 9월)」 (078 · 20261108j → 20261110g) */
     $('#btnCardSms').setAttribute('data-sms-sid', sid);
     $('#btnCardSms').hidden = !!s.archived;

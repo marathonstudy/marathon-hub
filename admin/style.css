@@ -3581,6 +3581,17 @@ thead .ab-name { background: #F6F7FB; z-index: 2; }
 .cd-appopen:empty { display: none; }
 .cd-albox:empty { display: none; }
 .cd-albox { padding: 0 18px; }
+/* 🎯 달성 목표 (achieve-admin.js · 20261225d) */
+.cd-achbox:empty { display: none; }
+.cd-achbox { padding: 0 18px; }
+.cd-ach { margin: 6px 0; padding: 6px 10px; border: 1px solid #e4e0f5; border-radius: 10px; background: #faf9ff; font-size: 13px; }
+.cd-ach summary { cursor: pointer; font-weight: 700; }
+.cd-ach__cat { margin: 6px 0; line-height: 1.9; }
+.cd-ach__i { display: inline-block; margin: 0 4px 2px 0; padding: 1px 8px; border-radius: 999px; background: #efeff3; color: #6b6a75; }
+.cd-ach__i--on { background: #ebe6ff; color: #3a2d8f; }
+.cd-ach__i--x { background: #fdecef; color: #a3324a; text-decoration: line-through; }
+.cd-ach__i .btn { text-decoration: none; margin-left: 2px; }
+.cd-ach__err, .cd-ach__msg { color: #a3324a; margin: 4px 0; }
 @media (max-width: 480px) {
   .al-open { min-height: 40px; padding: 6px 12px; font-size: 13px; }
   .al-pop { margin-left: 0; }
