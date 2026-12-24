@@ -174,6 +174,7 @@
     wrong: '오답정리왕의 기준은 「나의 생각」과 「해설지의 생각」을 나란히 비교해, 다음에 어떻게 읽고 판단할지 기준을 세우는 것입니다.',
     text: '지문장악왕의 기준은 문단(장면)마다 핵심을 잡아, 지문이 어떤 구조로 전개됐는지 한눈에 보이게 정리하는 것입니다.'
   };
+  var CHEER = { text: '🎉 지문을 끝까지 장악한 정리, 정말 축하합니다!', wrong: '🎉 끝까지 파고든 오답정리, 정말 축하합니다!' };
   var BANNED = /빼곡|점수|정시|제때|제출 ?일수|순위|AI|사진 ?계산|형태만 확인|와일드카드/;
   var SAFE = { wrong: '모든 단계를 끝까지 채운 정성스러운 오답정리입니다.', text: '문단마다 핵심을 놓치지 않고 정리한 지문 장악입니다.' };
   function reasonOf(r, sid) {
@@ -712,7 +713,7 @@
     if (flowOf(c)) {
       /* 206 — 발송은 반 흐름으로 · 자동이 실패한 학생이 있을 때만 예전 수동 패널 */
       var S0 = sm[c.cls] || {}, failed0 = rows.some(function (r) { var x = sendsOf(r).student; return x && x.status === 'fail' && !(r.sms_n > 0); });
-      return '<div class="kr-afterbox"><div class="kr-after"><span class="kr-swap__t">승인 뒤</span>' +
+      return '<div class="kr-afterbox"><div class="kr-after"><span class="kr-swap__t">발송 뒤 · 앱 공지 올리기</span>' +
         (failed0 ? '<button type="button" class="btn btn--sm" data-kr-sms="' + esc(c.cls) + '" aria-expanded="' + String(!!S0.open) + '">🎉 실패분 수동 발송</button>' : '') +
         postBtns(c) + '</div>' + flowHtml(c) + postPanel(c) + cardPanel(c) + (failed0 && S0.open ? smsPanel(c) : '') + '</div>';
     }
@@ -720,7 +721,7 @@
     /* 자동이 켜지면 수동 [축하 문자 보내기]는 숨김 — 자동이 실패한 학생이 있을 때만 「실패분 수동 발송」 */
     var failed = auto && st.scfg.sms_auto && rows.some(function (r) { var x = sendsOf(r).student; return x && x.status === 'fail' && !(r.sms_n > 0); });
     var manual = !auto || !st.scfg.sms_auto || failed;
-    return '<div class="kr-afterbox"><div class="kr-after"><span class="kr-swap__t">승인 뒤</span>' +
+    return '<div class="kr-afterbox"><div class="kr-after"><span class="kr-swap__t">발송 뒤 · 앱 공지 올리기</span>' +
       (manual ? '<button type="button" class="btn btn--sm" data-kr-sms="' + esc(c.cls) + '" aria-expanded="' + String(!!S.open) + '">' + (failed ? '🎉 실패분 수동 발송' : '🎉 축하 문자 보내기') + (sent ? ' <small class="num">(' + sent + '/' + rows.length + ' 보냄)</small>' : '') + '</button>'
         : (sent === rows.length ? '<span class="kg-done">✓ 축하 문자 이미 보냄</span>' : '')) +
       postBtns(c) + '</div>' + (auto ? autoHtml(c) : '') + postPanel(c) + cardPanel(c) + (manual && S.open ? smsPanel(c) : '') + '</div>';
@@ -850,19 +851,42 @@
     rows.forEach(function (r) { byK[r.kind] = r; });
     var any = rows[0] || c.rows.wrong || c.rows.text, wk = weekNo(any.to);
     /* 20261219i — 발표 글 형식: 제목 · 기준 두 문장 · 상마다 두 줄(이번 주 없음이면 그 두 줄만 빠짐) */
+    /* 20261225a — 반의 두 상을 한 글로 · 상마다 이름 · 외부용 이유 · 축하 한 줄 · 앱 공지에 바로 붙여 넣게 빈 줄로 나눔 */
     var L = ['📢 ' + wk.m + '월 ' + wk.n + '주차 지문장악왕 · 오답정리왕 발표', '', STD.wrong, STD.text];
-    if (byK.text) L.push('', '🔍 이번 주 지문장악왕은! ' + (byK.text.picked_name || nameOf(byK.text.picked)) + ' 학생입니다.', '→ ' + reasonOf(byK.text, byK.text.picked));
-    if (byK.wrong) L.push('', '📝 이번 주 오답정리왕은! ' + (byK.wrong.picked_name || nameOf(byK.wrong.picked)) + ' 학생입니다.', '→ ' + reasonOf(byK.wrong, byK.wrong.picked));
+    if (byK.text) L.push('', '🔍 이번 주 지문장악왕은! ' + (byK.text.picked_name || nameOf(byK.text.picked)) + ' 학생입니다.', '→ ' + reasonOf(byK.text, byK.text.picked), CHEER.text);
+    if (byK.wrong) L.push('', '📝 이번 주 오답정리왕은! ' + (byK.wrong.picked_name || nameOf(byK.wrong.picked)) + ' 학생입니다.', '→ ' + reasonOf(byK.wrong, byK.wrong.picked), CHEER.wrong);
+    L.push('', '다음 주 주인공은 누구일까요? 모두 수고 많았습니다 👏');
     return L.join('\n');
+  }
+  /* 20261225a(migration-210) — 그 반 발송이 끝났나(수상 칸 모두 학생 축하 문자가 실제로 나감) · 210 전이면 줄마다 보고 셈 */
+  function rowShown(r) { var x = sendsOf(r).student; return !!(r && (r.sms_at || (r.sms_n || 0) > 0 || (x && x.status === 'ok'))); }
+  function appSent(c) {
+    var f = flowOf(c), rows = pickedOf(c);
+    if (f && typeof f.app_sent === 'boolean') return f.app_sent;
+    return rows.length > 0 && rows.every(rowShown);
+  }
+  function appPostHtml(c) {
+    var f = flowOf(c) || {}, on = !!f.post_at;
+    if (!f || typeof f.app_sent !== 'boolean') return '';
+    return '<button type="button" class="btn btn--sm' + (on ? ' kr-apppost--on' : ' btn--ghost') + '" role="checkbox" aria-checked="' + String(on) + '" data-kr-apppost="' + esc(c.cls) + '" data-kr-on="' + (on ? '0' : '1') + '">' + (on ? '☑' : '☐') + ' 앱 공지 올림</button>' +
+      (on ? ' <span class="muted-note">' + esc(f.post_by || '') + ' · ' + esc(ago(f.post_at)) + '</span>' : ' <span class="muted-note">앱에 올린 뒤 체크 · 안 하면 다음 날 10시 관리자 번호로 알림</span>');
   }
   function postBtns(c) {
     var p = !!post[c.cls];
+    if (!appSent(c)) {
+      return '<button type="button" class="btn btn--sm" disabled aria-disabled="true">📢 발표 글</button>' +
+        '<button type="button" class="btn btn--sm" disabled aria-disabled="true">📷 사진 받기</button>' +
+        '<button type="button" class="btn btn--sm" disabled aria-disabled="true">🖼 카드 받기</button>' +
+        '<span class="muted-note kr-postwait">발송 후 사용 — 학생에게 축하 문자가 나간 뒤 앱에 올려요</span>';
+    }
     return '<button type="button" class="btn btn--sm" data-kr-post="' + esc(c.cls) + '" aria-expanded="' + String(p) + '">📢 발표 글</button>' +
       '<button type="button" class="btn btn--sm" data-kr-photo="' + esc(c.cls) + '">📷 사진 받기</button>' +
-      '<button type="button" class="btn btn--sm" data-kr-card="' + esc(c.cls) + '" aria-expanded="' + String(!!cardOpen[c.cls]) + '">🖼 카드 받기</button>';
+      '<button type="button" class="btn btn--sm" data-kr-card="' + esc(c.cls) + '" aria-expanded="' + String(!!cardOpen[c.cls]) + '">🖼 카드 받기</button>' +
+      '<button type="button" class="btn btn--sm btn--primary" data-kr-zip="' + esc(c.cls) + '"' + (zp[c.cls] ? ' disabled' : '') + '>' + (zp[c.cls] ? '묶는 중…' : '📦 사진 · 카드 한 번에(zip)') + '</button>' +
+      appPostHtml(c);
   }
   function postPanel(c) {
-    if (!post[c.cls] || !pickedOf(c).length) return '';      /* 두 상 모두 「이번 주 없음」이면 글 · [복사] 없음 */
+    if (!post[c.cls] || !pickedOf(c).length || !appSent(c)) return '';      /* 두 상 모두 「이번 주 없음」이면 글 · [복사] 없음 */
     return '<div class="kr-post"><p class="kr-swap__t">앱 발표 글 — [복사] 뒤 앱 주말 칸에 붙여 넣으세요 (사진은 [📷 사진 받기])</p>' +
         '<textarea class="input kr-post__ta" rows="12" readonly data-kr-posttext="' + esc(c.cls) + '">' + esc(postText(c)) + '</textarea>' +
         '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-copy="' + esc(c.cls) + '">복사</button></div></div>';
@@ -899,10 +923,11 @@
       return new Promise(function (res) { cv.toBlob(function (b) { res(b && b.size ? b : null); }, 'image/png'); });
     }).catch(function () { return null; });
   }
-  function getPhotos(name) {
+  function getPhotos(name, keep) {
     var c = clsOf(name), fns = sb() && sb().functions;
     if (!c || !fns) return Promise.resolve();
-    var rows = pickedOf(c), miss = [];
+    if (!keep && !appSent(c)) { toast('발송 후 사용 — 학생에게 축하 문자가 나간 뒤 받을 수 있어요', 'bad'); return Promise.resolve(); }
+    var rows = pickedOf(c), miss = [], put = keep ? function (b, f) { keep.push({ name: f, blob: b }); } : save;
     var same = rows.length > 1 && rows.every(function (r) { return (r.picked_name || '') === (rows[0].picked_name || ''); });
     return rows.reduce(function (p, r) {
       return p.then(function () {
@@ -912,12 +937,13 @@
         return get('img').then(function (b) { return b || get('pdf'); }).then(function (b) {
           if (!b) { miss.push(file); return; }
           return extOf(b).then(function (ext) {
-            if (ext === 'png' || ext === 'pdf') { save(b, file + '.' + ext); return; }
-            return toPng(b).then(function (png) { if (png) save(png, file + '.png'); else save(b, file + '.' + ext); });
+            if (ext === 'png' || ext === 'pdf') { put(b, file + '.' + ext); return; }
+            return toPng(b).then(function (png) { if (png) put(png, file + '.png'); else put(b, file + '.' + ext); });
           });
         });
       });
     }, Promise.resolve()).then(function () {
+      if (keep) { keep.miss = miss.length; return; }
       if (miss.length) toast('사진을 받지 못한 학생: ' + miss.length + '명 — 앱에서 그 학생 제출 사진을 받아 주세요', 'bad');
       else toast('사진 ' + rows.length + '장을 받았어요 (파일 이름 = 학생 이름.png)', 'good');
     });
@@ -1141,7 +1167,7 @@
       .then(function () { return load(); });
   }
   function cardPanel(c) {
-    if (!cardOpen[c.cls]) return '';
+    if (!cardOpen[c.cls] || !appSent(c)) return '';
     var rows = pickedOf(c);
     return '<div class="kr-post kr-card"><p class="kr-swap__t">수상 카드 — 앱 발표 글에는 「반 전체 카드 1장 + 원본 사진 2장([📷 사진 받기])」 · 개인 카드는 축하 문자에 붙어 가요</p>' +
       '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-cardcls="' + esc(c.cls) + '">반 전체 카드 받기</button></div>' +
@@ -1158,6 +1184,59 @@
       if (!cardStored(r)) return cardSave(r, f).then(function () { toast('개인 카드를 받고 저장했어요', 'good'); return load(); }, function () { toast('카드는 받았지만 저장하지 못했어요', 'bad'); });
       toast('개인 카드를 받았어요', 'good');
     }, function (e) { toast(e && e.message === 'nophoto' ? '사진이 없어 카드를 만들지 않았어요 — 발송 보류' : '카드를 만들지 못했어요 — 이 브라우저에서 그림을 만들 수 없어요', 'bad'); });
+  }
+  /* 20261225a — [📦 사진 · 카드 한 번에(zip)] — 발표 글(txt) · 원본 사진 · 반 전체 카드 · 개인 카드를 파일 하나로(압축 없이 묶기 · 이름 UTF-8) */
+  var zp = {};
+  var CRC = (function () { var t = [], c, n, k; for (n = 0; n < 256; n++) { c = n; for (k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(u) { var c = 0xFFFFFFFF; for (var i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function bytesOf(b) { return b.arrayBuffer ? b.arrayBuffer().then(function (x) { return new Uint8Array(x); }) : new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(new Uint8Array(fr.result)); }; fr.onerror = rej; fr.readAsArrayBuffer(b); }); }
+  function zipOf(files) {
+    return Promise.all(files.map(function (f) { return bytesOf(f.blob); })).then(function (datas) {
+      var enc = new TextEncoder(), parts = [], cen = [], off = 0, used = {};
+      var u16 = function (v) { return [v & 255, (v >>> 8) & 255]; }, u32 = function (v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; };
+      files.forEach(function (f, i) {
+        var nm = f.name, k = 2; while (used[nm]) { nm = f.name.replace(/(\.[^.]+)?$/, '_' + (k++) + '$1'); } used[nm] = 1;
+        var name = enc.encode(nm), d = datas[i], crc = crc32(d);
+        var head = [].concat(u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(d.length), u32(d.length), u16(name.length), u16(0));
+        parts.push(new Uint8Array(head), name, d);
+        cen.push(new Uint8Array([].concat(u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(d.length), u32(d.length), u16(name.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off))), name);
+        off += head.length + name.length + d.length;
+      });
+      var csize = cen.reduce(function (a, x) { return a + x.length; }, 0);
+      var end = new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length), u32(csize), u32(off), u16(0)));
+      return new Blob(parts.concat(cen, [end]), { type: 'application/zip' });
+    });
+  }
+  function zipGet(name) {
+    var c = clsOf(name), rows = c ? pickedOf(c) : [];
+    if (!rows.length || zp[name]) return Promise.resolve();
+    if (!appSent(c)) { toast('발송 후 사용 — 학생에게 축하 문자가 나간 뒤 받을 수 있어요', 'bad'); return Promise.resolve(); }
+    zp[name] = true; paint(name);
+    var files = [{ name: '발표글.txt', blob: new Blob([postText(c).replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' }) }], wk = wkLabel(rows[0]).replace(/\s+/g, ''), bad = 0;
+    return getPhotos(name, files).then(function () {
+      bad += files.miss || 0;
+      var list = ['wrong', 'text'].map(function (k) { return rows.find(function (r) { return r.kind === k; }); }).filter(Boolean).map(function (r) {
+        return { icon: RK[r.kind][0], award: RK[r.kind][1], name: r.picked_name || nameOf(r.picked), ext: reasonOf(r, r.picked) };
+      });
+      return fontsReady().then(function () { return blobOf(drawClass({ week: wkLabel(rows[0]), cls: name, list: list }), 'image/png'); })
+        .then(function (png) { files.push({ name: '반전체카드.png', blob: png }); }, function () { bad++; });
+    }).then(function () {
+      return rows.reduce(function (p, r) { return p.then(function () { return cardFiles(r).then(function (f) { files.push({ name: (r.picked_name || '학생') + '_' + RK[r.kind][1] + '_카드.png', blob: f.png }); }, function () { bad++; }); }); }, Promise.resolve());
+    }).then(function () { return zipOf(files); }).then(function (z) {
+      save(z, name + '_' + wk + '_앱공지.zip');
+      toast('파일 ' + files.length + '개를 한 번에 받았어요(발표 글 · 사진 · 카드)' + (bad ? ' — 못 넣은 것 ' + bad + '개' : ''), bad ? 'bad' : 'good');
+    }, function () { toast('묶지 못했어요 — [📷 사진 받기] · [🖼 카드 받기]로 따로 받아 주세요', 'bad'); })
+      .then(function () { zp[name] = false; paint(name); });
+  }
+  function appPostSet(name, on) {
+    var c = clsOf(name), r = c && (c.rows.wrong || c.rows.text);
+    if (!r) return;
+    Promise.resolve(sb().rpc('king_post_set', { p_class: name, p_sat: String(r.lesson).slice(0, 10), p_on: on })).then(function (x) {
+      var d = x && x.data;
+      if (x.error || !d || !d.ok) { toast(d && d.reason === 'notsent' ? '아직 발송이 끝나지 않았어요 — 발송 뒤에 체크해 주세요' : '앱 공지 올림을 저장하지 못했습니다 (migration-210 확인)', 'bad'); return; }
+      toast(on ? '앱 공지 올림으로 표시했어요' : '앱 공지 올림 표시를 풀었어요', 'good');
+      return load();
+    });
   }
   function cardClassGet(name) {
     var c = clsOf(name), rows = c ? pickedOf(c) : [];
@@ -1486,6 +1565,8 @@
     if ((b = t.closest('[data-kr-send]'))) { smsSend(b.getAttribute('data-kr-send')); return; }
     if ((b = t.closest('[data-kr-post]'))) { var pn = b.getAttribute('data-kr-post'); post[pn] = !post[pn]; paint(pn); return; }
     if ((b = t.closest('[data-kr-copy]'))) { copyPost(b.getAttribute('data-kr-copy')); return; }
+    if ((b = t.closest('[data-kr-zip]'))) { zipGet(b.getAttribute('data-kr-zip')); return; }
+    if ((b = t.closest('[data-kr-apppost]'))) { appPostSet(b.getAttribute('data-kr-apppost'), b.getAttribute('data-kr-on') === '1'); return; }
     if (t.closest('[data-kr-make]')) { makeNow(); return; }
     if (t.closest('[data-kr-pdf]')) { pdfRun(); return; }
     if (t.closest('[data-kr-redo]')) { redoReq(); return; }

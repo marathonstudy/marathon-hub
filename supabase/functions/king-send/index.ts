@@ -6,6 +6,7 @@
 //      → 관리자 번호로 「상품권 이미지가 부족합니다. 충전해주세요. (대기 n명)」(같은 날 같은 글 한 번) · 검수 완료(시험 문자) 때 모자라면 미리 같은 글
 //      → 코치룸에서 이미지를 올리면(gift_fill · 직원) 또는 예약(아침 9시 ~ 밤 10시)이 대기 학생에게 오래 기다린 순으로 이어서 보냄(runGiftFill)
 //    20261224h(migration-209) — 이미지 첨부 실패 이유를 남김(cardImage: 저장소 읽기 · 크기 · 솔라피 업로드 응답 코드 · 메시지)
+//    20261225a(migration-210) — 검수 독려(10:00)에 「앱 공지 대기」 한 줄(발송 다음 날부터 앱에 발표를 안 올린 반 · 관리자 번호 · 같은 날 한 번)
 //      기프티콘 이미지가 막히면 그 장은 「다시 만들기」(king_gift_bad) · 학생은 「상품권 대기」 → 코치룸 보관함이 다시 만들면 자동으로 이어서
 //      코치룸(원장) — gift_probe(솔라피 업로드만 · 문자 안 보냄) · gift_test(원장 시험 번호로 1통 · 장은 소모 안 함) · gift_retry(실패한 칸 → 상품권 대기 → 이어서)
 //    축하 문자 · 기프티콘 · 관리자 목록 규칙은 그대로(승인 안 된 줄 · 「이번 주 없음」 줄은 계획에 없음)
@@ -274,6 +275,10 @@ export function flowTestTargets(owner: string, admins: { phone: string }[]): str
 export function nudgeText(classes: string[]) {
   return `[마라톤 코치룸] 이번 주 우수자 조교 검수 대기: ${classes.join(" · ")} — 검수 완료하면 바로 발송됩니다`;
 }
+/* 20261225a(migration-210) — 발송 다음 날 10:00 까지 앱에 발표를 안 올린 반 */
+export function postNudgeText(classes: string[]) {
+  return `[마라톤 코치룸] 앱 공지 대기: ${classes.join(" · ")} — 앱에 수상 발표를 올린 뒤 코치룸에서 [앱 공지 올림]을 눌러 주세요`;
+}
 
 /* 예약 기본 — 흐름(시험 · 발송) 뒤 상품권 대기 이어 보내기 */
 export async function runCron(nowIso: string) {
@@ -472,16 +477,24 @@ export async function runNudge(nowIso: string) {
   const p: Any = await rpc("king_nudge_plan", { p_now: nowIso });
   if (!p || p.skip) return { ok: true, skip: p?.skip || "none" };
   const cls: string[] = (Array.isArray(p.classes) ? p.classes : []).map(String).filter(Boolean);
-  if (!cls.length) return { ok: true, n: 0, classes: 0 };
+  const posts: string[] = (Array.isArray(p.posts) ? p.posts : []).map(String).filter(Boolean);
+  if (!cls.length && !posts.length) return { ok: true, n: 0, classes: 0 };
   if (!(env("SOLAPI_API_KEY") && env("SOLAPI_API_SECRET") && env("SOLAPI_SENDER"))) return { ok: false, reason: "nokeys" };
   const tos = testTargets(adminKeys(p.admin_phones), String(p.owner_phone || ""));
   if (!tos.length) return { ok: false, reason: "notarget" };
-  const got = await rpc("king_flow_claim", { p_key: String(p.key), p_kind: "nudge", p_info: { classes: cls.length } }).then((x: unknown) => x === true, () => false);
-  if (!got) return { ok: true, already: true };
-  let n = 0;
-  for (const to of tos) { const x = await sendOne(to, nudgeText(cls), "[마라톤 코치룸]", ""); if (x.ok) n++; }
-  await rpc("king_flow_note", { p_key: String(p.key), p_info: { sent: n, to: tos.length } }).catch(() => false);
-  return { ok: true, n, classes: cls.length };
+  /* 검수 대기 · 앱 공지 대기 — 따로 한 번씩(같은 때 두 번 안 감) */
+  const one = async (key: string, kind: string, text: string, count: number) => {
+    const got = await rpc("king_flow_claim", { p_key: key, p_kind: kind, p_info: { classes: count } }).then((x: unknown) => x === true, () => false);
+    if (!got) return -1;
+    let k = 0;
+    for (const to of tos) { const x = await sendOne(to, text, "[마라톤 코치룸]", ""); if (x.ok) k++; }
+    await rpc("king_flow_note", { p_key: key, p_info: { sent: k, to: tos.length } }).catch(() => false);
+    return k;
+  };
+  const a = cls.length ? await one(String(p.key), "nudge", nudgeText(cls), cls.length) : 0;
+  const b = posts.length && p.post_key ? await one(String(p.post_key), "post", postNudgeText(posts), posts.length) : 0;
+  if ((!cls.length || a < 0) && (!posts.length || b < 0)) return { ok: true, already: true };
+  return { ok: true, n: Math.max(0, a), classes: cls.length, posts: posts.length, pn: Math.max(0, b) };
 }
 
 /* ---------- 20261222n(migration-199) — 🙋 우수자 도전 안내 ---------- */

@@ -4630,6 +4630,10 @@ dialog.vl-modal[open] { display: flex; flex-direction: column; overflow: hidden;
 .kr-sp { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
 .kr-sel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .kr-after { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* 20261225a — 발송 뒤 · 앱 공지 올리기 */
+.kr-after .btn[disabled] { opacity: .45; cursor: not-allowed; }
+.kr-postwait { flex-basis: 100%; }
+.kr-apppost--on { background: #e8f6ee; border-color: #2e9e5b; color: #1d6b3c; }
 .kr-afterbox { display: grid; gap: 8px; padding-top: 8px; border-top: 1px dashed #EFE6C8; }
 .kr-sms, .kr-post { display: grid; gap: 6px; padding: 8px; border-radius: 10px; background: #FBFAFF; border: 1px solid #ECE8FB; }
 .kr-sms__to { margin: 0; padding-left: 18px; font-size: 13px; }
