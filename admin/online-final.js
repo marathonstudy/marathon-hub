@@ -43,11 +43,25 @@
     if (!window.SB || !SB.getSession) return;
     /* 20261223a(migration-200) — PDF 는 서버(king-pick)가 문서 그대로 판정 → 코치룸을 열 때 PDF 쪽 그림을 자동으로 만들지 않음
        (20261222j 의 「열 때마다 20개」를 뺌 · 쪽 그림은 우수자 보고서의 [PDF 쪽 그림 만들기(선택)]로만) */
-    SB.getSession().then(function (s) { if (s) { setTimeout(thumbsDaily, 20000); } }, function () {});
+    SB.getSession().then(function (s) { if (s) { setTimeout(thumbsDaily, 20000); coverNight(); } }, function () {});
   }
+
+  /* ---------- 20261224g(migration-208) — PDF 대표 쪽 다시 고르기(밤 · 1/1 부터) ----------
+     코치룸이 열려 있으면 30초마다 시각만 봄 — 밤 22시 ~ 아침 7시 · 5분마다 4분째(서버 sub_cover_take 가 시각을 다시 봄)에만 한 번에 하나씩
+     기록 받기 · 사진 미리보기와 겹치지 않게 · 이 브라우저의 미리보기 만들기 · PDF 쪽 그림 만들기가 도는 중이면 쉼 */
+  var CN = { timer: 0, runs: 0 };
+  function kstNow() { var d = new Date(Date.now() + 9 * 3600000); return { h: d.getUTCHours(), m: d.getUTCMinutes(), s: d.getUTCSeconds() }; }
+  function coverOpen() { var k = kstNow(); return (k.h >= 22 || k.h < 7) && k.m % 5 === 4 && k.s < 30; }
+  function coverTick() {
+    if (!window.SubView || !SubView.batchCover || !coverOpen()) return;
+    CN.runs++;
+    SubView.batchCover({ max: 6 }).then(function (out) { if (out && (out.ok || out.fail)) console.info('[online-final] 대표 쪽 다시 고름', out.ok, '· 안 됨', out.fail); });
+  }
+  function coverNight() { if (!CN.timer) CN.timer = setInterval(coverTick, 30000); }
 
   /* ---------- 설정 창 (상태 · 기록만) ---------- */
   function paint(v) {
+    if (!$('#ofCover') && $('#ofState')) { var p = document.createElement('p'); p.id = 'ofCover'; p.className = 'muted-note'; $('#ofState').insertAdjacentElement('afterend', p); }
     $('#ofState').textContent = v.no_thumb != null ? '미리보기 없는 제출물 ' + (+v.no_thumb || 0) + '개(PDF ' + (+v.no_thumb_pdf || 0) + ')' + (+v.gave_up ? ' · 3번 실패 ' + v.gave_up + '개' : '') : '';
   }
   function paintLog(rows) {
@@ -69,6 +83,11 @@
       if (r.error) { $('#ofState').textContent = missingFn(r.error) ? 'migration-136 SQL 을 먼저 실행해 주세요' : r.error.message; return; }
       paint(r.data || {});
     }, function () {});
+    c.rpc('sub_cover_stat').then(function (r) {
+      var el = $('#ofCover'); if (!el) return;
+      var v = r && !r.error ? r.data : null;
+      el.textContent = v ? 'PDF 대표 쪽 다시 고르기(1/1 부터 · 밤에만) — ' + (+v.done || 0) + ' / ' + (+v.total || 0) + '개 끝 · 남음 ' + (+v.left || 0) + '개 · 해설 쪽 뺌 ' + (+v.skip_pages || 0) + '쪽' + (+v.staff ? ' · 직원이 고름 ' + v.staff + '개' : '') + (+v.gave_up ? ' · 안 돼 그만둠 ' + v.gave_up + '개' : '') : '';
+    }, function () {});
     c.rpc('online_final_log7').then(function (r) { paintLog(r.error ? null : r.data); }, function () { paintLog(null); });
   }
   function runNow() {
@@ -85,5 +104,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 3000); });
   else setTimeout(boot, 3000);
 
-  window.OnlineFinal = { load: load, loadFlags: function () { return Promise.resolve(setFlags()); }, thumbsDaily: thumbsDaily, _setFlags: setFlags };
+  window.OnlineFinal = { load: load, loadFlags: function () { return Promise.resolve(setFlags()); }, thumbsDaily: thumbsDaily, _setFlags: setFlags, _coverOpen: coverOpen, _coverTick: coverTick, _CN: CN };
 })();

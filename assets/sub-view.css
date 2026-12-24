@@ -41,3 +41,10 @@ dialog.sv-lb::backdrop { background: transparent; }
 .sv-lb .sv-ph--fail { background: transparent; color: #fff; font-size: 14px; }
 .sv-lb .sv-app { color: #D9D0FF; }
 @media (max-width: 380px) { .sv-day__l { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* 20261224g — 직원(코치룸)만 · PDF 쪽 넘기기 · [이 쪽을 대표로] (학생 화면에는 나오지 않음) */
+.sv-pg { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.sv-pg__b { appearance: none; border: 0; min-height: 36px; padding: 0 10px; border-radius: 10px; background: rgba(255, 255, 255, .16); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+.sv-pg__b:disabled { opacity: .35; cursor: default; }
+.sv-pg__set { background: #F2C14E; color: #2E2266; }
+.sv-pg__n { font-size: 13px; white-space: nowrap; }
+@media (max-width: 480px) { .sv-lb__top { flex-wrap: wrap; } .sv-pg { width: 100%; justify-content: center; order: 3; } }

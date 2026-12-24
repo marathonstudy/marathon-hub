@@ -17,6 +17,8 @@
 //         { action: "pdf", id } — PDF 원본을 대신 받아 준다(앱 주소는 다른 사이트라 화면이 직접 못 읽음 · 15MB 까지)
 //         { action: "img", id } — 사진 원본을 대신 받아 준다(20261203c · 코치룸이 미리보기 없는 사진을 하루 한 번 브라우저에서 그림 · migration-136)
 //         { action: "put", id, jpeg(base64), w, h, page, by } — PDF 대표 쪽 · 사진 미리보기 올리기
+//           20261224g(migration-208) — by: hand(손 흔적이 가장 많은 쪽) · staff(직원이 [이 쪽을 대표로]) · ai · ink(예전 화면)
+//           v: 2 면 새 기준으로 고른 것 — sub_cover_note(뺀 해설 쪽 수 skip · 손 흔적 비율 hand) · 예전 화면(v 없음)은 기록 안 함 → 밤에 다시 고름
 //         { action: "page_put", id(PDF), pg, jpeg(긴 변 1280px · 600KB), w, h, ink, hand } — PDF 쪽 그림 한 장(20261222j · migration-195 · 주간 우수자 심사용 · 원본 PDF 는 그대로)
 //         { action: "pages", ids } — 쪽 그림 서명 주소(코치룸 후보 카드 쪽 미리보기 · 8장까지)
 //         { action: "img", id } 가 쪽 줄이면 — 저장해 둔 쪽 그림(수상 카드 · 사진 받기)
@@ -466,8 +468,13 @@ async function handle(req: Request, cors: Record<string, string>) {
     if (!jpeg || jpeg.byteLength > MAX_THUMB || jpeg[0] !== 0xFF || jpeg[1] !== 0xD8) return json({ ok: false, reason: "input" }, cors, 400);
     const path = `${f.sid}/${f.id}.jpg`;
     if (!await upload(path, jpeg)) return json({ ok: false, reason: "upload" }, cors);
-    const page = Number(body.page) >= 1 ? Math.round(Number(body.page)) : null, by = body.by === "ink" || body.by === "ai" ? body.by : null;
+    const page = Number(body.page) >= 1 ? Math.round(Number(body.page)) : null, by = ["ink", "ai", "hand", "staff"].includes(String(body.by)) ? String(body.by) : null;
     await rpc("sub_thumb_done", { p_id: f.id, p_ok: true, p_path: path, p_w: Math.round(Number(body.w) || 0) || null, p_h: Math.round(Number(body.h) || 0) || null, p_page: page, p_by: by });
+    if (Number(body.v) === 2 && f.kind === "pdf" && page && (by === "hand" || by === "staff" || by === "ai")) {
+      const skip = Number(body.skip), hand = Number(body.hand);
+      await rpc("sub_cover_note", { p_id: f.id, p_by: by, p_skip: Number.isInteger(skip) && skip >= 0 && skip <= 999 ? skip : null,
+                                     p_hand: Number.isFinite(hand) && hand >= 0 && hand <= 1 ? hand : null }).catch(() => null);   /* 208 전이면 그냥 넘어감 */
+    }
     return json({ ok: true }, cors);
   }
   return json({ ok: false, reason: "input" }, cors, 400);
