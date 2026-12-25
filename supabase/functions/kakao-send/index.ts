@@ -25,13 +25,18 @@
 //    kind "online" (migration-129 · 20261126a) — 온라인 반 레포트 알림톡(학생 / 학부모 × 다 완주 · 1~n일 빠짐 · 더 빠짐 = 템플릿 6개)
 //                      템플릿 코드는 설정(app_settings 'online_report' · 원장만) · 줄은 online_report_prepare · 기록 online_report_record
 //                      test = 내 시험 번호로 경우마다 한 통 · 대체 문자는 위 084 와 같은 길(kakao_alt) · 현강 흐름은 그대로
+//    kind "trial" (migration-218 · 20261225i) — 체험 학생 자동 레포트 알림(첫 제출 · 체험 완주 × 학생 · 학부모 · 평생 한 번)
+//                      예약(헤더 x-cron-key · trial_notify_cron 10분마다 3분째 · 스위치 「체험 자동 알림」이 켜져 있을 때만) action "auto" — 줄 · 글은 trial_notify_due(service_role)
+//                      코치룸 🧪 체험반 [시험 발송](원장 로그인) action "test" — 원장 시험 번호로 네 가지 · 실제 양식(staff_trial_notify_test)
+//                      템플릿 코드(설정 app_settings 'trial' tpl)가 있으면 알림톡(#{이름} #{링크} · 대체 문자 없음) · 없으면 링크 든 문자(LMS)
+//                      온라인 반 발송 꺼짐(send_quiet)과 상관없이 이 알림만 나감 — 지금도 체험 학생인지 · 밤 시간 · 번호는 SQL 이 보내기 직전에 다시 봄
 //    kind "yearend" (migration-153 · 20261210c) — N년 결산 알림톡(channel kt · 정보성 템플릿 4개 · 대체 문자 없음) · 1월 마라톤 신청 광고 문자(channel sms · LMS)
 //                      줄 · 글은 yearend_prepare(밤 9시 ~ 아침 8시 막음 · 같은 번호 학부모 한 통 · 이미 보냄 · 하루 한도 · 변수 광고어 뺌) · 기록 yearend_record
 //  솔라피는 「접수」 결과만 바로 알려 준다 (실제 도착 여부는 솔라피 콘솔의 발송 내역에서 본다).
 //
 //  키 — Supabase 대시보드 → Edge Functions → Secrets 에만 넣는다. 이 파일 · 저장소 · 화면에는 어떤 키도 없다.
 //    SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_PFID(카카오 채널 pfId) · SOLAPI_TEMPLATE_ID · SOLAPI_SENDER(등록된 발신번호)
-//    service_role 키는 쓰지 않는다.
+//    service_role 키는 쓰지 않는다 — 체험 알림 예약(kind "trial" · 예약 키)만 함수 환경에 기본으로 있는 SUPABASE_SERVICE_ROLE_KEY 로 DB 를 부른다(king-send 와 같음).
 //
 //  배포: 대시보드 → Edge Functions → Deploy a new function → Via Editor → 이름 kakao-send → 이 파일 전체 → Deploy
 //        → Verify JWT 끄기 (로그인 확인은 이 함수가 DB 에 직접 한다 — README 참고)
@@ -97,6 +102,9 @@ const REASON: Record<string, string> = {
 const SITE = "https://marathonstudy.github.io/marathon-hub";          // 학생 링크 앞부분 (assets/config.js 의 siteUrl 과 같다)
 
 async function handle(req: Request, cors: Record<string, string>) {
+  /* 체험 알림 예약(20261225i) — 로그인 토큰 대신 예약 키 */
+  const cronKey = req.headers.get("x-cron-key") ?? "";
+  if (cronKey) return await trialCron(req, cronKey, cors);
   const auth = req.headers.get("authorization") ?? "";
   const apikey = req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "";
   if (!/^Bearer\s+\S+/.test(auth) || !apikey) return json({ ok: false, reason: "login", message: "코치룸에 다시 로그인해 주세요." }, cors, 401);
@@ -127,6 +135,8 @@ async function handle(req: Request, cors: Record<string, string>) {
   }
   /* 온라인 반 레포트 알림톡 (migration-129 · 20261126a) — 아래 현강 흐름과 따로 (현강 코드는 그대로) */
   if (body.kind === "online") return await onlineReport(auth, apikey, body, action, have, cors);
+  /* 체험 알림 [시험 발송] (migration-218 · 20261225i) — 원장만 */
+  if (body.kind === "trial") return await trialTest(auth, apikey, action, cors);
   /* N년 결산 알림톡 · 1월 신청 광고 문자 (migration-153 · 20261210c) — 아래 현강 흐름과 따로 */
   if (body.kind === "yearend") return await yearEnd(auth, apikey, body, action, have, cors);
 
@@ -465,6 +475,92 @@ async function yearEnd(auth: string, apikey: string, body: Any, action: string, 
     balFail: results.filter((x) => x.bal).length,
     results: results.map((x) => ({ student_id: x.student_id, key: x.key, target: x.target, ok: x.ok, error: x.error, ...(x.bal ? { bal: true } : {}) })),
   }, cors);
+}
+
+/* ------------------------------------------------------------
+   체험 알림 (migration-218 · 20261225i) — 위 kind "trial" 설명
+   ------------------------------------------------------------ */
+async function rpcSvc(name: string, args: Record<string, unknown>): Promise<Any> {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const r = await fetch(`${URL_}/rest/v1/rpc/${name}`, {
+    method: "POST", headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify(args),
+  });
+  const body = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((body && body.message) || `rpc ${name} ${r.status}`);
+  return body;
+}
+/* 줄마다 { id, to, channel kt | sms, tpl, vars, text } → 솔라피 한 번 · 결과 { id, ok, error, message_id } */
+export function trialMessages(rows: Any[], from: string, pfId: string, test: boolean): Any[] {
+  return rows.map((r) => r.channel === "kt"
+    ? { to: String(r.to), from, kakaoOptions: { pfId, templateId: String(r.tpl), variables: r.vars || {}, disableSms: true }, customFields: { log: String(r.id) } }
+    : { to: String(r.to), from, type: "LMS", subject: "[마라톤국어]", text: (test ? "[테스트] " : "") + String(r.text || ""), customFields: { log: String(r.id) } });
+}
+async function trialSend(rows: Any[], test: boolean): Promise<Any[]> {
+  const results: Any[] = rows.map((r) => ({ id: r.id, ok: true, error: "", message_id: "" }));
+  if (!rows.length) return results;
+  const miss = ["SOLAPI_API_KEY", "SOLAPI_API_SECRET", "SOLAPI_SENDER"].filter((k) => !env(k));
+  const noKt = !env("SOLAPI_PFID");
+  const sendable = rows.filter((r) => !miss.length && !(r.channel === "kt" && noKt));
+  results.forEach((x, i) => {
+    if (miss.length) { x.ok = false; x.error = "발송 키 없음"; }
+    else if (rows[i].channel === "kt" && noKt) { x.ok = false; x.error = "카카오 채널 키 없음"; }
+  });
+  if (!sendable.length) return results;
+  const by = new Map<string, Any>(results.map((x) => [String(x.id), x]));
+  try {
+    const res = await fetch(SOLAPI, {
+      method: "POST",
+      headers: { Authorization: await solapiAuth(env("SOLAPI_API_KEY"), env("SOLAPI_API_SECRET")), "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: trialMessages(sendable, env("SOLAPI_SENDER").replace(/\D/g, ""), env("SOLAPI_PFID"), test), allowDuplicates: true, showMessageList: true }),
+    });
+    const out: Any = await res.json().catch(() => null);
+    if (!res.ok) {
+      const why = String((out && (out.errorMessage || out.message || out.errorCode)) || `솔라피 오류 (${res.status})`).slice(0, 200);
+      sendable.forEach((r) => { const x = by.get(String(r.id)); if (x) { x.ok = false; x.error = why; } });
+    } else {
+      (out?.failedMessageList || []).forEach((f: Any) => {
+        const x = by.get(String(f?.customFields?.log ?? ""));
+        if (x) { x.ok = false; x.error = `${f.statusCode || ""} ${f.statusMessage || ""}`.trim() || "접수 실패"; }
+      });
+      (out?.messageList || []).forEach((m: Any) => { const x = by.get(String(m?.customFields?.log ?? "")); if (x) x.message_id = String(m.messageId || ""); });
+    }
+  } catch {
+    sendable.forEach((r) => { const x = by.get(String(r.id)); if (x) { x.ok = false; x.error = "솔라피에 연결하지 못했습니다."; } });
+  }
+  return results;
+}
+async function trialCron(req: Request, cronKey: string, cors: Record<string, string>) {
+  if (!env("SUPABASE_SERVICE_ROLE_KEY")) return json({ ok: false, reason: "config" }, cors, 200);
+  let okKey = false;
+  try { okKey = (await rpcSvc("note_cron_ok", { p_key: cronKey })) === true; } catch { okKey = false; }
+  if (!okKey) return json({ ok: false, reason: "auth" }, cors, 403);
+  const body: Any = await req.json().catch(() => ({}));
+  if (body.kind !== "trial" || body.action !== "auto") return json({ ok: false, reason: "input" }, cors, 400);
+  const due: Any = await rpcSvc("trial_notify_due", { p_site: SITE, p_limit: 20 });
+  const rows: Any[] = Array.isArray(due?.rows) ? due.rows : [];
+  if (!rows.length) return json({ ok: true, sent: 0, failed: 0, off: !!due?.off, night: !!due?.night }, cors);
+  const results = await trialSend(rows, false);
+  await rpcSvc("trial_notify_record", { p_results: results }).catch(() => {});
+  const sent = results.filter((x) => x.ok).length;
+  return json({ ok: true, sent, failed: results.length - sent }, cors);
+}
+async function trialTest(auth: string, apikey: string, action: string, cors: Record<string, string>) {
+  if (action !== "test") return json({ ok: false, reason: "input", message: "체험 알림은 시험 발송만 여기서 합니다." }, cors, 400);
+  let prep: Any;
+  try { prep = await rpcAs(auth, apikey, "staff_trial_notify_test", { p_site: SITE }); } catch (e) {
+    const m = String((e as Error).message || e);
+    return json({ ok: false, reason: /Could not find the function|schema cache/i.test(m) ? "nosql" : "prepare", message: /Could not find|schema cache/i.test(m) ? "migration-218 SQL 을 먼저 실행해 주세요." : m }, cors, 200);
+  }
+  if (!prep?.ok) {
+    const M: Record<string, string> = { owner: "원장 계정만 할 수 있어요.", night: "밤 10시 ~ 아침 8시에는 시험 발송도 하지 않아요.", nophone: "설정에 원장님 시험 번호를 먼저 넣어 주세요." };
+    return json({ ok: false, reason: prep?.reason || "prepare", message: M[prep?.reason] || "시험 발송을 할 수 없습니다." }, cors, 200);
+  }
+  const rows: Any[] = Array.isArray(prep.rows) ? prep.rows : [];
+  const results = await trialSend(rows, true);
+  await rpcAs(auth, apikey, "staff_trial_notify_record", { p_results: results }).catch(() => {});
+  const sent = results.filter((x) => x.ok).length;
+  return json({ ok: true, test: true, sent, failed: results.length - sent,
+    results: results.map((x, i) => ({ kind: rows[i].kind, target: rows[i].target, channel: rows[i].channel, ok: x.ok, error: x.error })) }, cors);
 }
 
 Deno.serve(async (req: Request) => {

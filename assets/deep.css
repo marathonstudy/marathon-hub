@@ -453,3 +453,5 @@ html.dp-lock,html.dp-lock body{overflow:hidden!important}
 @media (prefers-color-scheme:dark){.dp .rxbig{background:#6a4ce2;color:#fff}}
 
 @media (prefers-reduced-motion:reduce){.dp .stat2::before{animation:none}.dp .sw .sl,.dp .sw .sl::after{transition:none}}
+/* 실제 사례 사본 띠 (20261225i) */
+.dp .dp-case{background:#FFF7E0;color:#6B4E00;font-size:13.5px;font-weight:700;text-align:center;padding:10px 0;border-bottom:1px solid #F1DFA6}

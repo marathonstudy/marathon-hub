@@ -9,6 +9,7 @@
 //  부르는 길
 //    1) 예약 { action: "cron" } + x-cron-key — 미리보기 만들기
 //    2) 러닝노트 { action: "hub", code, from, to } — 그 학생 링크로만 · 그 학생 것만(hub_sub_list) · 점수 · 근거 없음 · 10분짜리 서명 주소
+//    2-2) 실제 사례 사본 { action: "case", k: 사본코드(40자), ids } — 사본(trial_case)에 든 사진만 · 40장까지 (case_rows · migration-218 · 20261225i)
 //    2-1) 러닝노트 「📊 정밀 분석」 { action: "deep", code, ids } — 그 학생 사진만 · 화면에 보이는 것만 40장까지(hub_deep_rows · migration-180 · 20261219k)
 //         20261219m — big = 보정본(sub-scan · 10분 서명 · migration-182) · 없으면 앱 원본 주소 (순간 포착 · 크게 보기)
 //    3-1) 코치룸 { action: "scan_put", id, state, jpeg, w, h, blur, ow, oh } — 보정본 올리기(admin/deep-scan.js · 사진마다 한 번 · 원본은 그대로)
@@ -377,6 +378,17 @@ async function handle(req: Request, cors: Record<string, string>) {
     const r: Any = await rpc("hub_deep_rows", { p_code: body.code, p_ids: ids });
     if (!Array.isArray(r)) return json({ ok: false, reason: "notfound" }, cors, 403);
     /* 20261219m — 크게 보기 · 순간 포착: 보정본(sub-scan · 10분 서명) · 없으면 앱 원본 주소 */
+    const big = await signPaths(SCAN_BUCKET, r.map((x: Any) => x && x.scan).filter(Boolean));
+    const sg = await signAll(r.map((x: Any) => { const { scan: _s, ...y } = x || {}; return y; }));
+    return json({ ok: true, files: sg.map((x, i) => ({ ...x, big: (r[i] && r[i].scan && big[r[i].scan]) || x.open || "" })) }, cors);
+  }
+
+  /* 2-2) 실제 사례 사본 (20261225i · migration-218) — 사본코드로만 · 사본에 든 사진 id 만 · 학생 링크 코드 없음 */
+  if (body.action === "case") {
+    const ids = Array.isArray(body.ids) ? body.ids.map((x: unknown) => Number(x)).filter((x: number) => Number.isInteger(x) && x > 0).slice(0, 40) : [];
+    if (!/^[a-f0-9]{40}$/.test(String(body.k ?? "")) || !ids.length) return json({ ok: false, reason: "input" }, cors, 400);
+    const r: Any = await rpc("case_rows", { p_k: String(body.k), p_ids: ids });
+    if (!Array.isArray(r)) return json({ ok: false, reason: "notfound" }, cors, 403);
     const big = await signPaths(SCAN_BUCKET, r.map((x: Any) => x && x.scan).filter(Boolean));
     const sg = await signAll(r.map((x: Any) => { const { scan: _s, ...y } = x || {}; return y; }));
     return json({ ok: true, files: sg.map((x, i) => ({ ...x, big: (r[i] && r[i].scan && big[r[i].scan]) || x.open || "" })) }, cors);

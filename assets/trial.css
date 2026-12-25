@@ -78,3 +78,7 @@
 /* 체험 학생 — 탭은 홈 · 체험 레포트 둘만 · 현강 · 온라인 고르기 줄 · 얇은 상단 바 숨김 */
 body.hub-trial .hub-tab:not(#tabHome):not(#tabTrial){display:none!important}
 body.hub-trial #hubMode,body.hub-trial #hubBar{display:none!important}
+/* [n월 마라톤 신청하기] 큰 버튼 · 실제 사례 링크 (20261225i) */
+.dp .tv-apply{padding-top:10px;padding-bottom:10px}
+.dp .tv-btn--apply{display:flex;width:100%;min-height:56px;font-size:17px;font-weight:800;border-radius:16px;box-shadow:0 6px 18px rgba(91,59,224,.25)}
+.dp .tv-btn--case{display:flex;width:100%;min-height:48px;margin:4px 0 12px;border-radius:14px;background:#fff;color:var(--pu);border:1.5px solid var(--pu);font-weight:700;text-align:center;line-height:1.35}

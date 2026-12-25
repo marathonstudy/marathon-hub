@@ -749,7 +749,9 @@
   /* ---------- 화면 틀 ---------- */
   function shell(M, D, name) {
     var who = (name ? name + ' ' : '') + '학습자님', pr = D.pr, h = '';
-    h += '<header class="top"><div class="w"><div class="brand">마라톤국어 러닝노트 · <b>정밀 분석</b></div><button type="button" class="dp-x" data-dp-close>✕ 닫기</button></div></header>';
+    h += '<header class="top"><div class="w"><div class="brand">마라톤국어 러닝노트 · <b>정밀 분석</b></div>' + (S.o.noClose ? '' : '<button type="button" class="dp-x" data-dp-close>✕ 닫기</button>') + '</div></header>';
+    /* 실제 사례 사본(case/ · 20261225i) — 맨 위 한 줄 */
+    if (S.o.banner) h += '<div class="dp-case" data-dp-case><div class="w">' + esc(S.o.banner) + '</div></div>';
     h += '<section class="hero"><div class="w">';
     h += '<div class="eye">' + M.year + '년 ' + mdk(M.from || (M.year + '-01-01')) + ' ~ ' + mdk(M.end) + ' · ' + esc(who) + '</div>';
     h += '<h1>' + esc(headline(M, name, pr)) + '</h1>';

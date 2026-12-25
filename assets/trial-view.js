@@ -195,6 +195,19 @@
     var lab = String(I.label || '') || nextMonth(S.today) + '월 마라톤 보기';
     return '<a class="tv-btn tv-btn--go" href="' + esc(I.url) + '" target="_blank" rel="noopener" data-tv-join>' + esc(lab) + '</a>';
   }
+  /* [n월 마라톤 신청하기] 큰 버튼 — 체험 홈 · 체험 레포트 맨 위 · 맨 아래 (20261225i · 링크는 설정 app_settings 'trial' 한 곳 · 알림톡 · 문자 본문에는 넣지 않음) */
+  function applyBtn(S, at) {
+    var I = S.info;
+    if (!I || !/^https?:\/\//.test(String(I.url || ''))) return '';
+    var lab = String(I.apply || '') || nextMonth(S.today) + '월 마라톤 신청하기';
+    return '<section class="sec tv-sec tv-apply" data-tv-apply-at="' + at + '"><div class="w"><a class="tv-btn tv-btn--go tv-btn--apply" href="' + esc(I.url) + '" target="_blank" rel="noopener" data-tv-apply>' + esc(lab) + '</a></div></section>';
+  }
+  /* 실제 사례 사본(/case/?k= · 학생 링크 코드 없음 · 원장이 코치룸에서 지정) — 없으면 견본 그대로 */
+  function caseLink(S) {
+    var k = S.info && String(S.info.case || '');
+    if (!/^[a-f0-9]{40}$/.test(k)) return '';
+    return '<a class="tv-btn tv-btn--case" href="' + esc((S.caseBase || '../case/') + '?k=' + k) + '" target="_blank" rel="noopener" data-tv-case>1년 하면 이런 레포트를 받습니다 → 실제 사례 보기</a>';
+  }
   function lockHomeCard(S) {
     return '<section class="sec tv-sec" data-tv="lock"><div class="w"><div class="lab">🔒 정규반에서 열리는 것</div><ul class="tv-locks">' +
       LOCKED.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><span data-tv-join-slot>' + joinBtn(S) + '</span></div></section>';
@@ -265,7 +278,7 @@
       ['📅 1년 기록', barsHtml([['3월', 72], ['6월', 81], ['9월', 88], ['12월', 93]])],
       ['🩺 약점 처방', '<p class="tv-sm">법 · 경제 지문 — 다시 풀 지문 3개 · 이번 주 처방</p>'],
       ['🏅 달성 목표 전체', '<p class="tv-sm">정시 10일 연속 · 과제 100개 · 월간 배지 3달 연속</p>']];
-    return '<section class="sec tv-sec" data-tv="reg"><div class="w"><div class="lab">정규반 미리보기</div><h2>정규반에서 열립니다</h2><div class="tv-regs">' +
+    return '<section class="sec tv-sec" data-tv="reg"><div class="w"><div class="lab">정규반 미리보기</div><h2>정규반에서 열립니다</h2>' + caseLink(S) + '<div class="tv-regs">' +
       tiles.map(function (x) { return '<div class="tv-reg"><h3>' + esc(x[0]) + '</h3>' + sampleBox(x[1], '정규반에서 열립니다') + '</div>'; }).join('') +
       '</div><span data-tv-join-slot>' + joinBtn(S) + '</span></div></section>';
   }
@@ -283,19 +296,20 @@
   function state(ctx) {
     var T = ctx.T, today = ctx.today, data = ctx.data || {};
     var C = cells(data, T, today), L = subs(data, T, today);
-    return { T: T, C: C, L: L, data: data, today: today, role: ctx.role || '', name: ctx.name || '', info: ctx.info || null, base: ctx.base };
+    return { T: T, C: C, L: L, data: data, today: today, role: ctx.role || '', name: ctx.name || '', info: ctx.info || null, base: ctx.base, caseBase: ctx.caseBase };
   }
   function homeHtml(ctx) {
     var S = state(ctx);
-    return '<div class="dp dp-in tv tv--home" data-tv-root="home">' + safe(function () { return heroHtml(S); }) + safe(function () { return diagCard(S, true); }) + achSlot('home') +
-      safe(function () { return goalCard(S); }) + safe(function () { return lockHomeCard(S); }) + '</div>';
+    return '<div class="dp dp-in tv tv--home" data-tv-root="home">' + safe(function () { return heroHtml(S); }) + safe(function () { return applyBtn(S, 'top'); }) + safe(function () { return diagCard(S, true); }) + achSlot('home') +
+      safe(function () { return goalCard(S); }) + safe(function () { return lockHomeCard(S); }) + safe(function () { return applyBtn(S, 'bottom'); }) + '</div>';
   }
   function reportHtml(ctx) {
     var S = state(ctx), h = '<div class="dp dp-in tv tv--rep" data-tv-root="report"><section class="hero tv-hero"><div class="w"><div class="eye">' + esc((S.name ? S.name + ' 학생 · ' : '') + S.T.title) + '</div><h1>체험 레포트</h1>' +
-      '<p class="lede">' + esc(md(S.T.from) + '~' + md(S.T.to) + ' · 낸 과제 ' + S.L.length + '개') + '</p></div></section>';
-    if (!S.L.length) return h + safe(zeroCard) + safe(function () { return unlockCard(S); }) + safe(function () { return regCard(S); }) + '</div>';
+      '<p class="lede">' + esc(md(S.T.from) + '~' + md(S.T.to) + ' · 낸 과제 ' + S.L.length + '개') + '</p></div></section>' + safe(function () { return applyBtn(S, 'top'); });
+    var end = safe(function () { return applyBtn(S, 'bottom'); }) + '</div>';
+    if (!S.L.length) return h + safe(zeroCard) + safe(function () { return unlockCard(S); }) + safe(function () { return regCard(S); }) + end;
     return h + safe(function () { return diagCard(S, false); }) + safe(function () { return subsCard(S); }) + achSlot('report') + safe(function () { return unlockCard(S); }) +
-      safe(function () { return regCard(S); }) + safe(function () { return paceCard(S); }) + '</div>';
+      safe(function () { return regCard(S); }) + safe(function () { return paceCard(S); }) + end;
   }
 
   /* 🏅 달성 — hub_achieve 저장 결과를 읽기만(공개 단계가 staff 면 서버가 null → 칸 숨김) · 공유 카드(이름은 학생 화면에서만) */
@@ -340,5 +354,5 @@
   }
 
   global.TrialView = { pick: pick, daysOf: daysOf, cells: cells, subs: subs, areas: areas, totals: totals, diag: diag, pace: pace, secText: secText,
-                       homeHtml: homeHtml, reportHtml: reportHtml, mount: mount, peerHtml: peerHtml, nextMonth: nextMonth, SAMPLE_AREAS: SAMPLE_AREAS };
+                       homeHtml: homeHtml, reportHtml: reportHtml, mount: mount, peerHtml: peerHtml, nextMonth: nextMonth, applyBtn: applyBtn, caseLink: caseLink, SAMPLE_AREAS: SAMPLE_AREAS };
 })(typeof window !== 'undefined' ? window : globalThis);

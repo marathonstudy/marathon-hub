@@ -5686,3 +5686,20 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .tr-row__t small{color:var(--muted,#6b7280)}
 .tr-row__n{font-weight:700;white-space:nowrap}
 .tr-row__b{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+/* 🧪 체험반 — 체험 자동 알림 · 실제 사례 (20261225i) */
+.tr-box{border:1px solid var(--line,#e6e8ee);border-radius:12px;padding:12px;margin:0 0 12px}
+.tr-box h3{margin:0 0 6px;font-size:15px}
+.tr-box h3 small{font-weight:500;color:var(--muted,#6b7280);font-size:12px;margin-left:4px}
+.tr-sw{display:flex;align-items:center;gap:6px;font-weight:600;margin:6px 0}
+.tr-tpl{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px;margin:6px 0}
+.tr-tpl label{display:grid;gap:2px;font-size:12px;color:var(--muted,#6b7280)}
+.tr-tpl input{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line,#e6e8ee);border-radius:8px}
+.tr-act{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+.tr-act select{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line,#e6e8ee);max-width:100%}
+.tr-cnt{margin:6px 0;font-weight:700}
+.tr-log{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:280px;overflow:auto}
+.tr-log__i{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12.5px;border-bottom:1px solid var(--line,#eef0f4);padding:4px 0}
+.tr-log__i em{font-style:normal;color:var(--muted,#6b7280)}
+.tr-log__i--fail em{color:#c2410c}
+.tr-log__i--sent em{color:#15803d}
+.tr-case__cur{margin:4px 0}

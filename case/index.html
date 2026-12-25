@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>마라톤국어 · 실제 수강생 사례</title>
+<!-- 실제 사례 사본 (20261225i · migration-218)
+     ?k=사본코드(40자) → case_view 가 원장이 코치룸 🧪 체험반에서 고정한 정밀 분석 사본을 줌(학부모 화면 기준 · 학생 이름 가림 · 학생 메시지 뺌)
+     학생 개인 링크 코드 · 학생 id 는 주소 · 화면 어디에도 없음 · 사진은 함수 sub-view { action: "case" } 로 사본에 든 사진만
+     정밀 분석 화면(assets/deep.js)을 그대로 씀 — 맨 위 「실제 수강생 사례 · 동의를 받아 이름을 가렸습니다」 · 닫기 버튼 없음 · 바꾸는 것(처방 고르기 · 보여 주기)은 저장되지 않음 -->
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<meta name="googlebot" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#E8E6F8">
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/icon-192.png">
+<link rel="preconnect" href="https://hfimvleiljqwortkzkrl.supabase.co" crossorigin>
+<link rel="stylesheet" as="style" crossorigin
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="../assets/deep.css?v=20261225i">
+<style>
+  html, body { margin: 0; background: #F6F5FB; font-family: 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; }
+  .cs-msg { max-width: 480px; margin: 22vh auto 0; padding: 0 20px; text-align: center; color: #3b3760; font-size: 15px; line-height: 1.6; }
+</style>
+<script src="../assets/config.js?v=20261225i"></script>
+</head>
+<body>
+<p class="cs-msg" id="csMsg" role="status">사례를 불러오는 중입니다…</p>
+<script src="../assets/sync-pend.js?v=20261225i"></script>
+<script src="../assets/app-week.js?v=20261225i"></script>
+<script src="../assets/hw-card.js?v=20261225i"></script>
+<script src="../assets/ability.js?v=20261225i"></script>
+<script src="../assets/note-stats.js?v=20261225i"></script>
+<script src="../assets/online-run.js?v=20261225i"></script>
+<script src="../assets/year-sum.js?v=20261225i"></script>
+<script src="../assets/deep.js?v=20261225i"></script>
+<script>
+(function () {
+  'use strict';
+  var BANNER = '실제 수강생 사례 · 동의를 받아 이름을 가렸습니다';
+  var msg = document.getElementById('csMsg');
+  function say(t) { if (msg) { msg.textContent = t; msg.hidden = false; } }
+  var m = /[?&]k=([a-f0-9]{40})(?:&|$)/.exec(location.search || ''), C = window.CONFIG && window.CONFIG.supabase;
+  if (!m || !C) { say('사례 주소가 맞지 않습니다.'); return; }
+  var K = m[1];
+  function post(path, body) {
+    return fetch(C.url + path, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key, Authorization: 'Bearer ' + C.key }, body: JSON.stringify(body) })
+      .then(function (r) { return r.ok ? r.json() : null; });
+  }
+  function sign(code, ids) {
+    return fetch(C.url + '/functions/v1/sub-view', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key }, body: JSON.stringify({ action: 'case', k: K, ids: ids }) })
+      .then(function (r) { return r.json(); }).then(function (d) { return d && d.ok && Array.isArray(d.files) ? d.files : []; }, function () { return []; });
+  }
+  post('/rest/v1/rpc/case_view', { p_k: K }).then(function (v) {
+    if (!v || !v.ok || !v.snap || !window.Deep) { say('지금은 볼 수 있는 사례가 없습니다.'); return; }
+    var S = v.snap, day = /^\d{4}-\d{2}-\d{2}$/.test(v.day || '') ? v.day : undefined;
+    var base = S.data && typeof S.data === 'object' ? S.data : {};
+    if (S.old && typeof S.old === 'object' && Array.isArray(S.old.history)) base = Object.assign({}, base, { old: S.old });
+    if (window.AppWeek && AppWeek.withFix && S.fix && typeof S.fix === 'object') base = AppWeek.withFix(base, S.fix);
+    var R = { hub_deep_photos: S.photos, hub_deep_peer: S.peer, hub_deep_more: S.more, hub_deep_marks: { ok: true, role: 'parent', shared: [] } };
+    if (msg) msg.hidden = true;
+    Deep.open({ code: '', name: String(v.name || ''), today: day, week: '', banner: BANNER, noClose: true, sign: sign,
+      rpc: function (fn) { return Promise.resolve(Object.prototype.hasOwnProperty.call(R, fn) ? R[fn] : { ok: false }); },
+      data: function () { return base; } });
+  }, function () { say('사례를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.'); });
+})();
+</script>
+</body>
+</html>

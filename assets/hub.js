@@ -1681,7 +1681,8 @@
     if (yy) { YE.y = +yy[1]; YE.src = sr ? sr[1] : ''; YE.code = m[1]; try { sessionStorage.setItem('hubYe', JSON.stringify({ y: YE.y, src: YE.src, c: m[1] })); } catch (e) { /* 저장 못 해도 이번 화면은 그대로 */ } }
     var dv = /[?&]v=deep(?:&|$)/.test(global.location.search || '');                /* 월간 알림톡 「📊 정밀 분석」 ?c=코드&v=deep (20261219k) */
     var dw = /[?&]w=(\d{4}-W\d{1,2})(?:&|$)/.exec(global.location.search || '');      /* 「새로운 소식」 주차 ?c=코드&v=deep&w=2026-W51 (20261219n) */
-    var to = m[1] + (aw ? '/award/' + aw[1] : mo ? '/run/' + mo[1] : dv ? '/deep' + (dw ? '/' + dw[1] : '') : '');
+    var tv = /[?&]v=trial(?:&|$)/.test(global.location.search || '');                /* 체험 알림 「체험 레포트」 ?c=코드&v=trial (20261225i · migration-218) */
+    var to = m[1] + (aw ? '/award/' + aw[1] : mo ? '/run/' + mo[1] : dv ? '/deep' + (dw ? '/' + dw[1] : '') : tv ? '/trial' : '');
     try { history.replaceState(null, '', global.location.pathname + '#' + to); } catch (e) { global.location.hash = to; }
   }
 
@@ -1920,6 +1921,8 @@
           }, function () { /* 그 칸만 빠짐 */ });
         }
         select(TRIAL_WANT ? 'trial' : 'home');
+        /* 알림 링크(?c=코드&v=trial · #코드/trial) — 체험인지 알기 전에 홈 주소가 쌓였으면 주소도 체험 레포트로 (새로고침해도 그 탭 · 20261225i) */
+        if (TRIAL_WANT && nav.on && !/\/trial$/.test(location.hash)) { try { history.replaceState({ hub: { v: 'trial', arg: '' } }, '', navHash('trial')); } catch (e) { /* 그대로 */ } }
       }
       /* 끝난 반 — 홈을 그 기간 기록 · 그 기간 「오늘」로 다시 그림(처음 그린 홈은 반 정보를 받기 전 값) · 열려 있는 탭도 */
       function endRedraw() {
