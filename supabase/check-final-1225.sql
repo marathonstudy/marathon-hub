@@ -1,15 +1,16 @@
 /* ============================================================
-   check-final-1225.sql — 대표 필기 기준 · 끝난 반 · 체험 알림 확인 (20261225j · migration-219 뒤) · 읽기만 · 숫자만(이름 · 번호 · 코드 · 사진 주소 없음)
+   check-final-1225.sql — 대표 필기 기준 · 끝난 반 · 체험 알림 확인 (20261225k · migration-220 뒤) · 읽기만 · 숫자만(이름 · 번호 · 코드 · 사진 주소 없음)
    1 대표 띠(기억에 남는 필기) 중 필기량 낮은 장 수 — 0 이어야 함
    2 날짜별 첫 장 중 필기량 낮은 장 수(그날 낮지 않은 장이 있는데) — 0 이어야 함
    3 PDF 표지 중 필기량 낮은 장 수(더 높은 쪽을 아는데) — 0 이어야 함 · 뒤 숫자는 아직 다시 그릴 차례인 PDF 수(0 이 될 때까지 기다림)
    4 사례 사진(띠 · 장면) 중 필기량 낮은 장 수 — 0 이어야 함
-   5 다시 계산 — 필기량을 매긴 학생 수 / 매긴 장 수 / 남은 장 수 / 오류(3번 해도 못 매김) 수
+   5 색 필기량(220 · AI 없음) — 색으로 계산한 장 / 남은 후보 장 / 오류(3번 해도 못 읽음) · 뒤 숫자는 그중 「모름」(색 획 거의 없음 · 예전 기준으로 고름)
    6 기간 끝난 반인데 지금 반으로 잡힌 학생 수 — 0 이어야 함 · 뒤 숫자는 끝난 반 학생 수(완주 기록 화면으로 가는 학생)
    7 체험 자동 알림 스위치 — 1 꺼짐 · 0 켜짐
    8 실제 발송 밤 시간 규칙 유지 — 1 이어야 함(밤 22시 ~ 아침 8시 안 보냄 · 생긴 알림은 아침 9시)
    9 시험 발송(원장 시험 번호) 밤 막힘 없음 — 1 이어야 함
    10 체험 결과 알림 — 대기 / 보냄 / 실패 / 건너뜀 · 꺼짐
+   11 필기량 때문에 일어나는 AI 호출 수 — 0 이어야 함(AI 차례 · AI 가 매긴 필기량)
    ============================================================ */
 with d as (select (now() at time zone 'Asia/Seoul')::date t, extract(year from (now() at time zone 'Asia/Seoul'))::int y),
 st as (select distinct f.student_id sid from public.sub_files f, d where f.sub_day >= make_date(d.y, 1, 1) and f.status = 'ok' and f.path <> '' and f.student_id is not null),
@@ -45,12 +46,11 @@ union all select 3, '표지 중 필기량 낮은 장(0 이어야 함) · 다시 
        (select count(*) from public.sub_files f where f.kind = 'pdf' and f.cover_v < 2 and f.cover_srv = '' and f.sub_day >= date '2026-01-01')::text
 union all select 4, '사례 사진(띠 · 장면) 중 필기량 낮은 장(0 이어야 함)',
        (select count(*) from case_ids c join public.sub_files f on f.id = c.id where public._hand_low(f.hand))::text
-union all select 5, '다시 계산 — 학생 / 매긴 장 / 남은 장 / 오류',
-       (select count(distinct f.student_id) from public.sub_files f, d where f.hand is not null and f.sub_day >= make_date(d.y, 1, 1))::text || ' / ' ||
-       (select count(*) from public.sub_files f, d where f.hand is not null and f.sub_day >= make_date(d.y, 1, 1))::text || ' / ' ||
-       (select count(*) from public.sub_files f, d where f.hand is null and f.hand_tries < 3 and f.path <> '' and f.sub_day >= make_date(d.y, 1, 1)
-           and ((f.kind = 'image' and f.status = 'ok') or (f.kind = 'pdf' and f.status = 'ok') or (f.kind = 'page' and f.status = 'page')))::text || ' / ' ||
-       (select count(*) from public.sub_files f, d where f.hand is null and f.hand_tries >= 3 and f.sub_day >= make_date(d.y, 1, 1))::text
+union all select 5, '색 필기량 — 계산한 장 / 남은 후보 장 / 오류 · 모름',
+       (select count(*) from public.sub_files f where f.hand_by = 'color')::text || ' / ' ||
+       (select count(*) from public.hand_queue q join public.sub_files f on f.id = q.id where f.hand_by = '')::text || ' / ' ||
+       (select count(*) from public.sub_files f where f.hand_by = 'err')::text || ' · ' ||
+       (select count(*) from public.sub_files f where f.hand_by = 'color' and f.hand is null)::text
 union all select 6, '기간 끝난 반인데 지금 반(0 이어야 함) · 끝난 반 학생',
        (select count(*) from ended where enr)::text || ' · ' || (select count(*) from ended)::text
 union all select 7, '체험 자동 알림 스위치(1 꺼짐)',
@@ -66,4 +66,6 @@ union all select 10, '체험 결과 알림 — 대기 / 보냄 / 실패 / 건너
        (select count(*) filter (where status in ('wait', 'sending')) || ' / ' || count(*) filter (where status = 'sent') || ' / ' ||
                count(*) filter (where status = 'fail') || ' / ' || count(*) filter (where status in ('skip', 'off'))
           from public.trial_notify where not test and kind = 'result')
+union all select 11, '필기량 때문에 일어나는 AI 호출(0 이어야 함)',
+       (jsonb_array_length(public.deep_hand_due(30)) + (select count(*) from public.sub_files f where f.hand_by = '' and f.hand is not null))::text
 order by 1;

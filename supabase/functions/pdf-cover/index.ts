@@ -20,7 +20,7 @@ const admin = (h: Record<string, string> = {}) => ({ apikey: env("SUPABASE_SERVI
 const APP_BASE = "https://marathonstudy.com", BUCKET = "sub-thumbs", MAX_SRC = 15_000_000, MAX_THUMB = 300_000, MAX_PHOTO = 1_500_000;
 /* CPU_MS — 한 요청(일꾼 전체)이 재서 쓰는 계산 시간 · 한도 2초에서 재지 못하는 일(받은 PDF 복사 · 문서 열기 · JSON)을 넉넉히 남김
    PHOTO_MS — 그중 사진 해설 쪽 표시에 쓰는 몫 · RESERVE — 대표 쪽 600px 그리기 + JPEG 몫(마지막 쪽 시간 × 2 + 80ms) */
-export const CV = { SCAN: 20, SMALL: 320, BIG: 600, HAND_MIN: 0.0015, PURPLE: 0.18, CPU_MS: 1000, PHOTO_MS: 300, N_MAX: 4, PHOTO_MAX: 12, SOLV: /정답\s*및\s*해설|1일\s*1\s*코칭의\s*힘/ };
+export const CV = { SCAN: 20, SMALL: 320, BIG: 600, HAND_MIN: 0.0015, PURPLE: 0.18, CPU_MS: 1000, PHOTO_MS: 300, HAND_MS: 300, N_MAX: 4, PHOTO_MAX: 12, SOLV: /정답\s*및\s*해설|1일\s*1\s*코칭의\s*힘/ };
 
 async function rpc(name: string, args: Record<string, unknown>): Promise<Any> {
   const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/rpc/${name}`, { method: "POST", headers: admin({ "Content-Type": "application/json" }), body: JSON.stringify(args) });
@@ -105,6 +105,58 @@ export function coverChoose(pages: Pg[], ai: number) {
   const a = ai ? ok.filter((p) => p.pg === ai)[0] : null;
   if (a && a !== best && a.hand >= CV.HAND_MIN && a.hand >= best.hand * 0.5) return { pg: a.pg, by: "ai", skip, hand: Math.round(a.hand * 10000) / 10000 };
   return { pg: best.pg, by: best === a ? "ai" : "hand", skip, hand: Math.round(best.hand * 10000) / 10000 };
+}
+/* ---------- 20261225k(migration-220) — 필기량 = 색 획 비율(AI 없음) ----------
+   검정 · 회색 · 흰색이 아닌 색 점(채도 높음)을 2×2 칸으로 모아 이어진 덩어리마다 봄
+   빼는 것: 넓고 고른 색 면(교재 머리띠 · 색 박스 · 누런 종이 · 책상) · 곧고 가는 인쇄 줄 · 큰 상자 테두리 · 아주 작은 점
+   남는 것(가늘고 불규칙한 색 선 · 동그라미 · 밑줄 · 손글씨 · 형광)의 넓이 비율 r → 필기량 0 ~ 100
+   r 이 아주 작으면(연필 · 검정 펜 · 인쇄만) 모름(null) · 보라 바탕 해설 쪽은 0 */
+export const HC = { SAT: 45, MXMIN: 70, MIN_A: 3, RULE_THIN: 2, RULE_LONG: 25, FILL_A: 0.01, FILL_R: 0.7, BOX_EDGE: 0.8, BOX_MIN: 20, NONE: 0.0015, FULL: 0.10, DIM: 95 };
+export function strokeFacts(d: Uint8Array | Uint8ClampedArray, w: number, h: number) {
+  const W = Math.max(1, w >> 1), H = Math.max(1, h >> 1), N = W * H, m = new Uint8Array(N);
+  let lum = 0, ln = 0, pu = 0;
+  for (let y = 0; y < H * 2 && y < h; y++) {
+    const row = y * w * 4, gy = (y >> 1) * W;
+    for (let x = 0; x < W * 2 && x < w; x++) {
+      const i = row + x * 4, r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx - mn;
+      if ((x & 3) === 0 && (y & 3) === 0) { lum += (r * 3 + g * 6 + b) / 10; ln++; if (sat >= 12) { const hh = hueOf(r, g, b, mx, sat); if (hh >= 250 && hh < 300) pu++; } }
+      if (sat >= HC.SAT && mx >= HC.MXMIN) m[gy + (x >> 1)] = 1;
+    }
+  }
+  const purple = ln ? pu / ln : 0, dim = ln ? lum / ln < HC.DIM : false;
+  const seen = new Uint8Array(N), st = new Int32Array(N);
+  let keep = 0, comps = 0, drop = 0;
+  for (let s0 = 0; s0 < N; s0++) {
+    if (!m[s0] || seen[s0]) continue;
+    let top = 0, a = 0, x0 = W, x1 = -1, y0 = H, y1 = -1; const cells: number[] = [];
+    st[top++] = s0; seen[s0] = 1;
+    while (top) {
+      const c = st[--top], cx = c % W, cy = (c - cx) / W; a++; cells.push(c);
+      if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy;
+      if (cx > 0 && m[c - 1] && !seen[c - 1]) { seen[c - 1] = 1; st[top++] = c - 1; }
+      if (cx < W - 1 && m[c + 1] && !seen[c + 1]) { seen[c + 1] = 1; st[top++] = c + 1; }
+      if (cy > 0 && m[c - W] && !seen[c - W]) { seen[c - W] = 1; st[top++] = c - W; }
+      if (cy < H - 1 && m[c + W] && !seen[c + W]) { seen[c + W] = 1; st[top++] = c + W; }
+    }
+    if (a < HC.MIN_A) continue;
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, fill = a / (bw * bh);
+    let printed = false;
+    if (Math.min(bw, bh) <= HC.RULE_THIN && Math.max(bw, bh) >= HC.RULE_LONG) printed = true;                 /* 곧고 가는 인쇄 줄 */
+    else if (a >= N * HC.FILL_A && fill >= HC.FILL_R) printed = true;                                          /* 넓고 고른 색 면 */
+    else if (bw >= HC.BOX_MIN && bh >= HC.BOX_MIN && fill < 0.3) {                                             /* 큰 상자 테두리 */
+      let edge = 0;
+      for (const c of cells) { const cx = c % W, cy = (c - cx) / W; if (cx - x0 <= 2 || x1 - cx <= 2 || cy - y0 <= 2 || y1 - cy <= 2) edge++; }
+      if (edge / a >= HC.BOX_EDGE) printed = true;
+    }
+    if (printed) { drop += a; continue; }
+    keep += a; comps++;
+  }
+  const r = keep / N;
+  let hand: number | null;
+  if (purple >= CV.PURPLE) hand = 0;
+  else if (r < HC.NONE) hand = null;
+  else hand = Math.max(1, Math.min(100, Math.round(100 * Math.sqrt(r / HC.FULL))));
+  return { hand, r: r4(r), dim, purple: r4(purple), comps, drop: r4(drop / N) };
 }
 /* 머리글 — 글자가 있는 PDF 만(쪽 글자의 앞부분) · 저장은 「해설 머리글인지」(sv)만 — 쪽 글자 자체는 남기지 않음 */
 export function headOf(text: string) { return String(text || "").replace(/\s+/g, " ").trim().slice(0, 160); }
@@ -226,6 +278,33 @@ async function photoPass(M: ReturnType<typeof meter>, want: number, stage: (s: s
   return out;
 }
 
+/* ---------- 20261225k — 필기량(색 획) · 대표 후보만(SQL hand_queue) · 미리보기 이미지 읽기만 ---------- */
+async function handPass(M: ReturnType<typeof meter>, want: number, stage: (s: string) => Promise<void>) {
+  const out = { took: 0, done: 0, none: 0, fail: 0 };
+  if (want <= 0) return out;
+  let rows: Any[] = [];
+  try { rows = await rpc("sub_hand_take", { p_limit: Math.min(want, CV.PHOTO_MAX) }) || []; } catch { return out; }
+  if (!Array.isArray(rows) || !rows.length) return out;
+  await stage("hand " + rows.length);
+  const notes: Any[] = [], j = await J();
+  let used = 0;
+  for (const row of rows) {
+    out.took++;
+    if (used >= CV.HAND_MS || M.left() < CV.CPU_MS * 0.4) { notes.push({ id: row.id, later: true }); continue; }
+    const buf = await thumbGet(String(row.path || ""));
+    if (!buf) { notes.push({ id: row.id, fail: true }); out.fail++; continue; }
+    const t = M.used;
+    try {
+      const fx = await M.run(() => { const img = j.decode(buf, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 64, maxResolutionInMP: 4 }); return strokeFacts(img.data, img.width, img.height); });
+      notes.push({ id: row.id, hand: fx.hand, r: fx.r, dim: fx.dim });
+      out.done++; if (fx.hand == null) out.none++;
+    } catch { notes.push({ id: row.id, fail: true }); out.fail++; }
+    used += M.used - t;
+  }
+  await rpc("sub_hand_note", { p_rows: notes }).catch(() => 0);
+  return out;
+}
+
 /* ---------- PDF 하나(이어 하기) — 돌려줌 { id, ok?, why?, step?, pg?, by?, seen?, pages? } ---------- */
 async function pdfOne(M: ReturnType<typeof meter>, stage: (s: string) => Promise<void>): Promise<Any> {
   await stage("take");
@@ -297,8 +376,9 @@ async function pdfOne(M: ReturnType<typeof meter>, stage: (s: string) => Promise
 }
 
 /* ---------- 한 요청 — 사진 몇 장 → PDF 몇 개(계산 시간 안에서) ---------- */
-export async function runRound(opt: { n?: number; photos?: number } = {}) {
+export async function runRound(opt: { n?: number; photos?: number; hands?: number } = {}) {
   const n = Math.max(0, Math.min(Math.round(Number(opt.n) || 0), CV.N_MAX)), photos = Math.max(0, Math.min(Math.round(Number(opt.photos) || 0), CV.PHOTO_MAX));
+  const hands = Math.max(0, Math.min(Math.round(Number(opt.hands) || 0), CV.PHOTO_MAX));
   if (ISO.active++ === 0) ISO.cpu = 0;
   try {
     return await oneAtATime(async () => {
@@ -306,10 +386,11 @@ export async function runRound(opt: { n?: number; photos?: number } = {}) {
       let rid = 0;
       try { rid = Number(await rpc("fn_run_start", { p_fn: "pdf-cover", p_job: "cover", p_mem: memMb() })) || 0; } catch { rid = 0; }
       const stage = async (s: string) => { if (rid) await rpc("fn_run_stage", { p_id: rid, p_stage: s, p_mem: memMb() }).catch(() => 0); };
-      const out: Any = { ok: true, pdf: [], photo: null };
+      const out: Any = { ok: true, pdf: [], photo: null, hand: null };
       try {
         if (M.left() < CV.CPU_MS * 0.5) { out.later = true; return out; }     /* 같은 일꾼의 앞 요청이 이미 많이 씀 — 다음 회차에 */
         out.photo = await photoPass(M, photos, stage);
+        out.hand = await handPass(M, hands, stage);
         for (let k = 0; k < n; k++) {
           if (M.left() < CV.CPU_MS * 0.35) break;
           const r = await pdfOne(M, stage);
@@ -318,7 +399,7 @@ export async function runRound(opt: { n?: number; photos?: number } = {}) {
           if (r.step) break;                                                   /* 이어 하기로 넘겼으면 이번 요청은 끝 */
         }
         out.cpu = Math.round(M.used);
-        if (rid) await rpc("fn_run_done", { p_id: rid, p_info: { pdf: out.pdf.length, ok: out.pdf.filter((x: Any) => x.ok).length, step: out.pdf.filter((x: Any) => x.step).length, photo: out.photo?.done ?? 0, cpu: out.cpu }, p_mem: memMb() }).catch(() => 0);
+        if (rid) await rpc("fn_run_done", { p_id: rid, p_info: { pdf: out.pdf.length, ok: out.pdf.filter((x: Any) => x.ok).length, step: out.pdf.filter((x: Any) => x.step).length, photo: out.photo?.done ?? 0, hand: out.hand?.done ?? 0, cpu: out.cpu }, p_mem: memMb() }).catch(() => 0);
         return out;
       } catch (e) {
         if (rid) await rpc("fn_run_done", { p_id: rid, p_info: { err: String((e as Error)?.message || e).slice(0, 120), cpu: Math.round(M.used) }, p_mem: memMb() }).catch(() => 0);
@@ -339,8 +420,8 @@ Deno.serve(async (req: Request) => {
     if (!okKey) return new Response(JSON.stringify({ ok: false, reason: "auth" }), { status: 403, headers: H });
     const body: Any = await req.json().catch(() => ({}));
     /* 211 의 { wait } 만 오는 예전 예약 — PDF 하나 · 사진 없음 */
-    const n = body && body.n != null ? Number(body.n) : 1, photos = body && body.photos != null ? Number(body.photos) : 0;
-    return new Response(JSON.stringify(await runRound({ n, photos })), { headers: H });
+    const n = body && body.n != null ? Number(body.n) : 1, photos = body && body.photos != null ? Number(body.photos) : 0, hands = body && body.hands != null ? Number(body.hands) : 0;
+    return new Response(JSON.stringify(await runRound({ n, photos, hands })), { headers: H });
   } catch (e) {
     console.error("pdf-cover error", String((e as Error).message || e).slice(0, 200));
     return new Response(JSON.stringify({ ok: false, reason: "error" }), { headers: H });

@@ -1064,30 +1064,16 @@ export const SORT_PROMPT = [
   "· 지문 장악: 지문 본문에 표시(밑줄 · 동그라미 · 메모)가 있거나, 지문 장악 빈칸에 문단 요약 · 구조도를 그린 사진.",
   "· 오답정리: 틀린 문항 위 · 옆에 끄적이고 정리한 사진, 오답정리 칸을 채운 사진.",
   "· 둘 다 있으면 「둘 다」, 둘 다 아니면 「기타」.",
-  "결과는 네 값 중 하나로만: 지문 장악 · 오답정리 · 둘 다 · 기타.",
-  "",
-  "필기량(hand, 0 ~ 100) — 학생이 손으로 남긴 흔적의 넓이와 양만 셉니다(인쇄된 글자 · 인쇄된 해설 · 인쇄된 표는 세지 않음).",
-  "· 70 ~ 100: 밑줄 · 동그라미 · 손글씨 요약 · 메모가 페이지 여러 곳에 넓고 많음(지문 구조도 · 문단 요약 · 오답 풀이를 손으로 씀).",
-  "· 40 ~ 69: 밑줄 · 표시와 짧은 메모가 몇 군데 있음.",
-  "· 15 ~ 39: 표시가 조금(밑줄 몇 개 · 짧은 메모 한두 줄).",
-  "· 0 ~ 14: 답 칸에 몇 글자만 씀 · 체크(✓ · O · X)만 함 · 인쇄된 해설 · 정답 페이지 · 손 흔적이 거의 없음.",
-  "흐림(dim): 사진이 흐리거나 어둡거나 기울어 글씨를 알아보기 어려우면 true.",
-  "report 도구로 kind · hand · dim 을 답하세요.",
+  "결과는 네 값 중 하나로만: 지문 장악 · 오답정리 · 둘 다 · 기타. report 도구로 답하세요.",
 ].join("\n");
 const SORT_TOOL = {
   name: "report",
-  description: "사진 종류 하나 · 필기량 · 흐림",
-  input_schema: { type: "object", properties: { kind: { type: "string", enum: ["지문 장악", "오답정리", "둘 다", "기타"] }, hand: { type: "integer", minimum: 0, maximum: 100 }, dim: { type: "boolean" } }, required: ["kind", "hand"] },
+  description: "사진 종류 하나",
+  input_schema: { type: "object", properties: { kind: { type: "string", enum: ["지문 장악", "오답정리", "둘 다", "기타"] } }, required: ["kind"] },
 };
 const SORT_MAP: Record<string, string> = { "지문 장악": "text", "오답정리": "wrong", "둘 다": "both", "기타": "etc" };
 export function sortOf(input: Any): string | null { const k = input && typeof input.kind === "string" ? input.kind.trim() : ""; return SORT_MAP[k] || null; }
-/* 20261225j(migration-219) — 필기량 0 ~ 100(정수) · 흐림/어두움 — 틀린 값이면 null(저장 안 함 · 다음 차례에 다시) */
-export function handOf(input: Any): { hand: number; dim: boolean } | null {
-  const h = Number(input?.hand);
-  if (!Number.isFinite(h) || h < 0 || h > 100) return null;
-  return { hand: Math.round(h), dim: input?.dim === true };
-}
-async function sortOne(key: string, jpegB64: string): Promise<{ cls: string | null; cost: number; hand: { hand: number; dim: boolean } | null }> {
+async function sortOne(key: string, jpegB64: string): Promise<{ cls: string | null; cost: number }> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -1096,47 +1082,32 @@ async function sortOne(key: string, jpegB64: string): Promise<{ cls: string | nu
   });
   const body: Any = await res.json().catch(() => null);
   if (res.status === 401) throw new Error("badkey");
-  if (!res.ok) { console.error("king-pick sort ai", res.status); return { cls: null, cost: 0, hand: null }; }
+  if (!res.ok) { console.error("king-pick sort ai", res.status); return { cls: null, cost: 0 }; }
   const tool = (Array.isArray(body?.content) ? body.content : []).find((c: Any) => c?.type === "tool_use");
   const cost = (Number(body?.usage?.input_tokens) || 0) * PRICE_IN + (Number(body?.usage?.output_tokens) || 0) * PRICE_OUT;
-  return { cls: sortOf(tool?.input), cost, hand: handOf(tool?.input) };
-}
-/* 한 묶음(종류 차례 · 필기량 차례 같은 판별) — 결과 { id, cls?, hand?, dim? } */
-async function sortBatch(key: string, due: Any[], started: number, budget: number, out: Any): Promise<Any[]> {
-  const save: Any[] = [];
-  for (let i = 0; i < due.length; i += SORT_PAR) {
-    if (Date.now() - started > budget) { out.left += due.length - i; break; }
-    await Promise.all(due.slice(i, i + SORT_PAR).map(async (f: Any) => {
-      const bytes = f && f.path ? await thumbBytes(String(f.path)) : null;
-      if (!bytes) { out.fail++; return; }
-      const r = await sortOne(key, b64(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer));
-      out.cost += r.cost;
-      if (r.cls || r.hand) save.push({ id: f.id, ...(r.cls ? { cls: r.cls } : {}), ...(r.hand ? { hand: r.hand.hand, dim: r.hand.dim } : {}) }); else out.fail++;
-    }));
-  }
-  return save;
+  return { cls: sortOf(tool?.input), cost };
 }
 const SORT_PAR = 6;
+/* 20261225k(migration-220) — 필기량은 AI 로 매기지 않음(pdf-cover 가 색 획으로) · 여기서는 종류만 */
 export async function runSort(key: string, started: number, budget = BUDGET_MS * 0.8): Promise<Any> {
-  const out = { done: 0, hand: 0, fail: 0, cost: 0, left: 0 };
+  const out = { done: 0, fail: 0, cost: 0, left: 0 };
   for (let round = 0; round < 40; round++) {
     if (Date.now() - started > budget) break;
     const due: Any[] = await rpc("deep_sort_due", { p_limit: 12 }).catch(() => []) || [];
     if (!Array.isArray(due) || !due.length) break;
+    const save: Any[] = [];
     /* 20261222a — 밀린 사진(하루 20,000장까지)을 위해 SORT_PAR 장씩 함께(차례로 하면 10분에 30장쯤) · 하루 한도 · 순서(최근부터)는 SQL deep_sort_due 그대로 */
-    const save = await sortBatch(key, due, started, budget, out);
+    for (let i = 0; i < due.length; i += SORT_PAR) {
+      if (Date.now() - started > budget) { out.left += due.length - i; break; }
+      await Promise.all(due.slice(i, i + SORT_PAR).map(async (f: Any) => {
+        const bytes = f && f.path ? await thumbBytes(String(f.path)) : null;
+        if (!bytes) { out.fail++; return; }
+        const r = await sortOne(key, b64(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer));
+        out.cost += r.cost;
+        if (r.cls) save.push({ id: f.id, cls: r.cls }); else out.fail++;
+      }));
+    }
     if (save.length) out.done += Number(await rpc("deep_sort_save", { p_rows: save }).catch(() => 0)) || 0;
-  }
-  /* 20261225j(migration-219) — 종류가 정해진 사진 · PDF 표지 · PDF 쪽의 필기량(같은 판별 · 하루 한도 deep_photo_cfg.hand_day) — 219 전이면 차례가 없어 건너뜀 */
-  const seen = new Set<number>();       /* 한 번 부를 때 같은 사진은 한 번만(못 매기면 다음 예약 · 3번까지 — SQL hand_tries) */
-  for (let round = 0; round < 40; round++) {
-    if (Date.now() - started > budget) break;
-    const got: Any[] = await rpc("deep_hand_due", { p_limit: 12 }).catch(() => []) || [];
-    const due = Array.isArray(got) ? got.filter((f: Any) => f && !seen.has(Number(f.id))) : [];
-    if (!due.length) break;
-    due.forEach((f: Any) => seen.add(Number(f.id)));
-    const save = await sortBatch(key, due, started, budget, out);
-    if (save.length) out.hand += Number(await rpc("deep_sort_save", { p_rows: save }).catch(() => 0)) || 0;
   }
   out.cost = Math.round(out.cost * 10000) / 10000;
   return out;
