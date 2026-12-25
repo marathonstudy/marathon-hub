@@ -82,3 +82,10 @@ body.hub-trial #hubMode,body.hub-trial #hubBar{display:none!important}
 .dp .tv-apply{padding-top:10px;padding-bottom:10px}
 .dp .tv-btn--apply{display:flex;width:100%;min-height:56px;font-size:17px;font-weight:800;border-radius:16px;box-shadow:0 6px 18px rgba(91,59,224,.25)}
 .dp .tv-btn--case{display:flex;width:100%;min-height:48px;margin:4px 0 12px;border-radius:14px;background:#fff;color:var(--pu);border:1.5px solid var(--pu);font-weight:700;text-align:center;line-height:1.35}
+/* 체험 기간 칸 — 낸 날만 채움(완료) · 나머지 빈 칸 · ✍️ 필기 · 🧾 체험 결과 (20261225j) */
+.dp .tv-band .wc.dn{background:color-mix(in srgb,var(--pu) 16%,var(--bg))}
+.dp .tv-band .wc.dn b{color:var(--pu)}
+.dp .tv-band .wc.em b{min-height:18px}
+.dp .tv-hand{font-size:15px;line-height:1.6;margin:6px 0 10px}
+.dp .tv-hand-f .hwd-files__l{display:flex;gap:8px;flex-wrap:wrap}
+.dp .tv-hand-f .hwd-files__b{max-width:calc(50% - 4px)}

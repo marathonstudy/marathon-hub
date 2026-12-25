@@ -571,12 +571,23 @@
   }
   /* 사진 태그 — 지문 장악(j) · 오답정리(o) · 둘 다면 둘 다 · 그 밖(기타 · 아직 안 나눔)은 「필기」(p) */
   function tagsOf(f) { return f.c === 'text' ? ['j'] : f.c === 'wrong' ? ['o'] : f.c === 'both' ? ['j', 'o'] : ['p']; }
-  /* 기억에 남는 필기 — 달마다 지문 장악 1장 + 오답정리 1장 · 빼곡함(n) 높은 순 · 초점 나간 사진 뺌 */
-  function bestPhotos(files) {
+  /* 필기량 순서 (20261225j · migration-219) — 필기량(hd · AI 가 매긴 0 ~ 100) 높은 장 먼저 · 낮은 장(lo · 25 미만)은 맨 뒤 · 점수 없는 장은 그 사이
+     10점 단위가 같으면 흐리거나 어두운 장(dm) · 초점 나간 장(b)은 뒤로 · 그다음 빼곡함(n) · 최근 */
+  function handRk(f) { return f.lo ? 2 : f.hd == null ? 1 : 0; }
+  function byHand(p, q) {
+    return handRk(p) - handRk(q) || Math.floor((q.hd || 0) / 10) - Math.floor((p.hd || 0) / 10) || ((p.dm || p.b) ? 1 : 0) - ((q.dm || q.b) ? 1 : 0) ||
+      (q.hd == null ? -1 : q.hd) - (p.hd == null ? -1 : p.hd) || (q.n == null ? -1 : q.n) - (p.n == null ? -1 : p.n) || (p.day < q.day ? 1 : p.day > q.day ? -1 : 0);
+  }
+  /* 기억에 남는 필기 — 달마다 지문 장악 1장 + 오답정리 1장 · 서버가 고른 것(best · 필기량 낮은 장 · 초점 나간 장 뺌) · 없으면 같은 규칙으로 여기서 */
+  function bestPhotos(files, best) {
+    if (Array.isArray(best)) {
+      var byId = {}; files.forEach(function (f) { byId[f.id] = f; });
+      return best.map(function (b) { return b && byId[b.id] ? { f: byId[b.id], k: b.k === 'o' ? 'o' : 'j' } : null; }).filter(Boolean);
+    }
     var out = [];
     for (var m = 1; m <= 12; m++) {
-      var xs = files.filter(function (f) { return +String(f.day).slice(5, 7) === m && !f.b; }), j = null;
-      var by = function (p, q) { return (q.n == null ? -1 : q.n) - (p.n == null ? -1 : p.n) || (p.day < q.day ? 1 : -1); };
+      var xs = files.filter(function (f) { return +String(f.day).slice(5, 7) === m && !f.b && !f.lo; }), j = null;
+      var by = byHand;
       j = xs.filter(function (f) { return f.c === 'text' || f.c === 'both'; }).sort(by)[0] || null;
       var o = xs.filter(function (f) { return (f.c === 'wrong' || f.c === 'both') && f !== j; }).sort(by)[0] || null;
       if (j) out.push({ f: j, k: 'j' });
@@ -839,7 +850,7 @@
   }
   function dayPhoto(D, d) {
     var fs = ((D.deep && D.deep.files) || []).filter(function (f) { return f.day === d; });
-    var f = fs.filter(function (x) { return x.c && x.c !== 'etc' && !x.b; })[0] || fs.filter(function (x) { return !x.b; })[0] || fs[0];
+    var f = fs.slice().sort(byHand)[0];       /* 20261225j — 그날 필기량 가장 많은 장(낮은 장 · 흐린 장은 뒤로) */
     return f ? f.id : null;
   }
   /* 전체 목록 — g 필기(8개) · q 주고받은 기록(6개) · d 성장 일기(6개) */
@@ -847,7 +858,8 @@
   function lsItems(k) {
     var st = S.ls[k], D = S.D;
     if (k === 'g') {
-      var fs = ((D.deep && D.deep.files) || []).slice().sort(function (p, q) { return (p.b ? 1 : 0) - (q.b ? 1 : 0) || (p.day < q.day ? -1 : p.day > q.day ? 1 : 0); });
+      /* 20261225j — 필기량 낮은 장만 있는 제출은 그달 목록 뒤쪽 · 날마다 첫 장은 필기량 가장 많은 장 */
+      var fs = ((D.deep && D.deep.files) || []).slice().sort(function (p, q) { return (p.lo ? 1 : 0) - (q.lo ? 1 : 0) || (p.b ? 1 : 0) - (q.b ? 1 : 0) || (p.day < q.day ? -1 : p.day > q.day ? 1 : 0) || byHand(p, q); });
       return st.f === 'a' ? fs : fs.filter(function (f) { return tagsOf(f).indexOf(st.f) >= 0; });
     }
     if (k === 'q') return st.f === 'q' ? D.qa.filter(function (x) { return x.q; }) : D.qa;
@@ -883,7 +895,7 @@
   function galHtml(M, D, name) {
     var fs = (D.deep && D.deep.files) || [];
     if (!fs.length) return '';
-    var who = (name ? name + ' ' : '') + '학습자님', best = bestPhotos(fs);
+    var who = (name ? name + ' ' : '') + '학습자님', best = bestPhotos(fs, D.deep && D.deep.best);
     var nj = fs.filter(function (f) { return tagsOf(f).indexOf('j') >= 0; }).length, no = fs.filter(function (f) { return tagsOf(f).indexOf('o') >= 0; }).length;
     return '<div class="gal"><div class="mh"><div class="lab2">필기 갤러리</div><h3>' + esc(who) + '의 ' + perOf(M) + ' 필기</h3></div>' +
       (best.length ? '<div class="dh">기억에 남는 필기 <span class="note">· 달마다 가장 정성 들인 지문 장악 · 오답정리를 골랐습니다. 사진을 누르면 크게 볼 수 있습니다.</span></div>' +
@@ -2232,5 +2244,5 @@
   global.Deep = { compute: compute, rank: rank, headline: headline, target: target, weeks: weeks, open: open, close: close, isOpen: isOpen, link: link, BAN: BAN, RX: RX,
                   qaCards: qaCards, diaryList: diaryList, pairs: pairs, topWords: topWords, pickScenes: pickScenes, greet: greet, cliche: cliche, keyOf: keyOf, LOCK_NOTE: LOCK_NOTE,
                   perOf: perOf, monOf: monOf, isoWeek: isoWeek, weekMon: weekMon, weekLabel: weekLabel, solveList: solveList, curWeek: curWeek, rngTxt: rngTxt, timeStats: timeStats, hourStats: hourStats, careStats: careStats, topPct: topPct,
-                  diaryDays: diaryDays, bestDays: bestDays, bestQa: bestQa, bestPhotos: bestPhotos, tagsOf: tagsOf, newsCtx: newsCtx, newsOf: newsOf, candidates: candidates, discover: discover, rxFix: rxFix, rxPicks: rxPicks, rxTitle: rxTitle, selfStats: selfStats, selfHtml: selfHtml, rankTxt: rankTxt, mobFolds: mobFolds };
+                  diaryDays: diaryDays, bestDays: bestDays, bestQa: bestQa, bestPhotos: bestPhotos, byHand: byHand, tagsOf: tagsOf, newsCtx: newsCtx, newsOf: newsOf, candidates: candidates, discover: discover, rxFix: rxFix, rxPicks: rxPicks, rxTitle: rxTitle, selfStats: selfStats, selfHtml: selfHtml, rankTxt: rankTxt, mobFolds: mobFolds };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -3,7 +3,9 @@
    체험 학생 = 수강 중이 아니고(NoteStats.enrolled === false) · 가장 늦게 시작한 체험 반(NoteStats.clsKind 'trial')이 있고 · 그보다 늦게 시작한 관리 대상 반이 없음
                (서버 _hub_trial 과 같은 규칙) → 「끝난 반 완주 기록」 대신 이 화면
    탭은 「홈 · 체험 레포트」 둘만 · 정밀 분석(deep.css)의 모양을 그대로(.dp.dp-in — 전체 화면이 아니라 탭 안에)
-   홈:     체험 마라톤 n일째 + 체험 기간 칸(이번 주 집계 중 띠와 같은 규칙 · ● 정시 · △ 늦게 · ✕ 안 냄 · 오늘은 기록 전까지 ⏳) + n일 중 n일 제출
+   20261225j — 체험은 매일 내지 않아도 됨(1 ~ 2개만 내는 학생이 많음): 날짜 칸은 낸 날만 채움(완료) · 안 낸 날은 빈 칸 · ✕ · △ · ⏳ · 미제출 · 연속 · 「n일 중 n일」 없음 · 「완료 n개」만
+           ✍️ 필기 칸(체험 기간 필기 사진 · 필기량 요약 · 필기량 높은 사진) · 체험 기간이 끝나면 레포트 맨 위 「체험 결과」(낸 과제 · 정답률 · 풀이 시간 · 필기)
+   홈:     체험 마라톤 n일째 + 체험 기간 칸(낸 날 ● · 나머지 빈 칸) + 완료 n개
            🔎 첫 진단 한 줄 · 🏅 달성(공개 단계가 staff 면 숨김) · 🎯 체험 완주까지 n개 · 🔒 정규반에서 열리는 것 + [n월 마라톤 보기]
    레포트: 🔎 첫 진단 · 📸 나의 제출(날짜별 · 사진 · PDF · 쌤 피드백 · 점수는 있을 때만 · 학생 메시지는 학생 화면에서만)
            🏅 달성 + 공유 카드 · 🔒 열리는 칸(2개 또래 비교 · 3개 갈래별 정답률 · 전부 체험 완주 + 완주증) · 정규반 미리보기 · 이 페이스로 한 달이면
@@ -13,7 +15,7 @@
 (function (global) {
   'use strict';
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
-  var SYM = { onTime: '●', late: '△', none: '✕' };
+  var DONE = '●';
   function valid(d) { return /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')); }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function md(d) { return (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)); }
@@ -71,22 +73,16 @@
     (T.days || []).forEach(function (d) {
       var st = by[d] ? String(by[d].status || '') : '', c;
       if (d <= today) dayNo++;
-      if (d > today) c = { k: 'fut', s: '·', t: '아직' };
-      else if (st === 'onTime' || st === 'late') { c = { k: st === 'onTime' ? 'on' : 'lt', s: SYM[st], t: st === 'onTime' ? '정시' : '늦게' }; n++; m++; if (st === 'onTime') on++; }
-      else if (st === 'exempt') c = { k: 'ex', s: '면제', t: '면제' };
-      else if (d === today || st === 'wait') c = { k: 'wt', s: '⏳', t: '집계 중' };
-      else if (!st) c = { k: 'no', s: '—', t: '과제 없음' };
-      else { c = { k: 'x', s: SYM.none, t: '안 냄' }; m++; }
+      /* 낸 날만 채움(정시 · 늦게 구분 없이 「완료」) · 그 밖(안 낸 날 · 오늘 · 아직 · 면제 · 과제 없음)은 빈 칸 — m(지난 과제 날 수)은 「이 페이스」 셈에만(화면에 쓰지 않음) */
+      if (d <= today && (st === 'onTime' || st === 'late')) { c = { k: 'dn', s: DONE, t: '완료' }; n++; m++; if (st === 'onTime') on++; }
+      else { c = { k: 'em', s: '', t: '' }; if (d < today && st && st !== 'exempt' && st !== 'wait') m++; }
       c.d = d; c.w = DOW[new Date(d + 'T00:00:00Z').getUTCDay()]; c.today = d === today;
       out.push(c);
     });
     var total = (T.days || []).length, tSt = by[today] ? String(by[today].status || '') : '';
     var tPend = (T.days || []).indexOf(today) >= 0 && !(tSt === 'onTime' || tSt === 'late' || tSt === 'exempt');
     var state = today < T.from ? 'before' : today > T.to ? 'done' : 'run';
-    /* 가장 긴 정시 연속(체험 기록 안) */
-    var run = 0, best = 0;
-    out.forEach(function (c) { if (c.k === 'on') { run++; if (run > best) best = run; } else if (c.k === 'lt' || c.k === 'x') run = 0; });
-    return { cells: out, n: n, m: m, on: on, total: total, dayNo: Math.max(dayNo, state === 'before' ? 0 : 1), state: state, tPend: tPend, onRun: best,
+    return { cells: out, n: n, m: m, on: on, total: total, dayNo: Math.max(dayNo, state === 'before' ? 0 : 1), state: state, tPend: tPend,
              all: total > 0 && n >= total, left: Math.max(0, total - n) };
   }
 
@@ -145,21 +141,30 @@
     else if (A.length === 1) s += ' ' + A[0].name + ' 지문 정답률은 ' + A[0].r + '%입니다.';
     return s;
   }
-  /* 이 페이스로 한 달(평일 20일)이면 — 체험 기록 그대로(늘려 잡지 않음) · 정시 연속은 지금까지 가장 긴 정시 연속(모두 정시면 20일) */
+  /* 이 페이스로 한 달(평일 20일)이면 — 체험 기록 그대로(늘려 잡지 않음 · 과제 수만) */
   function pace(C) {
     if (!C || !(C.m > 0) || !(C.n > 0)) return null;
-    var hw = Math.round(20 * C.n / C.m), allOn = C.on === C.m;
-    return { hw: hw, run: allOn ? 20 : C.onRun, allOn: allOn };
+    return { hw: Math.max(C.n, Math.round(20 * C.n / C.m)) };
+  }
+  /* ✍️ 필기 한 줄 — 서버 요약(_trial_info.hand · 체험 기간 사진 · PDF · 필기량) · 1장부터 문장으로 */
+  function handLine(H, k) {
+    var n = H ? +H.n || 0 : 0, one = k === 1;
+    if (!n) return (one ? '첫 과제는 사진 없이 냈습니다.' : '사진 없이 과제를 냈습니다.') + ' 다음 과제에 필기 사진을 함께 올리면 필기 기록이 쌓입니다.';
+    var head = n === 1 ? (one ? '첫 과제 필기 사진' : '필기 사진 1장') : '필기 사진 ' + n + '장';
+    if (+H.hi > 0) return head + ' — 밑줄 · 동그라미 · 메모를 넓게 남긴 필기' + (n > 1 ? ' ' + H.hi + '장' : '') + '이 있습니다.';
+    if (+H.mid > 0) return head + ' — 지문에 표시와 메모를 남겼습니다.';
+    if (+H.scored > 0) return head + ' — 핵심만 짧게 표시했습니다. 지문에 밑줄과 메모를 더 남기면 필기 기록이 풍성해집니다.';
+    return head + '을 냈습니다.';
   }
   function nextMonth(today) { var m = +String(today).slice(5, 7); return m === 12 ? 1 : m + 1; }
 
   /* ============================================================ 그리기 ============================================================ */
   function bandHtml(T, C) {
-    var head = C.state === 'done' ? '✅ 체험 기간 · ' : C.state === 'before' ? '🗓️ 체험 기간 · ' : '⏳ 체험 기간 집계 중 · ';
-    var txt = C.state === 'before' ? md(T.from) + '부터 시작합니다' : C.m || C.n ? C.m + '일 중 ' + C.n + '일 제출' + (C.tPend && C.state === 'run' ? ' · 오늘 집계 중' : '') : '오늘부터 집계합니다';
+    var head = C.state === 'done' ? '✅ 체험 기간 · ' : '🗓️ 체험 기간 · ';
+    var txt = C.state === 'before' ? md(T.from) + '부터 시작합니다' : C.n ? '완료 ' + C.n + '개' : '과제를 내면 낸 날에 표시됩니다';
     return '<div class="wkband tv-band"><div class="wbh">' + head + esc(md(T.from) + '~' + md(T.to)) + '</div>' +
       '<div class="wbc" style="grid-template-columns:repeat(' + Math.max(1, C.cells.length) + ',minmax(0,1fr))">' +
-      C.cells.map(function (c) { return '<span class="wc ' + c.k + (c.today ? ' td' : '') + '" title="' + esc(md(c.d) + ' ' + c.t) + '"><small>' + esc(c.w) + '</small><b>' + esc(c.s) + '</b>' + (c.k === 'wt' && c.today ? '<i>집계 중</i>' : '') + '</span>'; }).join('') +
+      C.cells.map(function (c) { return '<span class="wc ' + c.k + (c.today ? ' td' : '') + '" title="' + esc(md(c.d) + (c.t ? ' ' + c.t : '')) + '"><small>' + esc(c.w) + '</small><b>' + esc(c.s) + '</b></span>'; }).join('') +
       '</div><div class="wbn" data-tv-count>' + esc(txt) + '</div></div>';
   }
   function heroHtml(S) {
@@ -184,11 +189,12 @@
   }
   function goalCard(S) {
     var C = S.C, pct = C.total ? Math.round(100 * Math.min(C.n, C.total) / C.total) : 0;
-    var t = C.all ? '🏁 체험 완주!' : C.state === 'done' ? '체험 기간이 끝났습니다 · ' + C.total + '일 중 ' + C.n + '일 제출' : '체험 완주까지 ' + C.left + '개 남음';
-    return '<section class="sec tv-sec" data-tv="goal"><div class="w"><div class="lab">🎯 체험 완주</div><p class="tv-goal" data-tv-goal>' + esc(t) + '</p>' +
-      '<div class="tv-bar" role="img" aria-label="' + esc(C.total + '개 중 ' + C.n + '개 제출') + '"><i style="width:' + pct + '%"></i></div><p class="tv-sm">' + C.n + ' / ' + C.total + '개</p></div></section>';
+    var t = C.all ? '🏁 체험 완주!' : C.state === 'done' ? '체험 기간이 끝났습니다 · 완료 ' + C.n + '개' : '체험 완주까지 ' + C.left + '개';
+    var bar = C.state === 'done' ? '' : '<div class="tv-bar" role="img" aria-label="' + esc('완료 ' + C.n + '개') + '"><i style="width:' + pct + '%"></i></div>';
+    return '<section class="sec tv-sec" data-tv="goal"><div class="w"><div class="lab">🎯 체험 완주</div><p class="tv-goal" data-tv-goal>' + esc(t) + '</p>' + bar +
+      '<p class="tv-sm">완료 ' + C.n + '개</p></div></section>';
   }
-  var LOCKED = ['📅 1년 기록 — 달마다 낸 날 · 정답률 흐름', '🩺 약점 처방 — 갈래별로 다시 풀 지문', '🏅 달성 목표 전체 — 정시 연속 · 월간 배지', '🏆 주간 우수자 · 완주증'];
+  var LOCKED = ['📅 1년 기록 — 달마다 낸 날 · 정답률 흐름', '🩺 약점 처방 — 갈래별로 다시 풀 지문', '🏅 달성 목표 전체 — 과제 수 · 정시 제출 · 월간 배지', '🏆 주간 우수자 · 완주증'];
   function joinBtn(S) {
     var I = S.info;
     if (!I || !/^https?:\/\//.test(String(I.url || ''))) return '';
@@ -266,7 +272,7 @@
     if (t.n) hls.push({ icon: '🎯', big: t.r + '%', desc: '정답률 (' + t.k + '/' + t.n + '문항)' });
     if (t.sec) hls.push({ icon: '⏱️', big: secText(t.sec), desc: '과제당 평균 풀이 시간' });
     if (C.on) hls.push({ icon: '⏰', big: C.on + '일', desc: '정시 제출' });
-    var sum = '<p class="tv-sum" data-tv-sum>' + esc('체험 ' + C.total + '일 중 ' + C.n + '일 제출' + (t.n ? ' · ' + t.n + '문항 중 ' + t.k + '문항' : '') + (t.sec ? ' · 평균 ' + secText(t.sec) : '')) + '</p>';
+    var sum = '<p class="tv-sum" data-tv-sum>' + esc('체험 과제 완료 ' + C.n + '개' + (t.n ? ' · ' + t.n + '문항 중 ' + t.k + '문항' : '') + (t.sec ? ' · 평균 ' + secText(t.sec) : '')) + '</p>';
     var cert = F && F.pageHtml ? safe(function () {
       return '<div class="tv-cert">' + F.pageHtml({ kind: 'month', span: true, head: '체험 마라톤 완주증', headSub: 'TRIAL FINISHER', from: S.T.from, to: S.T.to, name: S.name || '', cls: S.T.title,
                                                    title: '체험 완주', hls: hls, game: null, level: null }, { link: true, base: S.base || '../assets/chars/' }) + '</div>';
@@ -277,7 +283,7 @@
     var tiles = [
       ['📅 1년 기록', barsHtml([['3월', 72], ['6월', 81], ['9월', 88], ['12월', 93]])],
       ['🩺 약점 처방', '<p class="tv-sm">법 · 경제 지문 — 다시 풀 지문 3개 · 이번 주 처방</p>'],
-      ['🏅 달성 목표 전체', '<p class="tv-sm">정시 10일 연속 · 과제 100개 · 월간 배지 3달 연속</p>']];
+      ['🏅 달성 목표 전체', '<p class="tv-sm">과제 100개 · 정시 제출 50일 · 월간 배지 3개</p>']];
     return '<section class="sec tv-sec" data-tv="reg"><div class="w"><div class="lab">정규반 미리보기</div><h2>정규반에서 열립니다</h2>' + caseLink(S) + '<div class="tv-regs">' +
       tiles.map(function (x) { return '<div class="tv-reg"><h3>' + esc(x[0]) + '</h3>' + sampleBox(x[1], '정규반에서 열립니다') + '</div>'; }).join('') +
       '</div><span data-tv-join-slot>' + joinBtn(S) + '</span></div></section>';
@@ -285,8 +291,26 @@
   function paceCard(S) {
     var p = pace(S.C);
     if (!p) return '';
-    return '<section class="sec tv-sec" data-tv="pace"><div class="w"><p class="tv-pace" data-tv-pace>' + esc('이 페이스로 한 달(평일 20일)이면 과제 ' + p.hw + '개 · 정시 ' + p.run + '일 연속') + '</p>' +
-      '<p class="tv-sm">체험 기간 기록(' + S.C.m + '일 중 ' + S.C.n + '일 제출 · 정시 ' + S.C.on + '일) 그대로 셌습니다.</p></div></section>';
+    return '<section class="sec tv-sec" data-tv="pace"><div class="w"><p class="tv-pace" data-tv-pace>' + esc('이 페이스로 한 달(평일 20일)이면 과제 ' + p.hw + '개') + '</p>' +
+      '<p class="tv-sm">체험 기간에 낸 과제 ' + S.C.n + '개 그대로 셌습니다.</p></div></section>';
+  }
+  /* ✍️ 필기 — 1장부터 · 사진은 필기량 높은 장(hub_sub_list 대표 · 화면에 보일 때 받음) */
+  function handCard(S) {
+    if (!S.L.length) return '';
+    var H = S.info && S.info.hand;
+    return '<section class="sec tv-sec" data-tv="hand"><div class="w"><div class="lab">✍️ 필기</div><p class="tv-hand" data-tv-hand>' + esc(handLine(H, S.L.length)) + '</p>' +
+      (H && +H.n > 0 ? '<div class="tv-hand-f" data-tv-hand-files data-from="' + esc(S.T.from) + '" data-to="' + esc(S.today < S.T.to ? S.today : S.T.to) + '"></div>' : '') + '</div></section>';
+  }
+  /* 🧾 체험 결과 — 체험 기간이 끝난 뒤 레포트 맨 위(낸 과제 · 정답률 · 풀이 시간 · 필기 · 신청 버튼은 바로 아래) */
+  function resultCard(S) {
+    if (S.C.state !== 'done' || !S.L.length) return '';
+    var t = totals(S.L), H = S.info && S.info.hand, out = [['낸 과제', S.L.length + '개']];
+    if (t.n) out.push(['정답률', t.r + '% (' + t.k + '/' + t.n + '문항)']);
+    if (t.sec) out.push([S.L.length > 1 ? '평균 풀이 시간' : '풀이 시간', secText(t.sec)]);
+    if (H && +H.n > 0) out.push(['필기', H.n + '장']);
+    return '<section class="sec tv-sec" data-tv="result"><div class="w"><div class="lab">🧾 체험 결과</div><h2>' + esc(md(S.T.from) + '~' + md(S.T.to) + ' 체험 마라톤') + '</h2>' +
+      '<div class="tv-chips">' + out.map(function (x) { return '<span><small>' + esc(x[0]) + '</small><b>' + esc(x[1]) + '</b></span>'; }).join('') + '</div>' +
+      '<p class="tv-sm" data-tv-result>' + esc(diag(S.L)) + '</p></div></section>';
   }
   function zeroCard() {
     return '<section class="sec tv-sec" data-tv="zero"><div class="w"><p class="tv-zero">' + esc(emptyLine()) + '</p>' +
@@ -305,16 +329,16 @@
   }
   function reportHtml(ctx) {
     var S = state(ctx), h = '<div class="dp dp-in tv tv--rep" data-tv-root="report"><section class="hero tv-hero"><div class="w"><div class="eye">' + esc((S.name ? S.name + ' 학생 · ' : '') + S.T.title) + '</div><h1>체험 레포트</h1>' +
-      '<p class="lede">' + esc(md(S.T.from) + '~' + md(S.T.to) + ' · 낸 과제 ' + S.L.length + '개') + '</p></div></section>' + safe(function () { return applyBtn(S, 'top'); });
+      '<p class="lede">' + esc(md(S.T.from) + '~' + md(S.T.to) + ' · 낸 과제 ' + S.L.length + '개') + '</p></div></section>' + safe(function () { return resultCard(S); }) + safe(function () { return applyBtn(S, 'top'); });
     var end = safe(function () { return applyBtn(S, 'bottom'); }) + '</div>';
     if (!S.L.length) return h + safe(zeroCard) + safe(function () { return unlockCard(S); }) + safe(function () { return regCard(S); }) + end;
-    return h + safe(function () { return diagCard(S, false); }) + safe(function () { return subsCard(S); }) + achSlot('report') + safe(function () { return unlockCard(S); }) +
+    return h + safe(function () { return diagCard(S, false); }) + safe(function () { return subsCard(S); }) + safe(function () { return handCard(S); }) + achSlot('report') + safe(function () { return unlockCard(S); }) +
       safe(function () { return regCard(S); }) + safe(function () { return paceCard(S); }) + end;
   }
 
   /* 🏅 달성 — hub_achieve 저장 결과를 읽기만(공개 단계가 staff 면 서버가 null → 칸 숨김) · 공유 카드(이름은 학생 화면에서만) */
   function achHtml(d, where) {
-    var done = (d.goals || []).filter(function (g) { return g && g.done; });
+    var done = (d.goals || []).filter(function (g) { return g && g.done && !/연속/.test(String(g.label || '')); });       /* 체험 화면에는 「연속」 목표를 쓰지 않음 */
     var chips = done.length ? done.slice(0, where === 'home' ? 4 : 12).map(function (g) { return '<span class="ach-chip ach-chip--on"><b>' + esc(g.label) + '</b><small>' + esc(valid(String(g.on || '').slice(0, 10)) ? md(String(g.on).slice(0, 10)) + ' 달성' : '달성') + '</small></span>'; }).join('')
       : '<p class="tv-sm">첫 과제를 내면 「첫 제출」을 달성합니다.</p>';
     return '<div class="w"><div class="lab">🏅 달성</div><div class="ach-chips tv-ach">' + chips + '</div>' +
@@ -331,7 +355,7 @@
           el.hidden = false;
           var b = el.querySelector('[data-tv-share]');
           if (b) b.onclick = function () {
-            var done = d.goals.filter(function (g) { return g && g.done; });
+            var done = d.goals.filter(function (g) { return g && g.done && !/연속/.test(String(g.label || '')); });
             HA.share({ title: done.length === 1 ? done[0].label + ' 달성!' : done.length + '개 달성', sub: '체험 마라톤', items: done, one: done.length === 1, first: false },
                      { code: ctx.code, rpc: ctx.rpc, role: ctx.role, name: ctx.name });
           };
@@ -339,12 +363,27 @@
       });
     }, function () { Array.prototype.forEach.call(slots, function (el) { el.hidden = true; }); });
   }
+  function paintHand(root, ctx) {
+    var box = root.querySelector('[data-tv-hand-files]'), SV = global.SubView;
+    if (!box || !SV || !SV.hubFetch || !ctx.code) { if (box) box.hidden = true; return; }
+    Promise.resolve().then(function () { return SV.hubFetch(ctx.code, box.getAttribute('data-from'), box.getAttribute('data-to')); }).then(function (d) {
+      var files = (d && Array.isArray(d.files)) ? d.files : [], rep = (d && Array.isArray(d.rep)) ? d.rep : [];
+      var list = rep.map(function (id) { return files.filter(function (f) { return f && f.id === id; })[0]; }).filter(Boolean).slice(0, 2);
+      if (!list.length || !box.isConnected) { box.hidden = true; return; }
+      box.setAttribute('data-sv-host', '');
+      box._sv = { files: list };
+      box.innerHTML = '<div class="hwd-files__l">' + list.map(function (f, i) {
+        return '<button type="button" class="sv-sm hwd-files__b" data-sv-i="' + i + '" aria-label="' + esc((i + 1) + '번째 필기 크게 보기') + '">' + (SV.thumbHtml ? SV.thumbHtml(f, false) : '🖼️') + '</button>';
+      }).join('') + '</div>';
+    }, function () { box.hidden = true; });
+  }
   function mount(el, which, ctx) {
     if (!el) return false;
     try {
       el.innerHTML = which === 'report' ? reportHtml(ctx) : homeHtml(ctx);
     } catch (e) { return false; }
     paintAch(el, ctx);
+    paintHand(el, ctx);
     var root = el.querySelector('[data-tv-root]');
     if (root) root.onclick = function (e) {
       var g = e.target.closest && e.target.closest('[data-tv-go]');
@@ -353,6 +392,6 @@
     return true;
   }
 
-  global.TrialView = { pick: pick, daysOf: daysOf, cells: cells, subs: subs, areas: areas, totals: totals, diag: diag, pace: pace, secText: secText,
+  global.TrialView = { pick: pick, daysOf: daysOf, cells: cells, subs: subs, areas: areas, totals: totals, diag: diag, pace: pace, secText: secText, handLine: handLine,
                        homeHtml: homeHtml, reportHtml: reportHtml, mount: mount, peerHtml: peerHtml, nextMonth: nextMonth, applyBtn: applyBtn, caseLink: caseLink, SAMPLE_AREAS: SAMPLE_AREAS };
 })(typeof window !== 'undefined' ? window : globalThis);

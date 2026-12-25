@@ -5703,3 +5703,4 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .tr-log__i--fail em{color:#c2410c}
 .tr-log__i--sent em{color:#15803d}
 .tr-case__cur{margin:4px 0}
+.tr-cases{list-style:none;padding:0;margin:6px 0}.tr-cases li{padding:6px 0;border-top:1px solid #eee;line-height:1.8}.tr-cases em{font-style:normal;font-weight:700;color:#5b3be0}

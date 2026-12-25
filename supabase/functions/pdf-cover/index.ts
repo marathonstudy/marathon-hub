@@ -9,6 +9,8 @@
 //         → 한 요청의 계산 시간(엔진 준비 · 쪽 그리기 · 색 세기 · JPEG · 사진 풀기 모두) CPU_MS 안에서만 · 남은 쪽은 이어서(cover_facts · cover_next 에 쪽별 값 저장)
 //      ③ 단계 기록 — fn_runs(migration-197)에 시작 · 단계(받기 fetch · 그리기 draw · JPEG · 저장 save · 사진 photo) · 메모리 · 끝
 //         546 으로 끊긴 요청은 끝 없이 단계만 남음 → check-pdf-cover-1224.sql 이 어느 단계에서 끊겼는지 셈
+//    20261225j(migration-219) — 표지 필기량(AI · king-pick)이 낮으면 SQL 이 다시 그릴 차례로 돌려놓음: avoid(이미 본 쪽은 빼고 고름 · 남은 쪽이 없으면 nomore)
+//                               · want(쪽 미리보기 · 본 쪽 중 필기량 가장 높은 쪽 — 색 세기 없이 그 쪽만 그림)
 //    사진(정밀 분석 사진 카드 · 풀이 흔적 대표) — 미리보기(600px)로 208 과 같은 색 세기 → 보라 바탕 18% 이상이면 해설 쪽(photo_solv) · 대표 고를 때 뒤로
 //    원본 PDF · 사진은 읽기만(고치거나 지우지 않음) · 헤더 x-cron-key(note_cron_secret) 만
 // deno-lint-ignore-file no-explicit-any
@@ -111,6 +113,14 @@ export type Fact = { pg: number; hand: number; ink: number; purple: number; sv: 
 const r4 = (v: number) => Math.round((Number(v) || 0) * 10000) / 10000;
 export function factOf(pg: number, fx: { hand: number; ink: number; purple: number }, head: string): Fact {
   return { pg, hand: r4(fx.hand), ink: r4(fx.ink), purple: r4(fx.purple), sv: CV.SOLV.test(head || "") };
+}
+/* 이미 본 쪽(avoid) 빼고 — 남은 쪽이 없으면 null(nomore) */
+export function chooseAvoid(facts: Fact[], ai: number, avoid: number[]) {
+  const av = new Set((avoid || []).map((v) => Math.round(Number(v))).filter((v) => v >= 1));
+  if (!av.size) return chooseFacts(facts, ai);
+  const rest = facts.filter((f) => !av.has(f.pg));
+  if (!rest.length) return null;
+  return chooseFacts(rest, av.has(ai) ? 0 : ai);
 }
 export function chooseFacts(facts: Fact[], ai: number) {
   return coverChoose(facts.map((f) => ({ pg: f.pg, hand: f.hand, ink: f.ink, purple: f.purple, head: f.sv ? "정답 및 해설" : "" })), ai);
@@ -236,8 +246,13 @@ async function pdfOne(M: ReturnType<typeof meter>, stage: (s: string) => Promise
     const total = doc.getPageCount();
     if (!total) return fail("format");
     const ai = row.page_by === "ai" && Number(row.page) >= 1 ? Math.round(Number(row.page)) : 0;
+    const avoid: number[] = Array.isArray(row.avoid) ? row.avoid.map((v: Any) => Math.round(Number(v))).filter((v: number) => v >= 1) : [];
+    const want = Math.round(Number(row.want) || 0);
+    let pick: Any = null, facts: Fact[] = [];
+    if (want >= 1 && want <= total) pick = { pg: want, by: "hand", skip: 0, hand: null };       /* 219 — 정해 준 쪽만 그림 */
+    else {
     const todo = todoPages(total, ai);
-    const facts: Fact[] = Array.isArray(row.facts) ? row.facts.filter((f: Any) => f && todo.includes(Number(f.pg))) : [];
+    facts = Array.isArray(row.facts) ? row.facts.filter((f: Any) => f && todo.includes(Number(f.pg))) : [];
     const start = Math.max(0, Math.min(Number(row.next) || 0, todo.length));
     let i = start, last = 0;
     while (i < todo.length) {
@@ -261,7 +276,9 @@ async function pdfOne(M: ReturnType<typeof meter>, stage: (s: string) => Promise
       await rpc("sub_cover_srv_step", { p_id: row.id, p_facts: facts, p_next: i });
       return { id: row.id, step: true, seen: facts.length, pages: total };
     }
-    const pick = chooseFacts(facts, ai);
+    pick = chooseAvoid(facts, ai, avoid);
+    if (!pick) return fail("nomore");
+    }
     await stage("jpeg p" + pick.pg);
     const big: Any = await M.run(async () => {
       const page = doc.getPage(pick.pg - 1);

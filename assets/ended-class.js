@@ -43,6 +43,17 @@
      · 앱 반 중 월별 · 썸머 · 윈터 마라톤(NoteStats.clsManaged · 정지 반 뺌) · 이름에 달이 있으면 그 달 1일 ~ 말일(OnlineRun.metaSpan) · 어제까지 끝난 반 중 가장 늦게 끝난 반
      · 관리 대상 반이 하나도 없으면 낸 기록(정시 · 늦게)의 첫날 ~ 마지막 날을 「지난 기록」으로(관리 대상 아닌 반 이름은 쓰지 않음)
      · 고를 수 없으면 null(예전 화면) */
+  /* 20261225j(migration-219) — 코치룸 반 목록에 남아 있지만 끝나는 날(end · _cls_end)이 지난 반(이름에 달이 없는 반 · 예: 파이널 마라톤) 중 가장 늦게 끝난 반 */
+  function fromHub(mode, today) {
+    if (!mode || !Array.isArray(mode.classes) || !valid(today)) return null;
+    var best = null;
+    mode.classes.forEach(function (c) {
+      if (!c || !c.name || /체험/.test(String(c.name)) || !valid(c.end) || c.end >= today) return;
+      var from = valid(c.from) && c.from <= c.end ? c.from : plus(c.end, -27);
+      if (!best || c.end > best.to) best = { name: String(c.name), line: String(c.line || c.name), from: from, to: c.end, next: plus(c.end, 1), src: 'hub' };
+    });
+    return best;
+  }
   function fromApp(data, today) {
     if (!data || typeof data !== 'object' || !valid(today)) return null;
     var NS = global.NoteStats, OR = global.OnlineRun, best = null;
@@ -144,5 +155,5 @@
   function label(p) { return p ? md(p.from) + '~' + md(p.to) : ''; }
   function title(p) { return p ? p.name + (p.gen ? '' : ' 완주 기록') + ' (' + label(p) + ')' : ''; }
 
-  global.EndedClass = { period: period, pick: pick, fromApp: fromApp, clip: clip, clipBadges: clipBadges, months: months, label: label, title: title };
+  global.EndedClass = { period: period, pick: pick, fromApp: fromApp, fromHub: fromHub, clip: clip, clipBadges: clipBadges, months: months, label: label, title: title };
 })(window);

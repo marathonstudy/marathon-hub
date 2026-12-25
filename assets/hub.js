@@ -696,6 +696,9 @@
       if (tr && !(END && END.src !== 'app' && END.from > tr.from)) { TRIAL = tr; END = null; MODE.end = null; return true; }
       if (END || !global.EndedClass || !EndedClass.fromApp) return false;
       var p = EndedClass.fromApp(v, t);
+      /* 20261225j — 코치룸 반이 끝났는데(끝나는 날 지남 · 반은 아직 보관 전) 그 반이 앱 관리 대상 반보다 늦게 끝났으면 그 반 「완주 기록」 */
+      var hp = EndedClass.fromHub ? EndedClass.fromHub(MODE.m, t) : null;
+      if (hp && (!p || p.gen || hp.to > p.to)) p = hp;
       if (!p) return false;
       END = p; MODE.end = p;
       return true;

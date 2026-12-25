@@ -290,6 +290,7 @@
     var m = +day.slice(5, 7), nx = m === 12 ? 1 : m + 1;
     return mode.classes.some(function (c) {
       if (!c || !c.name || /체험/.test(String(c.name))) return false;       /* 20261225h — 코치룸 반 이름에 「체험」이면 수강 중 아님(217) */
+      if (valid(c.end) && c.end < day) return false;                       /* 20261225j — 반 끝나는 날(end_on · 없으면 온라인 반 기간 · migration-219 _cls_end)이 지났으면 지금 반 아님 */
       var r = /(\d{1,2})(?:-\d+)?월/.exec(String(c.name));
       return !r || +r[1] === m || +r[1] === nx;
     });
