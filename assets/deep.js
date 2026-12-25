@@ -938,10 +938,42 @@
     return h + '</div></section>';
   }
 
+  /* ---------- 이번 주 집계 중 띠 (20261225f) — 새로운 소식 위 · 월 ~ 금 칸만 · 접기 없음 · 정답률 · 점수 · 시간 숫자 없음
+     칸 표시는 러닝노트 달력(hub.js CAL_SYM)과 같음 — ● 정시 · △ 늦게 · ✕ 안 냄 · 면제 · 과제 없는 날 —
+     오늘: 기록이 들어왔으면 ● / △ · 아니면 ⏳ 집계 중(✕ 안 씀) · 어제까지 확정 · 아직 안 온 날 · · 토 · 일은 다음 주(월요일부터 집계)
+     숫자: 오늘 기록이 있으면 오늘 포함 n/m일 제출 · 없으면 어제까지 n/m일 제출 · 오늘 집계 중 · 셀 날이 없으면 「이번 주 시작 · 월요일부터 집계」 */
+  var WK_SYM = { onTime: '●', late: '△', none: '✕' }, WK_DAY = ['월', '화', '수', '목', '금'];
+  function rngTxt(mon) { var f = addDays(mon, 4); return md(mon) + '~' + (f.slice(0, 7) === mon.slice(0, 7) ? String(+f.slice(8, 10)) : md(f)); }
+  function curWeek(M, today) {
+    if (!M || !M.by || !M.from || !valid(today)) return null;
+    var dow = new Date(today + 'T00:00:00Z').getUTCDay(), wkEnd = dow === 0 || dow === 6;
+    var mon = wkEnd ? addDays(monOf(today), 7) : monOf(today), by = M.by, st0 = by[today];
+    var tDone = !wkEnd && (st0 === 'onTime' || st0 === 'late'), tEx = !wkEnd && st0 === 'exempt', cells = [], n = 0, m = 0;
+    for (var i = 0; i < 5; i++) {
+      var d = addDays(mon, i), st = by[d], c;
+      if (d > today) c = { k: 'fut', s: '·', t: '아직' };
+      else if (st === 'onTime' || st === 'late') { c = { k: st === 'onTime' ? 'on' : 'lt', s: WK_SYM[st], t: st === 'onTime' ? '정시' : '늦게' }; n++; m++; }
+      else if (st === 'exempt') c = { k: 'ex', s: '면제', t: '면제' };
+      else if (d === today || st === 'wait') c = { k: 'wt', s: '⏳', t: '집계 중' };
+      else if (!st) c = { k: 'no', s: '—', t: '과제 없음' };
+      else { c = { k: 'x', s: WK_SYM.none, t: '안 냄' }; m++; }
+      c.d = d; c.w = WK_DAY[i]; c.today = d === today; cells.push(c);
+    }
+    var txt = !m && !tDone ? '이번 주 시작 · 월요일부터 집계' : n + '/' + m + '일 제출' + (tDone || tEx ? '' : ' · 오늘 집계 중');
+    return { mon: mon, range: rngTxt(mon), cells: cells, n: n, m: m, txt: txt };
+  }
+  function bandHtml(W) {
+    return '<div class="wkband" id="dpWeekBand"><div class="wbh">⏳ 이번 주 집계 중 · ' + esc(W.range) + '</div><div class="wbc">' +
+      W.cells.map(function (c) { return '<span class="wc ' + c.k + (c.today ? ' td' : '') + '" title="' + esc(md(c.d) + ' ' + c.t) + '"><small>' + c.w + '</small><b>' + esc(c.s) + '</b>' + (c.k === 'wt' && c.today ? '<i>집계 중</i>' : '') + '</span>'; }).join('') +
+      '</div><div class="wbn">' + esc(W.txt) + '</div></div>';
+  }
+
   /* ---------- 새로운 소식 (누적 기록 바로 아래 · 접기 / 펼치기 · 기본 펼침) ---------- */
   function newsHtml(M, D, nw, off) {
     var stu = S.role === 'student', h = '';
-    var head = '<summary><div class="nh"><b>' + esc(nw.label) + ' · 새로운 소식</b>' + (off ? '<span class="offtag">미수강</span>' : '') + '<small>' + esc(nw.range) + '</small></div><span class="ar" aria-hidden="true"></span></summary>';
+    /* 20261225f — 수강 중이면 「✅ 지난주 확정 · 12/14~18」(주소로 연 앞 주는 「✅ 확정 · …」) · 확정 뒤 3일 NEW · 미수강은 예전 제목 그대로 */
+    var head = !off && nw.conf ? '<summary><div class="nh"><b>✅ ' + (nw.conf.last ? '지난주 확정' : '확정') + ' · ' + esc(nw.conf.rng) + '</b>' + (nw.conf.isNew ? '<span class="newtag">NEW</span>' : '') + '</div><span class="ar" aria-hidden="true"></span></summary>'
+      : '<summary><div class="nh"><b>' + esc(nw.label) + ' · 새로운 소식</b>' + (off ? '<span class="offtag">미수강</span>' : '') + '<small>' + esc(nw.range) + '</small></div><span class="ar" aria-hidden="true"></span></summary>';
     if (off) {
       /* 미수강 — 진짜 데이터 대신 견본 틀(흐리게) · 신청 안내 없음 */
       var nums = ['낸 날', '정답률', '평균 풀이 시간', '오답정리 점수', '필기 점수', '주말 어휘 테스트'].map(function (l) { return '<div><span>' + l + '</span><b>—</b><small>지난주보다 —</small></div>'; }).join('');
@@ -2082,9 +2114,19 @@
     if (off) {
       var ld2 = lastDay(data, Y, today);
       $('dpNews').innerHTML = newsHtml(M, S.D, { label: weekLabel(lastMon), range: mdk(lastMon) + ' ~ ' + mdk(addDays(lastMon, 4)), iso: isoWeek(lastMon) }, ld2 ? weekLabel(monOf(ld2)) : '기록 없음');
-    } else if (M.from && mon >= monOf(M.from)) {
-      S.ctx = newsCtx(M, data, S.D, S.rec);
-      $('dpNews').innerHTML = newsHtml(M, S.D, newsOf(S.ctx, mon, S.kings), '');
+    } else {
+      /* 20261225f — 이번 주 집계 중 띠(주소로 지난 주차를 열면 숨김) + 확정 카드 · 어느 하나가 안 되면 그 칸만 빠짐 */
+      var band = '', card = '';
+      if (!S.week) { try { var cw = curWeek(M, today); band = cw ? bandHtml(cw) : ''; } catch (e) { band = ''; } }
+      if (M.from && mon >= monOf(M.from)) {
+        try {
+          S.ctx = newsCtx(M, data, S.D, S.rec);
+          var nwo = newsOf(S.ctx, mon, S.kings);
+          nwo.conf = { last: mon === lastMon, rng: rngTxt(mon), isNew: mon === lastMon && today <= addDays(mon, 9) };    /* 월요일 0시 확정 → 월 · 화 · 수 */
+          card = newsHtml(M, S.D, nwo, '');
+        } catch (e) { card = ''; }
+      }
+      $('dpNews').innerHTML = band + card;
     }
     $('dpMoments').innerHTML = momentsHtml(M, S.D, name);
     $('dpGal').innerHTML = galHtml(M, S.D, name);
@@ -2187,6 +2229,6 @@
 
   global.Deep = { compute: compute, rank: rank, headline: headline, target: target, weeks: weeks, open: open, close: close, isOpen: isOpen, link: link, BAN: BAN, RX: RX,
                   qaCards: qaCards, diaryList: diaryList, pairs: pairs, topWords: topWords, pickScenes: pickScenes, greet: greet, cliche: cliche, keyOf: keyOf, LOCK_NOTE: LOCK_NOTE,
-                  perOf: perOf, monOf: monOf, isoWeek: isoWeek, weekMon: weekMon, weekLabel: weekLabel, solveList: solveList, timeStats: timeStats, hourStats: hourStats, careStats: careStats, topPct: topPct,
+                  perOf: perOf, monOf: monOf, isoWeek: isoWeek, weekMon: weekMon, weekLabel: weekLabel, solveList: solveList, curWeek: curWeek, rngTxt: rngTxt, timeStats: timeStats, hourStats: hourStats, careStats: careStats, topPct: topPct,
                   diaryDays: diaryDays, bestDays: bestDays, bestQa: bestQa, bestPhotos: bestPhotos, tagsOf: tagsOf, newsCtx: newsCtx, newsOf: newsOf, candidates: candidates, discover: discover, rxFix: rxFix, rxPicks: rxPicks, rxTitle: rxTitle, selfStats: selfStats, selfHtml: selfHtml, rankTxt: rankTxt, mobFolds: mobFolds };
 })(typeof window !== 'undefined' ? window : globalThis);

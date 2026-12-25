@@ -120,6 +120,18 @@ function num(v: unknown): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 }
+/* 풀이 시간(초) — 20261225f: 앱은 분 칸(solvingTimeMinutes) + 초 칸(solvingTimeSeconds · 0 ~ 59)으로 나눠 저장(총 = 분 × 60 + 초 · 앱 routes.ts)
+   예전엔 초 칸이 있으면 초 칸만 넣어(12분 34초 → 34초) 화면이 「1분 미만」으로 버림 → 「평균 풀이 시간 —」
+   초 칸이 60 이상이면 이미 총 초로 봄 · 과제 칸이 비면 문항 범위별(categoryResults) 시간을 더함 · 1초 미만 · 6시간 넘으면 없음 */
+export function secOf(h: any): number {
+  const m = num(h?.solvingTimeMinutes), s = num(h?.solvingTimeSeconds);
+  let t = s >= 60 ? s : Math.max(0, m) * 60 + Math.max(0, s);
+  if (!(t > 0) && Array.isArray(h?.categoryResults)) {
+    t = h.categoryResults.reduce((a: number, r: any) => { const rm = num(r?.solvingTimeMinutes), rs = num(r?.solvingTimeSeconds); return a + (rs >= 60 ? rs : Math.max(0, rm) * 60 + Math.max(0, rs)); }, 0);
+  }
+  t = Math.round(t);
+  return t >= 1 && t <= 6 * 3600 ? t : 0;
+}
 
 /* 항목 이름만 — 영문 · 숫자 · _ 로 된 이름 40개까지 (값 · 내용은 넣지 않는다) */
 function keysOf(o: Any): string[] {
@@ -293,9 +305,9 @@ export function pick(src: Any) {
       correctRate: h?.correctRate == null ? null : Math.round(num(h.correctRate)),
       ...countsOf(h),
       ...partsOf(h),
-      /* DAY 번호 · 풀이 시간(초) — 앱 공유 리포트의 lectureDay · solvingTimeSeconds(없으면 분 × 60) · 있을 때만 (20261117c) */
+      /* DAY 번호 · 풀이 시간(초) — 앱 공유 리포트의 lectureDay · 풀이 시간은 secOf(분 × 60 + 초 · 20261225f) · 있을 때만 (20261117c) */
       ...(num(h?.lectureDay) > 0 ? { day: num(h.lectureDay) } : {}),
-      ...(num(h?.solvingTimeSeconds) > 0 ? { sec: num(h.solvingTimeSeconds) } : num(h?.solvingTimeMinutes) > 0 ? { sec: num(h.solvingTimeMinutes) * 60 } : {}),
+      ...(secOf(h) > 0 ? { sec: secOf(h) } : {}),
       /* 퀴즈 — 답을 냈는지(참 · 거짓)만 · 글은 넘기지 않는다 · 앱이 보낼 때만 (20261117b) */
       ...(typeof h?.quizAnswered === "boolean" ? { quiz: h.quizAnswered } : (h?.quizAnswer ?? h?.quiz_answer) != null ? { quiz: String(h?.quizAnswer ?? h?.quiz_answer).trim() !== "" } : {}),
       ...hwMore(h),
