@@ -1,10 +1,13 @@
-// achieve — 러닝노트 달성 목표 계산 (20261225d · migration-213)
-//    예약(pg_cron 「achieve」 · 10분마다 8분째 — 동기화 0 · 2 · 3분 · pdf-cover 1 · 4분과 안 겹침)이 계산 대기(ach_due)가 있을 때만 부름
-//    학생 몇 명씩(ach_take) — 앱 기록 · 옛 기록 · 조교가 고친 칸을 화면과 같은 JS(vendor/ = assets 의 app-week · ability · note-stats 그대로)로 셈
-//      과제 제출 수(Ability.submitted) · 정시 연속(주말 · 과제 없던 날 · 면제는 건너뜀 · 정시만 · 오늘 아직은 건너뜀)
-//      오답정리 · 지문 장악 100점 횟수 · 한 달 정답률(NoteStats.rateIn · 끝난 달 · 문항 min_q 이상) · 주말 복습 제출(토 · 일 칸 정시 · 늦게)
-//      목표마다 처음 넘은 날(hits) → ach_save(월간 배지 · 우수자는 SQL 의 기존 계산이 더함 · 달성 저장 · 한 번 달성한 것은 유지)
-//    계산 시간은 재서 1초 안에서만(넘으면 남은 학생은 다음 회차) · 학생 정보 · 이름은 남기지 않음
+// achieve — 러닝노트 달성 목표 계산 (20261225d · migration-213 · 20261225e · migration-214)
+//    예약(pg_cron 「achieve」 · 10초마다 — SQL 이 10분 중 8분째에만 부름 · 동기화 0 · 2 · 3분 · pdf-cover 1 · 4분과 안 겹침)이 계산 대기(ach_due)가 있을 때만 부름
+//    한 요청 안에서 학생 몇 명씩 여러 번(ach_take → 계산 → ach_save) — 잰 계산 시간(받은 기록 풀기 + 계산 + 보낼 것 만들기) 1초 · 걸린 시간 7초 안
+//      넘으면 남은 학생은 다음 요청(10초 뒤) · 한 요청이 다음 요청과 겹치지 않음(546 막기)
+//    앱 기록 · 옛 기록 · 조교가 고친 칸을 화면과 같은 JS(vendor/ = assets 의 app-week · ability · note-stats 그대로)로 셈
+//    214 — 모든 목표가 같은 기간(설정 표 rules.from · 처음 2026-01-01 = 옛 기록 받는 첫날)과 같은 기록
+//      과제 제출 · 100점은 제출 시각(한국)이 기간 안인 과제 · 정시 연속 · 주말 복습은 날짜 칸이 기간 안인 날
+//      날짜 칸은 기존 「연속 제출」(NoteStats.streakAll · _note_streak)과 똑같이 고름 — 옛 기록 다음 지금 기록 · 같은 날은 한 칸(뒤의 것)
+//        · 토 · 일 · 면제 · 집계 중(wait)은 건너뜀(낸 날로 안 셈) · 오늘 아직은 건너뜀 · 정시만 이어짐(늦게 내면 끊김)
+//    학생 정보 · 이름은 남기지 않음
 //    vendor/ 는 assets 의 같은 이름 파일 복사본 — assets 를 고치면 복사하고 이 함수를 다시 배포(시험 e2e237 이 같은지 확인)
 // deno-lint-ignore-file no-explicit-any
 import "./vendor/shim.js";
@@ -14,12 +17,19 @@ import "./vendor/note-stats.js";
 type Any = any;
 const env = (k: string) => (Deno.env.get(k) ?? "").trim();
 const admin = (h: Record<string, string> = {}) => ({ apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: "Bearer " + env("SUPABASE_SERVICE_ROLE_KEY"), ...h });
-export const CFG = { CPU_MS: 1000, N_MAX: 30 };
+export const CFG = { CPU_MS: 1000, WALL_MS: 7000, N_MAX: 60, BATCH: 10, FIRST: 4, FROM: "2026-01-01" };
 const W: Any = globalThis as Any;
 
-async function rpc(name: string, args: Record<string, unknown>): Promise<Any> {
-  const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/rpc/${name}`, { method: "POST", headers: admin({ "Content-Type": "application/json" }), body: JSON.stringify(args) });
-  const body = await r.json().catch(() => null);
+/* 받은 글을 푸는 시간도 계산 시간으로 셈(큰 앱 기록) */
+async function rpc(name: string, args: Record<string, unknown>, cpu?: { ms: number }): Promise<Any> {
+  const t0 = performance.now(), payload = JSON.stringify(args);
+  if (cpu) cpu.ms += performance.now() - t0;
+  const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/rpc/${name}`, { method: "POST", headers: admin({ "Content-Type": "application/json" }), body: payload });
+  const text = await r.text().catch(() => "");
+  const t1 = performance.now();
+  let body: Any = null;
+  try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+  if (cpu) cpu.ms += performance.now() - t1;
   if (!r.ok) throw new Error((body && body.message) || `rpc ${name} ${r.status}`);
   return body;
 }
@@ -35,6 +45,17 @@ function levels(rules: Any, cat: string): number[] {
 function nth(cat: string, days: string[], lv: number[], hits: Record<string, string>) {
   for (const n of lv) if (days.length >= n) hits[cat + "_" + n] = days[n - 1];
 }
+/* 기간 시작 — 설정 표 rules.from(없으면 2026-01-01) */
+export const fromOf = (rules: Any) => (rules && valid(rules.from) ? String(rules.from) : CFG.FROM);
+
+/* 날짜 칸 — 기존 「연속 제출」(NoteStats.streakAll)과 같은 고르기: 옛 기록 다음 지금 기록 · 같은 날은 한 칸(뒤의 것) */
+export function dayCells(base: Any): { date: string; st: string }[] {
+  const by: Record<string, string> = {}, o = base && base.old && typeof base.old === "object" ? base.old : {};
+  const put = (c: Any) => { if (c && typeof c === "object" && valid(c.date)) by[c.date] = String(c.status || ""); };
+  (Array.isArray(o.calendar) ? o.calendar : []).forEach(put);
+  (Array.isArray(base && base.calendar) ? base.calendar : []).forEach(put);
+  return Object.keys(by).sort().map((d) => ({ date: d, st: by[d] }));
+}
 
 /* 한 학생 — 화면과 같은 데이터 모양(hub.js appData: data + old · AppWeek.withFix) */
 export function metricsOf(row: Any, rules: Any, today: string) {
@@ -44,33 +65,35 @@ export function metricsOf(row: Any, rules: Any, today: string) {
   if (!base) return { v, hits };
   if (row.old && typeof row.old === "object" && Array.isArray(row.old.history)) base = Object.assign({}, base, { old: row.old });
   base = AW && AW.withFix ? AW.withFix(base, row.fix && typeof row.fix === "object" ? row.fix : {}) : base;
+  const from = fromOf(rules), inP = (d: string) => valid(d) && d >= from && d <= today;
   const all: Any = A.withOld(base);
-  const hist: Any[] = ((all && (all.history || all.recent)) || []).filter((h: Any) => h && h.submittedAt);
-  /* 과제 제출 — Ability.submitted(화면 「누적 제출」) · 날짜는 제출 시각(한국) */
-  v.sub = A.submitted(base);
-  nth("sub", hist.map((h) => kst(h.submittedAt)).filter((d) => valid(d) && d <= today).sort(), levels(rules, "sub"), hits);
-  /* 정시 연속 — 달력(옛 기록 + 지금 · 같은 날은 지금 것) · 주말 · 면제 건너뜀 · 정시만 이어짐 · 오늘 아직(안 냄)은 건너뜀 */
+  /* 같은 과제 기록(Ability.withOld — 옛 기록 · 지금 기록 · 같은 과제는 하나) 중 제출 시각이 기간 안인 것 */
+  const hist: Any[] = ((all && (all.history || all.recent)) || []).filter((h: Any) => h && h.submittedAt && inP(kst(h.submittedAt)));
+  /* 과제 제출 — 화면 「누적 제출」(Ability.submitted)과 같은 기록을 기간 안만 */
+  v.sub = hist.length;
+  nth("sub", hist.map((h) => kst(h.submittedAt)).sort(), levels(rules, "sub"), hits);
+  /* 정시 연속 — 날짜 칸(dayCells = 연속 제출과 같은 날) · 기간 안 · 토 · 일 · 면제 · 집계 중 건너뜀 · 정시만 · 오늘 아직(안 냄)은 건너뜀 */
   const lvO = levels(rules, "ontime");
-  const cal: Any[] = ((all && all.calendar) || []).filter((c: Any) => c && valid(c.date) && c.date <= today).slice().sort((a: Any, b: Any) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const cal = dayCells(base).filter((c) => inP(c.date));
   let run = 0, best = 0;
   for (const c of cal) {
-    if (!weekday(c.date) || c.status === "exempt") continue;
-    if (c.status === "onTime") {
+    if (!weekday(c.date) || c.st === "exempt" || c.st === "wait") continue;
+    if (c.st === "onTime") {
       run++; if (run > best) best = run;
       for (const n of lvO) if (run === n && !hits["ontime_" + n]) hits["ontime_" + n] = c.date;
-    } else if (c.date === today && c.status !== "late") continue;
+    } else if (c.date === today && c.st !== "late") continue;
     else run = 0;
   }
   v.ontime_best = best; v.ontime_cur = run;
   /* 오답정리 · 지문 장악 100점 */
   for (const [cat, f] of [["wa100", "wa"], ["tc100", "tc"]] as const) {
-    const ds = hist.filter((h) => Number(h[f]) === 100).map((h) => kst(h.submittedAt)).filter((d) => valid(d) && d <= today).sort();
+    const ds = hist.filter((h) => Number(h[f]) === 100).map((h) => kst(h.submittedAt)).sort();
     v[cat] = ds.length; nth(cat, ds, levels(rules, cat), hits);
   }
-  /* 한 달 정답률 — 끝난 달만 · NoteStats.rateIn(화면 정답률) · 그 달 문항 수가 min_q 이상 */
+  /* 한 달 정답률 — 끝난 달만 · 기간 안의 달 · NoteStats.rateIn(화면 정답률) · 그 달 문항 수가 min_q 이상 */
   const minQ = Math.max(0, Number(rules && rules.rate && rules.rate.min_q) || 0), its: Any[] = A.items(base) || [], q: Record<string, number> = {};
   for (const it of its) if (it && valid(it.date)) q[it.date.slice(0, 7)] = (q[it.date.slice(0, 7)] || 0) + (Number(it.n) || 0);
-  const months = Object.keys(q).filter((ym) => ym < today.slice(0, 7) && q[ym] >= minQ).sort();
+  const months = Object.keys(q).filter((ym) => ym >= from.slice(0, 7) && ym < today.slice(0, 7) && q[ym] >= minQ).sort();
   let rb = 0, rn = 0;
   for (const ym of months) {
     const r = N.rateIn(base, ym + "-01", lastDay(ym));
@@ -79,29 +102,37 @@ export function metricsOf(row: Any, rules: Any, today: string) {
     for (const n of levels(rules, "rate")) if (Number(r) >= n && !hits["rate_" + n]) hits["rate_" + n] = lastDay(ym);
   }
   v.rate_best = rb; v.rate_months = rn;
-  /* 주말 복습 제출 — 토 · 일 칸 정시 · 늦게 */
-  const wk = cal.filter((c) => !weekday(c.date) && (c.status === "onTime" || c.status === "late")).map((c) => c.date);
+  /* 주말 복습 제출 — 토 · 일 칸(같은 날은 한 칸) 정시 · 늦게 */
+  const wk = cal.filter((c) => !weekday(c.date) && (c.st === "onTime" || c.st === "late")).map((c) => c.date);
   v.wkend = wk.length; nth("wkend", wk, levels(rules, "wkend"), hits);
   return { v, hits };
 }
 
+/* 한 요청 — 학생 몇 명씩 여러 번 · 잰 계산 시간 CPU_MS · 걸린 시간 WALL_MS 안 · 최대 n 명 */
 export async function runRound(n: number) {
   const want = Math.max(1, Math.min(Math.round(Number(n) || 8), CFG.N_MAX));
-  const got: Any = await rpc("ach_take", { p_limit: want });
-  const rows: Any[] = got && Array.isArray(got.rows) ? got.rows : [];
-  if (!rows.length) return { ok: true, none: true };
-  const today = valid(got.today) ? got.today : kst(new Date().toISOString()), rules = got.rules || {};
-  const out: Any[] = [];
-  let used = 0, later = 0;
-  for (const row of rows) {
-    if (used >= CFG.CPU_MS) { later++; continue; }                         /* 남은 학생은 10분 뒤(가져감 표시가 풀리면) */
-    const t = performance.now();
-    try { const r = metricsOf(row, rules, today); out.push({ sid: row.sid, v: r.v, hits: r.hits }); }
-    catch (e) { out.push({ sid: row.sid, err: String((e as Error)?.message || e).slice(0, 100) }); }
-    used += performance.now() - t;
+  const t0 = Date.now(), cpu = { ms: 0 };
+  let done = 0, fresh = 0, rounds = 0, per = 0, k = Math.min(CFG.FIRST, want), more = true;
+  while (more && done < want && cpu.ms < CFG.CPU_MS && Date.now() - t0 < CFG.WALL_MS) {
+    const got: Any = await rpc("ach_take", { p_limit: k }, cpu);
+    const rows: Any[] = got && Array.isArray(got.rows) ? got.rows : [];
+    if (!rows.length) break;
+    rounds++;
+    const today = valid(got.today) ? got.today : kst(new Date().toISOString()), rules = got.rules || {};
+    const out: Any[] = [], tc = performance.now();
+    for (const row of rows) {
+      try { const r = metricsOf(row, rules, today); out.push({ sid: row.sid, v: r.v, hits: r.hits }); }
+      catch (e) { out.push({ sid: row.sid, err: String((e as Error)?.message || e).slice(0, 100) }); }
+    }
+    cpu.ms += performance.now() - tc;
+    fresh += Number(await rpc("ach_save", { p_rows: out }, cpu)) || 0;
+    done += rows.length;
+    more = rows.length >= k;                                                   /* 덜 왔으면 대기 줄이 빔 */
+    per = cpu.ms / done;                                                       /* 학생 한 명 평균 계산 시간 → 다음 묶음 크기 */
+    k = Math.max(1, Math.min(CFG.BATCH, want - done, Math.floor((CFG.CPU_MS - cpu.ms) / Math.max(per, 1))));
   }
-  const saved = out.length ? Number(await rpc("ach_save", { p_rows: out })) || 0 : 0;
-  return { ok: true, n: out.length, later, fresh: saved, cpu: Math.round(used) };
+  if (!rounds) return { ok: true, none: true };
+  return { ok: true, n: done, rounds, fresh, cpu: Math.round(cpu.ms), per: Math.round(per), ms: Date.now() - t0 };
 }
 
 Deno.serve(async (req: Request) => {

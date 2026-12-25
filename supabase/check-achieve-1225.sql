@@ -1,5 +1,5 @@
 /* ============================================================
-   check-achieve-1225.sql — 러닝노트 달성 목표 확인 (20261225d · migration-213 뒤)
+   check-achieve-1225.sql — 러닝노트 달성 목표 확인 (20261225d · migration-213 뒤 · 20261225e · 214 뒤 줄 추가)
    숫자만(학생 이름 · 코드 없음) · 읽기만 · SQL Editor 에서 통째로 실행
    ============================================================ */
 
@@ -12,6 +12,8 @@ union all select 5, '공개 단계(0 코치룸만 · 1 학생 공개)', (select 
 union all select 6, '달성 기록(취소 빼고)', count(*)::int from public.ach_done where canceled_at is null
 union all select 7, '취소한 달성', count(*)::int from public.ach_done where canceled_at is not null
 union all select 8, '축하 창을 본 학생', count(*)::int from public.ach_seen
+union all select 9, '다시 계산 남은 학생(214 · 0 이면 끝)', (select count(*)::int from public.ach_due where redo)
+union all select 10, '남은 시간 예상(분 · 최근 1시간 속도)', (select case when h = 0 then -1 else ceil(w * 60.0 / h)::int end from (select (select count(*) from public.ach_due) w, (select count(*) from public.ach_metrics where at > now() - interval '1 hour') h) z)
 order by no;
 
 /* ② 분류 · 단계별 달성 학생 수 (취소 빼고) */
@@ -34,6 +36,8 @@ union all select 9, '달성했는데 지금 값이 단계보다 작음(제출 �
                  where d.cat = 'sub' and d.canceled_at is null and coalesce((m.m->>'sub')::numeric, 0) < d.n
 union all select 10, '단계 순서가 거꾸로(높은 단계 날짜 < 낮은 단계 날짜)', count(*)::int from public.ach_done a join public.ach_done b
                  on a.student_id = b.student_id and a.cat = b.cat and a.n < b.n and b.got_on < a.got_on and a.cat in ('sub', 'wa100', 'tc100', 'wkend', 'ontime')
+union all select 12, '2026-01-01 이전 달성일(취소 빼고)', count(*)::int from public.ach_done where got_on < date '2026-01-01' and canceled_at is null
+union all select 13, '설정 기간 시작 이전 달성일(취소 빼고)', count(*)::int from public.ach_done where canceled_at is null and got_on < coalesce((select case when (rules->>'from') ~ '^\d{4}-\d{2}-\d{2}$' then (rules->>'from')::date end from public.ach_conf where id = 1), date '2026-01-01')
 union all select 11, '보관된 학생인데 계산 대기', count(*)::int from public.ach_due d join public.students s on s.id = d.student_id where coalesce(s.archived, false)
 order by no;
 
