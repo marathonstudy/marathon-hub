@@ -684,11 +684,17 @@
      코치룸 지금 반도 · 앱의 지금 관리 대상 반(월별 · 썸머 · 윈터 마라톤)도 없으면(「언어와 매체 8주완성」 같은 반만 남음) 마지막 관리 대상 반 「완주 기록」(EndedClass.fromApp)
      — 이번 주 ✕ · 「0일 연속」 · 「n/253일」 대신 끝난 반과 같은 화면 · 반 정보를 못 받았거나 결산(?y=) 화면이면 예전 그대로 */
   var APP_RAW = { code: '', v: null }, END_HOOK = null;
+  /* 체험 (20261225h · trial-view.js · migration-217 _hub_trial 과 같은 규칙) — 수강 중이 아니고 가장 늦게 시작한 반이 체험 반(체험마라톤 3일 · 5일)이면
+     「끝난 반 완주 기록」 대신 체험 홈 · 체험 레포트(탭 둘만) · 코치룸의 보관한 현강 반(END · src 없음)이 체험보다 늦게 시작했으면 끝난 반 그대로 */
+  var TRIAL = null, TRIAL_INFO = { code: '', v: null }, TRIAL_WANT = false;
   function appEndCheck(code, v) {
-    if (END || !v || !MODE || !MODE.m || MODE.yeOn || MODE.code !== code || !global.EndedClass || !EndedClass.fromApp || !global.NoteStats || !NoteStats.enrolled) return false;
+    if (TRIAL || !v || !MODE || !MODE.m || MODE.yeOn || MODE.code !== code || !global.NoteStats || !NoteStats.enrolled) return false;
     var t = realToday();
     try {
       if (NoteStats.enrolled(MODE.m, v, t) !== false) return false;
+      var tr = global.TrialView && TrialView.pick ? TrialView.pick(v, t) : null;
+      if (tr && !(END && END.src !== 'app' && END.from > tr.from)) { TRIAL = tr; END = null; MODE.end = null; return true; }
+      if (END || !global.EndedClass || !EndedClass.fromApp) return false;
       var p = EndedClass.fromApp(v, t);
       if (!p) return false;
       END = p; MODE.end = p;
@@ -1693,7 +1699,7 @@
       var t = todayISO();
       YE.p = Promise.all([appData(code).catch(function () { return null; }), YE.src === 'kt' ? null : rpc('hub_yearend_info', { p_code: code }).catch(function () { return null; })]).then(function (x) {
         var data = x[0] || {}, info = x[1];
-        var sum = YearSum.compute(data, YE.y, t), band = YearSum.bannerOn(YE.src, YearSum.liveClass(data, t), info) ? YearSum.bannerHtml(info, '1월') : '';
+        var sum = YearSum.compute(data, YE.y, t), band = YearSum.bannerOn(YE.src, YearSum.liveClass(data, t, MODE.got && !MODE.fail ? MODE.m : null), info) ? YearSum.bannerHtml(info, '1월') : '';
         YE.html = YearSum.cardHtml(sum, { band: band, noAb: document.body.classList.contains('hub-ye-only') });       /* 결산 링크는 강점 · 보완을 아래 「강점과 보완」 칸에서 크게 (20261215b) */
         var host = $('#panelHome'), home = host && (host.querySelector('.gm-home') || host), hero = host && host.querySelector('#yeHero');
         if (home && !host.querySelector('#yeCard')) { if (hero) hero.insertAdjacentHTML('afterend', YE.html); else home.insertAdjacentHTML('afterbegin', YE.html); }   /* 첫 장면 바로 아래 */
@@ -1741,13 +1747,15 @@
      'gone' 그만둔 학생(반 정보 · 앱 반 목록을 다 받았는데 지금 반 없음) · '' 모름(반 정보 실패 · 아직 · 앱 기록 없음 → 중립 문구) */
   function yearNow(data) {
     if (!MODE.got || MODE.fail) return '';
-    if ((MODE.classes || []).some(function (c) { return c && c.kind !== 'online' && c.name; })) return 'now';
+    if ((MODE.classes || []).some(function (c) { return c && c.kind !== 'online' && c.name && !/체험/.test(String(c.name)); })) return 'now';
     if (!data || !Array.isArray(data.classes)) return '';
+    try { if (YearSum.liveClass(data, todayISO(), MODE.m)) return 'now'; } catch (e) { /* 아래 */ }     /* 20261225h — 수강 중 한 곳(NoteStats.enrolled) */
     try { return YearSum.nowOrNextTitle(data, todayISO()) ? 'now' : 'gone'; } catch (e) { return ''; }
   }
 
   function bootMe(o) {
     END = null; END_HOOK = null;                                                            /* 끝난 반 완주 기록 — 코치룸 미리보기가 다른 학생으로 다시 열 때 앞 학생 기간이 남지 않게 (20261216c) */
+    TRIAL = null; TRIAL_INFO = { code: '', v: null }; TRIAL_WANT = false; if (document.body) document.body.classList.remove('hub-trial');   /* 체험 (20261225h) — 미리보기가 다른 학생으로 다시 열 때 */
     if (o && /^[A-Za-z0-9]{20,64}$/.test(o.code || '') && !PV) MEM = o.code;   /* 앱 연결 통로만 — 주소에 남기지 않는다 */
     if (PV) { APP.p = null; RN.p = null; RN.list = []; }                  /* 코치룸 미리보기 — 열 때마다 과제 기록 · 고친 값을 새로 (20261031j) */
     fromQuery();
@@ -1872,15 +1880,50 @@
         if (end0) { END = end0; MODE.end = end0; APP_END_REDRAW = true; }
         /* 미수강 (20261225g) — 앱 기록을 먼저 받아 뒀으면 지금 판단 · 아니면 앱 기록이 올 때(appData) */
         MODE.m = m; MODE.yeOn = yeOn; MODE.code = h.code; END_HOOK = endRedraw;
-        if (!END && APP_RAW.code === h.code && appEndCheck(h.code, APP_RAW.v)) APP_END_REDRAW = true;
+        if (APP_RAW.code === h.code && appEndCheck(h.code, APP_RAW.v)) APP_END_REDRAW = true;     /* 체험은 끝난 현강 반보다 먼저 봄 (20261225h) */
         Promise.resolve().then(modeGot);
         /* 서버가 미리 계산해 둔 요약(migration-119 hub_online_stats · 본인 것만 · 앱 기준만) — 홈 카드 인증 일 · 연속은 이 값 (없으면 기록으로 계산) */
         setMode(MODE.both ? (modeSaved() || modeRecent(m)) : (m.online || MODE.noHyun ? 'online' : 'class'), false);
         if (APP_END_REDRAW) { APP_END_REDRAW = false; endRedraw(); }
       }, function () { MODE.fail = true; modeGot(); });
       var APP_END_REDRAW = false;
+      /* 🔎 체험 홈 · 체험 레포트 (20261225h · trial-view.js) — 홈 탭은 #panelTrialHome · 체험 레포트 탭은 #panelTrial · 그 밖 탭은 숨김(trial.css body.hub-trial)
+         숫자는 앱 기록(APP_RAW)으로 · 또래 비교 · 정규반 링크는 hub_trial(217) — 못 받으면 그 칸만 빠짐 · 화면을 못 그리면 예전 화면으로 */
+      function trialPaint(which) {
+        var el = $(which === 'report' ? '#panelTrial' : '#panelTrialHome');
+        if (!el || !TRIAL || !global.TrialView || !TrialView.mount) return;
+        var ok = TrialView.mount(el, which, {
+          T: TRIAL, today: realToday(), data: APP_RAW.code === h.code ? APP_RAW.v : null, role: d.role || '', name: st.name || '', code: h.code, rpc: rpc,
+          info: TRIAL_INFO.code === h.code ? TRIAL_INFO.v : null, base: '../assets/chars/',
+          go: function (v) { var w = v === 'report' ? 'trial' : 'home'; select(w); navPush(w); window.scrollTo(0, 0); } });
+        if (!ok) trialOff();
+      }
+      function trialOff() {
+        TRIAL = null; document.body.classList.remove('hub-trial');
+        var tt = $('#tabTrial'); if (tt) tt.hidden = true;
+        layoutTabs(); select('home');
+      }
+      function trialApply() {
+        document.body.classList.add('hub-trial');
+        var tt = $('#tabTrial'); if (tt) tt.hidden = false;
+        layoutTabs();
+        var meta = $('#hubMeta'); if (meta) meta.textContent = [TRIAL.title, st.school, st.grade].filter(Boolean).join(' · ');
+        if (TRIAL_INFO.code !== h.code) {
+          var mine = TRIAL_INFO = { code: h.code, v: null };
+          Promise.resolve().then(function () { return rpc('hub_trial', { p_code: h.code }); }).then(function (v) {
+            if (TRIAL_INFO !== mine || !TRIAL) return;
+            mine.v = v && v.ok ? v : null;
+            if (!mine.v) return;
+            var a = $('#panelTrialHome'), b = $('#panelTrial');
+            if (a && !a.hidden) trialPaint('home');
+            if (b && !b.hidden) trialPaint('report');
+          }, function () { /* 그 칸만 빠짐 */ });
+        }
+        select(TRIAL_WANT ? 'trial' : 'home');
+      }
       /* 끝난 반 — 홈을 그 기간 기록 · 그 기간 「오늘」로 다시 그림(처음 그린 홈은 반 정보를 받기 전 값) · 열려 있는 탭도 */
       function endRedraw() {
+        if (TRIAL) { trialApply(); return; }                                    /* 체험 (20261225h) */
         var meta = $('#hubMeta'); if (meta && END) meta.textContent = [END.line, st.school, st.grade].filter(Boolean).join(' · ');
         if (homeOn && homeDrawn) drawHome();
         if ($('#panelRun') && !$('#panelRun').hidden) openRun();
@@ -1898,6 +1941,8 @@
          예전 「이번 주」 · 「내 레포트」는 「레포트」 하나로 합쳤다 */
       root.innerHTML =
         '<section class="hub-panel" id="panelHome" role="tabpanel" hidden></section>' +
+        '<section class="hub-panel" id="panelTrialHome" role="tabpanel" hidden></section>' +      /* 🔎 체험 홈 (20261225h) */
+        '<section class="hub-panel" id="panelTrial" role="tabpanel" hidden></section>' +          /* 🔎 체험 레포트 (20261225h) */
         '<section class="hub-panel" id="panelRun" role="tabpanel" hidden></section>' +
         /* 20261204i — 온라인 배지 탭: 위 레벨 카드 · 배지 · 완주증(hub-home.js paintSide) · 아래 우수 수행(online-best.js) */
         '<section class="hub-panel" id="panelBest" role="tabpanel" hidden><div id="hubBadgeTop"></div><div id="hubBestBody"></div></section>' +
@@ -2196,7 +2241,8 @@
       }
       /* 탭 수에 맞춰 칸을 나눈다 (교재비 탭은 청구서가 있을 때만) */
       function layoutTabs() {
-        var n = Array.prototype.filter.call(tabs.querySelectorAll('.hub-tab'), function (b) { return !b.hidden; }).length;
+        var tr = document.body.classList.contains('hub-trial');      /* 체험 — 홈 · 체험 레포트 둘만 (20261225h) */
+        var n = Array.prototype.filter.call(tabs.querySelectorAll('.hub-tab'), function (b) { return !b.hidden && (!tr || b.id === 'tabHome' || b.id === 'tabTrial'); }).length;
         tabs.style.gridTemplateColumns = 'repeat(' + n + ', 1fr)';
         tabs.classList.toggle('hub-tabs--many', n >= 5);
         tabs.classList.toggle('hub-tabs--six', n >= 6);
@@ -2307,6 +2353,8 @@
 
       function select(which) {
         if (yeView) which = 'home';                                       /* 결산 링크 — 홈만 (20261215a) */
+        if (TRIAL) which = which === 'trial' ? 'trial' : 'thome';         /* 체험 — 홈 · 체험 레포트만 (20261225h) */
+        else if (which === 'trial') which = 'home';
         if (which === 'week') which = 'report';
         /* 온라인 — 수업 레포트 · 영상 · 필기 · 모의고사 탭은 숨김 → 예전 주소로 들어와도 홈으로 (20261118b) */
         if (MODE.online && /^(report|video|photo|mogo)$/.test(which)) which = homeOn ? 'home' : 'run';
@@ -2318,6 +2366,8 @@
         if (media && !(tabVideo && !tabVideo.hidden)) { which = which === 'photo' ? 'photo' : 'report'; media = which === 'photo'; }
         closePlayers(null);
         [['home',   '#tabHome',   '#panelHome'],
+         ['thome',  '#tabHome',   '#panelTrialHome'],
+         ['trial',  '#tabTrial',  '#panelTrial'],
          ['run',    '#tabRun',    '#panelRun'],
          ['report', '#tabReport', '#panelReport'],
          ['video',  '#tabVideo',  '#panelVideo'],
@@ -2333,7 +2383,8 @@
           $(t[1]).setAttribute('aria-selected', on ? 'true' : 'false');      /* 숨긴 #tabPhoto 도 (예전 주소 · 영상·필기) */
           $(t[2]).hidden = !on;
         });
-        document.body.classList.toggle('hub-on-home', which === 'home');
+        document.body.classList.toggle('hub-on-home', which === 'home' || which === 'thome');
+        if (which === 'thome' || which === 'trial') trialPaint(which === 'trial' ? 'report' : 'home');
         if (which === 'home' && !homeDrawn) drawHome();
         else if (which === 'home' && global.HubHome) HubHome.refresh();
         placeModeBar();
@@ -2361,6 +2412,7 @@
         select('report'); showLatest(); navPush('week');
       };
       if (tabHome) tabHome.onclick = function () { select('home'); navPush('home'); window.scrollTo(0, 0); };
+      if ($('#tabTrial')) $('#tabTrial').onclick = function () { select('trial'); navPush('trial'); window.scrollTo(0, 0); };     /* 🔎 체험 레포트 (20261225h) */
       /* 홈이 아닌 탭은 큰 머리 대신 얇은 상단 바 (20261110f) — 바에 레벨 · XP 가 있어 홈 계산을 먼저 해 둔다 (문자 · 알림톡 링크로 바로 들어와도) */
       if (homeOn) { document.body.classList.add('hub-bar-on'); drawHome(); }
       if (tabVideo) tabVideo.onclick = function () { select('video'); navPush('videos'); };
@@ -2415,6 +2467,7 @@
         if (v !== 'challenge') { var hcd = document.getElementById('hchDlg'); if (hcd && global.Layer && hcd.open) Layer.hide(hcd); }
         if (v === 'deep') { select(homeOn ? 'home' : 'report'); if (!homeOn) showLatest(); openDeep(arg); return; }
         if (v === 'challenge') { select(homeOn ? 'home' : 'report'); if (!homeOn) showLatest(); openChallenge(); return; }
+        if (v === 'trial') { TRIAL_WANT = true; select(TRIAL ? 'trial' : 'home'); return; }     /* #코드/trial · 코치룸 체험 레포트 미리보기 (20261225h) */
         if (v === 'home') { select('home'); return; }
         if (v === 'report' && arg) {
           select('report');

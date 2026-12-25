@@ -228,15 +228,20 @@
     if (!info || !/^https?:\/\//.test(String(info.apply || ''))) return false;
     return src === 'sms' ? true : !live;
   }
-  /* 지금 수강 반 — 앱 기록의 반 중 지금 반(NoteStats.clsLive · 정지 반 뺌)이 있는지 */
-  function liveClass(data, today) {
-    var NS = global.NoteStats, cs = data && Array.isArray(data.classes) ? data.classes : [];
-    return cs.some(function (c) { return c && !c.sus && NS && NS.clsLive && NS.clsLive(c.title, c.openDate, c.closeDate, today); });
+  /* 지금 수강 반 — 20261225h: 러닝노트 홈 · 정밀 분석과 같은 「수강 중」 한 곳(NoteStats.enrolled · 서버 _hub_enrolled)
+     반 정보(mode = hub_class_mode)가 있으면 코치룸 지금 반 또는 앱의 지금 관리 대상 반 · 없으면 앱의 지금 관리 대상 반만(NoteStats.appLive)
+     「언어와 매체 8주완성」 · 체험 반만 남은 학생은 수강 중 아님 */
+  function liveClass(data, today, mode) {
+    var NS = global.NoteStats;
+    if (!NS) return false;
+    var e = mode && NS.enrolled ? NS.enrolled(mode, data, today) : null;
+    if (e !== null && e !== undefined) return !!e;
+    return NS.appLive ? !!NS.appLive(data, today) : false;
   }
   /* 지금 듣는 반 이름 — 오늘 듣는 반 또는 다음 달(1월) 반 · 없으면 '' (20261211e · 20261211f 결산 보기 이름 카드) */
   function liveTitle(data, day) {
     var NS = global.NoteStats, cs = data && Array.isArray(data.classes) ? data.classes : [];
-    var c = cs.filter(function (c) { return c && !c.sus && NS && NS.clsLive && NS.clsLive(c.title, c.openDate, c.closeDate, day); })[0];
+    var c = cs.filter(function (c) { return c && !c.sus && NS && NS.clsLive && (!NS.clsManaged || NS.clsManaged(c.title)) && NS.clsLive(c.title, c.openDate, c.closeDate, day); })[0];   /* 20261225h — 관리 대상 반만 */
     return c ? String(c.title || '') || '반' : '';
   }
   function nowOrNextTitle(data, today) {

@@ -244,6 +244,9 @@
     });
   }
 
-  global.HubAchieve = { slotHtml: slotHtml, btnSlot: btnSlot, paint: paint, open: open, data: function (code) { return cache[code] || null; },
+  /* 체험 화면 (20261225h · trial-view.js) — 같은 hub_achieve 결과를 읽기만 · 공유 카드도 같은 모양(이름은 학생 화면에서만) */
+  function load2(code, rpc) { return code in cache ? Promise.resolve(cache[code]) : load(code, rpc); }
+  function share(info, c) { if (c) ctxNow = c; saveCard({ _ach: info }); }
+  global.HubAchieve = { slotHtml: slotHtml, btnSlot: btnSlot, paint: paint, open: open, data: function (code) { return cache[code] || null; }, load: load2, share: share,
                         reset: function (code) { if (code) delete cache[code]; else cache = {}; }, _soonHtml: soonHtml, _listHtml: listHtml, _left: leftText };
 })(window);

@@ -226,7 +226,8 @@
   /* 그 달의 반(앱 기준) — 그 달에 열린 반 · 없으면 null */
   function appOf(data, ym, today) {
     var ix = index(data), list = groups(data).map(function (g) { return appSections(g, today, ix.cal); });
-    var hit = list.filter(function (a) { return a.ym === ym; });
+    /* 20261225h — 체험 반(NoteStats.clsKind 'trial')은 제출률 반으로 고르지 않음(서버 217 _online_calc 와 같음) */
+    var hit = list.filter(function (a) { return a.ym === ym && !(global.NoteStats && NoteStats.clsKind && NoteStats.clsKind(a.title) === 'trial'); });
     /* 20261225g — 같은 달에 반이 둘이면 관리 대상 반을 앞에(서버 216 _online_calc 와 같음) · 관리 대상이 없으면 예전처럼 마지막 */
     var hm = hit.filter(function (a) { return man(a.title); });
     return (hm.length ? hm : hit)[(hm.length ? hm : hit).length - 1] || null;

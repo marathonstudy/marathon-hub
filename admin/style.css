@@ -5678,3 +5678,11 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .kr-view__img { display: grid; place-items: center; min-height: 200px; background: #F6F5FB; border-radius: 10px; }
 .kr-view__img img { display: block; max-width: 100%; max-height: 70vh; height: auto; }
 .kr-view__nav, .kr-view__fix { flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* 🧪 체험반 (20261225h · trial-admin.js) */
+.tr-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.tr-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;border:1px solid var(--line,#e6e8ee);border-radius:12px;padding:10px 12px}
+.tr-row__t b{display:block}
+.tr-row__t small{color:var(--muted,#6b7280)}
+.tr-row__n{font-weight:700;white-space:nowrap}
+.tr-row__b{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}

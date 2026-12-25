@@ -263,6 +263,12 @@
     if (/약점|체험|수능\s*특강|수능\s*완성|패키지|언어\s*와\s*매체|언매|음운|내신|수학|과학/.test(s)) return false;
     return !!clsMonths(s) || /썸머|윈터/.test(s);
   }
+  /* 반 종류 한 곳 (20261225h · migration-217 _cls_kind 와 같은 규칙) — 'trial' 이름에 「체험」(체험마라톤 3일 · 5일) · 'managed' 관리 대상(clsManaged) · 'other' 그 밖
+     체험은 수강 중 · 제출률 · 주간 우수자에서 빼고 · 동기화 차례에는 넣음 · 체험만 남은 학생은 체험 홈 · 체험 레포트(trial-view.js) */
+  function clsKind(name) {
+    var s = String(name || '');
+    return /체험/.test(s) ? 'trial' : clsManaged(s) ? 'managed' : 'other';
+  }
   function clsLive(name, open, close, day) {
     day = valid(day) ? day : todayKst();
     var mm = clsMonths(name), m = +day.slice(5, 7);
@@ -283,7 +289,7 @@
     day = valid(day) ? day : todayKst();
     var m = +day.slice(5, 7), nx = m === 12 ? 1 : m + 1;
     return mode.classes.some(function (c) {
-      if (!c || !c.name) return false;
+      if (!c || !c.name || /체험/.test(String(c.name))) return false;       /* 20261225h — 코치룸 반 이름에 「체험」이면 수강 중 아님(217) */
       var r = /(\d{1,2})(?:-\d+)?월/.exec(String(c.name));
       return !r || +r[1] === m || +r[1] === nx;
     });
@@ -509,7 +515,7 @@
   }
 
   global.NoteStats = { WAIT: WAIT, LABEL: LABEL, className: className, clsShort: clsShort, pastList: pastList, gradeOf: gradeOf, monthOf: monthOf, sameCls: sameCls,
-    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, clsManaged: clsManaged, clsLive: clsLive, clsMonths: clsMonths, hubLive: hubLive, appLive: appLive, enrolled: enrolled, susList: susList, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
+    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, clsManaged: clsManaged, clsKind: clsKind, clsLive: clsLive, clsMonths: clsMonths, hubLive: hubLive, appLive: appLive, enrolled: enrolled, susList: susList, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
     firstDay: firstDay, marathonDay: marathonDay, streak: streak, streakAll: streakAll, badges: badges, show: show,
     periodName: periodName, rateLabel: rateLabel, wavg: wavg, rate: rate, rateIn: rateIn, totalAll: totalAll };
 })(window);

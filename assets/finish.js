@@ -187,7 +187,7 @@
   }
   function cardsHtml(list, cls) { return '<div class="fc-cards ' + (cls || '') + '">' + list.map(cardHtml).join('') + '</div>'; }
   var P1 = 6;                                            /* 1쪽 하이라이트 최대 */
-  function periodText(v) { return v.kind === 'year' ? ymd(v.from) + ' ~ ' + ymd(v.to) : v.from.slice(0, 4) + '년 ' + mon(v.from); }
+  function periodText(v) { return v.kind === 'year' || v.span ? ymd(v.from) + ' ~ ' + ymd(v.to) : v.from.slice(0, 4) + '년 ' + mon(v.from); }
   function noteCls(v) { var n = String(v.note || '').length; return !n ? ' fc-note-0' : n > 150 ? ' fc-note-l' : ''; }
 
   /* ---------- 선생님 한마디 글 (20261114h) — 「**글자**」 → 굵게 · 빈 줄(문단) 살림 ---------- */
@@ -269,9 +269,9 @@
     var base = opt.base, g = v.game || {}, hls = (v.hls || []).map(hlOf);
     var cards = hls.length ? cardsHtml(hls.slice(0, 8), hls.length > 3 ? 'fc-cards--grid' : 'fc-cards--col') : '<p class="fc-plain">이번 달도 함께 달렸어요.</p>';
     return '<article class="fc-page fc-page--month' + (opt.link ? ' fc-page--link' : '') + '"><div class="fc-in">' +
-      '<p class="fc-brand">마라톤국어</p><h1 class="fc-title">' + esc(mon(v.from) + ' 완주증') + '</h1><p class="fc-sub">MONTHLY FINISHER</p>' +
+      '<p class="fc-brand">마라톤국어</p><h1 class="fc-title">' + esc(v.head || mon(v.from) + ' 완주증') + '</h1><p class="fc-sub">' + esc(v.headSub || 'MONTHLY FINISHER') + '</p>' +   /* 20261225h — 체험 완주증(v.head) */
       '<div class="fc-who"><span class="fc-ava"><img src="' + esc(charSrc(g.char, base)) + '" alt=""></span><div class="fc-who__t"><p class="fc-name">' + esc(v.name) + '</p>' +
-        '<p class="fc-meta">' + esc([v.cls, periodText(v)].filter(Boolean).join(' · ')) + '</p><p class="fc-lv">Lv.' + ((v.level && v.level.i) + 1) + ' ' + esc((v.level && v.level.name) || '') + '</p></div></div>' +
+        '<p class="fc-meta">' + esc([v.cls, periodText(v)].filter(Boolean).join(' · ')) + '</p>' + (v.level ? '<p class="fc-lv">Lv.' + ((v.level && v.level.i) + 1) + ' ' + esc((v.level && v.level.name) || '') + '</p>' : '') + '</div></div>' +
       (v.title ? '<p class="fc-ribbon"><span>' + esc(v.title) + '</span></p>' : '') + cards +
       (v.note ? '<div class="fc-box fc-note"><p class="fc-box__t">선생님 한마디</p><p class="fc-note__t">' + noteInline(v.note) + '</p></div>' : '') +
       finishLine(base, true) +

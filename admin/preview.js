@@ -118,6 +118,7 @@
         var local = function () { var s0 = student() || {}, cn = s0.className || s0.class_name || '', on = !!(window.OnlineClass && OnlineClass.isOnline(cn)); return { ok: true, online: on, both: false, classes: cn ? [{ name: cn, kind: on ? 'online' : 'class', line: on ? '온라인 · ' + cn : cn }] : [] }; };
         return sb().rpc('staff_hub_class_mode', { p_student: cur.sid }).then(function (r) { return r.error || !r.data || !r.data.ok ? local() : r.data; }, local);
       }
+      if (name === 'hub_trial') return sb().rpc('staff_trial', { p_student: cur.sid }).then(function (r) { return r.error ? null : r.data; }, function () { return null; });   /* 🔎 체험 레포트 (20261225h · 217) */
       if (name === 'hub_online_stats') return sb().rpc('staff_hub_online_stats', { p_student: cur.sid }).then(function (r) { return r.error ? null : r.data; }, function () { return null; });
       if (name === 'hub_routine_pct') return sb().rpc('staff_hub_routine_pct', { p_student: cur.sid }).then(function (r) { return r.error ? null : r.data; }, function () { return null; });   /* 20261206b · 147 전이면 꼬리표 없음 */
       if (name === 'hub_king_mine') return sb().rpc('staff_king_mine', { p_student: cur.sid }).then(function (r) { return r.error ? null : r.data; }, function () { return null; });   /* 20261218j — 내 수상 기록 */

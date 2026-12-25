@@ -1,0 +1,80 @@
+/* ============================================================
+   trial.css — 체험 마라톤 홈 · 체험 레포트 (20261225h · trial-view.js)
+   정밀 분석(deep.css .dp)의 색 · 글꼴 · 띠를 그대로 쓰고 · 전체 화면 대신 탭 안(.dp.dp-in)
+   휴대폰(390px) 한 줄 · 어두운 화면은 deep.css 변수 그대로
+   ============================================================ */
+.dp.dp-in{position:static;inset:auto;z-index:auto;overflow:visible;overscroll-behavior:auto;border-radius:0;padding-bottom:8px}
+.dp.dp-in .w{padding:0 16px}
+.dp.dp-in .hero{padding:24px 0 6px}
+.dp.dp-in .hero h1{font-size:clamp(26px,7vw,40px);margin:6px 0 4px}
+.dp.dp-in .sec{padding:22px 0}
+.dp.dp-in .sec h2{font-size:clamp(19px,5vw,26px);margin:4px 0 12px}
+
+/* 체험 기간 칸 — 정밀 분석 「이번 주 집계 중」 띠(.wkband) 그대로 · 칸 수만 3 · 5 */
+.dp .tv-band{margin-top:14px}
+
+.dp .tv-diag{font-size:17px;font-weight:700;line-height:1.55;margin:6px 0 10px}
+.dp .tv-diag--0{color:var(--mute)}
+.dp .tv-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 4px}
+.dp .tv-chips span{background:var(--soft);border-radius:14px;padding:10px 12px}
+.dp .tv-chips small{display:block;font-size:12px;color:var(--mute);font-weight:700}
+.dp .tv-chips b{font-size:16px;font-weight:800}
+
+.dp .tv-btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;border-radius:999px;
+  background:var(--ink);color:var(--bg);font-size:14px;font-weight:800;cursor:pointer;margin-top:8px;text-align:center}
+.dp .tv-btn--go{background:var(--pu);color:#fff}
+.dp .tv-btn:focus-visible{outline:2px solid var(--pu);outline-offset:2px}
+
+.dp .tv-goal{font-size:17px;font-weight:800;margin:6px 0 10px}
+.dp .tv-bar{height:12px;border-radius:999px;background:var(--soft);overflow:hidden}
+.dp .tv-bar i{display:block;height:100%;border-radius:999px;background:var(--pu)}
+.dp .tv-sm{font-size:13px;color:var(--mute);margin:6px 0 0}
+
+.dp .tv-locks{list-style:none;margin:6px 0 4px;padding:0;display:grid;gap:6px}
+.dp .tv-locks li{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600}
+
+.dp .tv-ach{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 2px}
+.dp .tv-ach .ach-chip{display:inline-flex;flex-direction:column;padding:8px 12px;border-radius:14px;background:var(--pu2);color:var(--ink)}
+.dp .tv-ach .ach-chip b{font-size:14px}
+.dp .tv-ach .ach-chip small{font-size:12px;color:var(--mute);font-weight:700}
+
+.dp .tv-day{margin:14px 0 0}
+.dp .tv-day__t{font-size:14px;font-weight:800;color:var(--pu);margin:0 0 6px}
+.dp .tv-day .hwc{color:var(--ink)}
+
+.dp .tv-ul{border:1px solid var(--line);border-radius:18px;padding:14px;margin:12px 0 0}
+.dp .tv-ul h3{font-size:16px;font-weight:800;margin:0 0 8px}
+.dp .tv-ul h3 small{font-size:12px;color:var(--mute);font-weight:700;margin-left:4px}
+.dp .tv-peer{font-size:16px;line-height:1.5;margin:4px 0}
+.dp .tv-peer b{color:var(--pu)}
+
+.dp .tv-bars{display:grid;gap:8px}
+.dp .tv-br{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:13px}
+.dp .tv-br span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.dp .tv-br i{display:block;height:10px;border-radius:999px;background:var(--soft);overflow:hidden}
+.dp .tv-br i b{display:block;height:100%;background:var(--pu);border-radius:999px}
+.dp .tv-br em{font-style:normal;font-weight:800;text-align:right}
+
+/* 흐린 견본 — 만든 숫자 · 실제 기록 아님 */
+.dp .tv-smp{position:relative;border-radius:14px;overflow:hidden}
+.dp .tv-smp__in{filter:blur(4px);opacity:.55;pointer-events:none;user-select:none;padding:6px 2px}
+.dp .tv-smp__m{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;margin:0;text-align:center;font-size:14px;font-weight:800;padding:8px}
+.dp .tv-smp__m small{font-size:11px;color:var(--mute);font-weight:700}
+.dp .tv-cert0{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px;border:2px solid var(--pu);border-radius:14px}
+
+.dp .tv-badge{display:inline-block;font-size:15px;font-weight:800;background:var(--pu2);color:var(--pu);border-radius:999px;padding:6px 14px;margin:0 0 8px}
+.dp .tv-sum{font-size:14px;font-weight:700;margin:0 0 10px}
+.dp .tv-cert{max-width:100%;overflow:hidden;border-radius:14px}
+.dp .tv-cert .fc-page{max-width:100%}
+
+.dp .tv-regs{display:grid;gap:10px}
+@media(min-width:720px){.dp .tv-regs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.dp .tv-reg{border:1px solid var(--line);border-radius:16px;padding:12px}
+.dp .tv-reg h3{font-size:15px;font-weight:800;margin:0 0 6px}
+
+.dp .tv-pace{font-size:17px;font-weight:800;margin:0}
+.dp .tv-zero{font-size:18px;font-weight:800;margin:0 0 12px}
+
+/* 체험 학생 — 탭은 홈 · 체험 레포트 둘만 · 현강 · 온라인 고르기 줄 · 얇은 상단 바 숨김 */
+body.hub-trial .hub-tab:not(#tabHome):not(#tabTrial){display:none!important}
+body.hub-trial #hubMode,body.hub-trial #hubBar{display:none!important}
