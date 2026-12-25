@@ -138,7 +138,12 @@
     return (d.calendar || []).some(function (c) { return c && c.date === t && c.status === 'none'; });
   }
   /* 지금까지 낸 날 — 한 곳(NoteStats.doneAll · 주중 · 지난 반 기록까지 · 20261206c) · 분석 탭 · 배지 탭 같은 값 */
-  function doneV() { var v = NS() && NS().doneAll ? NS().doneAll(H.data, H.ctx.today) : null; return v != null ? v : H.g ? H.g.total : 0; }
+  function doneV() {
+    /* 20261225g — 끝난 반 · 미수강 「완주 기록」은 아래 기간 요약 「과제 n/m일」과 같은 셈(hub.js endSum · 그 기간 평일 · 수강 시작일부터 · 낸 기록으로 채운 날 포함)
+       — 예전엔 학생 카드 「낸 날」만 날짜 칸 전부(옛 기록 · 시작일 앞 포함)로 세어 「낸 날 25일」과 「과제 14/24일」이 달랐다 */
+    if (endOf() && H.ctx.frontSum && H.data) { try { var e = H.ctx.frontSum(H.data); if (e && e.done != null) return e.done; } catch (x) { /* 아래 예전 값 */ } }
+    var v = NS() && NS().doneAll ? NS().doneAll(H.data, H.ctx.today) : null; return v != null ? v : H.g ? H.g.total : 0;
+  }
   function badgeN() { var x = NS() ? NS().badges(H.badges) : null; return x ? x.total : null; }
   function keepHtml() {
     var g = H.g;

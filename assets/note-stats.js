@@ -273,6 +273,31 @@
     if (!valid(open) && !valid(close)) return false;
     return (!valid(open) || open <= day) && (!valid(close) || day <= close);
   }
+  /* 「수강 중」 한 곳 (20261225g · migration-216 _hub_enrolled 와 같은 규칙)
+     = 코치룸 지금 반(hub_class_mode classes — 보관 안 한 반 · 이름에 달이 있으면 이번 달 · 다음 달 · 183 _deep_active 그대로)
+       또는 앱의 지금 관리 대상 반(clsManaged · clsLive · 정지 반 뺌)
+     · 「언어와 매체 8주완성」(openType completion) · 약점 정복 · 체험 · 패키지 · 내신대비처럼 관리 대상이 아닌 반만 남으면 수강 중 아님
+     · 반 정보를 못 받았으면 null(모름 — 화면은 예전 그대로) */
+  function hubLive(mode, day) {
+    if (!mode || !Array.isArray(mode.classes)) return null;
+    day = valid(day) ? day : todayKst();
+    var m = +day.slice(5, 7), nx = m === 12 ? 1 : m + 1;
+    return mode.classes.some(function (c) {
+      if (!c || !c.name) return false;
+      var r = /(\d{1,2})(?:-\d+)?월/.exec(String(c.name));
+      return !r || +r[1] === m || +r[1] === nx;
+    });
+  }
+  function appLive(data, day) {
+    day = valid(day) ? day : todayKst();
+    var cs = data && Array.isArray(data.classes) ? data.classes : [];
+    return cs.some(function (c) { return c && typeof c === 'object' && !c.sus && clsManaged(c.title) && clsLive(c.title, c.openDate, c.closeDate, day); });
+  }
+  function enrolled(mode, data, day) {
+    var h = hubLive(mode, day);
+    if (h === null) return null;
+    return h || appLive(data, day);
+  }
   /* 앱에서 「클래스 정지」된 반 (20261209d) — [{ id, title }]
      app-sync 가 정지 반을 classes 에서 빼고 이름만 susCls 로 줌 · 옛 기록(old.classes · old.history)에 그 반이 남아 있어도 같은 반 id 로 뺀다
      (classes 에 sus 1 로 온 반도 · 반이 모두 정지면 빈 목록 — 서버 mergeClasses 와 같은 규칙) */
@@ -484,7 +509,7 @@
   }
 
   global.NoteStats = { WAIT: WAIT, LABEL: LABEL, className: className, clsShort: clsShort, pastList: pastList, gradeOf: gradeOf, monthOf: monthOf, sameCls: sameCls,
-    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, clsManaged: clsManaged, clsLive: clsLive, clsMonths: clsMonths, susList: susList, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
+    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, clsManaged: clsManaged, clsLive: clsLive, clsMonths: clsMonths, hubLive: hubLive, appLive: appLive, enrolled: enrolled, susList: susList, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
     firstDay: firstDay, marathonDay: marathonDay, streak: streak, streakAll: streakAll, badges: badges, show: show,
     periodName: periodName, rateLabel: rateLabel, wavg: wavg, rate: rate, rateIn: rateIn, totalAll: totalAll };
 })(window);

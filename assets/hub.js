@@ -680,6 +680,21 @@
   /* 끝난(종강 · 보관) 현강 반 「완주 기록」 (20261216c · ended-class.js · migration-162) — 지금 듣는 반이 하나도 없을 때만 { name, line, from, to, next }
      켜지면 앱 기록은 그 기간만(appData) · 화면의 「오늘」은 기간 다음 날(todayISO) — 기간 뒤 ✕ · 아직 안 온 날 · 달리는 중 · 0일 연속 없음 */
   var END = null;
+  /* 미수강 (20261225g · migration-216 과 같은 규칙) — 반 정보(hub_class_mode)와 앱 기록이 모두 오면 NoteStats.enrolled 로 「수강 중」인지 봄
+     코치룸 지금 반도 · 앱의 지금 관리 대상 반(월별 · 썸머 · 윈터 마라톤)도 없으면(「언어와 매체 8주완성」 같은 반만 남음) 마지막 관리 대상 반 「완주 기록」(EndedClass.fromApp)
+     — 이번 주 ✕ · 「0일 연속」 · 「n/253일」 대신 끝난 반과 같은 화면 · 반 정보를 못 받았거나 결산(?y=) 화면이면 예전 그대로 */
+  var APP_RAW = { code: '', v: null }, END_HOOK = null;
+  function appEndCheck(code, v) {
+    if (END || !v || !MODE || !MODE.m || MODE.yeOn || MODE.code !== code || !global.EndedClass || !EndedClass.fromApp || !global.NoteStats || !NoteStats.enrolled) return false;
+    var t = realToday();
+    try {
+      if (NoteStats.enrolled(MODE.m, v, t) !== false) return false;
+      var p = EndedClass.fromApp(v, t);
+      if (!p) return false;
+      END = p; MODE.end = p;
+      return true;
+    } catch (e) { return false; }
+  }
   /* 「11월 28일 기준」 — 앱에서 계정을 찾지 못해 예전 값을 보여 줄 때만 (20261203a) */
   function asofText() {
     var t = APP.asof ? new Date(APP.asof) : null;
@@ -729,7 +744,10 @@
       /* 실패는 남기지 않는다 — [다시 시도]는 새로 부른다 */
       APP.p.then(function (d) { if (!d && APP.code === code) APP.p = null; });
     }
-    return APP.p.then(withStart).then(function (v) { return END && v && global.EndedClass ? EndedClass.clip(v, END) : v; });
+    return APP.p.then(withStart).then(function (v) {
+      if (v && APP.code === code) { APP_RAW = { code: code, v: v }; if (appEndCheck(code, v) && END_HOOK) setTimeout(END_HOOK, 0); }   /* 미수강 (20261225g) */
+      return END && v && global.EndedClass ? EndedClass.clip(v, END) : v;
+    });
   }
   /* 빈 기록 문구 세 가지 (20261217a · 20261217c 서버 상태값) — 개인 링크 · 앱 상자 같은 규칙 · 같은 문구
      none    — 연결 없음(hub_app_state 'none')
@@ -884,13 +902,13 @@
     var body = !w || !w.hwDays
       ? '<p class="awb-wait">' + (w && w.allNew ? '신입생 — 수강 시작 전 기간입니다' : opt.range ? '이 기간에는 과제가 없었습니다' : '아직 과제 시작 전') + '</p>'
       : '<div class="rate-grid rate-grid--three">' +
-          ring(pctOf(w.hwDone, w.hwDays), '과제 제출') + ring(pctOf(w.hwOnTime, w.hwDays), '정시 제출') +
+          ring(pctOf(w.hwDone, w.hwDays), '과제 제출') + (opt.noDue ? dashRing('정시 제출') : ring(pctOf(w.hwOnTime, w.hwDays), '정시 제출')) +   /* opt.noDue — 마감 없는 현강 과제 (20261225g) */
           (w.lecDays ? ring(pctOf(w.lecDone, w.lecDays), V2 ? '영상 시청' : '영상 열어 봄') : dashRing(V2 ? '영상 시청' : '영상 열어 봄')) +   /* 20261130a — 앱 강의 영상(열기만 해도 기록) · 계산 그대로 · 20261203c 스위치 vid2 면 「시청」 */
         '</div>' +
         /* 20261217e — 원형 아래 「과제 n/n일 · 영상 n/n일 시청 · 정시 n일」은 opt.slim(레포트 「지난주 과제」)이면 없음(원형과 같은 숫자) */
         /* 20261217g — opt.noCounts(온라인 달력 탭 「n월 과제 요약」)도 같은 줄 없음 */
-        (opt.slim || opt.noCounts ? '' : V2 ? '<p class="app-counts num"><span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + esc(AppWeek.sumText(w)) + '</span> · 정시 ' + w.hwOnTime + '일</p>'
-          : '<p class="app-counts num"><span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + w.hwDone + '/' + w.hwDays + '일 제출</span> · 정시 ' + w.hwOnTime + '일 · 🎬 영상 열어 봄 ' + w.lecDone + '/' + w.lecDays + '강</p>');
+        (opt.slim || opt.noCounts ? '' : V2 ? '<p class="app-counts num"><span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + esc(AppWeek.sumText(w)) + '</span> · 정시 ' + (opt.noDue ? '—' : w.hwOnTime + '일') + '</p>'
+          : '<p class="app-counts num"><span class="hw-tone hw-tone--' + AppWeek.tone(w.hwDone, w.hwDays) + '">' + w.hwDone + '/' + w.hwDays + '일 제출</span> · 정시 ' + (opt.noDue ? '—' : w.hwOnTime + '일') + ' · 🎬 영상 열어 봄 ' + w.lecDone + '/' + w.lecDays + '강</p>');
     /* 전체 누적은 날짜별 기록으로 직접 센다 (토 · 일 주중 복습은 빼고 · 20261030d) — 날짜별 기록이 없을 때만 앱 값 그대로 */
     var tt = opt.total || ((data && data.calendar && data.calendar.length && AppWeek.cumulative) ? AppWeek.cumulative(data, todayISO(), todayISO()) : null);
     var total = tt
@@ -992,14 +1010,16 @@
   function endSum(d) {
     if (!END || !d || !global.AppWeek) return null;
     var w = spanW(d, END.from, END.to, todayISO());
+    /* 20261225g — 코치룸 현강 반 과제는 마감 시간이 없어 앱이 모두 「늦게」로 줌(낸 날은 있는데 정시 0일) → 정시는 「—」(0% 로 보이지 않게) · 앱 반 기간(미수강)은 그대로 */
+    var noDue = END.src !== 'app' && !!w && w.hwDone > 0 && !w.hwOnTime;
     return { title: global.EndedClass ? EndedClass.title(END) : END.name, months: global.EndedClass ? EndedClass.months(END) : [], w: w,
-             done: w ? w.hwDone : 0, days: w ? w.hwDays : 0, on: w ? w.hwOnTime : 0, rate: global.NoteStats ? NoteStats.rateIn(d, END.from, END.to) : null };
+             done: w ? w.hwDone : 0, days: w ? w.hwDays : 0, on: w ? w.hwOnTime : 0, noDue: noDue, rate: global.NoteStats ? NoteStats.rateIn(d, END.from, END.to) : null };
   }
   function endFrontHtml(d) {
     var e = endSum(d);
     if (!e) return '';
     var sub = '수업이 끝난 반이에요 · 이 기간 기록만 보여요' + (e.rate != null ? ' · 정답률 ' + e.rate + '%' : '');
-    return '<div class="end-sum" id="endSum">' + appBlockHtml(d, e.w, { icon: '🏁', title: e.title, sub: esc(sub), month: END.to.slice(0, 7), noTotal: true, noCal: true, tableW: null, range: { from: END.from, to: END.to } }) + '</div>';
+    return '<div class="end-sum" id="endSum">' + appBlockHtml(d, e.w, { icon: '🏁', title: e.title, sub: esc(sub), month: END.to.slice(0, 7), noTotal: true, noCal: true, tableW: null, range: { from: END.from, to: END.to }, noDue: e.noDue }) + '</div>';
   }
   /* 달력 탭 맨 위 「📊 N월 과제 요약 (1일~말일)」 — 홈에서 옮겨 옴 · 원형 3개(과제 제출 · 정시 제출 · 영상 시청) · 제목 양옆 ◀ ▶(달 넘기기 하나) */
   function monthSumHtml(d, ym, ms) {
@@ -1727,7 +1747,7 @@
   }
 
   function bootMe(o) {
-    END = null;                                                            /* 끝난 반 완주 기록 — 코치룸 미리보기가 다른 학생으로 다시 열 때 앞 학생 기간이 남지 않게 (20261216c) */
+    END = null; END_HOOK = null;                                                            /* 끝난 반 완주 기록 — 코치룸 미리보기가 다른 학생으로 다시 열 때 앞 학생 기간이 남지 않게 (20261216c) */
     if (o && /^[A-Za-z0-9]{20,64}$/.test(o.code || '') && !PV) MEM = o.code;   /* 앱 연결 통로만 — 주소에 남기지 않는다 */
     if (PV) { APP.p = null; RN.p = null; RN.list = []; }                  /* 코치룸 미리보기 — 열 때마다 과제 기록 · 고친 값을 새로 (20261031j) */
     fromQuery();
@@ -1850,6 +1870,9 @@
         var yeOn = !!(YE.y && YE.code === h.code && !PV && global.YearSum);
         var end0 = !yeOn && global.EndedClass ? EndedClass.pick(m, realToday()) : null;
         if (end0) { END = end0; MODE.end = end0; APP_END_REDRAW = true; }
+        /* 미수강 (20261225g) — 앱 기록을 먼저 받아 뒀으면 지금 판단 · 아니면 앱 기록이 올 때(appData) */
+        MODE.m = m; MODE.yeOn = yeOn; MODE.code = h.code; END_HOOK = endRedraw;
+        if (!END && APP_RAW.code === h.code && appEndCheck(h.code, APP_RAW.v)) APP_END_REDRAW = true;
         Promise.resolve().then(modeGot);
         /* 서버가 미리 계산해 둔 요약(migration-119 hub_online_stats · 본인 것만 · 앱 기준만) — 홈 카드 인증 일 · 연속은 이 값 (없으면 기록으로 계산) */
         setMode(MODE.both ? (modeSaved() || modeRecent(m)) : (m.online || MODE.noHyun ? 'online' : 'class'), false);

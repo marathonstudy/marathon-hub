@@ -6,6 +6,7 @@
      앱 기록은 그 기간 날짜만 남기고(clip) 화면의 「오늘」은 기간 다음 날(next)로 — 기간 뒤 날짜에 ✕ · 아직 안 온 날 · 달리는 중 · 0일 연속이 생기지 않음
      배지도 그 기간에 걸친 주 · 달만(clipBadges)
    지금 진행 중인 반(현강 · 온라인)이 하나라도 있으면 쓰지 않는다(hub.js) · 결산(?y=) 화면은 그대로
+   20261225g — 미수강(코치룸 · 앱 모두 지금 관리 대상 반 없음 · NoteStats.enrolled)이면 마지막 관리 대상 앱 반 기간(fromApp)으로 같은 화면
    ============================================================ */
 (function (global) {
   'use strict';
@@ -36,6 +37,30 @@
     var best = null;
     mode.ended.forEach(function (c) { var p = period(c, today); if (p && (!best || p.to > best.to)) best = p; });
     return best;
+  }
+
+  /* 미수강(20261225g) — 코치룸에도 앱에도 지금 관리 대상 반이 없을 때(NoteStats.enrolled === false) 마지막 관리 대상 앱 반의 기간
+     · 앱 반 중 월별 · 썸머 · 윈터 마라톤(NoteStats.clsManaged · 정지 반 뺌) · 이름에 달이 있으면 그 달 1일 ~ 말일(OnlineRun.metaSpan) · 어제까지 끝난 반 중 가장 늦게 끝난 반
+     · 관리 대상 반이 하나도 없으면 낸 기록(정시 · 늦게)의 첫날 ~ 마지막 날을 「지난 기록」으로(관리 대상 아닌 반 이름은 쓰지 않음)
+     · 고를 수 없으면 null(예전 화면) */
+  function fromApp(data, today) {
+    if (!data || typeof data !== 'object' || !valid(today)) return null;
+    var NS = global.NoteStats, OR = global.OnlineRun, best = null;
+    var cs = [].concat(Array.isArray(data.classes) ? data.classes : [], data.old && Array.isArray(data.old.classes) ? data.old.classes : []);
+    cs.forEach(function (c) {
+      if (!c || typeof c !== 'object' || c.sus || !(NS && NS.clsManaged && NS.clsManaged(c.title))) return;
+      var m = OR && OR.metaSpan ? OR.metaSpan(c) : c, from = iso(m.openDate), to = iso(m.closeDate);
+      if (!from || !to || to < from || to >= today) return;
+      if (!best || to > best.to) best = { name: String(c.title), line: String(c.title), from: from, to: to, next: plus(to, 1), src: 'app' };
+    });
+    if (best) return best;
+    var ds = [];
+    [].concat(Array.isArray(data.calendar) ? data.calendar : [], data.old && Array.isArray(data.old.calendar) ? data.old.calendar : []).forEach(function (c) {
+      if (c && valid(c.date) && c.date < today && (c.status === 'onTime' || c.status === 'late')) ds.push(c.date);
+    });
+    if (!ds.length) return null;
+    ds.sort();
+    return { name: '지난 기록', line: '지난 기록', from: ds[0], to: ds[ds.length - 1], next: plus(ds[ds.length - 1], 1), src: 'app', gen: true };
   }
 
   /* 앱 기록 자르기 — 그 기간 날짜 칸만 · 그 날짜에 걸린 강(회차)의 과제 · 강 정보만 · 반 정보는 그 기간 · 구간 없음 */
@@ -117,7 +142,7 @@
   }
 
   function label(p) { return p ? md(p.from) + '~' + md(p.to) : ''; }
-  function title(p) { return p ? p.name + ' 완주 기록 (' + label(p) + ')' : ''; }
+  function title(p) { return p ? p.name + (p.gen ? '' : ' 완주 기록') + ' (' + label(p) + ')' : ''; }
 
-  global.EndedClass = { period: period, pick: pick, clip: clip, clipBadges: clipBadges, months: months, label: label, title: title };
+  global.EndedClass = { period: period, pick: pick, fromApp: fromApp, clip: clip, clipBadges: clipBadges, months: months, label: label, title: title };
 })(window);

@@ -147,14 +147,17 @@
     return raw.slice(0, 12);
   }
   /* 지금 반 기간 — 앱 반 정보(규칙대로) 중 오늘이 든 반(앱 classTitle 과 같은 반 먼저) · 없으면 가장 최근에 시작한 반 · 그것도 없으면 이번 달 1일 ~ 말일 */
+  /* 관리 대상 반인지 (1 · 0) — 한 곳 NoteStats.clsManaged (없으면 모두 같게) */
+  function man(t) { return global.NoteStats && NoteStats.clsManaged ? (NoteStats.clsManaged(t) ? 1 : 0) : 0; }
   function curSpan(data, today) {
     data = data || {}; today = valid(today) ? today : todayKst();
     var ms = clsOf(data).map(function (c) { return metaSpan(c); })
       .filter(function (c) { return valid(c.openDate) && valid(c.closeDate) && c.openDate <= c.closeDate; });
     var now = ms.filter(function (c) { return c.openDate <= today && today <= c.closeDate; });
     var ct = String(data.classTitle || '');
-    now.sort(function (a, b) { return ((b.title === ct) - (a.title === ct)) || (a.openDate < b.openDate ? 1 : a.openDate > b.openDate ? -1 : 0); });
-    var pick = now[0] || ms.filter(function (c) { return c.openDate <= today; }).sort(function (a, b) { return a.openDate < b.openDate ? 1 : -1; })[0] || null;
+    /* 20261225g — 관리 대상 반(월별 · 썸머 · 윈터 마라톤 · NoteStats.clsManaged)을 앞에 — 「언어와 매체 8주완성」처럼 1년 내내 열린 반이 지금 반 · 「n/253일」이 되지 않게(서버 216 과 같음) */
+    now.sort(function (a, b) { return (man(b.title) - man(a.title)) || ((b.title === ct) - (a.title === ct)) || (a.openDate < b.openDate ? 1 : a.openDate > b.openDate ? -1 : 0); });
+    var pick = now[0] || ms.filter(function (c) { return c.openDate <= today; }).sort(function (a, b) { return (man(b.title) - man(a.title)) || (a.openDate < b.openDate ? 1 : -1); })[0] || null;
     if (!pick) { var ym = ymOf(today); return { open: ym + '-01', close: ym + '-' + String(lastDay(ym)).padStart(2, '0'), title: '', m: +ym.slice(5, 7), def: true }; }
     var m = monthOfName(pick.title);
     return { open: pick.openDate, close: pick.closeDate, title: String(pick.title || ''), m: m, off: +pick.off || 0, def: false };
@@ -224,7 +227,9 @@
   function appOf(data, ym, today) {
     var ix = index(data), list = groups(data).map(function (g) { return appSections(g, today, ix.cal); });
     var hit = list.filter(function (a) { return a.ym === ym; });
-    return hit[hit.length - 1] || null;
+    /* 20261225g — 같은 달에 반이 둘이면 관리 대상 반을 앞에(서버 216 _online_calc 와 같음) · 관리 대상이 없으면 예전처럼 마지막 */
+    var hm = hit.filter(function (a) { return man(a.title); });
+    return (hm.length ? hm : hit)[(hm.length ? hm : hit).length - 1] || null;
   }
   /* 기본 구간 (20261118c) — 앱 반 정보가 없으면(없음 · 확인 전) 온라인 반은 그 달 1일 ~ 말일(KST)을 반 기간으로
      앱 calculateSections 와 같이 3등분(나머지는 3구간) · 회차 = 숙제가 열린 날짜(그 달 며칠째) · 환급 기준 = 반 설정(허브 · 없으면 70)
@@ -794,7 +799,7 @@
     var html = (global.HwCard ? (E && E.months && E.months.length ? E.months : [r.ym]).map(function (ym) { return HwCard.monthHtml(data, ym, r.today); }).join('') : '') +
       (E ? '<section class="card orn-rec orn-rec--end"><h2 class="card-title">📒 ' + esc(E.title) + '</h2>' +
         '<div class="orn-kpis"><div><b class="num">' + E.done + '/' + E.days + '일</b><span>과제 낸 날</span></div>' +
-        '<div><b class="num">' + E.on + '일</b><span>정시 제출</span></div>' +
+        '<div><b class="num">' + (E.noDue ? '—' : E.on + '일') + '</b><span>정시 제출</span></div>' +   /* 마감 없는 현강 과제면 「—」 (20261225g) */
         '<div><b class="num">' + (E.rate == null ? '–' : E.rate + '%') + '</b><span>정답률</span></div></div></section>' :
       '<section class="card orn-rec"><h2 class="card-title">📒 ' + esc(monthName(r.ym)) + ' 기록</h2>' +
       '<div class="orn-kpis"><div><b class="num">' + r.okN + '회</b><span>정시 인증 (' + r.n + '회차 중)</span></div>' +
