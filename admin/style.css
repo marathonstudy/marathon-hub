@@ -5723,3 +5723,23 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .cn-form .field { display: block; margin-bottom: 10px; }
 .cn-form .input { width: 100%; box-sizing: border-box; }
 .cn-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* ============================================================
+   📷 출석부 사진으로 채우기 (attend-photo.js · migration-223 · 20261226c)
+   ============================================================ */
+.ap-open { margin: 0 0 8px; }
+.ap-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ap-sum { margin: 8px 0 4px; }
+.ap-chk { display: inline-block; font-size: 12px; color: #9A3412; background: #FFEDD5; border-radius: 6px; padding: 0 6px; }
+.ap-warn { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: #FEF2F2; color: #991B1B; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.ap-extra { margin: 6px 0; font-size: 13px; overflow-wrap: anywhere; }
+.ap-list { display: grid; gap: 6px; }
+.ap-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line, #E5E7EB); border-radius: 10px; }
+.ap-row.is-check { border-color: #FDBA74; background: #FFF7ED; }
+.ap-n { font-weight: 600; overflow-wrap: anywhere; }
+.ap-why { grid-column: 1 / -1; font-size: 12px; color: #6B7280; overflow-wrap: anywhere; }
+.ap-st { min-width: 56px; border-radius: 8px; border: 1px solid #D1D5DB; background: #fff; padding: 4px 10px; font-weight: 600; cursor: pointer; }
+.ap-st--attend { color: #166534; border-color: #86EFAC; background: #F0FDF4; }
+.ap-st--absent { color: #B91C1C; border-color: #FCA5A5; background: #FEF2F2; }
+.ap-st--late { color: #C2410C; border-color: #FDBA74; background: #FFF7ED; }
+.ap-st--unknown { color: #6B7280; background: #F3F4F6; }

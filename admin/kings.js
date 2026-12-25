@@ -324,7 +324,10 @@
     var n = c.runs && c.runs.n ? c.runs.n : {};
     return '💰 AI 비용(추정) — PDF 1개 평균 ' + usd(c.avg_doc) + ' · 큰 사진 다시 판정 1명 평균 ' + usd(c.avg_big) + ' · 미리보기 판정 1명 ' + usd(c.avg_thumb) +
       ' · 이번 주 쓴 돈 ' + usd(c.spent) + ' · 예상 ' + usd(c.est) + ' <span class="muted-note">(PDF ' + (+c.week_pdfs || 0) + '개 · 반 ' + (+c.classes || 0) + '개 · 판정 ' + ((+n.thumb || 0) + (+n.pdf || 0)) + '번 · 큰 사진 ' + (+n.big || 0) + '번' +
-      (+n.pdf_get ? ' · PDF 받기 실패 ' + n.pdf_get : '') + (+n.cut ? ' · 앞쪽만 보냄 ' + n.cut : '') + ')</span>';
+      (+n.pdf_get ? ' · PDF 받기 실패 ' + n.pdf_get : '') + (+n.cut ? ' · 앞쪽만 보냄 ' + n.cut : '') + ')</span>' +
+      /* 📷 출석부 판정(attend-photo · migration-223 · 20261226c) — 이번 주 건수 · 사진 · 비용 · 사진 1장 평균 */
+      (c.att && (+c.att.runs || +c.att.avg_photo) ? ' · 📷 출석부 판정 ' + (+c.att.runs || 0) + '건(사진 ' + (+c.att.photos || 0) + '장) ' + usd(c.att.spent) +
+        (c.att.avg_photo != null ? ' <span class="muted-note">(사진 1장 평균 ' + usd(c.att.avg_photo) + ')</span>' : '') : '');
   }
   function pdfHtml(w) {
     var v = pdfSt.v, total = v ? +v.total || 0 : 0, done = v ? +v.done || 0 : 0, left = v ? +v.left || 0 : 0, fail = v ? +v.fail || 0 : 0;
