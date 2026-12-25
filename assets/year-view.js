@@ -30,7 +30,8 @@
   function md(d) { return (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)); }
   function daysIn(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
-  function txt(v) { return typeof v === 'string' && v.trim() ? v.trim() : ''; }
+  /* 학생 글 — 공용 정리(utext.js) */
+  function txt(v) { return typeof v === 'string' && v.trim() ? (global.UText ? global.UText.clean(v) : v.trim()) : ''; }
   /* 받침 — 있으면 「은」 · 없으면 「는」 */
   function eun(name) { var s = String(name || ''), c = s.charCodeAt(s.length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 > 0 ? '은' : '는'; }
   function isEtc(name, top) {

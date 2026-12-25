@@ -43,7 +43,7 @@
   function selfHtml(h) {
     if (!h) return '';
     var b = function (n, t, c) { return t ? '<div class="hwc-bub ' + c + '"><span class="hwc-bub__n">' + n + '</span><p class="hwc-txt' + (t.length > 70 ? ' is-clamp' : '') + '">' + esc(t) + '</p>' + (t.length > 70 ? '<button type="button" class="hwc-more" data-hwc-more aria-expanded="false">더 보기</button>' : '') + '</div>' : ''; };
-    var s = function (v) { return typeof v === 'string' ? v.trim() : ''; };
+    var s = function (v) { return typeof v === 'string' ? (global.UText ? global.UText.clean(v) : v.trim()) : ''; };   /* 학생 글 — 공용 정리(utext.js) */
     return b('스스로 칭찬해 주고 싶은 점', s(h.sp), 'hwc-bub--me') + b('발전하고 싶은 점', s(h.im), 'hwc-bub--me') + b('영상 강의 퀴즈 답변', s(h.qa), 'hwc-bub--q');
   }
   function itemHtml(x, kind, data) {

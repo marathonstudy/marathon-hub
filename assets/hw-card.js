@@ -27,7 +27,8 @@
     return valid(x.slice(0, 10)) ? { day: x.slice(0, 10), hm: '', t: Date.parse(x.slice(0, 10) + 'T23:59:00+09:00') } : null;
   }
   function num(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
-  function txt(v) { return typeof v === 'string' && v.trim() ? v.trim() : ''; }
+  /* 학생 글 — 공용 정리(utext.js · <br> → 줄바꿈 · 태그 지움 · 엔티티 → 글자) */
+  function txt(v) { return typeof v === 'string' && v.trim() ? (global.UText ? global.UText.clean(v) : v.trim()) : ''; }
   function clean(t) { return global.OnlineRun && OnlineRun.cleanTitle ? OnlineRun.cleanTitle(t) : AW().cleanTitle ? AW().cleanTitle(t) : String(t || ''); }
 
   /* 지문 제목 「독서 · 과학기술 · "해시 함수는…"」 — 장르 · 영역을 모르면 다듬은 제목만 */
@@ -219,7 +220,7 @@
     return NOTES[k];
   }
   function noteHtml(n) {
-    var t = function (v) { return String(v == null ? '' : v).trim(); }, out = '';
+    var t = function (v) { return global.UText ? global.UText.clean(v) : String(v == null ? '' : v).trim(); }, out = '';   /* 학생 글 — 공용 정리(utext.js) */
     if (t(n.msg)) out += '<p class="hwd-note__k">✉️ 선생님께 남긴 말</p><p class="hwd-note__t">' + esc(t(n.msg)) + '</p>';
     if (t(n.sp)) out += '<p class="hwd-note__k">👏 스스로 칭찬</p><p class="hwd-note__t">' + esc(t(n.sp)) + '</p>';
     if (t(n.im)) out += '<p class="hwd-note__k">🌱 다음엔 이렇게</p><p class="hwd-note__t">' + esc(t(n.im)) + '</p>';

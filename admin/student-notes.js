@@ -20,7 +20,7 @@
   var Q_RE = /[?？]|선생님|어떻게|추천|궁금/;
 
   /* ---------- 카드 나누기 (C3-3) ---------- */
-  function txt(v) { return String(v == null ? '' : v).trim(); }
+  function txt(v) { return global.UText ? global.UText.clean(v) : String(v == null ? '' : v).trim(); }   /* 학생 글 — 공용 정리(utext.js) */
   function split(n) {
     var out = [];
     if (txt(n.msg)) out.push({ kind: 'msg', n: n });

@@ -295,7 +295,8 @@ html.dp-lock,html.dp-lock body{overflow:hidden!important}
 .dp .qcard{flex:0 0 auto;width:300px;border:1px solid var(--line);border-radius:16px;background:var(--bg);padding:14px 14px 12px;display:flex;flex-direction:column;gap:8px;white-space:normal}
 .dp .mbox .qcard{width:auto}
 .dp .qcard .meta{font-size:12px;color:var(--mute);font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
-.dp .qm,.dp .qr{border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.55;max-width:100%;overflow-wrap:anywhere}
+.dp .qm,.dp .qr{border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.55;max-width:100%;overflow-wrap:anywhere;white-space:pre-line}
+.dp .dday .g,.dp .dday .v{white-space:pre-line}
 .dp .qm{background:var(--soft);border:1px solid var(--line);align-self:flex-start}
 .dp .qm.plain{color:var(--mute);font-size:13px;font-weight:700}
 .dp .qr{background:var(--pu);color:#fff;align-self:flex-end}

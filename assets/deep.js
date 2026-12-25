@@ -68,6 +68,8 @@
   function valid(d) { return /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')); }
   function kstDay(s) { var t = Date.parse(s); return isFinite(t) ? new Date(t + 9 * 3600e3).toISOString().slice(0, 10) : ''; }
   function wd(d) { var x = new Date(d + 'T00:00:00Z').getUTCDay(); return x >= 1 && x <= 5; }
+  /* 학생 글 — 공용 정리(utext.js · <br> → 줄바꿈 · 태그 지움) */
+  function ut(v) { return global.UText ? global.UText.clean(v) : String(v == null ? '' : v).trim(); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function md(d) { return (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)); }
   function mdk(d) { return (+d.slice(5, 7)) + '월 ' + (+d.slice(8, 10)) + '일'; }
@@ -335,7 +337,7 @@
     var par = role !== 'student';
     /* 20261219n — 「모든 날」을 위해 쌤 답변만 있는 날도(q = 질문 있음) · 인사만 쓴 글은 질문이 아님 */
     return hwList(data, M.year, M.end).map(function (x) {
-      var h = x.h, msg = String(h.msg || '').trim(), qn = String(h.qn || ''), fb = String(h.fb || '').trim();
+      var h = x.h, msg = ut(h.msg), qn = String(h.qn || ''), fb = ut(h.fb);
       if (h.qg === 1 || (msg && greet(msg))) { msg = ''; qn = ''; }
       var q = !!(msg || qn);
       if (!q && !fb) return null;
@@ -1141,7 +1143,7 @@
   function selfStats(data, M, T, solve, rec) {
     var L = hwList(data, M.year, M.end);
     if (!L.length) return null;
-    var tx = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); };
+    var tx = function (v) { return ut(v).replace(/\s+/g, ' ').trim(); };
     var E = L.map(function (x) { return { d: x.d, m: +x.d.slice(5, 7), sp: tx(x.h.sp), im: tx(x.h.im), qs: selfQs(x.h) }; });
     var X = { n: E.length, writ: E.filter(function (e) { return e.sp || e.im; }).length, both: E.filter(function (e) { return e.sp && e.im; }).length,
               imN: E.filter(function (e) { return e.im; }).length };

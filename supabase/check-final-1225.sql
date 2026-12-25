@@ -1,5 +1,5 @@
 /* ============================================================
-   check-final-1225.sql — 대표 필기 기준 · 끝난 반 · 체험 알림 확인 (20261225k · migration-220 뒤) · 읽기만 · 숫자만(이름 · 번호 · 코드 · 사진 주소 없음)
+   check-final-1225.sql — 대표 필기 기준 · 끝난 반 · 체험 알림 확인 (20261226a · migration-221 뒤) · 읽기만 · 숫자만(이름 · 번호 · 코드 · 사진 주소 없음)
    1 대표 띠(기억에 남는 필기) 중 필기량 낮은 장 수 — 0 이어야 함
    2 날짜별 첫 장 중 필기량 낮은 장 수(그날 낮지 않은 장이 있는데) — 0 이어야 함
    3 PDF 표지 중 필기량 낮은 장 수(더 높은 쪽을 아는데) — 0 이어야 함 · 뒤 숫자는 아직 다시 그릴 차례인 PDF 수(0 이 될 때까지 기다림)
@@ -11,6 +11,7 @@
    9 시험 발송(원장 시험 번호) 밤 막힘 없음 — 1 이어야 함
    10 체험 결과 알림 — 대기 / 보냄 / 실패 / 건너뜀 · 꺼짐
    11 필기량 때문에 일어나는 AI 호출 수 — 0 이어야 함(AI 차례 · AI 가 매긴 필기량)
+   12 화면용 정리(public.utext)를 거친 뒤에도 <br 가 남은 학생 글 수 — 0 이어야 함 · 뒤 숫자는 원문에 <br 이 있는 글 수(원문은 그대로 둠)
    ============================================================ */
 with d as (select (now() at time zone 'Asia/Seoul')::date t, extract(year from (now() at time zone 'Asia/Seoul'))::int y),
 st as (select distinct f.student_id sid from public.sub_files f, d where f.sub_day >= make_date(d.y, 1, 1) and f.status = 'ok' and f.path <> '' and f.student_id is not null),
@@ -66,6 +67,16 @@ union all select 10, '체험 결과 알림 — 대기 / 보냄 / 실패 / 건너
        (select count(*) filter (where status in ('wait', 'sending')) || ' / ' || count(*) filter (where status = 'sent') || ' / ' ||
                count(*) filter (where status = 'fail') || ' / ' || count(*) filter (where status in ('skip', 'off'))
           from public.trial_notify where not test and kind = 'result')
+union all select 12, '정리 뒤에도 <br 남은 학생 글(0 이어야 함) · 원문에 <br 있는 글',
+       (with t as (
+          select x.v from public.sub_notes n, lateral (values (n.message), (n.self_praise), (n.improvement), (n.quiz_answer)) x(v) where coalesce(x.v, '') <> ''
+          union all
+          select h ->> k from public.app_records a,
+                 jsonb_array_elements(coalesce(case when jsonb_typeof(a.data -> 'history') = 'array' then a.data -> 'history' end, '[]'::jsonb)
+                                      || coalesce(case when jsonb_typeof(a.old -> 'history') = 'array' then a.old -> 'history' end, '[]'::jsonb)) h,
+                 unnest(array['msg', 'sp', 'im', 'qa', 'fb', 'ai']) k
+           where jsonb_typeof(h) = 'object' and jsonb_typeof(h -> k) = 'string')
+        select count(*) filter (where public.utext(v) ~* '<\s*/?\s*br|&(amp;)?lt;\s*/?\s*br') || ' · ' || count(*) filter (where v ~* '<\s*/?\s*br|&(amp;)?lt;\s*/?\s*br') from t)
 union all select 11, '필기량 때문에 일어나는 AI 호출(0 이어야 함)',
        (jsonb_array_length(public.deep_hand_due(30)) + (select count(*) from public.sub_files f where f.hand_by = '' and f.hand is not null))::text
 order by 1;
