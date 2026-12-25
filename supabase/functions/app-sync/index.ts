@@ -25,6 +25,7 @@
 //  20261113b — 앱 반 목록 · 반 명단 { action: "app_classes" } · { action: "app_roster", classId } (직원만 · 앱에 주소가 없으면 noapi · 온라인 반 가져오기)
 //  20261114j — 온라인 반만 듣는 학생(app_sync_due 의 online · migration-114)은 1시간마다 · 받은 뒤 주간 배지 칸(app_online_weeks · 월~금 한 주)
 //    옛 기록 순서는 DB(app_old_due2)가 종강 반 → 현강 → 온라인 · 분당 28회 한도(hubGate)는 그대로
+//  20261226b — 반 배정(runAssign · migration-222) — 한 시간에 한 번 · 현강 반에 이어진 앱 반 명단 → 이름 같은 학생 연결 · 이어진 반이 하나면 그 반 학생 · 여럿이면 「반 배정 필요」(코치룸 「오늘」)
 //  20261219m — 앱 연결 채우기(runRosterLink · migration-182) — 하루 한 번 · 반 앱 명단 이름 · 번호가 확실할 때만 연결 · 애매하면 「연결 확인 필요」 · 명단을 열 때도
 //  20261203a — 온라인 반 명단 맞추기(runRosterAuto · migration-134 · 코치룸 스위치 기본 꺼짐) — 5분 자동 실행 안에서 하루 한 번
 //    적용 반의 앱 명단 → 허브에 없는 앱 학생번호만 그 반 학생으로 추가 · 기록은 숫자 · 종류만(roster_fix_log)
@@ -1575,6 +1576,25 @@ export async function runRosterLink(started = Date.now()): Promise<Any> {
   return out;
 }
 
+/* 20261226b — 반 배정(migration-222) — 한 시간에 한 번 · 코치룸 반에 이어진 앱 반(class_app_links) 명단
+   코치룸에 없는 앱 학생 → 이름 같은 학생 연결 · 이어진 반이 하나면 그 반으로 · 여럿이면 「반 배정 필요」(코치룸 「오늘」) · 기록은 숫자만 · 222 전이면 조용히 넘어감 */
+export async function runAssign(started = Date.now()): Promise<Any> {
+  let due: Any[] = [];
+  try { due = (await rpc("app_assign_due", {})) || []; } catch (e) { return { err: "due: " + short(e) }; }
+  if (!Array.isArray(due) || !due.length) return null;
+  const out = { classes: 0, linked: 0, created: 0, wait: 0, err: 0, left: 0 };
+  for (const c of due.slice(0, 12)) {
+    if (Date.now() - started > BUDGET_MS * 0.85) { out.left++; continue; }
+    const r = await appRoster(Number(c.id));
+    if (!r.ok) { out.err++; continue; }
+    try {
+      const x: Any = await rpc("app_assign_save", { p_app_class: Number(c.id), p_title: String(c.title || ""), p_rows: r.students });
+      if (x && x.ok) { out.classes++; out.linked += Number(x.linked) || 0; out.created += Number(x.created) || 0; out.wait += Number(x.wait) || 0; }
+    } catch (e) { out.err++; console.error("app-sync assign", short(e)); }
+  }
+  return out;
+}
+
 /* 빈 기록 다시 받기 (20261203b · migration-135 · 스위치 stale 기본 꺼짐) — 지문 목록 「기록 다시 받는 중」 줄이 있는 온라인 학생을 하루 한 번씩
    app_stale_due 가 고른 학생(오늘 아직 안 받은)만 · 직원 [다시 받기]와 같은 길(runList) · 기록은 숫자만(note_keep_log) · 135 전이면 함수가 없어 조용히 넘어간다 */
 export async function runStaleAuto(started = Date.now()): Promise<Any> {
@@ -1691,6 +1711,8 @@ async function cronJob(body: Any, now: string, started: number, rid: number, wai
       if (past) roster = { ...(roster || {}), past };
       /* 앱 연결 채우기 — 하루 한 번 · 반 앱 명단 이름 · 번호 (182 · 20261219m) */
       if (hubKey() && Date.now() - started < BUDGET_MS * 0.25) { const rl = await runRosterLink(started).catch((e) => ({ err: "run: " + short(e) })); if (rl) roster = { ...(roster || {}), link: rl }; }
+      /* 반 배정 — 한 시간에 한 번 · 현강 반에 이어진 앱 반 명단 (222 · 20261226b) */
+      if (hubKey() && Date.now() - started < BUDGET_MS * 0.28) { const ra = await runAssign(started).catch((e) => ({ err: "run: " + short(e) })); if (ra) roster = { ...(roster || {}), assign: ra }; }
       /* 빈 기록 다시 받기 — 하루 한 번 · 학생마다(스위치 stale · 20261203b) */
       await runStage(rid, "stale");
       if (Date.now() - started < BUDGET_MS * 0.3) stale = await runStaleAuto(started).catch((e) => ({ err: "run: " + short(e) }));
@@ -1770,6 +1792,10 @@ async function staffJob(body: Any, req: Request, cors: Record<string, string>): 
       try { const x: Any = await rpc("app_roster_link", { p_app_class: Number(body.classId), p_rows: r.students }); if (x && x.ok) { r.linked = Number(x.linked) || 0; r.linkCheck = Number(x.check) || 0; } } catch (e) { console.error("app-sync roster link", short(e)); }
     }
     if (body.action === "app_roster" && r && r.ok) r.shareFilled = await shareFill(r.students, body.classId);
+    /* 20261226b — 현강 반에 이어진 앱 반이면 반 배정도(222 · 이어진 반이 없으면 ok:false 로 조용히 · 222 전이면 넘어감) */
+    if (body.action === "app_roster" && r && r.ok) {
+      try { const x: Any = await rpc("app_assign_save", { p_app_class: Number(body.classId), p_title: "", p_rows: r.students }); if (x && x.ok) r.assign = { linked: Number(x.linked) || 0, created: Number(x.created) || 0, wait: Number(x.wait) || 0 }; } catch (e) { console.error("app-sync assign", short(e)); }
+    }
     /* 이어 듣는 학생 옮기기 — 명단을 열 때도 자동(버튼 없음 · 일지에만 · 20261204e · migration-142) · 142 전이면 조용히 넘어감 */
     if (body.action === "app_roster" && r && r.ok) {
       try { const cv: Any = await rpc("online_carry_auto", { p_class: null }); r.carried = Number(cv?.moved) || 0; } catch (e) { console.error("app-sync carry", short(e)); }

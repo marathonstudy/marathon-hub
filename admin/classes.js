@@ -61,7 +61,7 @@
           c.meta = 'end_time' in x ? { start: String(x.start_time || '').slice(0, 5), end: String(x.end_time || '').slice(0, 5), endOn: x.end_on || '', staff: x.staff_emails || [], remind: !!x.note_remind, min: x.remind_min || 5 } : null;
         });
       }, function () {}).then(function () {
-        return window.OnlineClass ? OnlineClass.load() : null;                         /* 반 종류 (online.js · 107) */
+        return (window.ClassNew ? ClassNew.loadLinks() : Promise.resolve()).then(function () { return window.OnlineClass ? OnlineClass.load() : null; });   /* 이어진 앱 반 (class-new.js · 222) */                         /* 반 종류 (online.js · 107) */
       }).then(function () {
         /* AI 기본 요청 — 「이 요청을 이 반 기본으로 기억하기」 (aipolish.js · migration-043 · 20261031p) · 043 전이면 「—」 */
         return window.AiPolish ? AiPolish.memAll().then(function (m) { aiReq = m; }) : null;
@@ -153,6 +153,7 @@
         '<button class="btn btn--sm btn--ghost" type="button" data-ca="rename-cancel">취소</button></div>'
       : '<span class="roster__name">' + esc(c.name) + '</span>' +
         (window.OnlineClass ? OnlineClass.kindHtml(c.name) : '') +                       /* 온라인 반 표시 (online.js · migration-107 · 20261113b) */
+        (window.ClassNew ? ClassNew.linksHtml(c.name, c.archived) : '') +                /* 앱 반 이어 붙이기 (222) */
         (like.length ? ' <span class="ca-like" title="이름이 비슷한 반 — 합치지 않습니다">비슷한 이름: ' + esc(like.join(', ')) + '</span>' : '') +
         (c.archived ? '<br><span class="muted-note">보관 — ' + esc(c.archived_by || '') + ' · ' + esc(fmtDT(c.archived_at)) + '</span>' : '');
     var acts = editing === c.name ? '' :
@@ -205,7 +206,9 @@
     var off = data.classes.filter(function (c) { return c.archived; });
     var showOff = $('#caShowArchived').checked;
     $('#caBody').innerHTML =
-      table(on, '반이 없습니다. 학생 추가 창의 반 고르기에서 [+ 새 반 만들기]로 만들 수 있습니다.') +
+      (window.ClassNew ? '<div class="ca-newbar"><button class="btn btn--sm btn--primary" type="button" data-ca-new>+ 새 반 만들기</button>' +
+        '<span class="field__hint">학생이 없어도 · 요일 · 시간 · 개강 · 종강 · 앱 반까지 한 번에</span></div>' : '') +
+      table(on, '반이 없습니다. 위 [+ 새 반 만들기]로 만들 수 있습니다.') +
       '<p class="field__hint">[삭제]는 학생(퇴원생 포함)이 0명이고 레포트 · 공지 · 교재 · 시험 · 필기 기록이 하나도 없는 반에만 보입니다. 기록이 있으면 보관만 할 수 있습니다.</p>' +
       (showOff ? '<div class="extra-head" style="margin-top:14px"><span class="extra-head__title">보관된 반 ' + off.length + '개</span></div>' +
                  table(off, '보관된 반이 없습니다.') : (off.length ? '<p class="field__hint">보관된 반 ' + off.length + '개 — 아래 [보관된 반 보기]를 켜면 되살릴 수 있습니다.</p>' : '')) +
@@ -295,6 +298,7 @@
   }
 
   $('#caBody').addEventListener('click', function (e) {
+    if (e.target.closest('[data-ca-new]')) { if (!busy) ClassNew.open(); return; }
     var ad = e.target.closest('[data-ca-aidel]');
     if (ad) { AiPolish.memDel(ad.dataset.caAidel).then(function (ok) { if (ok) { UI.toast('기억한 요청을 지웠습니다', 'good'); render(); } }); return; }
     var b = e.target.closest('[data-ca]');
@@ -303,6 +307,8 @@
     if (!c) return;
     var act = b.dataset.ca;
     if (act === 'meta') { openMeta(c); return; }
+    if (act === 'applink') { ClassNew.openLink(c.name); return; }
+    if (act === 'appdel') { var lk = ClassNew.linkOf(c.name, b.dataset.lid); ClassNew.delLink(b.dataset.lid, (lk && lk.title) || '앱 반').then(function (ok) { if (ok) after(c.name + ' 앱 반 연결을 끊었습니다'); }); return; }
     if (act === 'kind') { OnlineClass.openKind(c.name); return; }
     if (act === 'run') { OnlineRunTable.open(c.name); return; }
     if (act === 'rename') { editing = c.name; render(); return; }
@@ -367,6 +373,8 @@
   });
 
   $('#caShowArchived').addEventListener('change', render);
+  /* 새 반 · 앱 반 잇기 저장 뒤 — 이 창 · 다른 탭 반 목록 새로 (class-new.js) */
+  window.addEventListener('jt:class-made', function () { Promise.all([load(), Store.refreshAll().catch(function () {})]).then(function () { window.dispatchEvent(new CustomEvent('jt:roster-changed')); }); });
   window.addEventListener('jt:class-kinds', function () { if (modal.open) render(); });
   $('#btnClassAdminClose').addEventListener('click', function () { modal.close(); });
 

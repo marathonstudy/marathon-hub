@@ -5704,3 +5704,22 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .tr-log__i--sent em{color:#15803d}
 .tr-case__cur{margin:4px 0}
 .tr-cases{list-style:none;padding:0;margin:6px 0}.tr-cases li{padding:6px 0;border-top:1px solid #eee;line-height:1.8}.tr-cases em{font-style:normal;font-weight:700;color:#5b3be0}
+
+/* ============================================================
+   반 배정 필요 · 새 반 만들기 · 앱 반 잇기 (assign.js · class-new.js · migration-222 · 20261226b)
+   ============================================================ */
+.td-assign-wrap { margin: 0 0 8px; }
+.td-assign { line-height: 1.7; padding: 10px 12px; border-radius: 12px; background: #EEF4FF; border: 1px solid #C9D8F5; color: #1E3A6E; font-size: 13.5px; }
+.td-assign .btn { margin-left: 4px; vertical-align: middle; }
+.asg-list { display: grid; gap: 8px; }
+.asg-row { border: 1px solid var(--line, #E5E7EB); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+.asg-who { line-height: 1.5; overflow-wrap: anywhere; }
+.asg-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.asg-prev { font-size: 13px; color: #7A4A0E; background: #FFF6E8; border-radius: 8px; padding: 6px 8px; line-height: 1.5; }
+.asg-prev small { color: #8A6A3E; }
+.ca-newbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.ca-apps { margin-top: 4px; font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.ca-app { display: inline-block; background: #F3F4F6; border-radius: 8px; padding: 0 6px; margin: 1px 0; }
+.cn-form .field { display: block; margin-bottom: 10px; }
+.cn-form .input { width: 100%; box-sizing: border-box; }
+.cn-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
