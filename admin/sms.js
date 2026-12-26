@@ -18,7 +18,7 @@
        솔라피가 바로 받지 않은 사람만 문자로 대신 (학생 = 학생 문자 글 · 학부모 = 그 문자 글 · 보낸 기록 이름 「대체 문자」)
        카톡이 없어 나중에 실패하는 사람은 note-remind 가 그 사람 문자 글로 (084 · 솔라피 자동 대체는 끔) · 사본은 한 번 발송에 한 통 (copy_due · 071)
      · 보낸 뒤 맨 위 띠 「✓ 보냄 22 · 실패 0」(실패면 빨간 띠 · 실패만 다시 보내기)
-     · 내용 칸: {학생이름} {반이름} #{링크}(학부모에겐 학부모 링크, 학생에겐 학생 링크) #{수업일} {첫수업일} {앱입장코드} #{앱 설치 링크} {러닝노트주소}
+     · 내용 칸: {학생이름} {부르는이름}(20261227a · 성 뺀 이름 + 아/야 · 학생 칸 「부르는 이름」 우선 · 서버 migration-226 과 같은 규칙) {반이름} #{링크}(학부모에겐 학부모 링크, 학생에겐 학생 링크) #{수업일} {첫수업일} {앱입장코드} #{앱 설치 링크} {러닝노트주소}
        예전 칸 #{이름} #{반} #{입장코드}도 그대로 · 단문(90바이트까지) · 장문 표시 · 예상 비용 · [내용 비우기] · [이 글을 문구로 저장]
      · 같은 번호는 한 번만 — 형제가 같은 번호를 쓰면 「따로 보내기」를 직접 켰을 때만 따로
      · 광고 문자: 맨 앞 (광고)와 발신처, 끝에 무료수신거부 안내. 수신거부 번호가 없거나 밤(21시 ~ 8시)이면 막는다
@@ -336,7 +336,7 @@
       .split('#{입장코드}').join(code)
       .split('#{앱 설치 링크}').join(appLinks())
       .split('#{링크}').join(linkFor(s, t))
-      .split('{학생이름}').join(s.name || '').split('{반이름}').join((s.className || '').trim())
+      .split('{학생이름}').join(s.name || '').split('{부르는이름}').join(callOf(s)).split('{반이름}').join((s.className || '').trim())
       .split('{첫수업일}').join(firstOf(s)).split('{앱입장코드}').join(code)
       .split('{러닝노트주소}').join(linkFor(s, t) || '{러닝노트주소}')   /* 20261218e — 받는 사람의 개인 링크 (공용 입구 /s/ 닫음 · 서버 171 과 같다) */
       .split('{밀린날짜}').join(missFor(s));
@@ -347,6 +347,26 @@
      · 학부모 칸이 비었거나 체크를 끄면 지금처럼 한 문구 · 따로 쓰면 보낼 때 sms-send 를 두 번(학생 줄 · 학부모 줄 · 같은 함수 · 같은 검사)
      · 카톡 알림톡 · 바뀐 내용 알림 · {밀린날짜} 글은 따로 쓰기 안 됨(보내기 전에 막음) */
   function splitAllowed() { return oneStu() ? !!(st.pick.student && (st.pick.parent1 || st.pick.parent2)) : st.to === 'both'; }
+  /* 20261227a — {부르는이름}: 성 빼기(3글자 → 앞 1글자 · 4글자 → 앞 2글자 · 그 밖은 그대로) + 받침 있으면 「아」 없으면 「야」 · 공백 · 영문 이름은 그대로
+     학생 칸 「부르는 이름」 값이 있으면 그 값 + 아/야 (서버 migration-226 public.call_word 와 같다) */
+  function callWord(name, over) {
+    var b = String(over == null ? '' : over).trim();
+    if (!b) {
+      var n = String(name || '').trim();
+      if (!n) return '';
+      if (!/^[가-힣]+$/.test(n)) return n;
+      b = n.length === 3 ? n.slice(1) : n.length === 4 ? n.slice(2) : n;
+    }
+    var c = b.charCodeAt(b.length - 1);
+    if (c < 0xAC00 || c > 0xD7A3) return b;
+    return b + ((c - 0xAC00) % 28 ? '아' : '야');
+  }
+  function callKey() {
+    var d = (Store.getFieldDefs ? Store.getFieldDefs('student') : []).filter(function (f) { return String(f.label || '').trim() === '부르는 이름'; })[0];
+    return d ? d.key : 'call_name';
+  }
+  function callOwn(s) { var v = s && s.extra ? s.extra[callKey()] : ''; return String(v == null ? '' : v).trim(); }
+  function callOf(s) { return callWord(s && s.name, callOwn(s)); }
   function parentBody() { var e = $('#smsBodyP'); return e ? e.value : ''; }
   function splitOn() { var c = $('#smsSplit'); return !!(c && c.checked && splitAllowed() && parentBody().trim()); }
   function bodyFor(body, t) { return t !== 'student' && splitOn() ? parentBody() : body; }
@@ -636,7 +656,18 @@
     }
     if (plan.items.length > c.perSend) html += '<p class="cp-warn">한 번에 ' + c.perSend + '건까지 보낼 수 있습니다. 반을 나눠 보내 주세요.</p>';
     if (plan.left.length) html += leftWarn(plan.left, body);
+    /* 20261227a — {부르는이름}: 학부모에게 가면 경고 · 학생마다 바뀐 이름을 모두 펼쳐 보기 */
+    var CW = '{부르는이름}', pSrc = splitOn() ? parentBody() : body;
+    if (par && pSrc.indexOf(CW) !== -1) html += '<p class="cp-warn" id="smsCallWarn">⚠ {부르는이름}(예: 정우야)은 학생에게만 쓰는 말투입니다 — 학부모 ' + par + '통에도 그대로 들어갑니다.</p>';
+    if ((body + (splitOn() ? '\n' + parentBody() : '')).indexOf(CW) !== -1) {
+      var seenC = {}, rowsC = plan.items.filter(function (x) { if (seenC[x.s.id]) return false; seenC[x.s.id] = 1; return true; });
+      html += '<details class="sms-call" id="smsCallList"' + (st.callOpen ? ' open' : '') + '><summary>부르는 이름 ' + rowsC.length + '명 모두 보기</summary><ul class="sms-call__list">' +
+        rowsC.map(function (x) { return '<li>' + esc(x.s.name) + ' → <b>' + esc(callOf(x.s)) + '</b>' + (callOwn(x.s) ? ' <small class="muted-note">(학생 칸 「부르는 이름」)</small>' : '') + '</li>'; }).join('') +
+        '</ul><p class="field__hint">틀린 학생은 학생 명단 → 그 학생의 「부르는 이름」 칸에 고쳐 적으면 그 값 뒤에 아/야만 붙습니다.</p></details>';
+    }
     host.innerHTML = html;
+    var cd = $('#smsCallList');
+    if (cd) cd.addEventListener('toggle', function () { st.callOpen = cd.open; });
     /* 미리보기 1건 — 첫 번째 받는 사람 */
     var pvOne = function (e, who) { return '<div class="sms-pv sms-pv--ex"><div class="sms-pv__head">미리보기' + (who ? ' · ' + who : '') + ' <span class="muted-note">' + esc(e.s.name) + ' · ' + esc(labelOf(e.s, e.t)) + '</span></div><pre class="sms-pv__text">' + esc(e.text) + '</pre></div>'; };
     var exS = plan.items.filter(function (y) { return y.t === 'student'; })[0], exP = plan.items.filter(function (y) { return y.t !== 'student'; })[0];
@@ -2262,7 +2293,7 @@
         return { links: appLinks(), codes: st.codes, templates: st.templates, missing: st.missing };
       });
     },
-    build: build, bytes: bytes, kdate: kdate, state: function () { return st; },
+    build: build, bytes: bytes, callWord: callWord, callOf: function (s) { return callOf(s); }, kdate: kdate, state: function () { return st; },
     isOpen: function () { return !!$('#panel-sms') && !$('#panel-sms').hidden && st.pane === 'send'; },
     /* 「내 번호로도 한 통 받기」 — kakao.js · send.js 도 같이 (20261031r) */
     copyHtml: copyHtml, copyOn: copyOn, myPhone: function () { return me.phone; }, loadMyPhone: loadMyPhone,
