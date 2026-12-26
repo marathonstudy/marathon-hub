@@ -5743,3 +5743,10 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .ap-st--absent { color: #B91C1C; border-color: #FCA5A5; background: #FEF2F2; }
 .ap-st--late { color: #C2410C; border-color: #FDBA74; background: #FFF7ED; }
 .ap-st--unknown { color: #6B7280; background: #F3F4F6; }
+
+/* 보내는 번호 고르기 · 목록 (sms.js · migration-225 · 20261226e) */
+.sms-from__pick { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sms-from__pick select { max-width: 100%; }
+.conn-senders { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.conn-senders li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.conn-def { font-size: 12px; color: #166534; background: #DCFCE7; border-radius: 6px; padding: 0 6px; }

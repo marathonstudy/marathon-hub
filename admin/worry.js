@@ -293,6 +293,8 @@
 
   /* ---------- 보내기 ---------- */
   function invoke(body) {
+    /* 20261226e — 문자 발송 창과 같은 길(고른 보내는 번호 · 밤 발송 확인) */
+    if (window.Sms && Sms.invoke) return Promise.resolve(Sms.invoke(body));
     var fns = sb() && sb().functions;
     if (!fns || !fns.invoke) return Promise.resolve({ ok: false, message: '문자 함수(sms-send)를 부를 수 없습니다.' });
     return Promise.resolve(fns.invoke('sms-send', { body: body })).then(function (r) {

@@ -89,8 +89,26 @@
     started: false
   };
 
+  /* 20261226e(migration-225) — 보내는 번호 · 밤 발송 확인: 문자 함수(sms-send) 보내기 · 시험 발송은 고른 번호로(Sms.invoke 를 쓰는 걱정 · 웰컴 · 완주증 문자도)
+     밤 9시 ~ 아침 8시 — 광고는 adBlock 이 막음 · 일반 안내 문자는 「지금은 밤 시간입니다. 그래도 보낼까요?」 한 번([보내기] → nightOk · 3분 동안 같은 확인으로) */
+  function nightNow() { var h = (new Date().getUTCHours() + 9) % 24; return h >= 21 || h < 8; }
   function invoke(body, fn) {
     var name = fn || FN;
+    if (name === FN && body && (body.action === 'send' || body.action === 'test')) {
+      body = Object.assign({}, body);
+      if (!body.from && st.fromNum) body.from = st.fromNum;
+      if (body.action === 'send' && !body.ad && body.purpose !== 'king' && !body.nightOk && nightNow()) {
+        if (st.nightOkAt && Date.now() - st.nightOkAt < 180000) body.nightOk = true;
+        else return UI.confirmAsk('지금은 밤 시간입니다. 그래도 보낼까요?', '밤 9시 ~ 아침 8시입니다. 광고가 아닌 일반 안내 문자라 보낼 수 있어요. 받는 분이 쉬는 시간일 수 있으니 한 번 더 확인해 주세요.', '보내기', '취소').then(function (yes) {
+          if (!yes) return { ok: false, reason: 'night_cancel', message: '밤 시간이라 보내지 않았습니다.' };
+          st.nightOkAt = Date.now(); body.nightOk = true;
+          return call(name, body);
+        });
+      }
+    }
+    return call(name, body);
+  }
+  function call(name, body) {
     var what = name === KFN ? '알림톡 함수(kakao-send)' : '문자 함수(sms-send)';
     var fns = sb() && sb().functions;
     if (!fns || !fns.invoke) return Promise.resolve({ ok: false, reason: 'nofn', message: what + '를 부를 수 없습니다.' });
@@ -945,19 +963,87 @@
 
   /* ---------- 열기 ---------- */
 
-  /* 보내는 번호 — 솔라피에 등록된 발신번호 (서버 Secrets 의 SOLAPI_SENDER 를 sms-send 함수가 읽어 번호만 준다 · 20261031e) */
+  /* 보내는 번호 — 솔라피에 등록된 발신번호 (서버 Secrets 의 SOLAPI_SENDER 를 sms-send 함수가 읽어 번호만 준다 · 20261031e)
+     20261226e(migration-225) — 목록(app_settings 'sms_senders' · 원장만 더하기 · 지우기)이 둘 이상이면 고르기 · 기본 번호가 먼저 · 고른 번호로 보내기 · 시험 발송 */
+  function fmtNum(n) { return Store.phoneFormat ? Store.phoneFormat(String(n || '')) : String(n || ''); }
+  function setSenders(r) {
+    st.senders = r && r.ok && Array.isArray(r.senders) ? r.senders : [];
+    st.sendersOwner = !!(r && r.sendersOwner);
+    if (!st.senders.some(function (x) { return x.num === st.fromNum; })) st.fromNum = st.senders.length ? (st.senders.filter(function (x) { return x.def; })[0] || st.senders[0]).num : '';
+  }
+  function paintFrom() {
+    var el = $('#smsFrom');
+    if (!el) return;
+    var L = st.senders || [];
+    if (L.length > 1) {
+      el.innerHTML = '<label class="sms-from__pick">보내는 번호 <select class="input input--sm" id="smsFromSel" aria-label="보내는 번호">' + L.map(function (x) {
+        return '<option value="' + esc(x.num) + '"' + (x.num === st.fromNum ? ' selected' : '') + '>' + esc(fmtNum(x.num)) + (x.label ? ' · ' + esc(x.label) : '') + (x.def ? ' (기본)' : '') + '</option>';
+      }).join('') + '</select></label>';
+      return;
+    }
+    el.textContent = '보내는 번호: ' + (L[0] ? fmtNum(L[0].num) + (L[0].label ? ' · ' + L[0].label : '') : st.sender || '확인 중…');
+  }
   function loadSender() {
     var el = $('#smsFrom');
-    if (st.sender) { el.textContent = '보내는 번호: ' + st.sender; return Promise.resolve(); }
+    if (st.sender) { paintFrom(); return Promise.resolve(); }
     el.textContent = '보내는 번호: 확인 중…';
     return invoke({ action: 'status' }).then(function (r) {
       st.smsStatus = r || null;
+      setSenders(r);
       var n = r && r.ok && r.sender ? String(r.sender) : '';
-      if (!n) { el.textContent = '보내는 번호: ' + (r && r.ok ? '발신번호가 아직 없습니다 (연결 상태)' : '확인하지 못했습니다 (연결 상태)'); return; }
-      st.sender = Store.phoneFormat ? Store.phoneFormat(n) : n;
-      el.textContent = '보내는 번호: ' + st.sender;
+      if (!n && !st.senders.length) { el.textContent = '보내는 번호: ' + (r && r.ok ? '발신번호가 아직 없습니다 (연결 상태)' : '확인하지 못했습니다 (연결 상태)'); return; }
+      st.sender = n ? fmtNum(n) : '';
+      paintFrom();
     });
   }
+  /* 연결 상태 — 보내는 번호 목록(원장 계정만 더하기 · 지우기 · 기본) */
+  function sendersHtml(s) {
+    if (!s || !s.ok) return '';
+    if (s.sendersSql === false) return '<p class="panel__hint">migration-225 SQL 을 실행하면 보내는 번호를 여러 개 두고 고를 수 있습니다.</p>';
+    var L = s.senders || [], own = !!s.sendersOwner;
+    return '<div class="extra-head" style="margin-top:16px"><span class="extra-head__title">보내는 번호 목록</span></div>' +
+      (L.length ? '<ul class="conn-senders" id="connSenders">' + L.map(function (x, i) {
+        return '<li><span class="num">' + esc(fmtNum(x.num)) + '</span> ' + esc(x.label || '') + (x.def ? ' <b class="conn-def">기본</b>' : '') +
+          (own ? (x.def ? '' : ' <button class="btn btn--sm" type="button" data-snd-def="' + i + '">기본으로</button>') + ' <button class="btn btn--sm btn--ghost" type="button" data-snd-del="' + i + '">지우기</button>' : '') + '</li>';
+      }).join('') + '</ul>' : '<p class="field__hint" id="connSenders">목록이 비어 있어 서버의 발신번호(SOLAPI_SENDER) 하나로 보냅니다.</p>') +
+      (own ? '<div class="conn-row"><label class="field"><span class="field__label">이름</span><input class="input" id="connSndLabel" maxlength="20" autocomplete="off" placeholder="예: 연구소"></label>' +
+        '<label class="field"><span class="field__label">번호 <span class="field__opt">솔라피에 등록된 발신번호만</span></span><input class="input" id="connSndNum" type="tel" inputmode="numeric" autocomplete="off"></label>' +
+        '<button class="btn btn--sm" type="button" id="connSndAdd">더하기</button></div>'
+        : '<p class="field__hint">번호를 더하거나 지우는 건 원장 계정만 할 수 있어요.</p>');
+  }
+  function saveSenders(list, done) {
+    sb().rpc('sms_senders_set', { p_list: list }).then(function (r) {
+      var d = r && r.data;
+      if (r.error || !d || !d.ok) { toast((d && d.message) || (r.error && (isMissing(r.error) ? 'migration-225 SQL 을 먼저 실행해 주세요' : r.error.message)) || '저장하지 못했습니다', 'bad'); return; }
+      toast(done, 'good');
+      st.sender = '';
+      loadConn();
+    });
+  }
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'smsFromSel') st.fromNum = e.target.value;
+  });
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-snd-def],[data-snd-del],#connSndAdd') : null;
+    if (!t) return;
+    var L = (st.senders || []).map(function (x) { return { num: x.num, label: x.label, def: x.def }; });
+    if (t.id === 'connSndAdd') {
+      var n = Store.phoneDigits ? Store.phoneDigits($('#connSndNum').value) : $('#connSndNum').value.replace(/\D/g, '');
+      if (!/^0\d{8,10}$/.test(n)) { toast('번호를 다시 확인해 주세요', 'bad'); return; }
+      if (L.some(function (x) { return x.num === n; })) { toast('이미 목록에 있는 번호예요', 'bad'); return; }
+      L.push({ num: n, label: $('#connSndLabel').value.trim().slice(0, 20), def: !L.length });
+      saveSenders(L, '보내는 번호를 더했습니다');
+    } else if (t.dataset.sndDef != null) {
+      var i = +t.dataset.sndDef;
+      saveSenders(L.map(function (x, j) { return Object.assign(x, { def: j === i }); }), '기본 보내는 번호를 바꿨습니다');
+    } else {
+      var k = +t.dataset.sndDel, x0 = L[k];
+      if (!x0) return;
+      UI.confirmAsk('보내는 번호 지우기', fmtNum(x0.num) + (x0.label ? ' · ' + x0.label : '') + ' 번호를 목록에서 지울까요? (솔라피 등록은 그대로)', '지우기').then(function (yes) {
+        if (yes) saveSenders(L.filter(function (_, j) { return j !== k; }), '보내는 번호를 지웠습니다');
+      });
+    }
+  });
   /* 카톡 알림톡 상태 — 함수는 Secrets 가 있는지만 true/false 로 (값은 돌려주지 않는다) */
   function loadKakao() {
     return invoke({ action: 'health' }, KFN).then(function (r) {
@@ -1728,7 +1814,7 @@
       '<div class="conn-card conn-card--' + L.cls + '"><div class="conn-card__k">카톡 알림톡</div><div class="conn-card__v" id="connKakao">' + esc(L.text) + '</div><div class="conn-card__s">' + esc(L.sub) + '</div></div>' +
       '<div class="conn-card conn-card--' + (sender ? 'ok' : 'warn') + '"><div class="conn-card__k">보내는 번호</div><div class="conn-card__v num" id="connSender">' + esc(sender || (sms && sms.ok ? '발신번호 없음' : '함수 응답 없음')) + '</div><div class="conn-card__s">' + (sender ? '솔라피에 등록된 발신번호' : esc((sms && sms.message) || 'Supabase Secrets 에 SOLAPI_SENDER 를 넣어 주세요')) + '</div></div>' +
       '<div class="conn-card conn-card--' + (c ? (mmax - month > 0 ? 'ok' : 'bad') : 'warn') + '"><div class="conn-card__k">이번 달 남은 건수</div><div class="conn-card__v" id="connMonth">' + (c ? '<span class="num">' + Math.max(0, mmax - month).toLocaleString() + '</span>건' : '—') + '</div><div class="conn-card__s">' + (c ? '이번 달 ' + month.toLocaleString() + '건 보냄 · 한 달 최대 ' + mmax.toLocaleString() + '건 · 오늘 ' + (c.today || 0) + ' / ' + c.dailyMax : 'migration-023 · 040 SQL 을 실행하면 보입니다') + '</div></div>' +
-      '</div>' +
+      '</div>' + sendersHtml(sms) +
       '<div class="conn-row">' +
         '<label class="field"><span class="field__label">내 시험 번호 <span class="field__opt">나만 보입니다 · [나에게 시험 발송]이 이 번호로 · 원장 계정의 이 번호로 모든 발송 사본이 갑니다</span></span>' +
           '<input class="input" id="connTestPhone" type="tel" inputmode="numeric" autocomplete="off" placeholder="' + esc(phone || '010-1234-5678') + '"></label>' +
@@ -1778,7 +1864,8 @@
       st.smsStatus = res[0];
       host.innerHTML = connHtml(res[0], res[1], res[2], res[3]);
       paintCopy();
-      if (res[0] && res[0].ok && res[0].sender) { st.sender = Store.phoneFormat ? Store.phoneFormat(res[0].sender) : res[0].sender; $('#smsFrom').textContent = '보내는 번호: ' + st.sender; }
+      setSenders(res[0]);
+      if (res[0] && res[0].ok && (res[0].sender || st.senders.length)) { st.sender = res[0].sender ? fmtNum(res[0].sender) : ''; paintFrom(); }
       loadSettings(res[0]);
       if (window.Kakao && Kakao.loadSettings) Kakao.loadSettings();
     });

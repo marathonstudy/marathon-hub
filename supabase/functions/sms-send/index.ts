@@ -10,6 +10,9 @@
 //                      화면은 학생 id 와 보낼 곳만 보낸다. 번호 · 링크 코드는 부른 직원의 로그인으로 DB 함수 sms_prepare 가 찾는다
 //                      (같은 번호는 한 번만 · 한 번 · 하루 상한 · 광고 문구). 보낸 결과는 sms_record 로 기록(번호는 뒤 4자리만).
 //    action "test"   — 같은 내용을 첫 사람 것으로 바꿔, 설정에 넣은 내 시험 번호에 한 건만. 맨 앞 「[테스트] 」 (사본 「[사본] 」과 구분 · 20261106g)
+//  20261226e(migration-225) — 보내는 번호 고르기: body.from(숫자) — app_settings 'sms_senders' 목록(원장만 더하기 · 지우기) 또는 SOLAPI_SENDER 에 있을 때만 · 없으면 목록의 기본 → SOLAPI_SENDER
+//    시험 발송(action "test")도 고른 번호로 · 솔라피가 미등록 번호로 거절하면 쉬운 말 + 솔라피 원문
+//    밤 9시 ~ 아침 8시(한국) — 광고 문자는 막음(법) · 일반 문자는 화면에서 「그래도 보내기」를 눌러 body.nightOk = true 일 때만(실제 발송 · 우수자 축하 문자는 그 규칙 그대로)
 //  20261218j — purpose "king"(코치룸 「이번 주 우수자 보고서」 [축하 문자 보내기] · body.kings = king_weeks id) — king_sms_check(승인 · 학생 본인 · 시험 먼저 · 밤 막음) 뒤 온라인 반에도
 //  20261114j — purpose "finish"(코치룸 완주증 [완주증 보내기])는 발송이 꺼진 온라인 반 학생에게도 보낸다 · 다른 발송은 그대로 막음
 //  사본 — 보낸 뒤 msg_copy_note 로 첫 사람 글을 맡긴다. 보내는 일은 note-remind 가 매분 한 곳에서 (migration-064 · 원래 발송과 따로)
@@ -101,7 +104,10 @@ async function handle(req: Request, cors: Record<string, string>) {
   const have: Record<string, boolean> = {};
   KEYS.forEach((k) => { have[k] = !!env(k); });
   /* 발신번호는 숫자만 (받는 사람이 보는 번호라 비밀이 아니다 · 로그인한 직원에게만) */
-  if (action === "status") return json({ ok: true, keys: have, cfg, sender: env("SOLAPI_SENDER").replace(/\D/g, "") }, cors);
+  if (action === "status") {
+    const sd = await senders(auth, apikey);
+    return json({ ok: true, keys: have, cfg, sender: env("SOLAPI_SENDER").replace(/\D/g, ""), senders: sd.list, sendersOwner: sd.owner, sendersSql: sd.sql }, cors);
+  }
   if (action !== "send" && action !== "test") return json({ ok: false, reason: "input", message: "알 수 없는 요청입니다." }, cors, 400);
 
   const items = (Array.isArray(body.items) ? body.items : [])
@@ -136,6 +142,19 @@ async function handle(req: Request, cors: Record<string, string>) {
   if (missing.length) {
     return json({ ok: false, reason: "nokeys", missing, message: "문자 키가 아직 다 들어가지 않았습니다 (" + missing.join(", ") + "). Supabase Secrets 에 넣어 주세요." }, cors, 200);
   }
+
+  /* 20261226e — 밤 9시 ~ 아침 8시(한국): 광고는 막음 · 일반 안내 문자는 화면 확인(nightOk)이 있을 때만 · 시험 발송 · 우수자 축하 문자(따로 막음)는 그대로 */
+  if (action === "send" && purpose !== "king" && nightKst(Date.now())) {
+    if (body.ad) return json({ ok: false, reason: "night", message: "광고 문자는 밤 9시 ~ 아침 8시에 보낼 수 없습니다." }, cors, 200);
+    if (body.nightOk !== true) return json({ ok: false, reason: "night_confirm", message: "지금은 밤 시간입니다(밤 9시 ~ 아침 8시). 화면에서 「그래도 보내기」를 눌러야 보낼 수 있어요." }, cors, 200);
+  }
+  /* 20261226e — 보내는 번호: 고른 번호가 목록(또는 SOLAPI_SENDER)에 있을 때만 */
+  const sd = await senders(auth, apikey);
+  const base = env("SOLAPI_SENDER").replace(/\D/g, "");
+  const want = String(body.from ?? "").replace(/\D/g, "");
+  const okNums = sd.list.map((x: Any) => String(x.num)).concat(base ? [base] : []);
+  if (want && !okNums.includes(want)) return json({ ok: false, reason: "sender", message: "고른 보내는 번호가 목록에 없습니다. 「문자 발송」 → 연결 상태에서 보내는 번호를 확인해 주세요." }, cors, 200);
+  const from = want || String((sd.list.find((x: Any) => x.def) || sd.list[0] || {}).num || "") || base;
 
   /* 20261218j(migration-173) — 이번 주 우수자 축하 문자(purpose "king") — 승인된 학생 · 학생 본인 번호만 · 실제 발송은 시험 발송 먼저(24시간 안) · 밤 9시 ~ 아침 8시 막음 */
   if (purpose === "king") {
@@ -191,7 +210,6 @@ async function handle(req: Request, cors: Record<string, string>) {
   const rows: Any[] = all.filter((r) => !leftOf(r.text).length && !isQuiet(r));
 
   /* 2) 솔라피 — 단문은 SMS, 90바이트를 넘으면 LMS */
-  const from = env("SOLAPI_SENDER").replace(/\D/g, "");
   const messages = rows.map((r) => ({
     to: String(r.to),
     from,
@@ -208,13 +226,13 @@ async function handle(req: Request, cors: Record<string, string>) {
     });
     const out: Any = await res.json().catch(() => null);
     if (!res.ok) {
-      const why = (out && (out.errorMessage || out.message || out.errorCode)) || `솔라피 오류 (${res.status})`;
+      const why = easySolapi(String((out && [out.errorCode, out.errorMessage || out.message].filter(Boolean).join(" ")) || `솔라피 오류 (${res.status})`), from);
       results.forEach((x) => { x.ok = false; x.error = String(why).slice(0, 200); });
     } else {
       const failed = new Map<string, string>();
       (out?.failedMessageList || []).forEach((f: Any) => {
         const id = f?.customFields?.log;
-        if (id) failed.set(String(id), `${f.statusCode || ""} ${f.statusMessage || ""}`.trim() || "접수 실패");
+        if (id) failed.set(String(id), easySolapi(`${f.statusCode || ""} ${f.statusMessage || ""}`.trim() || "접수 실패", from));
       });
       const ids = new Map<string, string>();
       (out?.messageList || []).forEach((m: Any) => { if (m?.customFields?.log) ids.set(String(m.customFields.log), String(m.messageId || "")); });
@@ -236,10 +254,28 @@ async function handle(req: Request, cors: Record<string, string>) {
   if (action !== "test") await rpcAs(auth, apikey, "msg_copy_note", { p_rows: all.map((r) => ({ log_id: r.log_id, text: r.text, name: r.name })) }).catch(() => {});
   const sent = results.filter((x) => x.ok).length;
   return json({
-    ok: true, test: action === "test", sent, failed: results.length - sent, skipped,
+    ok: true, test: action === "test", fromTail: from.slice(-4), sent, failed: results.length - sent, skipped,
     lms: rows.filter((r) => r.kind === "LMS").length, blocked: blocked.length, quiet: quietRows.length,
     results: results.map((x) => ({ student_id: x.student_id, to: x.to, name: x.name, ok: x.ok, error: x.error })),
   }, cors);
+}
+
+/* 20261226e — 보내는 번호 목록(migration-225 · 없으면 빈 목록 → SOLAPI_SENDER 하나) */
+async function senders(auth: string, apikey: string): Promise<{ list: Any[]; owner: boolean; sql: boolean }> {
+  try {
+    const r: Any = await rpcAs(auth, apikey, "sms_senders_get", {});
+    return { list: Array.isArray(r?.list) ? r.list : [], owner: !!r?.owner, sql: true };
+  } catch { return { list: [], owner: false, sql: false }; }
+}
+/* 밤 9시 ~ 아침 8시(한국 시간) */
+export function nightKst(ms: number): boolean { const h = new Date(ms + 9 * 3600e3).getUTCHours(); return h >= 21 || h < 8; }
+/* 솔라피 거절 — 미등록 발신번호면 쉬운 말 + 원문(번호는 뒤 4자리만) */
+export function easySolapi(raw: string, from: string): string {
+  const r = String(raw || "").replace(/\s+/g, " ").trim();
+  if (/1062|발신\s*번호|sender|from|NotRegistered|unregistered|미등록|등록되지/i.test(r)) {
+    return ("보내는 번호(…" + String(from || "").slice(-4) + ")가 솔라피에 등록된 발신번호가 아니라고 솔라피가 거절했어요. 솔라피 → 발신번호 관리에서 확인해 주세요. (솔라피: " + r + ")").slice(0, 200);
+  }
+  return r.slice(0, 200);
 }
 
 /* 문자 바이트 — 한글 등은 2, 영문 · 숫자는 1 */
