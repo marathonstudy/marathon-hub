@@ -490,14 +490,14 @@
     return sb().rpc('storage_usage').then(function (r) {
       if (r.error) { host.innerHTML = ''; return; }
       var u = st.usage = r.data || {};
-      var limit = u.limit || 1073741824;
+      var limit = u.limit || 107374182400;   /* 한도는 서버 storage_usage().limit(app_settings storage_limit_bytes · migration-224) */
       var pct = Math.min(100, Math.round((u.bytes || 0) / limit * 1000) / 10);
       var gb = function (b) { b = b || 0; return b >= 1073741824 ? (b / 1073741824).toFixed(2) + 'GB' : (b / 1048576).toFixed(1) + 'MB'; };
       host.innerHTML = '<div class="ph-usage wk-usage"><div class="ph-usage__text">저장 공간 <b>' + gb(limit) + ' 중 ' + gb(u.bytes || 0) +
         ' (' + pct + '%)</b> 사용 <span class="muted-note">· 자료 파일 ' + (u.files || 0) + '개 ' + gb(u.file_bytes || 0) +
         (u.thumb_bytes != null ? ' · 미리보기 그림 ' + (u.thumbs || 0) + '개 ' + gb(u.thumb_bytes || 0) : '') +
         ' · 필기 사진 ' + (u.photos || 0) + '장 ' + gb(u.photo_bytes || 0) +
-        (u.review_bytes != null ? ' · 시험지 사진 ' + (u.reviews || 0) + '장 ' + gb(u.review_bytes || 0) : '') + ' · 무료 1GB 기준</span></div>' +
+        (u.review_bytes != null ? ' · 시험지 사진 ' + (u.reviews || 0) + '장 ' + gb(u.review_bytes || 0) : '') + ' · Pro 100GB 기준</span></div>' +
         '<div class="progress__bar"><div class="progress__fill ph-usage__fill' + (pct >= 80 ? ' is-warn' : '') + '" style="width:' + pct + '%"></div></div>' +
         (pct >= 80 ? '<p class="wk-warn">⚠️ 저장 공간이 80%를 넘었습니다. [지난 파일 정리]로 지난 학기 파일을 지워 주세요. 가득 차면 사진 · 파일을 더 올릴 수 없습니다.</p>' : '') +
         '</div>';

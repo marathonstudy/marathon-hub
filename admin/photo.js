@@ -4,7 +4,7 @@
    · 반 · 기간을 고르면 학생 × 수업 날짜 표: 올린 장수 / 안 올림
      (수업 날짜는 교재 「일정」의 날짜 + 실제로 올라온 날짜)
    · 칸을 누르면 사진 보기. [숨기기]/[보이기] 는 staff, [완전 삭제] 는 teacher 만.
-   · 저장 공간 사용량 (프로젝트 전체 · 무료 1GB 기준)
+   · 저장 공간 사용량 (프로젝트 전체 · Pro 100GB 기준 · 한도는 서버 app_settings storage_limit_bytes · migration-224)
 
    학생이 올리면 실시간으로 표가 바뀐다 (note_photos).
    숨기기는 updated_at 을 확인한다 — 다른 분이 먼저 바꿨으면 묻는다.
@@ -89,8 +89,8 @@
       var u = r.data || {};
       var pct = u.limit ? Math.min(100, Math.round(u.bytes / u.limit * 1000) / 10) : 0;
       var gb = function (b) { return (b / 1073741824).toFixed(2) + 'GB'; };
-      host.innerHTML = '<div class="ph-usage"><div class="ph-usage__text">저장 공간 <b>' + gb(u.limit || 1073741824) + ' 중 ' + gb(u.bytes || 0) +
-        ' (' + pct + '%)</b> 사용 <span class="muted-note">· 필기 사진 ' + (u.photos || 0) + '장 ' + gb(u.photo_bytes || 0) + ' · 무료 1GB 기준</span></div>' +
+      host.innerHTML = '<div class="ph-usage"><div class="ph-usage__text">저장 공간 <b>' + gb(u.limit || 107374182400) + ' 중 ' + gb(u.bytes || 0) +
+        ' (' + pct + '%)</b> 사용 <span class="muted-note">· 필기 사진 ' + (u.photos || 0) + '장 ' + gb(u.photo_bytes || 0) + ' · Pro 100GB 기준</span></div>' +
         '<div class="progress__bar"><div class="progress__fill ph-usage__fill' + (pct >= 80 ? ' is-warn' : '') + '" style="width:' + pct + '%"></div></div></div>';
     });
   }
