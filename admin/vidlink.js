@@ -366,12 +366,22 @@
     if (st.saving) return Promise.resolve(false);
     var cls = st.cls, week = st.week, run = st.run, c = sb();
     st.saving = true; paintPut();
-    return Promise.resolve(c.from('lesson_videos').select('part').eq('class_name', cls).eq('week_start', week)).then(function (r) {
-      var parts = rowsOf(r).map(function (v) { return v.part; });
-      var part = parts.indexOf('full') === -1 && parts.indexOf('1') === -1 ? 'full' : parts.indexOf('2') === -1 && parts.indexOf('1') !== -1 ? '2' : 'makeup';
-      return c.from('lesson_videos').insert({ class_name: cls, week_start: week, part: part, title: String(title || '').trim().slice(0, 100), url: url, student_ids: [], sort: parts.length }).select();
+    /* 같은 회차에 같은 영상(영상 ID)이 있으면 한 줄만 — [취소] / [그래도 넣기] (20261228n · migration-246) */
+    var dupOk = false;
+    var pre = window.Hg && Hg.dupFind ? Hg.dupFind(cls, week, false, [{ t: 'video', url: url }]).then(function (h) {
+      if (!h[0]) return true;
+      return Hg.dupAsk(h[0], title || '수업 영상').then(function (y) { dupOk = y; return y; });
+    }) : Promise.resolve(true);
+    return pre.then(function (go) {
+      if (!go) return { skipped: true };
+      return Promise.resolve(c.from('lesson_videos').select('part').eq('class_name', cls).eq('week_start', week)).then(function (r) {
+        var parts = rowsOf(r).map(function (v) { return v.part; });
+        var part = parts.indexOf('full') === -1 && parts.indexOf('1') === -1 ? 'full' : parts.indexOf('2') === -1 && parts.indexOf('1') !== -1 ? '2' : 'makeup';
+        return c.from('lesson_videos').insert(Object.assign({ class_name: cls, week_start: week, part: part, title: String(title || '').trim().slice(0, 100), url: url, student_ids: [], sort: parts.length }, dupOk ? { dup_ok: true } : {})).select();
+      });
     }).then(function (r) {
       st.saving = false;
+      if (r && r.skipped) { paintPut(); toast('넣지 않았습니다 — 이미 있는 영상이에요'); return false; }
       if (!r || r.error) throw new Error((r && r.error && r.error.message) || '저장하지 못했습니다');
       if (run === st.run) close();
       toast(clsLabel(cls) + ' ' + md(lessonDate(cls, week)) + ' 레포트에 넣었어요', 'good');

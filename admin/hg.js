@@ -7,6 +7,9 @@
    · 관리자에게만 「⚠ 이 반 자료가 아닐 수 있어요 — '공날' 발견」 + [이 반만 바꾸기] [공통 맞음] (학생 · 학부모 화면에는 없음)
    · 수업 영상 — 「4반 공통 / 이 반만」 딱지 · [이 반만] · [다시 공통으로]
    · 반 관리 창 — 묶음 만들기 · 반 넣고 빼기 · 첫 수업일 · 알아볼 이름
+   · 겹침 막기 (20261228n · migration-246) — 넣기는 항상 추가 · 같은 회차에 같은 영상(영상 ID) · 같은 이름+꼬리표 자료 · 같은 제목+본문 공지가
+       있으면 「이미 있어요 (목동 PGA에서 12/27 올림)」 [취소] [그래도 넣기] (기본 취소) · 「이 반만」은 그 반 안에서만 비교
+       「4반 공통 / 이 반만」은 영상 칸 · 자료 칸 위 두 곳에 같은 값으로
    반 사이 맞추기는 모두 서버(트리거)가 한다 — 이 화면은 보여 주고 고르게만
    ============================================================ */
 (function () {
@@ -87,12 +90,13 @@
 
   /* ---------- 맨 위 한 줄 ---------- */
   function paint() {
-    var host = $('#hgBar'), scope = $('#hgScope');
+    var host = $('#hgBar'), scope = $('#hgScope'), scopeV = $('#hgScopeV');
     var d = S.data;
     if (!host) return;
     if (!d || !d.member) {
       host.hidden = true; host.innerHTML = '';
       if (scope) { scope.hidden = true; scope.innerHTML = ''; }
+      if (scopeV) { scopeV.hidden = true; scopeV.innerHTML = ''; }
       return;
     }
     var warns = d.warns || [];
@@ -113,13 +117,42 @@
         return '<li><button type="button" class="hg-go" data-hg-act="go" data-kind="' + esc(w.kind || 'file') + '" data-cls="' + esc(w.cls) + '" data-week="' + esc(w.week) + '" data-id="' + esc(w.id) + '">' +
           esc(w.cls) + ' · ' + esc(w.name) + ' — ' + esc(/^과제 시작일/.test(w.word) ? w.word.replace(/^과제 시작일이 이 반과 달라요 — /, '과제 시작일 다름: ') : '\'' + w.word + '\'') + '</button></li>';
       }).join('') + '</ul>' : '');
-    if (scope) {
-      scope.hidden = false;
-      scope.innerHTML = '<span class="hg-scope__t">새로 올리는 자료</span>' +
-        '<label class="chk-inline"><input type="radio" name="hgScope" value="common"' + (S.scope !== 'local' ? ' checked' : '') + '> ' + allLabel() + '</label>' +
-        '<label class="chk-inline"><input type="radio" name="hgScope" value="local"' + (S.scope === 'local' ? ' checked' : '') + '> 이 반만</label>';
-    }
+    paintScope(scope, 'hgScope', '새로 올리는 자료');
+    paintScope(scopeV, 'hgScopeV', '새로 넣는 영상');
     void me;
+  }
+
+  /* 「4반 공통 / 이 반만」 — 영상 칸 · 자료 칸 위 (같은 값 · 기본 공통) */
+  function paintScope(el, name, title) {
+    if (!el) return;
+    el.hidden = false;
+    el.innerHTML = '<span class="hg-scope__t">' + title + '</span>' +
+      '<label class="chk-inline"><input type="radio" name="' + name + '" value="common"' + (S.scope !== 'local' ? ' checked' : '') + '> ' + allLabel() + '</label>' +
+      '<label class="chk-inline"><input type="radio" name="' + name + '" value="local"' + (S.scope === 'local' ? ' checked' : '') + '> 이 반만</label>';
+  }
+  function setScope(v) {
+    S.scope = v === 'local' ? 'local' : 'common';
+    [['#hgScope', 'hgScope'], ['#hgScopeV', 'hgScopeV']].forEach(function (p) {
+      var el = $(p[0]); if (!el) return;
+      Array.prototype.forEach.call(el.querySelectorAll('input[name="' + p[1] + '"]'), function (i) { i.checked = i.value === S.scope; });
+    });
+  }
+
+  /* ---------- 겹침 막기 (migration-246) ---------- */
+  function kmd(at) { var t = at ? new Date(at) : null; if (!t || isNaN(t)) return ''; var k = new Date(t.getTime() + 9 * 3600000); return (k.getUTCMonth() + 1) + '/' + k.getUTCDate(); }
+  /* items [{t:'video', url} | {t:'file', name, kind} | {t:'notice', …}] → 같은 줄 수의 [null | { cls, at, name }] · SQL 전이거나 못 읽으면 모두 null (넣기는 막지 않음) */
+  function dupFind(cls, week, local, items) {
+    if (!cls || !week || !items || !items.length || !window.SB || !SB.client) return Promise.resolve((items || []).map(function () { return null; }));
+    return Promise.resolve(sb().rpc('hg_dup_find', { p_class: cls, p_week: week, p_local: !!local, p_items: items })).then(function (r) {
+      var d = r && !r.error && Array.isArray(r.data) ? r.data : [];
+      return items.map(function (x, i) { var h = d[i]; return h && typeof h === 'object' ? h : null; });
+    }, function () { return items.map(function () { return null; }); });
+  }
+  function dupText(h) { return '이미 있어요 (' + (h.cls || '이 반') + '에서 ' + (kmd(h.at) || '전에') + ' 올림)'; }
+  /* 한 줄만 — [취소](기본) / [그래도 넣기] → true 면 넣기 */
+  function dupAsk(h, what) {
+    return Promise.resolve(UI.confirmAsk(dupText(h), (what ? '「' + what + '」 — ' : '') + '같은 회차에 같은 것이 이미 들어와 있어요. 한 번 더 넣으면 학생 화면에 두 개가 보입니다.', '그래도 넣기', '취소'))
+      .then(function (y) { return y === true; });
   }
 
   function flash(id) {
@@ -292,7 +325,9 @@
     var bar = $('#hgBar');
     if (bar) bar.addEventListener('click', onBar);
     var scope = $('#hgScope');
-    if (scope) scope.addEventListener('change', function (e) { if (e.target.name === 'hgScope') S.scope = e.target.value; });
+    if (scope) scope.addEventListener('change', function (e) { if (e.target.name === 'hgScope') setScope(e.target.value); });
+    var scopeV = $('#hgScopeV');
+    if (scopeV) scopeV.addEventListener('change', function (e) { if (e.target.name === 'hgScopeV') setScope(e.target.value); });
     var ca = $('#caHg');
     if (ca) ca.addEventListener('click', onAdmin);
     var modal = $('#classAdminModal');
@@ -305,6 +340,8 @@
     member: member,
     /* 새로 올리는 자료 — 이 반만이면 true · 묶음 밖이면 undefined(칸을 보내지 않음) */
     scopeLocal: function () { return member() ? S.scope === 'local' : undefined; },
+    allLabel: allLabel,
+    dupFind: dupFind, dupText: dupText, dupAsk: dupAsk,
     fileLine: fileLine, fileAct: fileAct, refile: refile,
     videoLine: videoLine, videoAct: videoAct,
     warnOf: function (id) { return S.warnBy[id] || ''; },

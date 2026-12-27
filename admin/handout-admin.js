@@ -192,14 +192,36 @@
     var h = H();
     if (!h || !h.cls || !h.week) { toast('반과 주차를 먼저 골라 주세요', 'bad'); return Promise.resolve(0); }
     if (S.busy) { toast('넣는 중입니다. 끝난 뒤 다시 해 주세요', 'bad'); return Promise.resolve(0); }
-    var have = {}, todo = [], skip = 0;
-    h.files.forEach(function (f) { have[key(f.name)] = 1; });
+    /* 이미 이번 회차에 들어와 있는 자료는 건너뜀 — 이 반 같은 이름 + (4반 공통이면) 묶음 같은 회차의 같은 이름 · 꼬리표 (20261228n · migration-246)
+       다른 반에서 먼저 불러왔으면 「목동 PGA에서 이미 불러왔어요」 */
+    var have = {}, todo = [], skip = 0, other = '';
+    h.files.forEach(function (f) { have[key(f.name)] = f; });
     rows.forEach(function (x) {
       var k = key(x.name);
-      if (!k || have[k]) { skip++; return; }
+      if (!k || have[k]) { skip++; var e = have[k]; if (e && e.hg_origin && e.hg_origin !== h.cls && !e.hg_local && !other) other = e.hg_origin; return; }
       have[k] = 1; todo.push(x);
     });
-    if (!todo.length) { msg(from + ' 넣을 자료가 없습니다 — 이미 있는 이름 ' + skip + '개는 뺐습니다', true); return Promise.resolve(0); }
+    var hgLocal = window.Hg && Hg.scopeLocal ? Hg.scopeLocal() === true : false;
+    var pre = !todo.length || !window.Hg || !Hg.dupFind ? Promise.resolve(todo.map(function () { return null; }))
+      : Hg.dupFind(h.cls, h.week, hgLocal, todo.map(function (x) { return { t: 'file', name: String(x.name).trim().slice(0, 120), kind: kindNew(x.kind) }; }));
+    S.busy = true;   /* 찾는 동안 또 누르지 않게 */
+    return pre.then(function (hits) {
+      S.busy = false;
+      todo = todo.filter(function (x, i) {
+        var hh = hits[i];
+        if (!hh) return true;
+        skip++; if (hh.cls && hh.cls !== h.cls && !other) other = hh.cls;
+        return false;
+      });
+      return copyGo(h, todo, skip, other, from);
+    }, function () { S.busy = false; return 0; });
+  }
+  function skipText(skip) { return skip ? skip + '개는 이미 있어서 건너뜀' : ''; }
+  function copyGo(h, todo, skip, other, from) {
+    if (!todo.length) {
+      msg(other ? other + '에서 이미 불러왔어요 — ' + skipText(skip) : from + ' 넣을 자료가 없습니다' + (skip ? ' — ' + skipText(skip) : ''), true);
+      return Promise.resolve(0);
+    }
     var bytes = todo.reduce(function (n, x) { return n + (x.has_file || x.path ? (x.bytes || 0) : 0); }, 0);
     if (h.usage && h.usage.limit && (h.usage.bytes || 0) + bytes > h.usage.limit) { toast('저장 공간이 모자랍니다. 지난 파일을 정리한 뒤 다시 해 주세요', 'bad'); return Promise.resolve(0); }
     S.busy = true;
@@ -243,7 +265,7 @@
     return chain.then(function () {
       S.busy = false;
       return Weekly.reloadFiles().catch(function () {}).then(function () {
-        msg(from + ' ' + done + '개를 넣었습니다' + (skip ? ' (이미 있는 이름 ' + skip + '개는 뺌)' : '') +
+        msg(from + ' ' + done + '개를 넣었습니다' + (skip ? ' (' + skipText(skip) + (other ? ' · ' + other + '에서 이미 불러옴' : '') + ')' : '') +
           (fails.length ? ' · 못 넣은 자료: ' + fails.join(' / ') : ' — 꼬리표 · 설명 · 쪽수를 확인해 주세요'), !!fails.length && !done);
         if (done) toast(done + '개 자료를 넣었습니다', 'good');
         return done;

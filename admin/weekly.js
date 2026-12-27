@@ -52,7 +52,7 @@
 
   var st = {
     cls: '', week: '', key: '', loading: null, missing: false,
-    videos: [], files: [], fresh: {}, openWho: {}, me: { email: '', role: '' }, usage: null, busy: false, tmp: 0,
+    videos: [], files: [], fresh: {}, openWho: {}, vswap: {}, me: { email: '', role: '' }, usage: null, busy: false, tmp: 0,
     thumbUrl: {}, thumbAt: {}, signing: false
   };
 
@@ -324,10 +324,13 @@
             return '<option value="' + p[0] + '"' + (v.part === p[0] ? ' selected' : '') + '>' + p[1] + '</option>';
           }).join('') + '</select>' +
           '<input class="input wk-video__title" data-wk="title" maxlength="100" placeholder="제목 (비우면 \'' + defaultTitle(v.part) + '\')" value="' + esc(v.title || '') + '">' +
-          '<input class="input wk-video__url" data-wk="url" inputmode="url" placeholder="https://youtu.be/…" value="' + esc(v.url || '') + '">' +
-          (v.part === 'makeup' ? '<button class="btn btn--sm" type="button" data-wk-act="who">' + whoText + '</button>' : '<span></span>') +
+          '<input class="input wk-video__url" data-wk="url" inputmode="url" placeholder="https://youtu.be/…" value="' + esc(v.url || '') + '"' + (v.id && !st.vswap[key] ? ' readonly title="링크를 바꾸려면 [바꾸기]"' : '') + '>' +
+          (v.part === 'makeup' ? '<button class="btn btn--sm" type="button" data-wk-act="who">' + whoText + '</button>'
+            : v.id ? swapBtn(key) : '<span></span>') +
           '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="vdel" aria-label="영상 지우기">×</button>' +
         '</div>' +
+        (v.id && v.part === 'makeup' ? '<div class="wk-vsw">' + swapBtn(key) + '</div>' : '') +
+        (v.id && st.vswap[key] ? '<p class="wk-vsw__hint" role="note">새 유튜브 링크를 넣으면 — ' + esc(swapWhere(v)) + '</p>' : '') +
         (window.Hg && v.id ? Hg.videoLine(v) : '') +
         (v.part === 'makeup' && st.openWho[key]
           ? '<div class="wk-who"><span class="panel__hint">아무도 안 고르면 반 전체에 보입니다. 고르면 그 학생 개인 링크에만 보입니다.</span><div class="wk-who__list">' +
@@ -339,6 +342,14 @@
         '<div class="wk-err" data-err>' + (v._err ? esc(v._err) : (!v.id ? '<span class="panel__hint">링크를 넣으면 저장됩니다</span>' : '')) + '</div>' +
       '</div>';
     }).join('');
+  }
+
+  /* [바꾸기] — 이미 있는 영상 카드의 링크만 새 유튜브 링크로 (20261228n) · 공통 카드면 묶음 모든 반 · 이 반만 카드면 이 반만 (서버 트리거가 나눔) */
+  function swapBtn(key) { return '<button class="btn btn--sm wk-vsw__btn" type="button" data-wk-act="vswap">' + (st.vswap[key] ? '그만' : '바꾸기') + '</button>'; }
+  function hgOn() { return !!(window.Hg && Hg.member && Hg.member()); }
+  function swapWhere(v) {
+    if (!hgOn() || !v.hg_key) return '이 반 이 영상만 바뀝니다';
+    return v.hg_local ? '✂ ' + st.cls + '만 바뀝니다' : '🔗 ' + (Hg.allLabel ? Hg.allLabel() : '묶음') + ' — 모든 반이 바뀝니다';
   }
 
   function videoOf(el) {
@@ -388,12 +399,29 @@
     var body = { class_name: st.cls, week_start: st.week, part: v.part, title: (v.title || '').trim(), url: url,
                  student_ids: v.part === 'makeup' ? (v.student_ids || []) : [],
                  sort: st.videos.indexOf(v) };
-    var key = st.key, wasNew = !v.id;
-    var p = v.id
-      ? sb().from('lesson_videos').update(body).eq('id', v.id).select()
-      : sb().from('lesson_videos').insert(body).select();
+    var key = st.key, wasNew = !v.id, swapped = !!(v.id && st.vswap[oldKey] && v._origUrl && v._origUrl !== url);
     v._saving = true;
+    /* 새로 넣기 — 4반 공통 / 이 반만 고른 대로 · 같은 회차에 같은 영상이 있으면 한 줄만 묻기 (migration-246) */
+    var local = window.Hg && Hg.scopeLocal ? Hg.scopeLocal() === true : false;
+    var pre = !wasNew || v._dupOk || v.part === 'makeup' || !window.Hg || !Hg.dupFind ? Promise.resolve(true)
+      : Hg.dupFind(st.cls, st.week, local, [{ t: 'video', url: url }]).then(function (h) {
+          if (!h[0]) return true;
+          return Hg.dupAsk(h[0], body.title || defaultTitle(v.part)).then(function (y) { if (y) v._dupOk = true; return y; });
+        });
+    var p = pre.then(function (go) {
+      if (!go) return { skipped: true };
+      if (wasNew) Object.assign(body, hgScope(), v._dupOk ? { dup_ok: true } : {});
+      return v.id
+        ? sb().from('lesson_videos').update(body).eq('id', v.id).select()
+        : sb().from('lesson_videos').insert(body).select();
+    });
     return p.then(function (r) {
+      if (r && r.skipped) {
+        v._saving = false; v._again = false;
+        if (key === st.key) { st.videos = st.videos.filter(function (x) { return x !== v; }); renderVideos(); }
+        toast('넣지 않았습니다 — 이미 있는 영상이에요');
+        return;
+      }
       v._saving = false;
       if (r.error) throw new Error(isMissing(r.error) ? NEED_SQL : r.error.message);
       if (key !== st.key) return;
@@ -406,6 +434,7 @@
       }
       refreshRow(oldKey, v);
       if (v._again) { v._again = false; return saveVideo(v); }
+      if (swapped) { delete st.vswap[oldKey]; delete st.vswap[v.id]; delete v._origUrl; renderVideos(); toast('영상을 바꿨습니다 — ' + swapWhere(v).replace(/^[🔗✂] /, ''), 'good'); changed(); return; }
       toast('수업 영상을 저장했습니다', 'good');
       changed();
       if (wasNew && !body.student_ids.length) askVideoNotify();       /* 반 전체 영상을 새로 넣었을 때 (20261101o) */
@@ -422,7 +451,7 @@
       if (v.part !== 'makeup') v.student_ids = [];
       renderVideos();
     } else if (el.dataset.wk === 'title') v.title = el.value;
-    else if (el.dataset.wk === 'url') v.url = el.value;
+    else if (el.dataset.wk === 'url') { if (v.id && !st.vswap[v.id]) { el.value = v.url; return; } v.url = el.value; }
     else if (el.dataset.wk === 'who') {
       var ids = v.student_ids ? v.student_ids.slice() : [];
       var i = ids.indexOf(el.value);
@@ -440,6 +469,15 @@
     if (!b) return;
     var v = videoOf(b);
     if (!v) return;
+    if (b.dataset.wkAct === 'vswap') {
+      var sk = v.id || v.tmp;
+      if (st.vswap[sk]) { delete st.vswap[sk]; if (v._origUrl) { v.url = v._origUrl; delete v._origUrl; } }
+      else { st.vswap[sk] = true; v._origUrl = v.url; }
+      renderVideos();
+      var ui = st.vswap[sk] && document.querySelector('#wkVideos [data-v="' + sk + '"] [data-wk="url"]');
+      if (ui) { ui.focus(); ui.select(); }
+      return;
+    }
     if (b.dataset.wkAct === 'who') {
       var k = v.id || v.tmp;
       st.openWho[k] = !st.openWho[k];
@@ -584,7 +622,25 @@
     if (!ok.length) { note.innerHTML = '<div class="wk-err">' + bad.map(esc).join('<br>') + '</div>'; return; }
 
     st.busy = true;
-    var cls = st.cls, week = st.week, key = st.key;
+    var cls = st.cls, week = st.week, key = st.key, all = ok, skipped = [];
+    /* 같은 회차에 같은 이름 + 꼬리표 자료가 있으면 그 파일만 한 줄로 묻기 · 나머지는 그대로 넣음 (20261228n · migration-246) */
+    var hgLocal = window.Hg && Hg.scopeLocal ? Hg.scopeLocal() === true : false;
+    var pre = !window.Hg || !Hg.dupFind ? Promise.resolve(all)
+      : Hg.dupFind(cls, week, hgLocal, all.map(function (f) { return { t: 'file', name: baseName(f.name).slice(0, 120), kind: classify(f.name) }; })).then(function (hits) {
+          var keep = [];
+          return hits.reduce(function (p, h, i) {
+            return p.then(function () {
+              if (!h) { keep.push(all[i]); return; }
+              return Hg.dupAsk(h, baseName(all[i].name)).then(function (y) { if (y) keep.push(all[i]); else skipped.push(baseName(all[i].name)); });
+            });
+          }, Promise.resolve()).then(function () { return keep; });
+        });
+    pre.then(function (list) {
+      ok = list;
+      if (!ok.length) { st.busy = false; note.innerHTML = '<p class="panel__hint">넣지 않았습니다 — 이미 있는 자료 ' + skipped.length + '개</p>'; return; }
+      runUpload();
+    }, function () { st.busy = false; });
+    function runUpload() {
     var done = 0, fails = bad.slice(), freshNow = {}, thumbQ = [];
     note.innerHTML = '<p class="panel__hint">올리는 중… 0 / ' + ok.length + '</p>';
     var chain = Promise.resolve();
@@ -626,7 +682,8 @@
       note.innerHTML =
         (done ? '<p class="wk-done">✅ ' + done + '개를 올렸습니다 — 수업 ' + counts.book + ' · 필수 과제 ' + counts.required +
                 ' · 선택 과제 ' + counts.optional + ' · 기타 ' + counts.gift + '. 꼬리표는 파일 이름으로 정했습니다(선택과제 → 선택 · 「과제」 → 필수 · 교재 → 수업 · 그 밖 → 기타). 틀린 자료는 아래에서 바로 바꾸고, 설명 · 쪽수를 적어 주세요.</p>' : '') +
-        (fails.length ? '<div class="wk-err">올리지 못한 파일<br>' + fails.map(esc).join('<br>') + '</div>' : '');
+        (fails.length ? '<div class="wk-err">올리지 못한 파일<br>' + fails.map(esc).join('<br>') + '</div>' : '') +
+        (skipped.length ? '<p class="panel__hint">이미 있어서 넣지 않음 — ' + skipped.map(esc).join(', ') + '</p>' : '');
       renderFiles();
       loadUsage();
       if (done) toast(done + '개 파일을 올렸습니다', 'good');
@@ -637,6 +694,7 @@
         }, Promise.resolve()).then(function () { if (key === st.key) renderFiles(); loadUsage(); changed(); });
       }
     });
+    }
   }
 
   /* ---------- 첫 페이지 그림 (migration-029) ---------- */
@@ -782,32 +840,10 @@
 
   /* ---------- 파일 바꾸기 (20261228h · migration-243) ----------
      파일 있는 카드 — 같은 id 로 새 줄 · 꼬리표 · 이름 · 설명 · 쪽수 · 순서 · 사진 표지 그대로 · 옛 파일은 보관함
-     「n반 공통」 카드는 [n반 모두 이 파일로] [이 반만 이 파일로] [취소] · 「이 반만」 카드는 그 반만 */
+     카드가 정한다 (20261228n · 선택창 없음) — 「n반 공통」 카드는 n반 모두 · 「이 반만」 카드는 그 반만
+     (한 반만 다른 파일로 하려면 먼저 [이 반만 따로 쓰기]) */
   var DOC_EXT = /^(pdf|hwp|hwpx|doc|docx|ppt|pptx|xlsx)$/;
   function hgCount() { var d = window.Hg && Hg.data && Hg.data(); return (d && d.members && d.members.length) || 0; }
-  function askScope(f) {
-    var n = hgCount() || '모든';
-    var dlg = document.getElementById('wkSwapAsk');
-    if (!dlg) {
-      dlg = document.createElement('dialog');
-      dlg.id = 'wkSwapAsk'; dlg.className = 'wk-ask';
-      dlg.innerHTML = '<h3 class="wk-ask__h">파일 바꾸기</h3><p class="wk-ask__p"></p><div class="wk-ask__btns">' +
-        '<button type="button" class="btn btn--primary" data-v="all"></button><button type="button" class="btn" data-v="local"></button>' +
-        '<button type="button" class="btn btn--ghost" data-v="">취소</button></div>';
-      document.body.appendChild(dlg);
-    }
-    var short = String(st.cls || '').split(' ')[0] || '이 반';
-    dlg.querySelector('.wk-ask__p').textContent = '「' + f.name + '」은(는) ' + n + '반 공통 자료입니다. 어느 반의 파일을 바꿀까요? 꼬리표 · 이름 · 설명 · 표지는 그대로입니다.';
-    dlg.querySelector('[data-v="all"]').textContent = n + '반 모두 이 파일로';
-    dlg.querySelector('[data-v="local"]').textContent = '이 반만 이 파일로 (' + short + ')';
-    return new Promise(function (res) {
-      function done(v) { dlg.removeEventListener('click', onClick); dlg.removeEventListener('close', onClose); if (dlg.open) dlg.close(); res(v); }
-      function onClick(e) { var b = e.target.closest('[data-v]'); if (b) done(b.dataset.v || null); }
-      function onClose() { done(null); }
-      dlg.addEventListener('click', onClick); dlg.addEventListener('close', onClose);
-      if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
-    });
-  }
   function swapFile(f, file) {
     if (st.busy) { toast('올리는 중입니다. 끝난 뒤 다시 해 주세요', 'bad'); return Promise.resolve(); }
     if (!f.path || f.course_src) return Promise.resolve();
@@ -815,9 +851,7 @@
     if (!MIME[ext]) { toast(file.name + ' — 올릴 수 없는 형식입니다', 'bad'); return Promise.resolve(); }
     if (!file.size) { toast('빈 파일입니다', 'bad'); return Promise.resolve(); }
     if (file.size > MAX_BYTES) { toast('20MB 를 넘습니다 (' + sizeText(file.size) + ')', 'bad'); return Promise.resolve(); }
-    var common = f.hg_key && !f.hg_local && window.Hg && Hg.member && Hg.member();
-    return (common ? askScope(f) : Promise.resolve('all')).then(function (scope) {
-      if (!scope) return;
+    return Promise.resolve('all').then(function (scope) {
       st.busy = true;
       toast('「' + f.name + '」 파일 바꾸는 중…');
       var key = st.key, path = f.week_start + '/' + uuid() + '.' + ext;
@@ -832,7 +866,7 @@
         var rows = r.data || [], mine = rows.find(function (x) { return x.id === f.id; }) || rows[0];
         st.busy = false;
         if (key === st.key) { swapRows(rows); renderFiles(); }
-        toast(rows.length > 1 ? rows.length + '반 모두 새 파일로 바꿨습니다' : (common ? '이 반만 새 파일로 바꿨습니다 — 이 반은 「따로」가 됩니다' : '파일을 바꿨습니다') + ' (옛 파일은 보관함에)', 'good');
+        toast((rows.length > 1 ? rows.length + '반 모두 새 파일로 바꿨습니다' : f.hg_local ? '이 반만 새 파일로 바꿨습니다' : '파일을 바꿨습니다') + ' (옛 파일은 보관함에)', 'good');
         changed(); loadUsage();
         var th = mine && window.FileThumb && FileThumb.can(ext) ? makeThumb(mine, file).catch(function () { return null; }) : Promise.resolve();
         return th.then(function () { return window.Weekly && Weekly.reloadFiles ? Weekly.reloadFiles() : null; });

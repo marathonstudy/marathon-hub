@@ -363,7 +363,20 @@
       var cl = (r && !r.error && r.data) || [];
       if (cl.length) warn.push(cl.map(function (x) { return x.cls + '(' + Store.shortDate(x.week) + ')'; }).join(', ') + ' 반 그 회차 공지가 이 공통 공지로 바뀝니다.');
     }, function () {}) : Promise.resolve();
-    var go = pre.then(function () { return warn.length ? UI.confirmAsk('확인해 주세요', warn.join(' '), '그대로 저장') : true; });
+    /* 새로 쓰는 공지 — 같은 회차에 같은 제목 + 본문 공지가 있으면 한 줄만 (20261228n · migration-246 · 「이 반만」은 그 반 안에서만) */
+    var dupItem = { t: 'notice', bundle: bundleId };
+    TEXT_FIELDS.forEach(function (f) { dupItem[f[0]] = body[f[0]] || ''; });
+    var dupPre = state.editing || !window.Hg || !Hg.dupFind ? Promise.resolve(true)
+      : classes.reduce(function (p, c) {
+          return p.then(function (h) {
+            if (h) return h;
+            return Hg.dupFind(c, week, !(hgCommon && hgOf(c)), [dupItem]).then(function (x) { return x[0]; });
+          });
+        }, Promise.resolve(null)).then(function (h) { return h ? Hg.dupAsk(h, body.title || '반 공지') : true; });
+    var go = dupPre.then(function (yes) {
+      if (!yes) { toast('넣지 않았습니다 — 이미 있는 공지예요'); return false; }
+      return pre.then(function () { return warn.length ? UI.confirmAsk('확인해 주세요', warn.join(' '), '그대로 저장') : true; });
+    });
 
     go.then(function (ok) {
       if (!ok) return null;

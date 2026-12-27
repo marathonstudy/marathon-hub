@@ -6060,3 +6060,12 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 .sm-acts { display: flex; justify-content: flex-end; }
 .sm-h { margin: 14px 0 0; font-size: 14px; }
 .sm-done .sm-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+
+/* ============================================================
+   20261228n — 현강 묶음 넣기 · 바꾸기 단순하게 · 겹침 막기 (weekly.js [바꾸기] · migration-246)
+   ============================================================ */
+.wk-vsw { display: flex; justify-content: flex-end; margin-top: 4px; }
+.wk-vsw__btn { white-space: nowrap; }
+.wk-vsw__hint { margin: 4px 0 0; padding: 4px 8px; border-radius: 8px; background: #EFEAFF; color: #3D2A9E; font-size: 12.5px; }
+.wk-video__url[readonly] { background: var(--surface-2, #F6F6F8); color: var(--ink-2, #555); cursor: default; }
+#hgScopeV { margin: 0 0 8px; }
