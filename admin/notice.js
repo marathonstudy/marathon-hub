@@ -7,6 +7,8 @@
      반을 빼면 그 반 공지는 지워지고, 반을 더하면 그 반에도 올라간다
    · [이 반만 따로] 를 누르면 그 반 공지만 묶음에서 떼어 따로 고친다
    · (반, 주차) 마다 한 줄이다. 지난 주차 공지는 지우지 않고 쌓인다
+   · 현강 묶음 (20261228d · migration-240) — 묶음에 든 반은 기본 「n반 공통」: 한 반에만 써도 서버가 묶음의 모든 반 그 회차 주에 올린다
+     (대전처럼 수업 주가 다른 반은 그 반 수업 주) · 공지마다 「목동 PGA에서 씀 · 4반 공통」 · [이 반만 바꾸기] · [다시 공통으로] · 관리자 경고
    ============================================================ */
 
 (function () {
@@ -34,7 +36,10 @@
     classes: {},            /* 고른 반 { 반이름: true } */
     files: [],              /* [{name,url}] */
     videos: [],             /* [{title,url}] */
-    listClass: ''
+    listClass: '',
+    hg: { members: {}, rows: {} },   /* 현강 묶음 — 반 → { group, n } · 공지 id → { local, from, act, warn, week } */
+    hgScope: 'common',
+    focus: ''
   };
 
   /* ============================================================
@@ -43,7 +48,7 @@
 
   function load() {
     $('#ntList').innerHTML = '<p class="panel__hint">불러오는 중…</p>';
-    return Promise.all([DB.listNotices(), DB.listClassCodes()]).then(function (res) {
+    return Promise.all([DB.listNotices(), DB.listClassCodes(), loadHg()]).then(function (res) {
       state.notices = res[0];
       state.codes = res[1];
       state.loaded = true;
@@ -59,6 +64,33 @@
   /* ============================================================
      입력 칸
      ============================================================ */
+
+  /* ---------- 현강 묶음 (migration-240) ---------- */
+  function loadHg() {
+    if (!window.SB || !SB.client) return Promise.resolve();
+    return Promise.resolve(SB.client.rpc('hg_notice_info')).then(function (r) {
+      var hg = { members: {}, rows: {} };
+      if (r && !r.error && r.data) {
+        (r.data.members || []).forEach(function (m) { hg.members[m.cls] = { group: m.group, n: m.n }; });
+        (r.data.rows || []).forEach(function (x) { hg.rows[x.id] = x; });
+      }
+      state.hg = hg;
+    }, function () { state.hg = { members: {}, rows: {} }; });
+  }
+  function hgOf(cls) { return state.hg.members[cls] || null; }
+  function hgAll(cls) { var m = hgOf(cls); return m ? m.n + '반 공통' : ''; }
+  function hgSelected() { return Object.keys(state.classes).filter(hgOf); }
+  function renderHgScope() {
+    var host = $('#ntHgScope');
+    if (!host) return;
+    var mem = hgSelected();
+    if (!mem.length) { host.hidden = true; host.innerHTML = ''; return; }
+    host.hidden = false;
+    host.innerHTML = '<span class="hg-scope__t">현강 묶음</span>' +
+      '<label class="chk-inline"><input type="radio" name="ntHgScope" value="common"' + (state.hgScope !== 'local' ? ' checked' : '') + '> ' + esc(hgAll(mem[0])) + '</label>' +
+      '<label class="chk-inline"><input type="radio" name="ntHgScope" value="local"' + (state.hgScope === 'local' ? ' checked' : '') + '> 이 반만</label>' +
+      '<span class="muted-note">' + (state.hgScope === 'local' ? '고른 반에만 올라갑니다' : '한 반만 골라도 묶음의 모든 반 그 회차 수업 주에 올라갑니다') + '</span>';
+  }
 
   function allClasses() {
     var names = (window.OnlineClass ? OnlineClass.hyun(Store.getClasses()) : Store.getClasses()).map(function (c) { return c.name; });   /* 온라인 반은 반 공지 없음 (20261117c) */
@@ -91,6 +123,7 @@
       host.appendChild(b);
     });
 
+    renderHgScope();
     var n = Object.keys(state.classes).length;
     $('#ntClassHint').textContent = n > 1
       ? n + '개 반에 같은 공지가 올라갑니다'
@@ -223,12 +256,14 @@
   }
 
   function startNew() {
+    state.hgScope = 'common';
     setModeNew();
     fillForm(null, {});
   }
 
   function startEdit(bundleId) {
     var rows = state.notices.filter(function (n) { return n.bundleId === bundleId; });
+    state.hgScope = rows.length && rows.every(function (r) { return r.hgLocal; }) ? 'local' : 'common';
     if (!rows.length) return;
     setModeEdit(rows);
     fillForm(rows[0], { week: rows[0].weekStart, classes: rows.map(function (r) { return r.className; }) });
@@ -295,6 +330,16 @@
     var bundleId = state.editing ? state.editing.bundleId : Store.newId();
     var mine = state.editing ? state.editing.rows : [];
 
+    /* 현강 묶음 — 공통이면 묶음 반 중 한 반에만 쓰고 나머지는 서버가 그 회차 주에 (빠진 묶음 반 공지는 지우지 않음) */
+    var hgMem = classes.filter(hgOf), hgCommon = hgMem.length && state.hgScope !== 'local', hgAnchor = '';
+    if (hgCommon) {
+      var at = mine.find(function (n) { return hgOf(n.className) && n.weekStart === week && classes.indexOf(n.className) !== -1; });
+      hgAnchor = at ? at.className : hgMem[0];
+      classes = classes.filter(function (c) { return !hgOf(c) || c === hgAnchor; });
+      mine = mine.filter(function (n) { return !hgOf(n.className) || n.className === hgAnchor; });
+    }
+    var hgKeyOf = function (cls) { var r = state.notices.find(function (n) { return n.className === cls && n.weekStart === week; }); return r && r.hgKey || null; };
+
     /* 다른 묶음의 공지를 덮게 되는 반 */
     var clash = state.notices.filter(function (n) {
       return n.weekStart === week && classes.indexOf(n.className) !== -1 && n.bundleId !== bundleId;
@@ -314,7 +359,11 @@
                 ' 공지는 지워집니다.');
     }
 
-    var go = warn.length ? UI.confirmAsk('확인해 주세요', warn.join(' '), '그대로 저장') : Promise.resolve(true);
+    var pre = hgCommon ? Promise.resolve(SB.client.rpc('hg_notice_clash', { p_class: hgAnchor, p_week: week, p_key: hgKeyOf(hgAnchor) })).then(function (r) {
+      var cl = (r && !r.error && r.data) || [];
+      if (cl.length) warn.push(cl.map(function (x) { return x.cls + '(' + Store.shortDate(x.week) + ')'; }).join(', ') + ' 반 그 회차 공지가 이 공통 공지로 바뀝니다.');
+    }, function () {}) : Promise.resolve();
+    var go = pre.then(function () { return warn.length ? UI.confirmAsk('확인해 주세요', warn.join(' '), '그대로 저장') : true; });
 
     go.then(function (ok) {
       if (!ok) return null;
@@ -347,15 +396,21 @@
       var rows = classes.map(function (c) {
         var r = { bundleId: bundleId, className: c, weekStart: week, updatedBy: UI.whoami() };
         Object.keys(body).forEach(function (k) { r[k] = body[k]; });
+        if (hgOf(c)) r.hgLocal = !hgCommon;
         return r;
       });
+      /* 이 반만 — 지금 공통인 공지는 먼저 묶음에서 뗀다 */
+      var toLocal = hgCommon ? [] : state.notices.filter(function (n) {
+        return n.weekStart === week && classes.indexOf(n.className) !== -1 && hgOf(n.className) && n.hgKey && !n.hgLocal;
+      });
 
-      DB.saveNotices(rows)
+      toLocal.reduce(function (p, n) { return p.then(function () { return SB.client.rpc('hg_notice_local', { p_id: n.id }); }); }, Promise.resolve())
+        .then(function () { return DB.saveNotices(rows); })
         .then(function () { return DB.deleteNotices(removed.map(function (n) { return n.id; })); })
         .then(function () {
           btn.disabled = false;
           toast((state.editing ? '고친 내용을 저장했습니다' : '공지를 올렸습니다') +
-                ' · ' + classes.join(', '), 'good');
+                ' · ' + classes.join(', ') + (hgCommon ? ' (' + hgAll(hgAnchor) + ')' : ''), 'good');
           startNew();
           return load();
         })
@@ -462,9 +517,29 @@
         (first.materials.length ? ' · 자료 ' + first.materials.length : '') +
         (first.videos.length ? ' · 영상 ' + first.videos.length : '');
 
+      var hgRows = b.rows.filter(function (r) { return state.hg.rows[r.id]; });
+      if (hgRows.length) {
+        var hb = document.createElement('div');
+        hb.className = 'hg-nrows';
+        hb.innerHTML = hgRows.map(function (r) {
+          var x = state.hg.rows[r.id];
+          return '<div class="hg-nrow" data-nid="' + esc(r.id) + '"><b>' + esc(r.className) + '</b> <span class="muted-note">' + esc(Store.shortDate(r.weekStart)) + ' 주</span> ' +
+            (x.local ? '<span class="hg-tag hg-tag--me">이 반만</span>' : '<span class="hg-tag">' + esc(hgAll(r.className)) + '</span>') +
+            (x.from ? ' <span class="hg-who">' + esc(x.from) + '에서 ' + esc(x.act || '씀') + '</span>' : '') +
+            (x.local ? ' <button type="button" class="btn btn--sm btn--ghost" data-hgn="common">다시 공통으로</button>'
+                     : ' <button type="button" class="btn btn--sm btn--ghost" data-hgn="local">이 반만 바꾸기</button>') +
+            (x.warn ? '<div class="hg-warn" role="note">⚠ 이 반 자료가 아닐 수 있어요 — \'' + esc(x.warn) + '\' 발견 ' +
+              '<button type="button" class="btn btn--sm" data-hgn="local">이 반만 바꾸기</button> <button type="button" class="btn btn--sm btn--ghost" data-hgn="ok">공통 맞음</button></div>' : '') +
+          '</div>';
+        }).join('');
+        card.appendChild(hb);
+      }
+
       var split = card.querySelector('.nt-item__split');
+      if (split && hgRows.length === b.rows.length) { split.remove(); split = null; }
       if (split) {
         b.rows.forEach(function (r) {
+          if (state.hg.rows[r.id]) return;
           var btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'btn btn--sm btn--ghost';
@@ -477,6 +552,11 @@
       frag.appendChild(card);
     });
     host.appendChild(frag);
+    if (state.focus) {
+      var fx = host.querySelector('[data-nid="' + state.focus + '"]');
+      state.focus = '';
+      if (fx) { var it = fx.closest('.nt-item'); if (it.scrollIntoView) it.scrollIntoView({ block: 'center' }); it.classList.add('hg-flash'); setTimeout(function () { it.classList.remove('hg-flash'); }, 1600); }
+    }
   }
 
   $('#ntListClass').addEventListener('change', function (e) {
@@ -485,6 +565,8 @@
   });
 
   $('#ntList').addEventListener('click', function (e) {
+    var hb = e.target.closest('[data-hgn]');
+    if (hb) { hgAct(hb.closest('[data-nid]').dataset.nid, hb.dataset.hgn); return; }
     var b = e.target.closest('[data-nact]');
     if (!b) return;
     var card = b.closest('.nt-item');
@@ -530,6 +612,23 @@
       }).catch(function (err) { toast('떼어 내지 못했습니다 — ' + err.message, 'bad'); });
     }
   });
+
+  function hgAct(id, act) {
+    var n = state.notices.find(function (x) { return x.id === id; });
+    if (!n) return;
+    var fn = act === 'local' ? 'hg_notice_local' : act === 'common' ? 'hg_notice_common' : 'hg_notice_ok';
+    var ask = act === 'common' ? UI.confirmAsk('다시 공통으로', n.className + ' 반 공지를 ' + hgAll(n.className) + ' 공지로 돌립니다. 이 반에서 쓴 글은 지우지 않고 보관합니다.', '공통으로') : Promise.resolve(true);
+    ask.then(function (yes) {
+      if (!yes) return;
+      return Promise.resolve(SB.client.rpc(fn, { p_id: id })).then(function (r) {
+        if (r.error) { toast(r.error.message, 'bad'); return; }
+        return load().then(function () {
+          if (act === 'local' && r.data && r.data.bundle_id) startEdit(r.data.bundle_id);
+          toast(act === 'local' ? n.className + ' 반 공지만 따로 고칩니다 — 다른 반이 고쳐도 그대로' : act === 'common' ? hgAll(n.className) + ' 공지로 돌렸습니다' : '이 반에서 경고를 껐습니다', 'good');
+        });
+      });
+    }).catch(function (err) { toast(err.message, 'bad'); });
+  }
 
   /* ============================================================
      반 공용 공지 링크
@@ -598,6 +697,13 @@
      ============================================================ */
 
   var formReady = false;
+
+  $('#ntHgScope') && $('#ntHgScope').addEventListener('change', function (e) {
+    if (e.target.name === 'ntHgScope') { state.hgScope = e.target.value; renderHgScope(); }
+  });
+
+  /* 현강 묶음 「확인 필요」 → 그 공지 (hg.js) */
+  window.Notice = { focus: function (id) { state.focus = id; if (window.UI && UI.selectTab) UI.selectTab(4); else load(); } };
 
   document.addEventListener('jt:tab', function (e) {
     if (e.detail.index !== 4) return;

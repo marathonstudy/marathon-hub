@@ -574,7 +574,8 @@
       title: r.title || '', curriculum: r.curriculum || '', literature: r.literature || '',
       reading: r.reading || '', homework: r.homework || '', notes: r.notes || '',
       special: r.special || '', materials: r.materials || [], videos: r.videos || [],
-      visible: r.visible !== false, updatedBy: r.updated_by || '', updatedAt: r.updated_at
+      visible: r.visible !== false, updatedBy: r.updated_by || '', updatedAt: r.updated_at,
+      hgKey: r.hg_key || null, hgLocal: !!r.hg_local   /* 현강 묶음 (migration-240) */
     };
   }
 
@@ -587,6 +588,7 @@
       visible: n.visible !== false, updated_by: n.updatedBy || ''
     };
     if (n.id) row.id = n.id;
+    if (n.hgLocal !== undefined) row.hg_local = !!n.hgLocal;   /* 현강 묶음 반만 (migration-240) */
     return row;
   }
 

@@ -84,10 +84,10 @@
         '<button type="button" class="btn btn--sm btn--ghost" data-hg-act="cancel">' + (d.canceled ? '휴강 풀기' : '이 날 휴강') + '</button>' +
       '</div>' +
       '<div class="hg-mems">' + (d.members || []).map(function (m) {
-        return '<span class="hg-mem' + (m.cls === S.cls ? ' is-me' : '') + '">' + esc(m.cls) + ' <span class="muted-note">' + (m.date ? md(m.date) : m.week ? md(m.week) + ' 주' : '-') + '</span> · 공통 ' + m.common + '개 · 이 반만 ' + m.local + '개</span>';
+        return '<span class="hg-mem' + (m.cls === S.cls ? ' is-me' : '') + '">' + esc(m.cls) + ' <span class="muted-note">' + (m.date ? md(m.date) : m.week ? md(m.week) + ' 주' : '-') + '</span> · 공통 ' + m.common + '개 · 이 반만 ' + m.local + '개' + (m.notice ? ' · 공지 ' + (m.notice === 'local' ? '이 반만' : '공통') : '') + '</span>';
       }).join('') + '</div>' +
       (warns.length && S.openWarns ? '<ul class="hg-warns">' + warns.map(function (w) {
-        return '<li><button type="button" class="hg-go" data-hg-act="go" data-cls="' + esc(w.cls) + '" data-week="' + esc(w.week) + '" data-id="' + esc(w.id) + '">' +
+        return '<li><button type="button" class="hg-go" data-hg-act="go" data-kind="' + esc(w.kind || 'file') + '" data-cls="' + esc(w.cls) + '" data-week="' + esc(w.week) + '" data-id="' + esc(w.id) + '">' +
           esc(w.cls) + ' · ' + esc(w.name) + ' — \'' + esc(w.word) + '\'</button></li>';
       }).join('') + '</ul>' : '');
     if (scope) {
@@ -114,6 +114,7 @@
     if (act === 'warns') { S.openWarns = !S.openWarns; paint(); return; }
     if (act === 'go') {
       var cls = b.dataset.cls, week = b.dataset.week, id = b.dataset.id;
+      if (b.dataset.kind === 'notice') { if (window.Notice && Notice.focus) Notice.focus(id); return; }   /* 반 공지 경고 → 더보기 · 반 공지 (migration-240) */
       if (cls === S.cls && week === S.week) { flash(id); return; }
       S.jump = id;
       if (window.Write && Write.goClassWeek) Write.goClassWeek(cls, week);
