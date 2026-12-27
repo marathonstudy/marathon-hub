@@ -71,6 +71,12 @@
     return x.d2 && x.d2 !== x.d ? md(x.d) + '·' + dt(x.d2).getDate() : md(x.d);
   }
   function dowLabel(x) { return x.d2 && x.d2 !== x.d ? dow(x.d) + '·' + dow(x.d2) : dow(x.d); }
+  /* 요일별 스케줄 — 날짜만 있고 갈래 · 지문 · 출처 · 쪽수 · 할 일이 모두 빈 줄은 「빈 줄」 (20261227j) */
+  function filledDays(v) {
+    return (v.days || []).filter(function (x) {
+      return x && ['genre', 'title', 'source', 'pages', 'todo'].some(function (k) { return String(x[k] || '').trim(); });
+    }).sort(function (a, b) { return String(a.d).localeCompare(String(b.d)); });
+  }
   function isToday(x, today) { return !!today && (x.d === today || (x.d2 && x.d <= today && today <= x.d2)); }
 
   /* ---------- 러닝노트 칸 (학생 · 학부모 · 코치룸 미리보기 같은 그림) ---------- */
@@ -78,7 +84,7 @@
     opt = opt || {};
     if (!v || v.none || !v.week) return '';
     var G = groups(v);
-    var days = (v.days || []).slice().sort(function (a, b) { return String(a.d).localeCompare(String(b.d)); });
+    var days = filledDays(v);   /* 20261227j — 내용 없는 줄은 빼고 · 하나도 없으면 「요일별 스케줄」 칸(제목 포함) 숨김 */
     var st = v.status || {};
     var nx = v.next && v.next.d ? '<b>' + esc(md(v.next.d)) + '(' + esc(dow(v.next.d)) + ')' + (v.next.start ? ' ' + esc(v.next.start) + (v.next.end ? ' ~ ' + esc(v.next.end) : '') : '') + '</b>' : '<b>반 일정대로</b>';
     var h = '<section class="wn" aria-label="이번 주 알림장"' + (opt.id ? ' id="' + esc(opt.id) + '"' : '') + '>' +
@@ -180,7 +186,7 @@
   function printDoc(v, cls) {
     var B = brand();
     var G = groups(v), hasGift = G.some(function (x) { return x.g.k === 'gift'; });
-    var days = (v.days || []).slice().sort(function (a, b) { return String(a.d).localeCompare(String(b.d)); });
+    var days = filledDays(v);   /* 20261227j — 내용 없는 줄은 빼고 · 하나도 없으면 「요일별 스케줄」 칸(제목 포함) 숨김 */
     var nt = String(v.notice || '').trim();
     var css =
       '@page{size:A4 portrait;margin:10mm 11mm}' +
