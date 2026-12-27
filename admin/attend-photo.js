@@ -93,7 +93,7 @@
       (P.extra.length ? '<details class="ap-extra"><summary>명단에 없는 이름 ' + P.extra.length + '개 (저장 안 함)</summary><p>' + P.extra.map(esc).join(' · ') + '</p></details>' : '') +
       '<p class="field__hint">칸을 누르면 출석 → 결석 → 지각 → 모름 · 모름은 저장하지 않고 지금 값 그대로 둡니다</p>' +
       '<div class="ap-list">' + P.rows.map(function (r) {
-        return '<div class="ap-row' + (r.check ? ' is-check' : '') + '"><span class="ap-n">' + esc(nameOf(r.sid)) + (r.check ? ' <span class="ap-chk">확인 필요</span>' : '') + '</span>' +
+        return '<div class="ap-row' + (r.check ? ' is-check' : '') + '"><span class="ap-n">' + Profile.nameHtml({ id: r.sid, name: nameOf(r.sid) }) + (r.check ? ' <span class="ap-chk">확인 필요</span>' : '') + '</span>' +
           '<button type="button" class="ap-st ap-st--' + r.status + '" data-ap-st="' + esc(r.sid) + '" aria-label="' + esc(nameOf(r.sid) + ' ' + LABEL[r.status] + ' · 누르면 바뀜') + '">' + LABEL[r.status] + '</button>' +
           '<span class="ap-why">' + esc(r.why || '') + '</span></div>';
       }).join('') + '</div>';

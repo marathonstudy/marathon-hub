@@ -226,7 +226,7 @@
     var list = v.missing || [];
     return '<div class="tdc-note__list" data-note-list="' + esc(cls) + '">' +
       '<p class="tdc-note__names">' + (list.length ? list.map(function (x) {
-        return '<span class="tdc-note__nm">' + esc(x.name) + (x.absent ? ' <small>결석</small>' : !x.phone ? ' <small>번호 없음</small>' : '') + '</span>';
+        return '<span class="tdc-note__nm">' + Profile.nameHtml({ id: x.id || x.sid || x.student_id, name: x.name }, { narrow: true }) + (x.absent ? ' <small>결석</small>' : !x.phone ? ' <small>번호 없음</small>' : '') + '</span>';
       }).join('') : '모두 냈습니다') + '</p>' +
       (list.some(function (x) { return !x.absent && x.phone; })
         ? '<button type="button" class="btn btn--sm btn--primary" data-note-send="' + esc(cls) + '">지금 다시 보내기</button><span class="muted-note"> 안 낸 학생 본인에게만 (결석 · 번호 없음 제외 · 학부모에게는 안 감)</span>' : '') +

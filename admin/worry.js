@@ -230,7 +230,7 @@
     var s = stu(it.sid) || { name: '학생' }, n = st.items.length;
     var h = '';
     if (n > 1) h += '<p class="wy-step num">' + (st.i + 1) + ' / ' + n + '명</p>';
-    h += '<div class="wy-who"><b>' + esc(s.name) + '</b><span class="muted-note">' + esc(it.cls || s.className || '') + '</span>' +
+    h += '<div class="wy-who"><b>' + Profile.nameHtml(s) + '</b><span class="muted-note">' + esc(it.cls || s.className || '') + '</span>' +
       (st.done[it.sid] ? '<span class="wy-ok">보냄 ✓</span>' : '') + '</div>';
     h += '<p class="wy-why">사유: ' + esc(reasonText(it.reasons)) + '</p>';
     var already = sentWho(it.sid);

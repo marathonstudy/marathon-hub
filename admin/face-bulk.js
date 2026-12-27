@@ -62,13 +62,29 @@
         '<p class="fb-note">파일 이름을 <b>학생 이름</b>으로 해 주세요 (예: 홍길동.jpg). 같은 이름 학생이 있으면 <b>이름_반</b> 또는 <b>이름_학교</b> (예: 홍길동_반포반.jpg).<br>' +
         '사진은 정사각형으로 잘라 가볍게 줄여 저장하고, 코치룸 직원만 볼 수 있어요.</p>' +
         '<label class="fb-agree"><input type="checkbox" id="fbAgree"> 이 사진들 모두 학생(학부모) 동의를 받았어요</label>' +
-        '<label class="btn btn--primary fb-pick">사진 고르기 (여러 장)<input type="file" id="fbFiles" accept="image/*" multiple hidden></label>' +
+        '<div class="fb-drop" id="fbDrop" data-fb-drop>' +
+          '<p class="fb-drop__t">📂 사진 파일을 여기로 끌어다 놓기</p><p class="fb-drop__or">또는</p>' +
+          '<label class="btn btn--primary fb-pick">사진 고르기 (여러 장)<input type="file" id="fbFiles" accept="image/*" multiple hidden></label>' +
+        '</div>' +
         '<div id="fbList" class="fb-list" aria-live="polite"></div>' +
       '</div>' +
       '<div class="modal__foot"><span class="field__hint" id="fbSum" role="status"></span><div class="spacer"></div>' +
         '<button type="button" class="btn btn--primary" id="fbGo" disabled>올리기</button></div>';
     document.body.appendChild(d);
     d.addEventListener('close', clearUrls);
+    /* 20261227f — 끌어다 놓기 (사진 고르기와 똑같이 — 이름 맞추기 · 동의 체크 · [올리기]) */
+    var zone = d.querySelector('[data-fb-drop]');
+    ['dragenter', 'dragover'].forEach(function (k) { zone.addEventListener(k, function (e) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; zone.classList.add('is-over'); }); });
+    ['dragleave', 'dragend'].forEach(function (k) { zone.addEventListener(k, function (e) { if (!e.relatedTarget || !zone.contains(e.relatedTarget)) zone.classList.remove('is-over'); }); });
+    zone.addEventListener('drop', function (e) {
+      e.preventDefault(); zone.classList.remove('is-over');
+      if (S.busy) return;
+      var fs = e.dataTransfer && e.dataTransfer.files;
+      if (fs && fs.length) setFiles(fs);
+    });
+    /* 창 밖(바닥)에 떨어뜨려도 브라우저가 사진을 열어 버리지 않게 */
+    d.addEventListener('dragover', function (e) { e.preventDefault(); });
+    d.addEventListener('drop', function (e) { e.preventDefault(); });
     return d;
   }
   function clearUrls() { S.urls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} }); S.urls = []; }
@@ -98,7 +114,7 @@
     return '<div class="fb-row' + (r.why === 'ok' ? ' is-ok' : ' is-ask') + '" data-fb-row="' + r.i + '">' +
       '<span class="fb-thumb">' + (url ? '<img src="' + esc(url) + '" alt="">' : '') + '</span>' +
       '<div class="fb-main"><span class="fb-file">' + esc(r.name) + '</span>' +
-        (s ? '<span class="fb-to">→ <b>' + esc(s.name) + '</b> <small>' + esc(label(s).split(' · ').slice(1).join(' · ')) + '</small>' + (global.Profile && Profile.hasPhoto(s.id) ? ' <span class="fb-repl">사진 바꿈</span>' : '') + '</span>' : '') +
+        (s ? '<span class="fb-to">→ <b>' + Profile.nameHtml(s) + '</b> <small>' + esc(label(s).split(' · ').slice(1).join(' · ')) + '</small>' + (global.Profile && Profile.hasPhoto(s.id) ? ' <span class="fb-repl">사진 바꿈</span>' : '') + '</span>' : '') +
         (why ? '<span class="fb-why">' + esc(why) + '</span>' : '') + picker + state + '</div></div>';
   }
   function paint() {

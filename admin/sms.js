@@ -531,7 +531,7 @@
     var blk = blocked(s), num = hasNum(s), on = !st.off[s.id] && num && !blk, prev = st.prev[s.id];
     return '<li><label class="sms-row' + (on ? '' : ' is-off') + (num ? '' : ' is-nonum') + '">' +
       '<input type="checkbox" data-smsrow="' + esc(s.id) + '"' + (on ? ' checked' : '') + (st.done || blk || !num ? ' disabled' : '') + ' aria-label="' + esc(s.name || '') + ' 보내기">' +
-      '<span class="sms-row__n">' + esc(s.name || '') + '</span>' +
+      '<span class="sms-row__n">' + Profile.nameHtml(s) + '</span>' +
       (otherCls ? '<small class="sms-tag sms-tag--other">다른 반</small>' : '') +
       '<span class="sms-row__d num">' + esc(num ? tailsOf(s) : '') + '</span>' +
       (!num ? '<small class="sms-tag is-mute">번호 없음</small>' : '') +
@@ -573,7 +573,7 @@
     if (q) {
       var more = sortStudents(active()).filter(function (s) { return hit(s) && list.indexOf(s) === -1; }).slice(0, 12);
       if (more.length) html += '<div class="sms-grp sms-grp--other"><div class="sms-grp__h"><b class="sms-grp__n">' + (list.length ? '다른 반' : '찾은 학생') + '</b></div><ul class="sms-rows">' + more.map(function (s) {
-        return '<li><div class="sms-row sms-row--add"><span class="sms-row__n">' + esc(s.name || '') + '</span><small class="sms-tag sms-tag--other">' + (list.length ? '다른 반 · ' : '') + esc(clsOf(s)) + '</small>' +
+        return '<li><div class="sms-row sms-row--add"><span class="sms-row__n">' + Profile.nameHtml(s) + '</span><small class="sms-tag sms-tag--other">' + (list.length ? '다른 반 · ' : '') + esc(clsOf(s)) + '</small>' +
           '<button type="button" class="btn btn--sm sms-row__add" data-sms-add="' + esc(s.id) + '"' + (st.done ? ' disabled' : '') + '>+ 추가</button></div></li>';
       }).join('') + '</ul></div>';
       else if (!html) html = '<p class="panel__hint">「' + esc(st.find.trim()) + '」 학생이 없습니다.</p>';
@@ -670,14 +670,14 @@
     if ((body + (splitOn() ? '\n' + parentBody() : '')).indexOf(CW) !== -1) {
       var seenC = {}, rowsC = plan.items.filter(function (x) { if (seenC[x.s.id]) return false; seenC[x.s.id] = 1; return true; });
       html += '<details class="sms-call" id="smsCallList"' + (st.callOpen ? ' open' : '') + '><summary>부르는 이름 ' + rowsC.length + '명 모두 보기</summary><ul class="sms-call__list">' +
-        rowsC.map(function (x) { return '<li>' + esc(x.s.name) + ' → <b>' + esc(callOf(x.s)) + '</b>' + (callOwn(x.s) ? ' <small class="muted-note">(학생 칸 「부르는 이름」)</small>' : '') + '</li>'; }).join('') +
+        rowsC.map(function (x) { return '<li>' + Profile.nameHtml(x.s, { narrow: true }) + ' → <b>' + esc(callOf(x.s)) + '</b>' + (callOwn(x.s) ? ' <small class="muted-note">(학생 칸 「부르는 이름」)</small>' : '') + '</li>'; }).join('') +
         '</ul><p class="field__hint">틀린 학생은 학생 명단 → 그 학생의 「부르는 이름」 칸에 고쳐 적으면 그 값 뒤에 아/야만 붙습니다.</p></details>';
     }
     host.innerHTML = html;
     var cd = $('#smsCallList');
     if (cd) cd.addEventListener('toggle', function () { st.callOpen = cd.open; });
     /* 미리보기 1건 — 첫 번째 받는 사람 */
-    var pvOne = function (e, who) { return '<div class="sms-pv sms-pv--ex"><div class="sms-pv__head">미리보기' + (who ? ' · ' + who : '') + ' <span class="muted-note">' + esc(e.s.name) + ' · ' + esc(labelOf(e.s, e.t)) + '</span></div><pre class="sms-pv__text">' + esc(e.text) + '</pre></div>'; };
+    var pvOne = function (e, who) { return '<div class="sms-pv sms-pv--ex"><div class="sms-pv__head">미리보기' + (who ? ' · ' + who : '') + ' <span class="muted-note">' + Profile.nameHtml(e.s, { narrow: true }) + ' · ' + esc(labelOf(e.s, e.t)) + '</span></div><pre class="sms-pv__text">' + esc(e.text) + '</pre></div>'; };
     var exS = plan.items.filter(function (y) { return y.t === 'student'; })[0], exP = plan.items.filter(function (y) { return y.t !== 'student'; })[0];
     pv.innerHTML = body.trim() && ex && splitOn() ? (exS ? pvOne(exS, '학생에게') : '') + (exP ? pvOne(exP, '학부모에게') : '')
       : body.trim() && ex
@@ -1774,7 +1774,7 @@
         '<div class="sms-log">' + rows.map(function (x) {
           var stt = x.status === 'ok' ? '<span class="snd-tag snd-tag--sent">성공</span>' : x.status === 'fail' ? '<span class="snd-tag snd-tag--failed" title="' + esc(x.error) + '">실패</span>' : '<span class="snd-tag">보내는 중</span>';
           return '<div class="sms-log__row">' +
-              '<div class="sms-log__top"><span class="num">' + esc(fmtAt(x.at)) + '</span> <b>' + esc(x.name || '') + '</b> <span class="muted-note">' + esc(x.class_name || '') + ' · ' + esc(TO_LABEL[x.target] || x.target) + ' ****' + esc(x.phone_last4 || '') + '</span> ' +
+              '<div class="sms-log__top"><span class="num">' + esc(fmtAt(x.at)) + '</span> <b>' + Profile.nameHtml({ id: x.student_id, name: x.name || '' }, { narrow: true }) + '</b> <span class="muted-note">' + esc(x.class_name || '') + ' · ' + esc(TO_LABEL[x.target] || x.target) + ' ****' + esc(x.phone_last4 || '') + '</span> ' +
                 '<span class="sms-kind sms-kind--' + esc(x.kind) + '">' + (x.kind === 'LMS' ? '장문' : '단문') + '</span>' + (x.ad ? ' <span class="sms-kind">광고</span>' : '') + ' ' + stt + '</div>' +
               '<div class="sms-log__body">' + esc(x.body_head || '') + '</div>' +
               '<div class="sms-log__by muted-note">' + esc(x.by_name || '') + (x.status === 'fail' && x.error ? ' · ' + esc(x.error) : '') + '</div>' +
@@ -1807,7 +1807,7 @@
       rows.map(function (r) {
         var res = r.status === 'ok' ? '<span class="sms-st sms-st--ok">보냄 ' + esc(fmtAt(r.done_at || r.at)) + '</span>'
           : r.status === 'fail' ? '<span class="sms-st sms-st--bad">실패 · ' + esc(r.error || '이유 모름') + '</span>' : '<span class="sms-st sms-st--muted">보내는 중</span>';
-        return '<tr><td>' + esc(r.name || '') + ' <span class="muted-note">' + esc(r.class_name || '') + '</span></td><td>' + esc(TO_LABEL[r.target] || r.target) + (r.kind ? ' <span class="muted-note">' + esc(r.kind === 'LMS' ? '장문' : r.kind === 'SMS' ? '단문' : r.kind) + '</span>' : '') + '</td>' +
+        return '<tr><td>' + Profile.nameHtml({ id: r.student_id, name: r.name || '' }, { narrow: true }) + ' <span class="muted-note">' + esc(r.class_name || '') + '</span></td><td>' + esc(TO_LABEL[r.target] || r.target) + (r.kind ? ' <span class="muted-note">' + esc(r.kind === 'LMS' ? '장문' : r.kind === 'SMS' ? '단문' : r.kind) + '</span>' : '') + '</td>' +
           '<td class="num">****' + esc(r.last4 || '') + '</td><td>' + res + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
       '<div class="toolbar">' + (canRetry ? '<button class="btn btn--primary btn--sm" type="button" id="smsLogRetry">실패만 다시 보내기 (' + fails.length + '건)</button>' : fails.length ? '<span class="muted-note">이 기록은 글이 남아 있지 않아 다시 보낼 수 없습니다</span>' : '') +

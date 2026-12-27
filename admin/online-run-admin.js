@@ -53,13 +53,13 @@
             return '<td class="' + (s && s.state === 'done' ? 'is-done' : s && s.state === 'missed' ? 'is-missed' : '') + '">' + esc(OnlineRun.appCell(a, no)) + '</td>';
           }).join('');
           var hubTd = r.hub.map(function (g) { var k = SEG[g.state] || SEG.none; return '<td class="' + k[1] + '">' + esc(OnlineRun.hubCell(g) || '—') + (g.n ? ' <small class="num">' + g.ok + '/' + g.n + '</small>' : '') + '</td>'; }).join('');
-          return '<tr data-ornt-id="' + esc(x.id) + '"><td>' + esc(x.name) + (x.linked ? '' : ' <span class="muted-note">앱 연결 안 됨</span>') + '</td>' + appTd + hubTd +
+          return '<tr data-ornt-id="' + esc(x.id) + '"><td>' + Profile.nameHtml(x, { narrow: true }) + (x.linked ? '' : ' <span class="muted-note">앱 연결 안 됨</span>') + '</td>' + appTd + hubTd +
             '<td class="num">' + r.okN + '/' + r.n + '</td><td class="num">' + (r.golden ? esc(r.golden.slice(5).replace('-', '/')) : '—') + '</td><td class="num">' + r.exN + '회</td></tr>';
         }).join('') + '</tbody></table></div>';
       /* 골든패스 · 사정 인정 내역 (허브 기준 · 직원만 · 20261117c) */
       var hist = rs.filter(function (x) { return x.r.golden || x.r.exN; }).map(function (x) {
         var ex = x.r.days.filter(function (d) { return d.kind === 'excused'; }).map(function (d) { return d.date.slice(5).replace('-', '/'); });
-        return '<li><b>' + esc(x.name) + '</b> ' + (x.r.golden ? '🎫 골든패스 ' + esc(x.r.golden.slice(5).replace('-', '/')) : '') + (ex.length ? (x.r.golden ? ' · ' : '') + '📋 사정 인정 ' + esc(ex.join(', ')) : '') + '</li>';
+        return '<li><b>' + Profile.nameHtml(x) + '</b> ' + (x.r.golden ? '🎫 골든패스 ' + esc(x.r.golden.slice(5).replace('-', '/')) : '') + (ex.length ? (x.r.golden ? ' · ' : '') + '📋 사정 인정 ' + esc(ex.join(', ')) : '') + '</li>';
       });
       body += '<details class="orn-hist"' + (hist.length ? ' open' : '') + '><summary>골든패스 · 사정 인정 내역 (' + hist.length + '명)</summary>' + (hist.length ? '<ul>' + hist.join('') + '</ul>' : '<p class="muted-note">이 달은 없어요</p>') + '</details>';
     }

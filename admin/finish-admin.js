@@ -205,7 +205,7 @@
     return '<article class="fa-card' + (needCheck(s) ? ' is-check' : '') + (S.mark[s.id] ? ' is-marked' : '') + '" data-fa-id="' + s.id + '">' +
       '<label class="fa-sel" title="고르기 — 위 막대의 버튼으로 한 번에"><input type="checkbox" data-fa-mark="' + s.id + '"' + (S.mark[s.id] ? ' checked' : '') + ' aria-label="' + esc(s.name) + ' 고르기"></label>' +
       '<button type="button" class="fa-thumb" data-fa-big="' + s.id + '" aria-label="' + esc(s.name + ' 완주증 크게 보기') + '"><span class="fa-thumb__in">' + Finish.pageHtml(v, popt()) + '</span><span class="fa-thumb__z" aria-hidden="true">🔍 크게</span></button>' +
-      '<div class="fa-ctl"><div class="fa-ctl__h"><b>' + esc(s.name) + '</b><span class="fa-ctl__f" data-fa-flags="' + s.id + '">' + flagsHtml(s) + '</span></div>' +
+      '<div class="fa-ctl"><div class="fa-ctl__h"><b>' + Profile.nameHtml(s) + '</b><span class="fa-ctl__f" data-fa-flags="' + s.id + '">' + flagsHtml(s) + '</span></div>' +
         (window.FinRec ? FinRec.panelHtml(s) : '') +                    /* 기록 상태 (직원만 · 20261115d) */
         '<label class="field__label">칭호</label>' + titles +
         '<label class="field__label">하이라이트</label>' + hls + note +
@@ -341,7 +341,7 @@
       el.innerHTML = '<div class="modal__head"><h2 class="modal__title" id="faBkT">' + esc(BK_ACT[p.act].t) + '</h2><p class="modal__desc">' + esc(S.cls) + ' · ' + (S.kind === 'year' ? '1년 완주증' : esc(S.month) + ' 완주증') + '</p></div>' +
         '<div class="modal__body fa-bk__b"><p class="fa-bk__q" data-bk-q>' + esc(bkMsg(p)) + '</p>' +
           (p.note ? '<p class="fa-bk__note">' + esc(p.note) + '</p>' : '') +
-          '<p class="field__label">대상 <b class="num">' + p.go.length + '</b>명</p><ul class="fa-bk__names" data-bk-names>' + p.go.map(function (s) { return '<li>' + esc(s.name) + '</li>'; }).join('') + '</ul></div>' +
+          '<p class="field__label">대상 <b class="num">' + p.go.length + '</b>명</p><ul class="fa-bk__names" data-bk-names>' + p.go.map(function (s) { return '<li>' + Profile.nameHtml(s) + '</li>'; }).join('') + '</ul></div>' +
         '<div class="modal__foot"><div class="spacer"></div><button type="button" class="btn" data-bk-no>취소</button><button type="button" class="btn btn--primary" data-bk-yes>' + p.go.length + '명 ' + esc(BK_ACT[p.act].btn) + '</button></div>';
       el.addEventListener('click', function (e) { if (e.target.closest('[data-bk-yes]')) end(true); else if (e.target.closest('[data-bk-no]')) end(false); });
       BKD = el;
@@ -403,7 +403,7 @@
     var list = S.rows.map(function (r) {
       var has = !!String(savedOf(r).note || '').trim();
       return '<label class="fa-lt__r' + (LT.ck[r.id] ? ' is-on' : '') + '"><input type="checkbox" data-lt-ck="' + r.id + '"' + (LT.ck[r.id] ? ' checked' : '') + '>' +
-        '<span class="fa-lt__who"><b>' + esc(r.name) + '</b>' + (has ? '<span class="fa-flag">이미 있음</span>' : '') + (r.id === LT.src.id ? '<span class="fa-flag fa-flag--ok">원본</span>' : '') + '</span>' +
+        '<span class="fa-lt__who"><b>' + Profile.nameHtml(r) + '</b>' + (has ? '<span class="fa-flag">이미 있음</span>' : '') + (r.id === LT.src.id ? '<span class="fa-flag fa-flag--ok">원본</span>' : '') + '</span>' +
         '<span class="fa-lt__pv">' + pvHtml(T.tpl, r.name) + '</span></label>';
     }).join('');
     var body = '<div class="fa-lt__st" data-lt-st>' + status + '</div>' +
@@ -490,7 +490,7 @@
     if (!list.length) return '';
     var wait = list.filter(function (x) { return x.wait; }).length;
     return '<details class="fa-old"' + (wait ? ' open' : '') + '><summary><b>옛 기록 받은 달</b> <span class="muted-note">' + (wait ? '받는 중 ' + wait + '명' : '모두 받음') + ' · 1월 ~ 이번 달 중 기록이 있는 달</span></summary>' +
-      '<ul class="fa-old__l">' + list.map(function (x) { return '<li class="' + (x.wait ? 'is-wait' : '') + '"><span>' + esc(x.s.name) + '</span><b class="num">' + x.c.n + '/' + x.c.total + '달</b>' + (x.wait ? '<small>받는 중</small>' : '') + '</li>'; }).join('') + '</ul></details>';
+      '<ul class="fa-old__l">' + list.map(function (x) { return '<li class="' + (x.wait ? 'is-wait' : '') + '"><span>' + Profile.nameHtml(x.s, { narrow: true }) + '</span><b class="num">' + x.c.n + '/' + x.c.total + '달</b>' + (x.wait ? '<small>받는 중</small>' : '') + '</li>'; }).join('') + '</ul></details>';
   }
   /* 크게 미리보기 — A4 실제 비율 · 여러 쪽이면 좌우로 · 창 안에서 [이 학생 인쇄] (공통 Layer) */
   var BIG = null;
@@ -525,7 +525,7 @@
     }).join('<span class="fa-big__dot" aria-hidden="true">·</span>');
     var raceOff = S.kind === 'year' && !p2On() && cnt.race;
     BIG.el.innerHTML = '<div class="fa-big__in" role="dialog" aria-modal="true" aria-label="' + esc(BIG.s.name + ' 완주증 미리보기') + '">' +
-      '<div class="fa-big__top"><b>' + esc(BIG.s.name) + '</b> <span class="fa-big__parts" data-fa-bigparts>' + strip + '</span>' +
+      '<div class="fa-big__top"><b>' + Profile.nameHtml(BIG.s) + '</b> <span class="fa-big__parts" data-fa-bigparts>' + strip + '</span>' +
         '<span class="muted-note num" data-fa-bignow>' + esc(Finish.PART_NAME[cur]) + (cnt[cur] > 1 ? ' ' + within + '/' + cnt[cur] : '') + ' · 전체 ' + (i + 1) + ' / ' + n + '장</span>' +
         (raceOff ? '<span class="fa-flag" title="반 설정 「레이스 기록 넣기」가 꺼져 있어요">레이스 기록은 인쇄 · PDF 에서 빠짐</span>' : '') + '<div class="spacer"></div>' +
         '<button type="button" class="btn btn--primary btn--sm" data-fa-bigprint>이 학생 인쇄</button><button type="button" class="btn btn--sm" data-fa-bigx aria-label="닫기">닫기</button></div>' +

@@ -282,7 +282,7 @@
     var ck = needCheck();
     if (ck.length) parts.push('<details class="mg-ops__ck" id="mgCheck"><summary>모의고사 기록 연결 확인 필요 <b class="num">' + ck.length + '</b>명</summary>' +
       '<ul class="mg-ops__list">' + ck.map(function (x) {
-        return '<li><button type="button" class="mg-ops__who" data-mg-who="' + esc(x.s.id) + '">' + esc(x.s.name) + '</button> <small>' + esc(CHECK_WHY[x.r.reason] || '애매해서 연결하지 않았어요') + '</small></li>';
+        return '<li><button type="button" class="mg-ops__who" data-mg-who="' + esc(x.s.id) + '">' + Profile.nameHtml(x.s) + '</button> <small>' + esc(CHECK_WHY[x.r.reason] || '애매해서 연결하지 않았어요') + '</small></li>';
       }).join('') + '</ul>' +
       '<p class="mg-ops__hint">연결하지 않고 두었어요. 학생 번호를 채우거나 같은 이름 · 번호로 두 번 등록된 학생이 없는지 확인해 주세요 (다음 받기 때 다시 찾음)</p></details>');
     return parts.join('');

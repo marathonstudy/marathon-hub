@@ -168,6 +168,16 @@ export function adminText(sat: string, rows: Any[], gift: "off" | "on", g: Recor
   return [`[마라톤국어 · 이번 주 우수자 ${mdOf(from)}~${mdOf(to)}]`, ...lines, ...held.map((c) => `보류: [${c}]`),
     box != null ? `보관함 대기 ${box}장` : null].filter((x) => x !== null).join("\n");
 }
+/* 사진 명단 줄 — 학생 id 목록 → 코치룸 사진 카드 주소(photo_list_make) · 실패하면 빈 글자 */
+export function photoLine(n: number, url: string) {
+  return n > 0 && /^https:\/\//.test(url) ? `\n\n우수자 ${n}명 사진 명단 보기\n${url}` : "";
+}
+async function photoListLine(title: string, cls: string, day: string, sids: string[]): Promise<string> {
+  const ids = sids.filter((x, i, a) => /^[0-9a-f-]{36}$/i.test(x) && a.indexOf(x) === i);
+  if (!ids.length) return "";
+  const url = await rpc("photo_list_make", { p_title: title, p_class: cls, p_day: day || null, p_sids: ids }).catch(() => "");
+  return photoLine(ids.length, String(url || ""));
+}
 /* 보관함 기프티콘 문자(MMS · 이미지 = 바코드) */
 export function giftText(r: Any, g: Any) {
   const e = String(g?.expires || "").slice(0, 10).replace(/-/g, ".");
@@ -408,7 +418,9 @@ async function flowClass(plan: Any, sat: string, cls: string, f: Any, haveSms: b
       const anchor = list.map((r) => Number(r.id)).sort((a, b) => a - b)[0];
       const giftOnly = !!(giftOn && (box ? haveSms : cfg.gift_goods && haveGift));
       const stt: Any = box ? await rpc("king_gift_stat", {}).catch(() => null) : null;
-      const text = adminText(sat, list.map((r) => ({ ...r, hold: false })), giftOnly ? "on" : "off", giftNow, stt ? Number(stt.wait) || 0 : null);
+      let text = adminText(sat, list.map((r) => ({ ...r, hold: false })), giftOnly ? "on" : "off", giftNow, stt ? Number(stt.wait) || 0 : null);
+      /* 20261227f(migration-230) — 끝에 「우수자 n명 사진 명단 보기」(코치룸 · 직원 로그인 뒤 · 문자에는 학생 id 도 없음) · 230 전이면 그대로 */
+      text += await photoListLine(`${cls} · ${mdOf(sat)} 주간 우수자`, cls, sat, list.map((r) => String(r.sid || "")));
       for (const a of admins) {
         const got = await rpc("king_send_claim_to", { p_week: anchor, p_target: "admin", p_key: a.key }).then((x: unknown) => x === true, () => false);
         if (!got) continue;

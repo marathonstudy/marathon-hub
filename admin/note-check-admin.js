@@ -67,7 +67,7 @@
       (S.open ? '<ul class="nc-rows">' + rows.map(function (x) {
         /* 20261208c — 반 등록 확인 필요: 제출 있는 반 · 제출 0 인 반(반 이름은 SQL 150 이 앱 기록에서 찾아 줌 · 이 화면에만) */
         var rg = x.reg && (x.codes || []).indexOf('reg') >= 0 ? '<span class="nc-reg">제출 있는 반 <b>' + esc((x.reg.ok || []).join(', ') || '-') + '</b> · 제출 0인 반 <b>' + esc((x.reg.bad || []).join(', ') || '-') + '</b></span>' : '';
-        return '<li><b>' + esc(x.name || '') + '</b> <small>' + esc(x.cls || '') + '</small> ' + openHtml(x.id) + ' — ' + (x.codes || []).map(function (k) { return '<span class="nc-tag">' + esc(label(k)) + '</span>'; }).join(' ') + (rg ? ' ' + rg : '') + '</li>';
+        return '<li><b>' + Profile.nameHtml(x) + '</b> <small>' + esc(x.cls || '') + '</small> ' + openHtml(x.id) + ' — ' + (x.codes || []).map(function (k) { return '<span class="nc-tag">' + esc(label(k)) + '</span>'; }).join(' ') + (rg ? ' ' + rg : '') + '</li>';
       }).join('') + '</ul>' : '') : '';
     return '<div class="nc-h"><span class="nc-t">🩺 러닝노트 점검</span><span class="nc-s">' + head + err + '</span>' +
       '<button type="button" class="btn btn--sm" data-nc-run' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '점검 중…' : '러닝노트 점검 돌리기') + '</button></div>' +

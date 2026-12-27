@@ -70,7 +70,7 @@
     return s > 0 ? Math.floor(s / 60) + '분 ' + (s % 60) + '초' : '';
   }
   function head(n, o) {
-    return '<p class="sn-who"><b>' + esc(o.nameOf(n)) + '</b>' + (o.all ? ' · ' + esc(n.class || '') : '') + ' · <span class="num">' + esc(hm(n.at)) + '</span>' +
+    return '<p class="sn-who"><b>' + Profile.nameHtml({ id: o.demo ? '' : (n.sid || n.student_id || ''), name: o.nameOf(n) }) + '</b>' + (o.all ? ' · ' + esc(n.class || '') : '') + ' · <span class="num">' + esc(hm(n.at)) + '</span>' +
       (isQ(n) ? ' <span class="sn-q' + (n.fb ? ' sn-q--done' : '') + '">' + (n.fb ? '답변함' : '질문') + '</span>' : '') + '</p>';
   }
   function tools(n, o) {

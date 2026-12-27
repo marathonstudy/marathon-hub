@@ -39,6 +39,8 @@
      평소 화면(원장 · 조교)은 그대로 실제 인원 ---------- */
   var DEMO_ROWS = 8;
   function nameOf(s) { return G.demo ? '학생' : (s.name || ''); }
+  /* 230 — 이름 + 사진 동그라미 (데모에서는 사진도 숨김 · 첫 글자만) */
+  function nmHtml(s) { return Profile.nameHtml({ id: G.demo ? '' : s.id, name: nameOf(s) }, { narrow: true }); }
   function some(list) { return list.length ? '<span class="cg-some">있음 · 일부</span>' : '<span class="muted-note">없어요</span>'; }
   function more(n, cols) { return n > 0 ? '<tr class="cg-more" aria-hidden="true"><td colspan="' + cols + '">…</td></tr>' : ''; }
 
@@ -145,7 +147,7 @@
       '<div class="cg-card"><b>오늘 영상 시청</b><span class="num">' + r.vd + '/' + r.vn + '</span><small>앱에서 영상을 연 기록</small></div>' +
       '<div class="cg-card"><b>이번 주 제출률</b><span class="num">' + (thisW == null ? '—' : thisW + '%') + arrow + '</span><small>월 ~ 어제 · 지난주 같은 요일까지 ' + (lastW == null ? '—' : lastW + '%') + '</small></div>' +
       '<button type="button" class="cg-card cg-card--btn" data-cg-m2><b>이틀 이상 미제출</b><span class="num">' + m2.length + '명</span><small>누르면 명단</small></button></div>' +
-      (G.open.m2 ? '<div class="cg-m2">' + (m2.length ? m2.map(function (s) { return '<button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + esc(nameOf(s)) + '</button>'; }).join(' ') : '없어요') +
+      (G.open.m2 ? '<div class="cg-m2">' + (m2.length ? m2.map(function (s) { return '<button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + nmHtml(s) + '</button>'; }).join(' ') : '없어요') +
         (m2.length && global.OnlineToday && OnlineToday.pickCls ? ' <button type="button" class="btn btn--sm" data-cg-cheer>응원 문자 화면 열기</button>' : '') + '</div>' : '');
   }
   var HW = { onTime: '●', late: '△', none: '✕', today: '대기', exempt: '면', wait: '집계 중' }   /* 대기 = 오늘 마감(밤 12시) 전 · 아직 · 제출 수에 안 셈 (20261204d) */, LEC = { done: '✓', todo: '✕', today: '', wait: '' };   /* 집계 중 = 앱 기록을 아직 받지 못한 날 · 제출 수에 안 셈 (sync-pend.js · 20261222h) */
@@ -160,7 +162,7 @@
       rows.map(function (s) {
         var w = W[s.id];
         if (!w) return '';
-        return '<tr><th class="cg-nmcol"><button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + esc(nameOf(s)) + '</button></th>' +
+        return '<tr><th class="cg-nmcol"><button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + nmHtml(s) + '</button></th>' +
           w.days.map(function (x) {
             if (x.weekend) return '';
             if (x.hw === 'new') return '<td class="cg-off"></td>';
@@ -179,7 +181,7 @@
     return '<section class="cg-sec"><h3 class="cg-h">오늘 들어온 제출 <small class="muted-note">' + (G.demo ? '' : list.length + '건 · ') + '시간순</small></h3>' +
       (list.length ? '<ul class="cg-subs">' + list.map(function (x) {
         var c = x.h.total ? ' · 정답 ' + (x.h.correct || 0) + '/' + x.h.total : '';
-        return '<li><span class="num">' + esc(x.hm) + '</span> <button type="button" class="ot-nm" data-cs-open="' + esc(x.s.id) + '">' + esc(nameOf(x.s)) + '</button> 제출' + esc(c) +
+        return '<li><span class="num">' + esc(x.hm) + '</span> <button type="button" class="ot-nm" data-cs-open="' + esc(x.s.id) + '">' + nmHtml(x.s) + '</button> 제출' + esc(c) +
           ' <span class="cg-thumbs" data-cg-thumbs="' + esc(x.s.id) + '"></span></li>';
       }).join('') + (cut ? '<li class="cg-more" aria-hidden="true">…</li>' : '') + '</ul>' : '<p class="muted-note">아직 없어요</p>') + '</section>';
   }
@@ -226,7 +228,7 @@
       '<div><b>많이 틀린 지문</b>' + (worst.length ? '<ul>' + worst.map(function (x) { return '<li>' + esc(x.k) + ' <span class="num">' + x.v + '%</span>' + cnt(x.n, '명') + '</li>'; }).join('') + '</ul>' : '<p class="muted-note">' + (D ? '아직 없어요' : '2명 넘게 낸 지문이 아직 없어요') + '</p>') + '</div>' +
       '<div><b>오답정리 · 지문 장악 평균</b><p class="num">' + (avg(wa) == null ? '—' : avg(wa) + '점') + ' · ' + (avg(tc) == null ? '—' : avg(tc) + '점') + '</p></div>' +
       '<div><b>레벨 분포</b>' + (Object.keys(lv).length ? '<ul>' + Object.keys(lv).map(function (k) { return '<li>' + esc(k) + ' <span class="num">' + (D ? pct(lv[k], lvN) + '%' : lv[k] + '명') + '</span></li>'; }).join('') + '</ul>' : '<p class="muted-note">—</p>') + '</div>' +
-      '<div><b>연속 기록 상위</b>' + (st.length ? '<ul>' + st.slice(0, 5).map(function (x) { return '<li><button type="button" class="ot-nm" data-cs-open="' + esc(x.s.id) + '">' + esc(nameOf(x.s)) + '</button> <span class="num">' + x.n + '일</span></li>'; }).join('') + '</ul>' : '<p class="muted-note">—</p>') + '</div>' +
+      '<div><b>연속 기록 상위</b>' + (st.length ? '<ul>' + st.slice(0, 5).map(function (x) { return '<li><button type="button" class="ot-nm" data-cs-open="' + esc(x.s.id) + '">' + nmHtml(x.s) + '</button> <span class="num">' + x.n + '일</span></li>'; }).join('') + '</ul>' : '<p class="muted-note">—</p>') + '</div>' +
       '</div></section>';
   }
   function careHtml() {
@@ -235,7 +237,7 @@
       if (s.stat && s.stat.risk) risk.push(s);
       if (s.stat && (s.stat.streak || 0) >= 3 && s.stat.today === 'today' && s.stat.calc_day === t) brk.push(s);
     });
-    var nm = function (a) { if (G.demo) return some(a); return a.length ? a.map(function (s) { return '<button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + esc(nameOf(s)) + '</button>'; }).join(' ') : '<span class="muted-note">없어요</span>'; };
+    var nm = function (a) { if (G.demo) return some(a); return a.length ? a.map(function (s) { return '<button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + nmHtml(s) + '</button>'; }).join(' ') : '<span class="muted-note">없어요</span>'; };
     return '<section class="cg-sec"><h3 class="cg-h">챙길 학생</h3><p><b>구간 환급 위험</b> ' + nm(risk) + '</p><p><b>연속 끊길 위기</b> <small class="muted-note">(3일 넘게 이어 왔는데 오늘 아직)</small> ' + nm(brk) + '</p></section>';
   }
 

@@ -100,7 +100,7 @@
       var has = rs.filter(function (x) { return x.today !== 'none' && x.today !== 'off' && x.today !== 'weekend'; });
       var ok = has.filter(function (x) { return x.today === 'ok' || x.today === 'late'; }), wait = has.filter(function (x) { return x.today === 'today' || x.today === 'miss'; });
       var two = rs.filter(function (x) { return x.two; });
-      var nm = function (list) { return list.map(function (x) { return '<button type="button" class="ot-nm" data-cs-open="' + esc(x.id) + '">' + esc(x.name) + '</button>'; }).join(''); };
+      var nm = function (list) { return list.map(function (x) { return '<button type="button" class="ot-nm" data-cs-open="' + esc(x.id) + '">' + Profile.nameHtml(x, { narrow: true }) + '</button>'; }).join(''); };
       return '<li class="ot-b"><b>' + esc(c.name) + '</b>' +
         (has.length ? '<span class="ot-b__n"><span class="ot-ok">오늘 인증 <b class="num">' + ok.length + '</b></span> · <span class="ot-wait">아직 <b class="num">' + wait.length + '</b></span> · <span class="ot-two">이틀 연속 미제출 <b class="num">' + two.length + '</b></span></span>'
           : '<span class="muted-note">오늘은 숙제가 없는 날 · 이틀 연속 미제출 ' + two.length + '명</span>') +
@@ -135,7 +135,7 @@
     var list = all.filter(function (it) { return (!S.care.cls || it.cls === S.care.cls) && (!S.care.grade || it.x.grade === S.care.grade); });
     return '<section class="ot-sec ot-care" aria-label="챙길 학생"><h3 class="td-todo__title">💛 챙길 학생 <small class="muted-note num">' + list.length + '명</small></h3>' +
       (list.length ? '<ul class="ot-care__list">' + list.map(function (it) {
-        return '<li class="ot-care__row"><button type="button" class="ot-nm" data-cs-open="' + esc(it.x.id) + '">' + esc(it.x.name) + '</button><span class="muted-note">' + esc(it.cls + (it.x.grade ? ' · ' + it.x.grade : '')) + '</span>' +
+        return '<li class="ot-care__row"><button type="button" class="ot-nm" data-cs-open="' + esc(it.x.id) + '">' + Profile.nameHtml(it.x) + '</button><span class="muted-note">' + esc(it.cls + (it.x.grade ? ' · ' + it.x.grade : '')) + '</span>' +
           '<span class="ot-care__why">' + it.why.map(function (w) { return '<span class="ot-why ot-why--' + w.k + '">' + esc(w.t) + '</span>'; }).join('') + '</span></li>';
       }).join('') + '</ul>' : '<p class="muted-note">지금 챙길 학생이 없어요</p>') + '</section>';
   }
@@ -359,7 +359,7 @@
   function rowHtml(x) {
     var T = S.tbl, s = x.stat || {}, id = esc(x.id), pend = stale(x), empty = emptyRec(x), late = !empty && lateRec(x), g = gradeOf(x.grade, T.cls), rt = pend ? null : rateOf(s);
     var name = '<td class="ot-tn"><label class="ot-tchk"><input type="checkbox" data-ot-tpick="' + id + '"' + (T.pick[x.id] ? ' checked' : '') + ' aria-label="' + esc(x.name + ' 응원 문자 초안에 넣기') + '"></label>' +
-      '<button type="button" class="ot-nm" data-cs-open="' + id + '">' + esc(x.name) + '</button>' + (g ? '<small class="ot-g">' + esc(g) + '</small>' : '') +
+      '<button type="button" class="ot-nm" data-cs-open="' + id + '">' + Profile.nameHtml(x, { narrow: true }) + '</button>' + (g ? '<small class="ot-g">' + esc(g) + '</small>' : '') +
       (empty ? '<span class="ot-tag ot-tag--late" title="앱 기록이 비어 있어요 · 정말 안 낸 것인지 앱에서 다시 받아 확인해요">기록 없음</span>' : '') +
       (late ? '<span class="ot-tag ot-tag--late">기록 늦음</span>' : '') + (pend ? '<span class="ot-tag ot-tag--calc">계산 중</span>' : '') +
       '<button type="button" class="ot-more" data-ot-more="' + id + '" aria-expanded="' + !!T.more[x.id] + '" aria-label="' + esc(x.name) + ' 자세히">' + (T.more[x.id] ? '▴' : '▾') + '</button></td>';
@@ -484,7 +484,7 @@
         '<div class="ot-tacts"><button type="button" class="btn btn--sm" data-ot-rfall' + (late ? '' : ' disabled') + '>↻ 이 반 전부 다시 받기</button><button type="button" class="btn btn--sm" data-ot-csv>📥 엑셀 받기</button>' +
           '<button type="button" class="btn btn--sm" data-ot-tdraft' + (picked.length ? '' : ' disabled') + '>✉️ 고른 ' + picked.length + '명 응원 문자 초안</button>' + more + '<small class="muted-note">문자는 복사만 해요 · 자동으로 보내지 않아요</small></div>' +
         (T.draft && picked.length ? '<div class="ot-drafts">' + picked.map(function (x) {
-          return '<div class="ot-draft"><b>' + esc(x.name) + '</b><textarea class="input ot-draft__t" rows="3" data-ot-dt="' + esc(x.id) + '">' + esc(draftOf(itemOf(x))) + '</textarea><button type="button" class="btn btn--sm" data-ot-copy="' + esc(x.id) + '">복사</button></div>';
+          return '<div class="ot-draft"><b>' + Profile.nameHtml(x) + '</b><textarea class="input ot-draft__t" rows="3" data-ot-dt="' + esc(x.id) + '">' + esc(draftOf(itemOf(x))) + '</textarea><button type="button" class="btn btn--sm" data-ot-copy="' + esc(x.id) + '">복사</button></div>';
         }).join('') + '</div>' : '') +
         /* 「기본」은 칸마다 붙이지 않고 표 맨 위에 한 줄만 (20261120a) */
         (all.some(function (x) { return !stale(x) && x.stat.app_def; }) ? '<p class="ot-defline">구간은 기본값(그 달 1일~말일, 기준 ' + esc(thOf(T.cls) != null ? thOf(T.cls) : 70) + '%)으로 계산 중 · 앱 반 정보가 오면 자동으로 바뀜</p>' : '') +

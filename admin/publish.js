@@ -182,7 +182,7 @@
             ? '<button class="btn btn--sm btn--ghost" type="button" data-vis="' + (r.pub.visible ? '0' : '1') + '">' +
                 (r.pub.visible ? '숨기기' : '다시 보이기') + '</button>'
             : '');
-        row.querySelector('.pub-row__name').textContent = r.student.name;
+        row.querySelector('.pub-row__name').innerHTML = Profile.nameHtml(r.student);
         var gaps = Report.gapsOf(r.common, r.entry);
         if (gaps.length) row.title = '비어 있는 칸 — ' + gaps.join(', ') + ' (레포트에서 숨습니다)';
         target.appendChild(row);

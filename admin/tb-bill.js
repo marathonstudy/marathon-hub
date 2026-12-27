@@ -201,7 +201,7 @@
           var empty = !p.bill_id && !p.items_total && !p.carry_pending;
           return '<tr' + (locked || empty ? ' class="is-archived"' : '') + '>' +
             '<td><input type="checkbox" data-pv="' + i + '"' + (locked || empty ? ' disabled' : ' checked') + '></td>' +
-            '<td><span class="roster__name">' + esc(p.name) + '</span>' + (p.archived ? ' <span class="link-tag link-tag--off">퇴원</span>' : '') + '</td>' +
+            '<td><span class="roster__name">' + Profile.nameHtml({ id: p.student_id || p.id, name: p.name }, { narrow: true }) + '</span>' + (p.archived ? ' <span class="link-tag link-tag--off">퇴원</span>' : '') + '</td>' +
             '<td class="tb-items">' + itemsText(p.items) + '</td>' +
             '<td class="tb-r num"><b>' + won(p.items_total) + '</b></td>' +
             '<td class="tb-r num">' + (p.carry_pending ? TB.signedWon(p.carry_pending) : '') + '</td>' +
@@ -629,7 +629,7 @@
                    (d.diff < 0 ? '<button class="btn btn--sm" data-dact="refund" data-id="' + d.bill_id + '">환불</button>' : '') +
                    '<button class="btn btn--sm btn--ghost" data-dact="none" data-id="' + d.bill_id + '">그냥 두기</button>';
           }
-          return '<tr><td><span class="roster__name">' + esc(d.name) + '</span><br><span class="muted-note">' + esc(d.class_name) + '</span></td>' +
+          return '<tr><td><span class="roster__name">' + Profile.nameHtml({ id: d.student_id, name: d.name }, { narrow: true }) + '</span><br><span class="muted-note">' + esc(d.class_name) + '</span></td>' +
             '<td class="tb-r num">' + won(d.billed) + '</td><td class="tb-r num">' + won(d.actual) + '</td>' +
             '<td class="tb-r num"><b class="' + (d.diff < 0 ? 'tb-neg' : '') + '">' + TB.signedWon(d.diff_action ? d.diff_amount : d.diff) + '</b></td>' +
             '<td>' + label + '<div class="tb-acts">' + acts + '</div></td></tr>';

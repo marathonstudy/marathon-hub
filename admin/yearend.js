@@ -659,7 +659,7 @@
       : p.hub && (!h.rec || !h.ready) ? '기록 받는 중' : '결산 숫자 아직(③)';
     var tags = (why ? '<span class="orp-tag is-bad">' + esc(whyLabel(why)) + '</span>' : '') + (good(p) ? '<span class="orp-tag is-ok">기록 좋음</span>' : '');
     return '<li class="orp-r' + (on ? ' is-on' : '') + (why ? ' is-off' : '') + '">' +
-      '<label class="orp-chk"><input type="checkbox" data-ye-picknow="' + esc(id) + '"' + (on ? ' checked' : '') + (why || !id ? ' disabled' : '') + ' aria-label="' + esc((h.name || p.name || '') + ' 수강 중이지만 보내기') + '"><span class="orp-nm">' + esc(h.name || p.name) + '</span></label>' +
+      '<label class="orp-chk"><input type="checkbox" data-ye-picknow="' + esc(id) + '"' + (on ? ' checked' : '') + (why || !id ? ' disabled' : '') + ' aria-label="' + esc((h.name || p.name || '') + ' 수강 중이지만 보내기') + '"><span class="orp-nm">' + Profile.nameHtml({ id: h.id || (p.hub && p.hub.id) || '', name: h.name || p.name }, { narrow: true }) + '</span></label>' +
       '<span class="orp-ph">' + (phonesOf(p) || '<i>번호 없음</i>') + '</span><span class="orp-wk num">' + nums + '</span>' + (tags ? '<span class="orp-tags">' + tags + '</span>' : '') + '</li>';
   }
   function nowListHtml() {
@@ -885,7 +885,7 @@
     else if (why && why !== 'already') tags += '<span class="orp-tag is-bad">' + esc(whyLabel(why)) + '</span>';
     else if (why === 'already' && !tags) tags += '<span class="orp-tag is-warn">이미 보냄</span>';
     return '<li class="orp-r' + (on ? ' is-on' : '') + (why ? ' is-off' : '') + '">' +
-      '<label class="orp-chk"><input type="checkbox" data-ye-pick="' + esc(id) + '"' + (on ? ' checked' : '') + (why ? ' disabled' : '') + ' aria-label="' + esc((p.name || '') + ' 보내기') + '"><span class="orp-nm">' + esc(h.name || p.name) + '</span></label>' +
+      '<label class="orp-chk"><input type="checkbox" data-ye-pick="' + esc(id) + '"' + (on ? ' checked' : '') + (why ? ' disabled' : '') + ' aria-label="' + esc((p.name || '') + ' 보내기') + '"><span class="orp-nm">' + Profile.nameHtml({ id: h.id || (p.hub && p.hub.id) || '', name: h.name || p.name }, { narrow: true }) + '</span></label>' +
       '<span class="orp-ph">' + (phonesOf(p) || '<i>번호 없음</i>') + '</span><span class="orp-wk num">' + sumLine(p) + '</span>' +
       (stat(p) ? '<button type="button" class="btn btn--sm btn--ghost orp-see" data-ye-see="' + esc(id) + '" aria-expanded="' + !!S.open[id] + '">' + (S.open[id] ? '문구 닫기' : '문구 보기') + '</button>' : '') +
       (tags ? '<span class="orp-tags">' + tags + '</span>' : '') + (S.open[id] ? '<pre class="orp-text" aria-label="나갈 글">' + esc(textOf(p)) + '</pre>' : '') + '</li>';

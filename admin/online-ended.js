@@ -127,7 +127,7 @@
           '<div class="oe-tblwrap"><table class="ot-table oe-table"><thead><tr><th>이름</th><th>제출</th><th>제출률</th><th>1구간</th><th>2구간</th><th>3구간</th><th>완주</th><th>날짜별 (● 정시 △ 늦게 ✕ 미제출)</th><th></th></tr></thead><tbody>' +
           rows.map(function (r) {
             var sc = function (no) { var z = (r.secs || []).filter(function (q) { return q.no === no; })[0]; return z ? '<span class="' + (z.pass ? 'oe-pass' : 'oe-miss') + '">' + z.rate + '%</span>' : '—'; };
-            return '<tr><td><button type="button" class="ot-nm" data-cs-open="' + esc(r.id) + '">' + esc(nm[r.id] || '(명단 밖)') + '</button></td>' +
+            return '<tr><td><button type="button" class="ot-nm" data-cs-open="' + esc(r.id) + '">' + Profile.nameHtml({ id: nm[r.id] ? r.id : '', name: nm[r.id] || '(명단 밖)' }, { narrow: true }) + '</button></td>' +
               '<td class="num">' + r.done + '/' + r.open + '</td><td class="num">' + (r.rate == null ? '—' : r.rate + '%') + '</td>' +
               '<td>' + sc(1) + '</td><td>' + sc(2) + '</td><td>' + sc(3) + '</td><td>' + (r.finish === true ? '🏁' : r.finish === false ? '—' : '') + '</td>' +
               '<td>' + marksHtml(r.marks, open) + '</td>' +

@@ -288,7 +288,7 @@
           (x.rows || []).map(function (r) {
             return '<tr class="ol-' + esc(r.status) + '"><td>' + esc(r.name) + ' <span class="muted-note num">#' + esc(r.uid) + '</span></td><td>' + esc(r.grade || '') + '</td>' +
               '<td>' + esc(link && r.status === 'new' ? '넣지 않음(현강 반 연결)' : ST[r.status] || r.status) + (r.why ? ' <span class="muted-note">(' + esc(WHY[r.why] || r.why) + ')</span>' : '') + '</td>' +
-              '<td>' + (r.student ? esc(r.student.name) + ' <span class="muted-note">' + esc(r.student.class || '') + '</span>' : '') + '</td></tr>';
+              '<td>' + (r.student ? Profile.nameHtml(r.student, { narrow: true }) + ' <span class="muted-note">' + esc(r.student.class || '') + '</span>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></details></article>';
     }).join('') + '</div>';
     return h;
@@ -317,7 +317,7 @@
         rows.map(function (r) {
           return '<tr class="ol-' + esc(r.status) + '"><td>' + esc(r.name) + ' <span class="muted-note num">#' + esc(r.uid) + '</span></td><td>' + esc(r.grade || '') + '</td>' +
             '<td>' + esc(ST[r.status] || r.status) + (r.why ? ' <span class="muted-note">(' + esc(WHY[r.why] || r.why) + ')</span>' : '') + '</td>' +
-            '<td>' + (r.student ? esc(r.student.name) + ' <span class="muted-note">' + esc(r.student.class || '') + '</span>' : '') + '</td></tr>';
+            '<td>' + (r.student ? Profile.nameHtml(r.student, { narrow: true }) + ' <span class="muted-note">' + esc(r.student.class || '') + '</span>' : '') + '</td></tr>';
         }).join('') + '</tbody></table>' +
         (+p.suspect ? '<p class="field__hint">겹침 의심 학생은 넣지 않아요. 같은 학생이면 학생 카드 「앱 연결」에서 앱 학생 번호(#)로 연결한 뒤 다시 가져오면 반만 더해져요.</p>' : ''));
     } else if (S.step === 'done') {

@@ -305,8 +305,8 @@
     /* 학생 카드 (stucard.js · 20261109c) — 머리에는 이름만 · 과제 줄은 아래 「과제」 칸 */
     /* 이름이 영문만이면 「이름 확인 필요」 작은 표시(이름은 그대로 · 20261118b) */
     var nameChk = /^[A-Za-z][A-Za-z\s.'-]*$/.test(String(s.name || '').trim()) ? ' <small class="cs-namechk" title="앱에서 가져온 이름이 영문이에요 · 학생 정보에서 한글 이름을 확인해 주세요">이름 확인 필요</small>' : '';
-    if (window.StuCard) return '<div class="cs-head"><h2 class="cs-name" id="csTitle">' + esc(s.name || '') + nameChk + '</h2><button type="button" class="cs-x" id="csClose" aria-label="닫기">✕</button></div>';
-    return '<div class="cs-head"><h2 class="cs-name" id="csTitle">' + esc(s.name || '') + '</h2><button type="button" class="cs-x" id="csClose" aria-label="닫기">✕</button>' +
+    if (window.StuCard) return '<div class="cs-head"><h2 class="cs-name" id="csTitle">' + Profile.nameHtml(s) + nameChk + '</h2><button type="button" class="cs-x" id="csClose" aria-label="닫기">✕</button></div>';
+    return '<div class="cs-head"><h2 class="cs-name" id="csTitle">' + Profile.nameHtml(s) + '</h2><button type="button" class="cs-x" id="csClose" aria-label="닫기">✕</button>' +
       (line ? '<p class="cs-hwline">' + line + '</p>' : '') + live + '</div>';
   }
   /* 학생 카드 「과제」 칸 — 그 기간 과제 상담 (8주 막대 💬 · 주를 누르면 내용) */

@@ -119,7 +119,7 @@
   }
 
   function nameCell(r) {
-    return '<td class="tb-stu"><span class="roster__name">' + esc(r.s.name) + '</span>' +
+    return '<td class="tb-stu"><span class="roster__name">' + Profile.nameHtml(r.s, { narrow: true }) + '</span>' +
            (r.gone ? ' <span class="link-tag link-tag--off">' + (r.s.archived ? '퇴원' : '반 이동') + '</span>' : '') + '</td>';
   }
 

@@ -122,7 +122,7 @@
       var sm = sumOf(cells);
       ['attend', 'absent', 'late', 'n'].forEach(function (k) { tot[k] += sm[k]; });
       cells.forEach(function (c, i) { if (c.k === 'attend' || c.k === 'absent' || c.k === 'late' || c.k === 'none') { col[i].n++; if (c.k === 'attend' || c.k === 'late') col[i].a++; } });
-      return '<tr data-sid="' + esc(s.id) + '"><th class="ab-name" scope="row"><span class="ab-name__t">' + esc(s.name) + '</span>' +
+      return '<tr data-sid="' + esc(s.id) + '"><th class="ab-name" scope="row"><span class="ab-name__t">' + Profile.nameHtml(s, { narrow: true }) + '</span>' +
           (s.leftOn ? '<span class="ab-left">퇴원 ' + md(s.leftOn) + '</span>' : '') + '</th>' +
         cells.map(function (c, i) {
           var D = d.dates[i], can = c.k === 'attend' || c.k === 'absent' || c.k === 'late' || c.k === 'none';

@@ -169,7 +169,7 @@
         return '<td class="tb-c"><button type="button" class="ph-count" data-cell data-sid="' + s.id + '" data-date="' + d + '">' +
                vis + '장' + (hidden ? ' <span class="ph-hidden-tag">숨김 ' + hidden + '</span>' : '') + '</button></td>';
       }).join('');
-      return '<tr><td class="tb-stu"><span class="roster__name">' + esc(s.name) + '</span></td>' + cells +
+      return '<tr><td class="tb-stu"><span class="roster__name">' + Profile.nameHtml(s, { narrow: true }) + '</span></td>' + cells +
              '<td class="tb-r num">' + sum + '</td></tr>';
     }).join('');
     host.innerHTML = '<p class="panel__hint">이 기간 필기 ' + total + '장 · 수업 날짜 기준 안 올린 칸 ' + missing + '개</p>' +
@@ -182,7 +182,7 @@
   function openCell(sid, date) {
     st.cell = { sid: sid, date: date };
     var s = Store.getStudents().find(function (x) { return x.id === sid; }) || {};
-    $('#phGalleryTitle').textContent = (s.name || '') + ' · ' + Store.dateWithDow(date) + ' 수업 필기';
+    $('#phGalleryTitle').innerHTML = Profile.nameHtml(s, { tail: ' · ' + esc(Store.dateWithDow(date) + ' 수업 필기') });
     $('#phGallery').innerHTML = '<p class="panel__hint">불러오는 중…</p>';
     Layer.show($('#phGalleryModal'));
     renderGallery();

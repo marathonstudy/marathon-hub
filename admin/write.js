@@ -927,7 +927,7 @@
 
   function fillEntryCard(el, s, tests) {
     var e = entryOf(s.id);
-    el.querySelector('.entry__name').textContent = s.name || '';
+    el.querySelector('.entry__name').innerHTML = Profile.nameHtml(s);
     /* 「신입」 — 수강 시작한 지 2주가 안 된 학생 (20261031q) */
     var nb = el.querySelector('.entry__new');
     if (Store.isNew && Store.isNew(s)) {
@@ -1299,7 +1299,7 @@
       return;
     }
 
-    $('#previewWho').textContent = s.name + ' 학생';
+    $('#previewWho').innerHTML = Profile.nameHtml(s, { tail: ' 학생' });
     var data = Report.toReportData(s, effCommon(s.className || ''), entryOf(s.id),
                                    { start: draft.weekStart, end: draft.weekEnd });
     $('#previewFrame').srcdoc = previewHtml(data);
@@ -1789,14 +1789,14 @@
     list.forEach(function (s) {
       /* 실제로 나갈 글을 본다. 반 공통을 쓰는 학생도 검사 대상이다. */
       checkText(commentOf(s.id).text, s.name).forEach(function (w) {
-        warns.push({ name: s.name, found: w.found, suggest: w.suggest });
+        warns.push({ id: s.id, name: s.name, found: w.found, suggest: w.suggest });
       });
     });
 
     pendingEnqueue = list;
     if (warns.length) {
       $('#spellList').innerHTML = warns.map(function (w) {
-        return '<div class="spell-row"><b>' + escapeHtml(w.name) + '</b> · ' +
+        return '<div class="spell-row"><b>' + Profile.nameHtml(w, { narrow: true }) + '</b> · ' +
                '<span class="spell-bad">' + escapeHtml(w.found) + '</span> → ' +
                '<span class="spell-ok">' + escapeHtml(w.suggest) + '</span></div>';
       }).join('');

@@ -80,12 +80,12 @@
     var cands = Array.isArray(x.cands) ? x.cands : [], m = S.msg[x.id] || '';
     /* 끊긴 연결 — 번호 고치기 · 다시 찾기는 쓰지 않는다(이미 앱 학생번호가 있음) · 새 번호를 알면 직접 바꾸기만 · 학생 · 기록은 그대로 */
     if (x.state === 'lost') return '<li class="anl-row anl-row--lost" data-anl="' + esc(x.id) + '">' +
-      '<div class="anl-h"><b class="anl-n">' + esc(x.name) + '</b><span class="anl-c">' + esc(x.class || '반 없음') + '</span></div>' +
+      '<div class="anl-h"><b class="anl-n">' + Profile.nameHtml(x) + '</b><span class="anl-c">' + esc(x.class || '반 없음') + '</span></div>' +
       '<p class="anl-w">' + whyHtml(x) + '</p>' +
       '<div class="anl-more"><input class="input anl-uid" inputmode="numeric" data-anl-uid placeholder="새 앱 학생 번호" aria-label="새 앱 학생 번호"><button type="button" class="btn btn--sm" data-anl-set>번호 바꾸기</button></div>' +
       (m ? '<p class="anl-m" role="status">' + esc(m) + '</p>' : '') + '</li>';
     return '<li class="anl-row" data-anl="' + esc(x.id) + '">' +
-      '<div class="anl-h"><b class="anl-n">' + esc(x.name) + '</b><span class="anl-c">' + esc(x.class || '반 없음') + '</span></div>' +
+      '<div class="anl-h"><b class="anl-n">' + Profile.nameHtml(x) + '</b><span class="anl-c">' + esc(x.class || '반 없음') + '</span></div>' +
       '<p class="anl-w">' + whyHtml(x) + '</p>' +
       '<div class="anl-f">' +
         '<label class="anl-i"><span>학생 번호</span><input class="input" type="tel" inputmode="numeric" data-anl-ph value="' + esc(x.phone || '') + '" placeholder="01012345678"></label>' +

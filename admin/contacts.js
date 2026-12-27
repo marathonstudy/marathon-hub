@@ -67,7 +67,7 @@
     return '<p class="cp-sum"><b class="num">' + p.ok.length + '</b>줄 저장 · 이미 같은 번호 ' + p.same.length +
         ' · 못 넣음 ' + (p.bad.length + p.none.length + p.twin.length + p.full.length) + '</p>' +
       (p.ok.length ? '<ul class="cp-list">' + list(p.ok, function (r) {
-        return '<li><b>' + esc(r.student.name) + '</b> <span class="muted-note">' + esc(r.student.className || '반 없음') + '</span> → ' + (r.slot === 's' ? '학생 본인 번호' : '학부모 번호 ' + r.slot) +
+        return '<li><b>' + Profile.nameHtml(r.student) + '</b> <span class="muted-note">' + esc(r.student.className || '반 없음') + '</span> → ' + (r.slot === 's' ? '학생 본인 번호' : '학부모 번호 ' + r.slot) +
                ' <span class="num">' + esc(Store.phoneMask(r.digits)) + '</span></li>';
       }) + '</ul>' : '') +
       (p.none.length ? '<p class="cp-warn">못 찾은 이름: ' + esc(p.none.map(function (r) { return r.text; }).join(', ')) + '</p>' : '') +

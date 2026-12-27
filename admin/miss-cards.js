@@ -53,7 +53,7 @@
   function photoHtml(s) {
     var has = global.Profile && Profile.hasPhoto(s.id);
     if (!has) return '<span class="mc-photo mc-photo--none">' + (global.Profile ? Profile.avatar(s, 'xxl', true) : '') + '</span>';
-    var src = S.big[s.id] || ((Profile.of(s.id) || {}).thumb) || '';
+    var src = S.big[s.id] || Profile.miniOf(s.id) || '';
     return '<button type="button" class="mc-photo" data-photo-big="' + esc(s.id) + '" data-photo-name="' + esc(s.name || '') + '" aria-label="' + esc((s.name || '') + ' 사진 크게 보기') + '"><img src="' + esc(src) + '" alt=""></button>';
   }
   function cardHtml(sid) {
@@ -76,7 +76,8 @@
     if (S.err) { body.innerHTML = '<p class="mc-empty">' + esc(S.err) + '</p>'; return; }
     if (!S.row) { body.innerHTML = '<p class="mc-empty">명단을 불러오는 중…</p>'; return; }
     var ids = S.row.sids || [];
-    if (t) t.textContent = '미제출 ' + ids.length + '명 · ' + S.row.class_name + ' · ' + md(S.row.day) + ' 수업';
+    /* 230 — 명단 제목이 있으면 그대로(「반포 송림 · 12/28 미제출」 · 주간 우수자 등) · 없으면 예전 모양 */
+    if (t) t.textContent = S.row.title ? S.row.title + ' · ' + ids.length + '명' : '미제출 ' + ids.length + '명 · ' + S.row.class_name + ' · ' + md(S.row.day) + ' 수업';
     body.innerHTML = ids.length ? '<p class="mc-note">사진을 누르면 크게 보여요 · 메모는 일반 상담으로 저장돼요</p><div class="mc-grid">' + ids.map(cardHtml).join('') + '</div>'
       : '<p class="mc-empty">미제출 학생이 없어요</p>';
   }
@@ -97,7 +98,7 @@
     var d = ensure();
     paint();
     if (!d.open) (global.Layer ? Layer.show(d) : d.showModal());
-    return Promise.resolve(sb().from('miss_cards').select('id,class_name,day,sids').eq('id', id)).then(function (r) {
+    return Promise.resolve(sb().from('miss_cards').select('*').eq('id', id)).then(function (r) {
       if (S.id !== id) return;
       var row = r && !r.error && r.data && r.data[0];
       if (!row) { S.err = r && r.error && /miss_cards|schema cache|does not exist/i.test(r.error.message || '') ? 'migration-228 SQL 을 먼저 실행해 주세요' : '이 명단을 볼 수 없어요 — 직원 로그인이 필요하거나 없는 명단이에요'; paint(); return; }

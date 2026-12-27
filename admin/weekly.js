@@ -322,7 +322,7 @@
           ? '<div class="wk-who"><span class="panel__hint">아무도 안 고르면 반 전체에 보입니다. 고르면 그 학생 개인 링크에만 보입니다.</span><div class="wk-who__list">' +
               studs.map(function (s) {
                 return '<label class="chk-inline"><input type="checkbox" data-wk="who" value="' + esc(s.id) + '"' +
-                       (who.indexOf(s.id) !== -1 ? ' checked' : '') + '> ' + esc(s.name) + '</label>';
+                       (who.indexOf(s.id) !== -1 ? ' checked' : '') + '> ' + Profile.nameHtml(s, { narrow: true }) + '</label>';
               }).join('') + '</div></div>'
           : '') +
         '<div class="wk-err" data-err>' + (v._err ? esc(v._err) : (!v.id ? '<span class="panel__hint">링크를 넣으면 저장됩니다</span>' : '')) + '</div>' +

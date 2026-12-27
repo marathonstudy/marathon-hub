@@ -193,7 +193,7 @@
   function intHtml(c, r) {
     var I = c.int || {}, K = RK[r.kind] || ['', ''];
     if (!I.rank) return '';
-    var sk = (I.skip || []).map(function (z) { return '<li>' + z.rank + '위 ' + esc(nameOf(z.sid)) + ' — ' + esc(z.why || '') + '</li>'; }).join('');
+    var sk = (I.skip || []).map(function (z) { return '<li>' + z.rank + '위 ' + Profile.nameHtml({ id: z.sid, name: nameOf(z.sid) }) + ' — ' + esc(z.why || '') + '</li>'; }).join('');
     var h = (I.hist || []).map(function (a) { return (RK[a.k] || ['', ''])[0] + ' ' + (RK[a.k] || ['', ''])[1] + ' ' + md(a.d); }).join(' · ');
     var nx = +I.next || 0;
     return '<details class="kr-int"><summary>내부 근거 ▾</summary><div class="kr-int__b">' +
@@ -411,7 +411,7 @@
     return '<details class="kr-chl"><summary>🙋 도전자 ' + x.list.length + '명 보기</summary><ul>' + x.list.map(function (y) {
       var K = RK[y.kind] || ['', ''], g = y.r || null;
       var res = g ? (g.pick === 'draft' ? '초안 1순위' : g.pick === 'spare' ? '예비' : g.rank ? g.rank + '/' + g.of + '위' : '') + (g.sc != null ? ' · ' + g.sc + '점' : '') + ' · ' + (CH_CONF[g.conf] || '') + (g.ai != null ? ' · AI ' + g.ai : '') : '다음 계산 때 반영';
-      return '<li><b>' + esc(y.name || nameOf(y.sid)) + '</b> ' + K[0] + ' ' + esc(K[1]) + ' <span class="num">' + (y.days || []).map(md).join(' · ') + '</span>' +
+      return '<li><b>' + Profile.nameHtml({ id: y.sid, name: y.name || nameOf(y.sid) }) + '</b> ' + K[0] + ' ' + esc(K[1]) + ' <span class="num">' + (y.days || []).map(md).join(' · ') + '</span>' +
         (y.late ? ' <span class="kr-chn">토 0시 뒤</span>' : '') + (y.note ? '<br>「' + esc(y.note) + '」' : '') + '<br><span class="muted-note">' + esc(res) + '</span></li>';
     }).join('') + '</ul></details>';
   }
@@ -601,7 +601,7 @@
     var S = sm[c.cls] || {}, rows = pickedOf(c), todo = rows.filter(function (r) { return !(r.sms_n > 0) && sendable(r); });
     var h = '<div class="kr-sms" data-kr-smsbox="' + esc(c.cls) + '"><p class="kr-swap__t">축하 문자 — 학생 본인 번호 · 자동으로는 안 나가요</p>';
     h += '<ul class="kr-sms__to">' + rows.map(function (r) {
-      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b>' + (r.sms_n > 0 ? ' <span class="kg-done">✓ 보냄 (' + esc(r.sms_by || '') + ' · ' + ago(r.sms_at) + ')</span>' : !sendable(r) ? ' <span class="kg-need">' + holdWhy(r) + '</span>' : '') + '</li>';
+      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + Profile.nameHtml({ id: r.picked, name: r.picked_name || '' }) + '</b>' + (r.sms_n > 0 ? ' <span class="kg-done">✓ 보냄 (' + esc(r.sms_by || '') + ' · ' + ago(r.sms_at) + ')</span>' : !sendable(r) ? ' <span class="kg-need">' + holdWhy(r) + '</span>' : '') + '</li>';
     }).join('') + '</ul>';
     var first = todo[0] || rows[0];
     if (first) h += '<p class="fa-fs__msg kr-sms__pv"><small>미리보기 · ' + esc(first.picked_name || '') + '</small>' + esc(smsText(tplNow(), first.picked_name, first.kind)) + '</p>';
@@ -663,7 +663,7 @@
     if (test) h += '<p class="muted-note">시험 발송: ' + sendChip(test, 'test') + ' <small>' + esc(ago(test.at)) + '</small></p>';
     h += '<ul class="kr-sms__to">' + rows.map(function (r) {
       var S = sendsOf(r), chips = ['student', 'parent1', 'parent2', 'gift'].map(function (t) { return sendChip(S[t], t, r); }).filter(Boolean).join(' · ');
-      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (chips || (r.sms_n > 0 ? '<span class="kg-done">✓ 이미 보냄</span>' : !sendable(r) ? '<span class="kg-need">' + holdWhy(r) + '</span>' : '<span class="muted-note">아직 안 보냄</span>')) + '</li>';
+      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + Profile.nameHtml({ id: r.picked, name: r.picked_name || '' }) + '</b> ' + (chips || (r.sms_n > 0 ? '<span class="kg-done">✓ 이미 보냄</span>' : !sendable(r) ? '<span class="kg-need">' + holdWhy(r) + '</span>' : '<span class="muted-note">아직 안 보냄</span>')) + '</li>';
     }).join('') + '</ul>';
     if (!anySent && lesson) h += '<div class="kr-after">' + (held ? '<span class="kg-need">⏸ 보류 중' + (heldBy ? ' (' + esc(heldBy) + ')' : '') + ' — 자동으로 안 나가요</span> <button type="button" class="btn btn--sm" data-kr-hold="' + esc(c.cls) + '" data-kr-on="0">보류 풀기</button>'
       : '<button type="button" class="btn btn--sm btn--ghost" data-kr-hold="' + esc(c.cls) + '" data-kr-on="1">⏸ 보류</button> <span class="muted-note">누르면 이 반은 자동으로 안 나가요</span>') + '</div>';
@@ -690,7 +690,7 @@
     if (TEST_TXT[f.test]) h += '<p class="' + (f.test === 'ok' ? 'kg-done' : f.test === 'fail' ? 'kg-need' : 'muted-note') + ' kr-flow__test">' + TEST_TXT[f.test] + '</p>';
     h += '<ul class="kr-sms__to">' + rows.map(function (r) {
       var S = sendsOf(r), chips = ['student', 'parent1', 'parent2', 'gift'].map(function (t) { return sendChip(S[t], t, r); }).filter(Boolean).join(' · ');
-      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (chips || (r.sms_n > 0 ? '<span class="kg-done">✓ 이미 보냄</span>' : !sendable(r) ? '<span class="kg-need">' + holdWhy(r) + '</span>' : '<span class="muted-note">아직 안 보냄</span>')) + '</li>';
+      return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + Profile.nameHtml({ id: r.picked, name: r.picked_name || '' }) + '</b> ' + (chips || (r.sms_n > 0 ? '<span class="kg-done">✓ 이미 보냄</span>' : !sendable(r) ? '<span class="kg-need">' + holdWhy(r) + '</span>' : '<span class="muted-note">아직 안 보냄</span>')) + '</li>';
     }).join('') + '</ul>';
     h += giftWaitHtml(rows);
     if (sentAll) return h + '<p class="kg-done">✓ 보냄' + (f.go_by ? ' ([발송하기] ' + esc(f.go_by) + ')' : ' (자동)') + '</p></div>';
@@ -1175,7 +1175,7 @@
     return '<div class="kr-post kr-card"><p class="kr-swap__t">수상 카드 — 앱 발표 글에는 「반 전체 카드 1장 + 원본 사진 2장([📷 사진 받기])」 · 개인 카드는 축하 문자에 붙어 가요</p>' +
       '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-cardcls="' + esc(c.cls) + '">반 전체 카드 받기</button></div>' +
       '<ul class="kr-sms__to">' + rows.map(function (r) {
-        return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + esc(r.picked_name || '') + '</b> ' + (!sendable(r) ? '<span class="kg-need">' + holdWhy(r) + '</span>' : cardStored(r) && !cardOld(r) ? '<span class="kg-done">✓ 저장됨</span>' : '<span class="kg-need">아직 저장 안 됨</span>') +
+        return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + Profile.nameHtml({ id: r.picked, name: r.picked_name || '' }) + '</b> ' + (!sendable(r) ? '<span class="kg-need">' + holdWhy(r) + '</span>' : cardStored(r) && !cardOld(r) ? '<span class="kg-done">✓ 저장됨</span>' : '<span class="kg-need">아직 저장 안 됨</span>') +
           ' <button type="button" class="btn btn--sm" data-kr-cardone="' + r.id + '">개인 카드 받기</button></li>';
       }).join('') + '</ul></div>';
   }
@@ -1475,7 +1475,7 @@
     if (VW.url[f] === undefined) viewLoad(f);
     var u = VW.url[f], lab = md(p.day) + (p.kind === 'page' ? ' PDF ' + (+p.pg || 1) + '쪽' : ' 사진 ' + (+p.n || 1));
     host.setAttribute('aria-label', VW.name + ' 사진 크게 보기');
-    host.innerHTML = '<div class="kr-view__box"><p class="kr-view__t"><b>' + esc(VW.name) + '</b> <span class="num">' + (VW.i + 1) + ' / ' + VW.list.length + '</span> · ' + esc(lab) +
+    host.innerHTML = '<div class="kr-view__box"><p class="kr-view__t"><b>' + Profile.nameHtml({ id: VW.sid, name: VW.name }) + '</b> <span class="num">' + (VW.i + 1) + ' / ' + VW.list.length + '</span> · ' + esc(lab) +
       ' · 종류 <b>' + (kk ? esc(KN[kk.k] || kk.k) + (kk.h ? '(선생님)' : '(AI)') : '판정 안 한 페이지') + '</b>' + (kk && (kk.k === 'text' || kk.k === 'wrong') ? ' <span class="num">' + kk.s + '점</span>' : '') + '</p>' +
       '<div class="kr-view__img">' + (u && u !== 'x' ? '<img src="' + esc(u) + '" alt="' + esc(lab) + '">' : '<p class="muted-note">' + (u === 'x' ? '사진을 불러오지 못했어요' : '불러오는 중…') + '</p>') + '</div>' +
       '<div class="kg-acts kr-view__nav"><button type="button" class="btn btn--sm" data-kr-vprev' + (VW.i ? '' : ' disabled') + '>◀ 이전</button>' +

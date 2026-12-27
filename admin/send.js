@@ -616,7 +616,7 @@
     if (phones.length === 1) { done(phones[0].number); return; }
 
     var modal = $('#phonePickModal');
-    $('#phonePickTitle').textContent = student.name + ' 학생 — 번호 고르기';
+    $('#phonePickTitle').innerHTML = Profile.nameHtml(student, { tail: ' 학생 — 번호 고르기' });
 
     var host = $('#phonePickList');
     host.textContent = '';

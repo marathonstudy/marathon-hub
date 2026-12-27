@@ -66,7 +66,7 @@
     if (!list.length) return h + '<p class="lv-empty">이 기간에 퇴원한 학생이 없습니다</p>';
     h += '<ol class="lv-list">' + list.map(function (x) {
       return '<li class="lv-row" data-lv-sid="' + esc(x.s.id) + '"><span class="lv-cls">' + esc(x.s.className || '(반 없음)') + '</span>' +
-        '<button type="button" class="lv-name" data-lv-card="' + esc(x.s.id) + '">' + esc(x.s.name) + '</button>' +
+        '<button type="button" class="lv-name" data-lv-card="' + esc(x.s.id) + '">' + Profile.nameHtml(x.s) + '</button>' +
         '<span class="lv-day num">' + esc(Store.dateWithDow ? Store.dateWithDow(x.day) : x.day) + '</span>' +
         '<span class="lv-why">' + (x.reasons.length ? esc(x.reasons.join(', ')) + (x.memo ? '<small> · ' + esc(x.memo) + '</small>' : '') : '<small class="lv-noreason">사유 없음</small>') + '</span></li>';
     }).join('') + '</ol>';

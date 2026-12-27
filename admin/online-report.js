@@ -138,7 +138,7 @@
       : '이번 주 ' + (w.open || 0) + '일 중 ' + (w.done || 0) + '일' + (w.miss ? ' · 빠진 날 ' + w.miss : '');
     return '<li class="orp-r' + (on ? ' is-on' : '') + (why ? ' is-off' : '') + '">' +
       '<label class="orp-chk"><input type="checkbox" data-orp-pick="' + id + '"' + (on ? ' checked' : '') + (why ? ' disabled' : '') + ' aria-label="' + esc((r.name || '이름 없음') + ' 보내기') + '">' +
-        '<span class="orp-nm">' + (r.name ? esc(r.name) : '<i>이름 없음</i>') + '</span></label>' +
+        '<span class="orp-nm">' + (r.name ? Profile.nameHtml({ id: r.student_id || r.id, name: r.name }, { narrow: true }) : '<i>이름 없음</i>') + '</span></label>' +
       '<span class="orp-ph">' + (phone || '<i>번호 없음</i>') + '</span>' +
       '<span class="orp-wk num">' + esc(cnt) + '</span>' +
       sel + (c !== 'none' ? '<button type="button" class="btn btn--sm btn--ghost orp-see" data-orp-see="' + id + '" aria-expanded="' + !!S.open[r.id] + '">' + (S.open[r.id] ? '문구 닫기' : '문구 보기') + '</button>' : '') +

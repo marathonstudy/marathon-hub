@@ -549,7 +549,7 @@
   function pvAllHtml(items, kind) {
     if (items.length < 2) return '';
     return '<details class="wc-pv-all" data-wc-pvall="' + kind + '"' + (st.pvOpen && st.pvOpen[kind] ? ' open' : '') + '><summary>학생마다 갈 글 모두 보기 (' + items.length + '건)</summary><ol class="wc-pv-all__list">' + items.map(function (x) {
-      return '<li><div class="wc-pv-all__h"><b>' + esc(x.s.name) + '</b> · ' + (x.t === 'student' ? '학생' : '학부모') + (x.no ? ' · <span class="num">문구 ' + x.no + '번</span>' : '') + '</div><pre class="sms-pv__text">' + esc(x.text) + '</pre></li>';
+      return '<li><div class="wc-pv-all__h"><b>' + Profile.nameHtml(x.s, { narrow: true }) + '</b> · ' + (x.t === 'student' ? '학생' : '학부모') + (x.no ? ' · <span class="num">문구 ' + x.no + '번</span>' : '') + '</div><pre class="sms-pv__text">' + esc(x.text) + '</pre></li>';
     }).join('') + '</ol></details>';
   }
   /* 문구 칸 이름 꼬리 · [돌려 쓰기로 되돌리기] */
@@ -571,7 +571,7 @@
       var noPa = toP && !mobile(digits(s.parentPhone));
       var key = kind + ':' + s.id, open = !!st.open[key];
       return '<li class="wc-row" data-wc-row="' + esc(s.id) + '"><label class="wc-pick' + (off ? ' is-off' : '') + '"><input type="checkbox" ' + (isN ? 'data-wc-off' : 'data-wc-proff') + '="' + esc(s.id) + '"' + (off ? '' : ' checked') + '>' +
-        '<span class="wc-pick__n">' + esc(s.name) + '</span>' +
+        '<span class="wc-pick__n">' + Profile.nameHtml(s) + '</span>' +
         (many ? '<small class="wc-pick__tag is-many" title="이번 기간 독려를 3번 이상 받았어요 — 문자 대신 상담이 필요한지 봐 주세요">독려 많음</small>' : '') +
         '<span class="wc-pick__d num">' + esc(isN ? (st.miss[s.id] || '') : (st.pr.total[s.id] || 0) + '개 모두') + '</span>' +
         (today ? '<small class="wc-pick__tag is-today">오늘 이미 받음</small>' : '') + (noNum ? '<small class="wc-pick__tag is-mute">' + (toP ? '학생 번호 없음' : '번호 없음') + '</small>' : '') +

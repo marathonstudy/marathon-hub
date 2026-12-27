@@ -691,7 +691,7 @@
     }
     if (diff.length) {
       h += '<button type="button" class="tdc-appdiff" data-app-diff="' + k + '" aria-expanded="' + (st.appDiffOpen === c.name) + '">앱 클래스가 다른 학생 ' + diff.length + '명</button>' +
-        (st.appDiffOpen === c.name ? '<div class="tdc-appdiff__list">' + diff.map(function (y) { return '<span>' + esc(y.s.name || '') + ' · ' + esc(y.title) + '</span>'; }).join('') + '</div>' : '');
+        (st.appDiffOpen === c.name ? '<div class="tdc-appdiff__list">' + diff.map(function (y) { return '<span>' + Profile.nameHtml(y.s, { narrow: true }) + ' · ' + esc(y.title) + '</span>'; }).join('') + '</div>' : '');
     }
     return h;
   }
@@ -1954,7 +1954,7 @@
     var ids = u.x.ids || [], key = u.cls + '|' + u.x.date, open = !!st.todoOpen[key] || ids.length <= 3;
     var one = function (id) {
       var s = rowById(id) || stu(id) || {}, why = whyOf(id, u.x.date, u.x.week);
-      return '<span class="td-todo__nm">' + esc(s.name || '') + (why ? '<small class="td-guess">' + esc(why) + '</small>' : '') +
+      return '<span class="td-todo__nm">' + Profile.nameHtml(s, { narrow: true }) + (why ? '<small class="td-guess">' + esc(why) + '</small>' : '') +
         (open ? '<button type="button" class="td-todo__x" data-skip1-sid="' + esc(id) + '" data-skip1-cls="' + esc(u.cls) + '" data-skip1-date="' + esc(u.x.date) + '" aria-label="' + esc((s.name || '') + ' 이 레포트 건너뛰기') + '" title="이 학생만 이 레포트를 보내지 않고 넘깁니다">×</button>' : '') + '</span>';
     };
     if (!ids.length) return '';
@@ -2089,7 +2089,7 @@
   function careChecks(r) { return r.reasons.map(function (x) { return { kind: x.kind, cls: r.cls, date: x.date, sid: r.sid }; }); }
   function careRowHtml(r) {
     return '<li class="td-care3__row" data-care-row="' + esc(r.sid) + '">' +
-      '<div class="td-care3__main"><button type="button" class="td-care3__name" ' + (window.QuickNote ? 'data-cs-open="' + esc(r.sid) + '" data-cs-focus="consult"' : 'data-card="' + esc(r.sid) + '"') + ' title="학생 카드 — 상담 칸으로">' + esc(r.name) + '</button>' + guessOf(r) +
+      '<div class="td-care3__main"><button type="button" class="td-care3__name" ' + (window.QuickNote ? 'data-cs-open="' + esc(r.sid) + '" data-cs-focus="consult"' : 'data-card="' + esc(r.sid) + '"') + ' title="학생 카드 — 상담 칸으로">' + Profile.nameHtml({ id: r.sid, name: r.name }) + '</button>' + guessOf(r) +
         '<span class="td-care3__cls">' + esc(r.cls || '(반 없음)') + '</span>' +
         '<span class="td-care3__whys">' + reasonsHtml(r) + '</span></div>' +
       '<button type="button" class="btn btn--sm td-care3__sms" data-care-sms1="' + esc(r.sid) + '" data-care-smscls="' + esc(r.cls) + '" data-care-smsold="' + (r.old ? 1 : 0) + '" title="사유에 맞춘 걱정 문자 (받는 사람 · 내용을 보고 보냄)">문자</button>' +   /* 걱정 문자 (worry.js · 20261101r) */
@@ -2250,7 +2250,7 @@
     var list = Store.getStudents().filter(function (s) { return (s.className || '').trim() === cls && !s.archived && s.leftOn && s.leftOn < t; }).sort(byName);
     if (!list.length) return '';
     return '<details class="tdc-left"><summary>퇴원 ' + list.length + '명</summary><div class="tdc-left__list">' + list.map(function (s) {
-      return '<button type="button" class="tdc-left__nm" data-card="' + esc(s.id) + '">' + esc(s.name) + ' <small>' + esc(md(s.leftOn)) + ' 마지막 수업</small></button>';
+      return '<button type="button" class="tdc-left__nm" data-card="' + esc(s.id) + '">' + Profile.nameHtml(s, { narrow: true }) + ' <small>' + esc(md(s.leftOn)) + ' 마지막 수업</small></button>';
     }).join('') + '</div></details>';
   }
   /* 카드 차례 — 과정은 한 묶음 (가장 가까운 반 수업일 자리) · 담당 조교의 반(또는 그 반이 든 과정)이 맨 위 */
@@ -2305,7 +2305,7 @@
     ((st.data && st.data.students) || []).forEach(function (s) {
       if (String(s.name || '').indexOf(q) === -1 || hits.length > 30) return;
       var cn = s.class_name || '(반 없음)';
-      hits.push('<button type="button" role="listitem" class="td-find__hit" data-td-goto="' + esc(cn) + '" data-td-gosid="' + esc(s.id) + '"><b>' + esc(s.name) + '</b> · ' + esc(cn) + ' ' + tag(cn) + '</button>');
+      hits.push('<button type="button" role="listitem" class="td-find__hit" data-td-goto="' + esc(cn) + '" data-td-gosid="' + esc(s.id) + '"><b>' + Profile.nameHtml(s) + '</b> · ' + esc(cn) + ' ' + tag(cn) + '</button>');
     });
     box.innerHTML = hits.length ? hits.join('') : '<p class="muted-note">찾는 반 · 학생이 없어요</p>';
   }

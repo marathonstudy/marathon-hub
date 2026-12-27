@@ -252,7 +252,7 @@
       : !d.rows.length ? '<p class="wkv-why__hint">빠진 학생이 없습니다' + (d.err ? ' (일부 기록을 불러오지 못했습니다)' : '') + '.</p>'
       : '<ul class="wkv-why__list">' + d.rows.map(function (r) {
           return '<li class="wkv-why__r wkv-why__r--' + r.kind + '">' +
-            '<button type="button" class="wkv-why__n" data-wkv-open="' + esc(r.sid) + '" title="이 학생 레포트 작성 화면 열기">' + esc(r.name) + '</button>' +
+            '<button type="button" class="wkv-why__n" data-wkv-open="' + esc(r.sid) + '" title="이 학생 레포트 작성 화면 열기">' + Profile.nameHtml({ id: r.sid, name: r.name }, { narrow: true }) + '</button>' +
             '<span class="wkv-why__t">' + esc(r.why) + '</span>' +
             (r.kind === 'fail' || r.kind === 'unsent' ? '<button type="button" class="btn btn--sm wkv-why__re" data-wkv-resend="' + esc(r.sid) + '">' + (r.kind === 'fail' ? '다시 보내기' : '보내기') + '</button>' : '') +
             '</li>';
