@@ -291,7 +291,7 @@
   }
 
   /* 이번 달 활동 한눈에 (온라인 기록 탭) — 숙제 제출 · 정시 · 영상 · 필기노트 · 선생님 피드백 · 스스로 쓴 칭찬/발전 · 점수 평균 · 날짜별 추이 · 숙제 카드(최신순) */
-  function monthHtml(data, ym, today) {
+  function monthHtml(data, ym, today, mo) {
     var from = ym + '-01', to = ym + '-31', its = all(data).filter(function (h) { var d = dayOf(h, data); return h.submittedAt && d >= from && d <= to; });
     var fb = its.filter(function (h) { return txt(h.fb); }).length;
     /* 20261206b — 숙제 제출 · 정시 제출은 낸 날 기준(같은 날 · 같은 과제 한 번 · 주중만 · NoteStats.monthDays = 달력 「이번 달 인증」과 같은 기준)
@@ -326,6 +326,7 @@
         }).join('') + '</div><p class="hwm-lg"><i class="hwm-bar__w"></i>오답정리 <i class="hwm-bar__t"></i>지문 장악</p>' : '');
     }
     html += '</section>';
+    if (mo && mo.sumOnly) return html;   /* 현강 과제 탭 — 요약만(숙제 카드 목록은 「날짜별 과제」와 겹침 · 20261227l) */
     /* 20261206d — 카드 목록 한 곳(NoteStats.hwList) · 날짜 내림차순(오늘이 맨 위) · 같은 과제 한 장 · 겸반은 반 꼬리표 · 오늘 마감 전 한 장 · 개수 = 카드 수 */
     var list = NS && NS.hwItems ? NS.hwList(data, ym, today)          /* 20261207a — 숙제 한 건씩(NoteStats.hwItems) 한 곳 */
       : its.slice().sort(function (a, b) { return dayOf(b, data).localeCompare(dayOf(a, data)) || String(b.submittedAt).localeCompare(String(a.submittedAt)); }).map(function (h) { return { h: h, date: dayOf(h, data) }; });

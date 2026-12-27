@@ -1993,7 +1993,7 @@
         '<section class="hub-panel" id="panelPhoto" role="tabpanel" hidden></section>' +
         '<section class="hub-panel" id="panelMogo" role="tabpanel" hidden></section>' +
         /* 20261217g — 내 정보 위: 현강 홈에서 옮긴 프로필 · 배지 · 완주증 · 학습 분석 · 능력치(hub-home.js paintSide) · 아래: 계정 정보(MeInfo) */
-        '<section class="hub-panel" id="panelInfo" role="tabpanel" hidden><div id="hubInfoTop"></div><div id="hubInfoBody"></div></section>';
+        '<section class="hub-panel" id="panelInfo" role="tabpanel" hidden><div id="hubInfoTop"></div><div id="hubInfoBest"></div><div id="hubInfoBody"></div></section>';   /* hubInfoBest — 현강 🏅 우수 수행 (20261227l) */
       /* 홈 화면 앱 띠 — 휴대폰 · 앱으로 연 게 아닐 때 · [다음에] 7일 · 세 번이면 그만 (a2hs.js · 20261101k) */
       if (!PV && !INAPP && global.A2HS) A2HS.band(bottomHost(), 'hub');          /* 20261202a — 맨 위가 아니라 맨 아래(기억하기 한 줄 위) */
 
@@ -2082,7 +2082,7 @@
         var b = appBaseDate(d.reports || []);
         if (appLoaded === b) return;
         appLoaded = b;
-        renderApp(h.code, d.app || {}, d.reports || [], b);
+        renderApp(h.code, d.app || {}, d.reports || [], b, { parent: !!(d.role && d.role !== 'student') });
       }
 
       /* ---------- 온라인 마라톤 (20261117b · online-run.js) — 완주 달력 · 기록 · 홈 카드 ----------
@@ -2133,20 +2133,32 @@
       /* 🏅 우수 수행 (20261118b · online-best.js · migration-120 hub_best) — 열 때마다 새로 */
       function openBest() {
         if (global.HubHome && HubHome.seenBadge) HubHome.seenBadge();      /* 배지 탭 빨간 점 끄기 (20261204i) */
-        var host = $('#hubBestBody') || $('#panelBest');
+        bestInto($('#hubBestBody') || $('#panelBest'), openBest);
+      }
+      /* 20261227l — 현강: 「내 정보」 탭 프로필 · 배지 아래에 🏅 우수 수행(같은 부품 · 같은 서버 hub_best · 탭은 늘리지 않음) · 1분 안에 다시 열면 그대로 */
+      var infoBestAt = 0;
+      function openInfoBest() {
+        var host = $('#hubInfoBest');
+        if (!host) return;
+        if (MODE.online || END || TRIAL || !global.OnlineBest) { host.innerHTML = ''; return; }
+        if (host.innerHTML && Date.now() - infoBestAt < 60000) return;
+        infoBestAt = Date.now();
+        bestInto(host, function () { infoBestAt = 0; openInfoBest(); }, true);
+      }
+      function bestInto(host, again, hy) {
         if (!host || !global.OnlineBest) return;
         host.innerHTML = OnlineBest.html(undefined);
         Promise.all([Promise.resolve().then(function () { return rpc('hub_best', { p_code: h.code }); }).then(function (v) { return v && typeof v === 'object' ? v : { __fail: true }; }, function () { return { __fail: true }; }),
                      appData(h.code),
                      /* 내 수상 기록 (20261218j · migration-173 hub_king_mine · 코치룸에서 승인된 것만) — 173 전이면 null */
                      Promise.resolve().then(function () { return rpc('hub_king_mine', { p_code: h.code }); }).then(function (v) { return Array.isArray(v) ? v : null; }, function () { return null; })]).then(function (x) {
-          host.innerHTML = OnlineBest.html(x[0], x[1], { today: todayISO(), preview: !!PV, ended: !!END, kings: x[2] });
+          host.innerHTML = (hy ? '<h2 class="ob-hy-h">🏅 우수 수행</h2>' : '') + OnlineBest.html(x[0], x[1], { today: todayISO(), preview: !!PV, ended: !!END, kings: x[2] });
           /* 사진 — 함수 online-best(앱 서명 주소 · 20261120d) · 미리보기는 코치룸이 직원 권한으로 · 직원(미리보기)에만 「앱 사진 연결 준비 중」 */
           OnlineBest.mountPhotos(host, PV ? '' : h.code, PV ? { staff: true, staffFiles: PV.bestFiles, subFetch: PV.bestSubs } : {});   /* 20261201a — 먼저 sub-view 작은 미리보기(DAY 상세와 같은 길) */
           host.onclick = function (e) {
             var t = e.target.closest && e.target.closest('[data-ob-t]');
             if (t) { var on = !t.classList.contains('is-full'); t.classList.toggle('is-full', on); t.setAttribute('aria-expanded', on ? 'true' : 'false'); return; }
-            if (e.target.closest && e.target.closest('[data-ob-retry]')) openBest();
+            if (e.target.closest && e.target.closest('[data-ob-retry]')) again();
           };
         });
       }
@@ -2233,6 +2245,7 @@
       var HIDE_ON = ['#tabReport', '#tabVideo', '#tabPhoto', '#tabMogo'];
       function applyOnline() {
         MODE.applied = true;
+        var ibx = $('#hubInfoBest'); if (ibx) ibx.innerHTML = '';   /* 현강 내 정보 탭의 우수 수행 (20261227l) */
         HIDE_ON.forEach(function (s) { var t = $(s); if (t) t.hidden = true; });
         var dd = $('#hubDday'); if (dd) dd.hidden = true;
         /* 지금 반의 줄(NoteStats.className — 반 목록 첫 칸은 이름순이라 지난 반일 수 있다 · 20261205a) */
@@ -2438,7 +2451,7 @@
         if (which === 'best') openBest();
         if ((which === 'ana' || which === 'best' || which === 'info') && global.HubHome && HubHome.paintSide) HubHome.paintSide();   /* info — 현강 내 정보 위 칸 (20261217g) */
         if (media) { openPhoto(''); if (tabVideo && !tabVideo.hidden) openVideos(); }
-        if (which === 'info') openInfo();
+        if (which === 'info') { openInfo(); openInfoBest(); }
         if (which === 'mogo' && $('#panelMogo') && global.MogoView) $('#panelMogo').innerHTML = MOGO && MOGO.failed ? MogoView.failHtml() : MogoView.panelHtml(MOGO);
       }
       if (tabMogo) tabMogo.onclick = function () { select('mogo'); navPush('mogo'); };
@@ -3342,7 +3355,7 @@
           return '<button type="button" class="ap-seg__b' + (p[0] === APD.period ? ' is-on' : '') + '" data-ap-period="' + p[0] + '" aria-pressed="' + (p[0] === APD.period) + '">' + p[1] + '</button>';
         }).join('') + '</div>' +
         '<p class="awb-sub">' + esc(Lesson.md(r.from, false) + ' ~ ' + Lesson.md(r.to, false)) + '</p>' +
-        apSumHtml(list, MODE.online && global.NoteStats ? { label: ((PERIODS.filter(function (p) { return p[0] === APD.period; })[0] || [])[1] || '이 기간') + ' 정답률', v: NoteStats.rateIn(d, r.from, r.to) } : null) +
+        apSumHtml(list, global.NoteStats ? {   /* 20261227l — 현강도(온라인 → 현강 반영) */ label: ((PERIODS.filter(function (p) { return p[0] === APD.period; })[0] || [])[1] || '이 기간') + ' 정답률', v: NoteStats.rateIn(d, r.from, r.to) } : null) +
       '</div>' +
       apDaysHtml(list);
   }
@@ -3386,7 +3399,18 @@
         '<a class="hub-btn ap-more__btn" href="' + url + '" target="_blank" rel="noopener" data-ap-now>' + nowM() + '풀이 흔적 보기 ↗</a>' + pastHtml() + '</div>';
   }
 
-  function renderApp(code, app, reports, base) {
+  /* 20261227l — 온라인 「기록」 탭에만 있던 칸을 현강 과제 탭 맨 아래에 더하기만 (온라인 → 현강 반영 · 현강 칸 순서 · 내용은 그대로)
+     🗂️ 이번 달 활동 한눈에(요약만 — 숙제 카드 목록은 위 「날짜별 과제」와 겹쳐서 뺌) · 🌱 나의 성장(지난 달과 비교) · 학부모 링크만 💬 선생님 피드백 */
+  function hyeonMoreHtml(d, o) {
+    if (!global.OnlineRun) return '';
+    var t = todayISO(), out = '';
+    try { if (global.HwCard && HwCard.monthHtml) out += HwCard.monthHtml(d, t.slice(0, 7), t, { sumOnly: true }); } catch (e) { /* 그 칸만 빠짐 */ }
+    try { if (OnlineRun.growthHtml) out += OnlineRun.growthHtml(d, t, {}); } catch (e) { /* 그 칸만 빠짐 */ }
+    try { if (o && o.parent && OnlineRun.fbHtml) out += OnlineRun.fbHtml(d); } catch (e) { /* 그 칸만 빠짐 */ }
+    return out ? '<div class="ap-onmore" id="apOnMore">' + out + '</div>' : '';
+  }
+
+  function renderApp(code, app, reports, base, ro) {
     var host = $('#panelApp');
     /* 20261117a — 예전에는 app.linked(앱 「공유 코드」가 있나)만 보고 「연결 안 됨」을 띄웠다.
        온라인 반 가져오기 학생처럼 공유 코드 없이 「앱 학생 번호」로만 연결된 학생은 홈(저장해 둔 앱 기록)에는 과제가 보이는데 이 탭만 비었음.
@@ -3394,7 +3418,7 @@
 
     host.innerHTML = appMoreHtml(app) + appWaitHtml();
     appWaitSlow(host);
-    APP_RETRY.detail = function () { renderApp(code, app, reports, base); };
+    APP_RETRY.detail = function () { renderApp(code, app, reports, base, ro); };
 
     appData(code).then(function (dd) {
       var res = dd ? { ok: true, data: dd } : { ok: false, reason: APP.why || '' };
@@ -3427,7 +3451,8 @@
         apCatsHtml(d.categories || []) +
         apLecturesHtml(d.lectures) +
         apShapeHtml(d) +
-        apBottomHtml(d, lp ? { from: lp.from, to: lp.to } : null);
+        apBottomHtml(d, lp ? { from: lp.from, to: lp.to } : null) +
+        hyeonMoreHtml(d, ro);
       /* 기간 고르기 — 요약 칸 · 날짜별 과제만 다시 그린다 */
       host.onclick = function (e) {
         var b = e.target.closest && e.target.closest('[data-ap-period]');

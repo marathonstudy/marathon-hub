@@ -72,13 +72,15 @@
         ? '<p class="sc-hint">학생 글에서 찾은 「질문 후보」 중 골라야 러닝노트에 보여요(자동 공개 없음)</p>'
         : '<p class="sc-hint">앱 연결 준비 중 — 숙제 제출 메시지 · 선생님 피드백 원문 · 댓글을 앱이 아직 보내지 않아요(Replit 요청서). 연결되면 물음표 · 「궁금 · 모르겠 · 왜 · 어떻게 · 질문」이 든 글을 「질문 후보」로 보여 주고, 직원이 고른 것만 공개해요.</p>');
   }
+  /* 20261227l — 현강 반 학생도(러닝노트 「내 정보」 탭 🏅 우수 수행) · 반이 없는 학생은 빼고 */
   function html(sid) {
-    if (!sid || !isOnline(sid)) return '';
+    var s0 = sid ? stu(sid) : null;
+    if (!sid || !s0 || !(isOnline(sid) || String(s0.className || s0.class_name || '').trim())) return '';
     if (B.sid !== sid) B = { sid: sid, open: false, data: null, busy: false, err: '', ai: {}, wait: false };
     if (B.open && B.data) setTimeout(afterPaint, 0);                    /* 학생 카드가 다시 그려져도 사진을 붙인다 */
     return '<section class="sc-sec sc-best" id="scBest" aria-label="우수 수행 관리"><h3 class="sc-t">🏅 우수 수행 관리 ' +
       '<button type="button" class="btn btn--sm btn--ghost" data-oba-open="' + esc(sid) + '" aria-expanded="' + B.open + '">' + (B.open ? '접기' : '열기') + '</button></h3>' +
-      (B.open ? bodyHtml(sid) : '<p class="sc-hint">러닝노트 「우수 수행」 탭에 나갈 제출물 · 사진을 숨기거나 우수 질문을 골라요</p>') + '</section>';
+      (B.open ? bodyHtml(sid) : '<p class="sc-hint">러닝노트 ' + (isOnline(sid) ? '「우수 수행」 탭' : '「내 정보」 탭의 🏅 우수 수행') + '에 나갈 제출물 · 사진을 숨기거나 우수 질문을 골라요</p>') + '</section>';
   }
   function paint() {
     var el = document.getElementById('scBest');
