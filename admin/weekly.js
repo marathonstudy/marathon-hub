@@ -5,7 +5,9 @@
      · 수업일      반마다 한 번 「수업 요일 · 첫 수업일」을 정하면 주차마다 저절로 계산 (assets/lesson.js)
                    휴강 · 보강은 [이번 수업만 바꾸기] — 그 수업 그 반만, 다음 수업부터는 원래 요일
      · 수업 영상    1차시 · 2차시 · 보강 (유튜브 링크만). 보강은 반 전체 또는 고른 학생만
-     · 자료 파일    끌어다 놓기로 여러 개. 파일명에 '필수과제' / '선택과제' 가 있으면 그 분류, 아니면 배부 자료.
+     · 자료 파일    끌어다 놓기로 여러 개. 파일 이름으로 자동 꼬리표 (20261228g · classify) —
+                    ① 「선택과제 · 선택 과제」 → ☆ 선택 과제 ② 「과제」가 들어 있으면 → ★ 필수 과제(예: 과제집)
+                    ③ 「교재」 → 📚 수업 ④ 그 밖 → 🎁 기타.
                     필수 · 선택은 학생에게 보여 주는 안내다 — 파일마다 분류 드롭다운으로 고른다 (눈에 띄게 · 20261029g)
                    올린 직후 분류를 보여 주고 바로 바꿀 수 있다.
    파일은 비공개 보관함(class-files)에만 올라간다. 학부모는 Edge Function(class-file)이 만든 2분짜리 주소로만 받는다.
@@ -64,9 +66,9 @@
   /* 파일명 → 꼬리표 (20261227k — 「교재」면 수업, 그 밖은 기타 · 학생 화면에서 절대 필수로 잘못 보이지 않게) */
   function classify(name) {
     var n = String(name || '').normalize('NFC');
-    if (/필수\s*과제/.test(n)) return 'required';
-    if (/선택\s*과제/.test(n)) return 'optional';
-    if (/교재/.test(n)) return 'book';
+    if (/선택\s*과제/.test(n)) return 'optional';   /* ① 선택과제 · 선택 과제 */
+    if (/과제/.test(n)) return 'required';          /* ② 「과제」가 들어 있으면 필수 (과제집 · 필수과제) */
+    if (/교재/.test(n)) return 'book';              /* ③ 교재 → 수업 */
     return 'gift';
   }
 
@@ -622,7 +624,7 @@
       Object.keys(freshNow).forEach(function (id) { counts[freshNow[id]] = (counts[freshNow[id]] || 0) + 1; });
       note.innerHTML =
         (done ? '<p class="wk-done">✅ ' + done + '개를 올렸습니다 — 수업 ' + counts.book + ' · 필수 과제 ' + counts.required +
-                ' · 선택 과제 ' + counts.optional + ' · 기타 ' + counts.gift + '. 꼬리표가 틀린 자료는 아래에서 바로 바꾸고, 설명 · 쪽수를 적어 주세요.</p>' : '') +
+                ' · 선택 과제 ' + counts.optional + ' · 기타 ' + counts.gift + '. 꼬리표는 파일 이름으로 정했습니다(선택과제 → 선택 · 「과제」 → 필수 · 교재 → 수업 · 그 밖 → 기타). 틀린 자료는 아래에서 바로 바꾸고, 설명 · 쪽수를 적어 주세요.</p>' : '') +
         (fails.length ? '<div class="wk-err">올리지 못한 파일<br>' + fails.map(esc).join('<br>') + '</div>' : '');
       renderFiles();
       loadUsage();
