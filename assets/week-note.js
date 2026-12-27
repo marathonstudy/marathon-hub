@@ -13,7 +13,8 @@
   var TAG = {
     must: { t: '필수 과제', s: '꼭 해 주세요', p: '★' },
     opt:  { t: '선택 과제', s: '웬만하면 같이 해요', p: '☆' },
-    book: { t: '정규 교재', s: '수업 시간에 쓰는 책', p: '▣' }
+    book: { t: '정규 교재', s: '수업 시간에 쓰는 책', p: '▣' },
+    gift: { t: '개강 선물', s: '', p: '🎁' }   /* 20261227h — 「🎁 개강 선물」 묶음으로 따로 */
   };
   var APP_URL = 'https://winter-kor-live-2027.netlify.app';
   /* 앱 입장 QR (위 주소 · 33칸 · 오류 고침 M) — 고정 주소라 그림만 담아 둔다 */
@@ -46,7 +47,8 @@
   function html(v, opt) {
     opt = opt || {};
     if (!v || v.none || !v.week) return '';
-    var items = (v.items || []).filter(function (it) { return String(it.name || '').trim(); });
+    var gifts = (v.items || []).filter(function (it) { return it.tag === 'gift' && String(it.name || '').trim(); });   /* 🎁 개강 선물 — 받은 자료와 따로 (20261227h) */
+    var items = (v.items || []).filter(function (it) { return it.tag !== 'gift' && String(it.name || '').trim(); });
     var days = (v.days || []).slice().sort(function (a, b) { return String(a.d).localeCompare(String(b.d)); });
     var st = v.status || {};
     var nx = v.next && v.next.d ? '<b>' + esc(md(v.next.d)) + '(' + esc(dow(v.next.d)) + ')' + (v.next.start ? ' ' + esc(v.next.start) + (v.next.end ? ' ~ ' + esc(v.next.end) : '') : '') + '</b>' : '<b>반 일정대로</b>';
@@ -70,6 +72,18 @@
             '<b class="wn-in">' + esc(it.name) + '</b>' +
             (it.desc ? '<p class="wn-id">' + esc(it.desc) + '</p>' : '') +
             (it.pages ? '<p class="wn-ip num">' + esc(it.pages) + '</p>' : '') +
+          '</div></li>';
+      }).join('') + '</ul></div>';
+    }
+    if (gifts.length) {
+      h += '<div class="wn-sec wn-sec--gift"><h3 class="wn-s">🎁 개강 선물</h3><ul class="wn-items">' + gifts.map(function (it) {
+        var cv = okImg(it.cover);
+        return '<li class="wn-it wn-it--gift">' +
+          (cv ? '<button type="button" class="wn-cover wn-cover--gift" data-wn-big="g" aria-label="' + esc(it.name + ' 사진 크게 보기') + '"><img src="' + esc(cv) + '" alt="" loading="lazy"></button>'
+              : '<span class="wn-cover wn-cover--gift wn-cover--none" aria-hidden="true">🎁</span>') +
+          '<div class="wn-ib"><span class="wn-tag wn-tag--gift">🎁 개강 선물</span>' +
+            '<b class="wn-in">' + esc(it.name) + '</b>' +
+            (it.desc ? '<p class="wn-id">' + esc(it.desc) + '</p>' : '') +
           '</div></li>';
       }).join('') + '</ul></div>';
     }
@@ -134,7 +148,8 @@
   /* ---------- 인쇄본 — 반 공용 A4 한 장 (학생 정보 · 제출 기록 없음) ---------- */
   function printDoc(v, cls) {
     var B = brand();
-    var items = (v.items || []).filter(function (it) { return String(it.name || '').trim(); });
+    var gifts = (v.items || []).filter(function (it) { return it.tag === 'gift' && String(it.name || '').trim(); });   /* 🎁 개강 선물 — 받은 자료와 따로 (20261227h) */
+    var items = (v.items || []).filter(function (it) { return it.tag !== 'gift' && String(it.name || '').trim(); });
     var days = (v.days || []).slice().sort(function (a, b) { return String(a.d).localeCompare(String(b.d)); });
     var nt = String(v.notice || '').trim();
     var css =
@@ -155,6 +170,8 @@
       '.tg--must{background:#5A3FD0;color:#fff;border:2px solid #2A1E73;border-radius:4px}' +
       '.tg--opt{background:#fff;color:#4A34B8;border:2px dashed #5A3FD0;border-radius:999px}' +
       '.tg--book{background:#EEF0F6;color:#1d1640;border:3px double #1d1640;border-radius:0}' +
+      (gifts.length ? '.its--gift{grid-template-columns:repeat(' + Math.max(1, Math.min(3, gifts.length)) + ',1fr)}.it--gift{border:2px dotted #C2416B;background:#FFF5F8}' +
+        '.tg--gift{background:#FFE4EC;color:#8E1F47;border:2px dotted #C2416B;border-radius:8px}' : '') +
       '.it b{display:block;font-size:12px;word-break:keep-all;overflow-wrap:anywhere}.it p{margin:2px 0 0;font-size:10.5px;color:#4b4566}' +
       'table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #CFC6F2;padding:5px 6px;vertical-align:middle;text-align:left}' +
       'th{background:#EFEAFE;color:#2A1E73;font-weight:800;font-size:10.5px}td.d{white-space:nowrap;font-weight:800;text-align:center}td.d small{display:block;font-weight:600;color:#5A3FD0}' +
@@ -176,6 +193,11 @@
           return '<div class="it">' + (cv ? '<img src="' + esc(cv) + '" alt="">' : '<span class="nc">' + T.p + '</span>') +
             '<div><span class="tg tg--' + esc(it.tag) + '">' + T.p + ' ' + T.t + '</span><b>' + esc(it.name) + '</b>' +
             (it.desc ? '<p>' + esc(it.desc) + '</p>' : '') + (it.pages ? '<p>' + esc(it.pages) + '</p>' : '') + '<p><i>' + T.s + '</i></p></div></div>';
+        }).join('') + '</div>' : '') +
+        (gifts.length ? '<h2>🎁 개강 선물</h2><div class="its its--gift">' + gifts.map(function (it) {
+          var cv = okImg(it.cover);
+          return '<div class="it it--gift">' + (cv ? '<img src="' + esc(cv) + '" alt="">' : '<span class="nc">🎁</span>') +
+            '<div><span class="tg tg--gift">🎁 개강 선물</span><b>' + esc(it.name) + '</b>' + (it.desc ? '<p>' + esc(it.desc) + '</p>' : '') + '</div></div>';
         }).join('') + '</div>' : '') +
         (days.length ? '<h2>요일별 스케줄 — 다 하면 ○ 에 체크해 주세요</h2><table><thead><tr><th>날짜</th><th>갈래</th><th>지문</th><th>출처</th><th>쪽수</th><th>할 일</th><th>체크</th></tr></thead><tbody>' +
           days.map(function (x) {

@@ -2998,6 +2998,8 @@ img.av[data-av-lazy] { background: #EFEBFD; }
 .wna-tag--must:has(input:checked) { background: #5A3FD0; color: #fff; border-color: #5A3FD0; }
 .wna-tag--opt:has(input:checked) { border-style: dashed; border-color: #5A3FD0; background: #F3EFFF; }
 .wna-tag--book:has(input:checked) { background: #EEF0F6; border-color: #2B2F45; }
+.wna-tag--gift:has(input:checked) { background: #FFE4EC; border-color: #C2416B; border-style: dotted; color: #8E1F47; }
+.wna-pick { margin: 4px 0; padding: 14px; border-radius: 12px; background: #F3EFFF; font-weight: 800; color: #2A1E73; text-align: center; }
 .wna-fill { margin: 0; font-weight: 800; color: #8A5A00; font-size: 13px; }
 .wna-dtools { display: flex; gap: 6px; flex-wrap: wrap; }
 .wna-days { display: grid; gap: 6px; }

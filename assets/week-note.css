@@ -54,3 +54,9 @@
 .wn-big__f figcaption { margin-top: 8px; font-weight: 800; }
 .wn-big__x { position: absolute; top: 14px; right: 14px; border: 0; border-radius: 999px; padding: 8px 14px; background: #fff; color: #2A1E73; font-weight: 900; font-size: 14px; }
 @media (max-width: 360px) { .wn-day { grid-template-columns: 46px 1fr auto; gap: 8px; } .wn-st { min-width: 50px; font-size: 12px; } }
+/* 🎁 개강 선물 (20261227h) — 받은 자료 아래 따로 · 기존 보라 · 회색 · 노랑(오늘)과 겹치지 않는 장미색 */
+.wn-sec--gift .wn-s::before { background: #C2416B; }
+.wn-it--gift { border: 2px dotted #E07A9B; background: #FFF5F8; }
+.wn-cover--gift { border-color: #F2B8CA; background: #FFE9F0; color: #C2416B; }
+.wn-tag--gift { background: #FFE4EC; color: #8E1F47; border: 2px dotted #C2416B; border-radius: 8px; }
+.wn-it--gift .wn-in { margin-top: 4px; }

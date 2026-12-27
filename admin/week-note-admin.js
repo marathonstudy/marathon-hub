@@ -20,7 +20,8 @@
   function md(s) { var d = dt(s); return (d.getMonth() + 1) + '/' + d.getDate(); }
   function todayK() { return ymd(new Date(Date.now() + (9 * 60 + new Date().getTimezoneOffset()) * 60000)); }
   function toast(m) { if (global.UI && UI.toast) UI.toast(m); }
-  var TAGS = [['must', '필수 과제'], ['opt', '선택 과제'], ['book', '정규 교재']];
+  var TAGS = [['must', '필수 과제'], ['opt', '선택 과제'], ['book', '정규 교재'], ['gift', '개강 선물']];   /* gift — 학생 화면 「🎁 개강 선물」 묶음 (20261227h · migration-232) */
+  var TAG_KEYS = TAGS.map(function (t) { return t[0]; });
   var DEF_HEAD = '이번 주는 이렇게 달려요';
 
   var S = { cls: [], week: '', classes: [], note: null, items: [], days: [], head: DEF_HEAD, notice: '', published: false, past: [], msg: '', busy: false, pv: false };
@@ -50,17 +51,28 @@
     S.week = monday(week || todayK());
     S.pv = false;
     return loadClasses().then(function () {
-      if (cls) S.cls = [].concat(cls);
-      if (!S.cls.length && S.classes.length) S.cls = [S.classes[0].name];
+      if (cls) { S.cls = [].concat(cls); return null; }
+      return draftClasses();
+    }).then(function () {
       paint();
       if (!d.open) (global.Layer ? Layer.show(d) : d.showModal());
       return load();
     });
   }
+  /* 현강 반만 (온라인 반 · 보관된 반 빼고) — 학생 창 반 고르기와 같은 기준(OnlineClass.isOnline · kind) */
+  function isOnline(c) { return c.kind === 'online' || !!(global.OnlineClass && OnlineClass.isOnline && OnlineClass.isOnline(c.name)); }
   function loadClasses() {
-    return Promise.resolve(sb().from('classes').select('name,lesson_dow,extra_dows,first_lesson,end_on,start_time,end_time,archived')).then(function (r) {
-      S.classes = (r && !r.error && r.data || []).filter(function (c) { return !c.archived && c.name; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
+    return Promise.resolve(sb().from('classes').select('name,kind,lesson_dow,extra_dows,first_lesson,end_on,start_time,end_time,archived')).then(function (r) {
+      S.classes = (r && !r.error && r.data || []).filter(function (c) { return !c.archived && c.name && !isOnline(c); }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
     }, function () { S.classes = []; });
+  }
+  /* 처음 열 때 — 아무 반도 자동으로 고르지 않는다 · 그 주 알림장(초안 포함)이 이미 있는 반만 먼저 체크 */
+  function draftClasses() {
+    S.cls = [];
+    return Promise.resolve(sb().from('week_notes').select('class_name').eq('week', S.week)).then(function (r) {
+      var have = (r && !r.error && r.data || []).map(function (x) { return x.class_name; });
+      S.cls = S.classes.map(function (c) { return c.name; }).filter(function (n) { return have.indexOf(n) >= 0; });
+    }, function () { S.cls = []; });
   }
   function load() {
     var c0 = S.cls[0];
@@ -105,6 +117,7 @@
         return '<button type="button" class="btn btn--sm btn--ghost" data-wna-go="' + esc(p.week) + '">' + esc(md(p.week)) + ' 주' + (p.published ? '' : ' (공개 전)') + '</button>';
       }).join('') + '</div>' : '') +
       '</div>';
+    if (!S.cls.length) { b.innerHTML = h + '<p class="wna-pick" role="status">👆 알림장을 만들 반을 골라 주세요 (여러 반을 고르면 같은 내용으로 함께 저장돼요)</p>'; var m0 = document.getElementById('wnaMsg'); if (m0) m0.textContent = S.msg || ''; return; }
     if (S.busy) { b.innerHTML = h + '<p class="muted-note">불러오는 중…</p>'; return; }
     h += '<label class="field"><span class="field__label">한 줄 머리말</span><input class="input" data-wna-f="head" maxlength="80" value="' + esc(S.head) + '"></label>';
     /* 자료 */
@@ -121,7 +134,7 @@
           (fill ? '<p class="wna-fill">✍️ 원장님이 채울 칸 — 이름을 적어야 학생 화면에 보여요</p>' : '') +
           '<input class="input" placeholder="자료 이름" data-wna-it="' + i + '" data-k="name" value="' + esc(it.name || '') + '">' +
           '<input class="input" placeholder="한 줄 설명" data-wna-it="' + i + '" data-k="desc" value="' + esc(it.desc || '') + '">' +
-          '<input class="input" placeholder="쪽수 · 기간 (예: 21 ~ 75쪽)" data-wna-it="' + i + '" data-k="pages" value="' + esc(it.pages || '') + '">' +
+          (it.tag === 'gift' ? '' : '<input class="input" placeholder="쪽수 · 기간 (예: 21 ~ 75쪽)" data-wna-it="' + i + '" data-k="pages" value="' + esc(it.pages || '') + '">') +
           '<button type="button" class="btn btn--sm btn--ghost" data-wna-del="' + i + '">이 자료 빼기</button>' +
         '</div></div>';
     }).join('') + '<button type="button" class="btn btn--sm" data-wna="additem">+ 자료 더하기</button></section>';
@@ -151,8 +164,8 @@
   }
   function nextLesson(c) {
     if (c.lesson_dow == null) return null;
-    var t = todayK(), dows = [c.lesson_dow].concat(c.extra_dows || []);
-    for (var i = 0; i < 14; i++) {
+    var t = S.week, dows = [c.lesson_dow].concat(c.extra_dows || []);   /* 20261227h — 오늘이 아니라 보고 있는 주(월)부터 */
+    for (var i = 0; i < 21; i++) {
       var d = add(t, i);
       if (dows.indexOf(dt(d).getDay()) >= 0 && (!c.first_lesson || d >= c.first_lesson) && (!c.end_on || d <= c.end_on))
         return { d: d, start: String(c.start_time || '').slice(0, 5), end: String(c.end_time || '').slice(0, 5) };
@@ -261,7 +274,7 @@
   /* 저장 — 꼬리표 꼭 · 골라 둔 반 모두 같은 내용 */
   function check() {
     if (!S.cls.length) return '반을 하나 이상 골라 주세요';
-    for (var i = 0; i < S.items.length; i++) if (['must', 'opt', 'book'].indexOf(S.items[i].tag) < 0) return (i + 1) + '번째 자료의 꼬리표(필수 과제 · 선택 과제 · 정규 교재)를 골라 주세요';
+    for (var i = 0; i < S.items.length; i++) if (TAG_KEYS.indexOf(S.items[i].tag) < 0) return (i + 1) + '번째 자료의 꼬리표(필수 과제 · 선택 과제 · 정규 교재 · 개강 선물)를 골라 주세요';
     for (var j = 0; j < S.days.length; j++) if (!/^\d{4}-\d{2}-\d{2}$/.test(S.days[j].d || '')) return (j + 1) + '번째 스케줄 줄의 날짜를 골라 주세요';
     return '';
   }
@@ -270,7 +283,7 @@
     if (why) { S.msg = why; paint(); return Promise.resolve(false); }
     var rows = S.cls.map(function (c) {
       return { class_name: c, week: S.week, head: S.head || DEF_HEAD, notice: S.notice || '', published: !!pub,
-               items: S.items.map(function (it) { return { tag: it.tag, name: String(it.name || '').trim(), desc: it.desc || '', pages: it.pages || '', cover: it.cover || '', fill: !String(it.name || '').trim() }; }),
+               items: S.items.map(function (it) { return { tag: it.tag, name: String(it.name || '').trim(), desc: it.desc || '', pages: it.tag === 'gift' ? '' : it.pages || '', cover: it.cover || '', fill: !String(it.name || '').trim() }; }),
                days: S.days.slice().sort(function (a, b) { return String(a.d).localeCompare(String(b.d)); }) };
     });
     S.msg = '저장하는 중…'; paint();
