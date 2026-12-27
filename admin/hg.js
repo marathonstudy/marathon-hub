@@ -20,6 +20,9 @@
   function isMissing(e) { return /does not exist|Could not find the|schema cache/i.test((e && e.message) || ''); }
   var NEED = 'migration-239 SQL 을 먼저 실행해 주세요 (현강 묶음)';
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
+  /* 경고 글 — 과제 시작일(migration-242)은 서버 글 그대로 · 그 밖(알아볼 이름 · 요일+시각)은 「'…' 발견」 */
+  function warnText(w) { return /^과제 시작일/.test(String(w || '')) ? '⚠ ' + w : '⚠ 이 반 자료가 아닐 수 있어요 — \'' + w + '\' 발견'; }
+  function mdw(iso) { if (!iso) return ''; var d = new Date(String(iso).slice(0, 10) + 'T00:00:00'); return md(iso) + '(' + DOW[d.getDay()] + ')'; }
 
   var S = { cls: '', week: '', key: '', data: null, warnBy: {}, reading: {}, jump: '', scope: 'common', admin: null };
 
@@ -84,11 +87,11 @@
         '<button type="button" class="btn btn--sm btn--ghost" data-hg-act="cancel">' + (d.canceled ? '휴강 풀기' : '이 날 휴강') + '</button>' +
       '</div>' +
       '<div class="hg-mems">' + (d.members || []).map(function (m) {
-        return '<span class="hg-mem' + (m.cls === S.cls ? ' is-me' : '') + '">' + esc(m.cls) + ' <span class="muted-note">' + (m.date ? md(m.date) : m.week ? md(m.week) + ' 주' : '-') + '</span> · 공통 ' + m.common + '개 · 이 반만 ' + m.local + '개' + (m.notice ? ' · 공지 ' + (m.notice === 'local' ? '이 반만' : '공통') : '') + '</span>';
+        return '<span class="hg-mem' + (m.cls === S.cls ? ' is-me' : '') + '">' + esc(m.cls) + ' <span class="muted-note">' + (m.date ? md(m.date) : m.week ? md(m.week) + ' 주' : '-') + '</span>' + (m.task ? ' · 과제 ' + mdw(m.task) + '~' : '') + ' · 공통 ' + m.common + '개 · 이 반만 ' + m.local + '개' + (m.notice ? ' · 공지 ' + (m.notice === 'local' ? '이 반만' : '공통') : '') + '</span>';
       }).join('') + '</div>' +
       (warns.length && S.openWarns ? '<ul class="hg-warns">' + warns.map(function (w) {
         return '<li><button type="button" class="hg-go" data-hg-act="go" data-kind="' + esc(w.kind || 'file') + '" data-cls="' + esc(w.cls) + '" data-week="' + esc(w.week) + '" data-id="' + esc(w.id) + '">' +
-          esc(w.cls) + ' · ' + esc(w.name) + ' — \'' + esc(w.word) + '\'</button></li>';
+          esc(w.cls) + ' · ' + esc(w.name) + ' — ' + esc(/^과제 시작일/.test(w.word) ? w.word.replace(/^과제 시작일이 이 반과 달라요 — /, '과제 시작일 다름: ') : '\'' + w.word + '\'') + '</button></li>';
       }).join('') + '</ul>' : '');
     if (scope) {
       scope.hidden = false;
@@ -147,7 +150,7 @@
       (f.hg_local ? ' <button type="button" class="btn btn--sm btn--ghost" data-hg-file="common">다시 공통으로</button>' +
                     (f.path !== undefined ? ' <label class="btn btn--sm btn--ghost">이 반만 다른 파일로<input type="file" data-hg-refile hidden accept=".pdf,.hwp,.hwpx,.doc,.docx,.ppt,.pptx,.xlsx,.jpg,.jpeg,.png"></label>' : '')
                   : ' <button type="button" class="btn btn--sm btn--ghost" data-hg-file="local">이 반만 바꾸기</button>') +
-      (warn ? '<div class="hg-warn" role="note">⚠ 이 반 자료가 아닐 수 있어요 — \'' + esc(warn) + '\' 발견 ' +
+      (warn ? '<div class="hg-warn" role="note">' + esc(warnText(warn)) + ' ' +
               '<button type="button" class="btn btn--sm" data-hg-file="local">이 반만 바꾸기</button> ' +
               '<button type="button" class="btn btn--sm btn--ghost" data-hg-file="ok">공통 맞음</button></div>' : '') +
     '</div>';
@@ -220,10 +223,13 @@
     host.innerHTML = '<h3 class="hg-adm__h">🔗 현강 묶음 <span class="muted-note">수업 내용이 같은 반끼리 — 어느 반에 올려도 묶음의 모든 반에 같은 자료(「이 반만」 자료는 그대로)</span></h3>' +
       S.admin.groups.map(function (g) {
         return '<div class="hg-adm" data-g="' + esc(g.id) + '"><div class="hg-adm__top"><b>' + esc(g.name) + '</b> <span class="muted-note">' + g.members.length + '반</span></div>' +
-          '<table class="hg-adm__t"><thead><tr><th>반</th><th>요일 · 시각</th><th>첫 수업일</th><th>알아볼 이름 (쉼표로)</th><th></th></tr></thead><tbody>' +
+          '<table class="hg-adm__t"><thead><tr><th>반</th><th>요일 · 시각</th><th>첫 수업일</th><th>과제 시작</th><th>알아볼 이름 (쉼표로)</th><th></th></tr></thead><tbody>' +
           g.members.map(function (m) {
             return '<tr data-cls="' + esc(m.cls) + '"><td>' + esc(m.cls) + '</td><td class="num">' + (m.dow != null ? DOW[m.dow] : '-') + ' ' + esc(m.time || '') + '</td>' +
               '<td><input class="input" type="date" data-hg-in="first" value="' + esc(m.first || '') + '"></td>' +
+              '<td><select class="input" data-hg-in="task" aria-label="과제 시작 요일" title="기본: 수업 다음 날 · 수업이 토 · 일이면 다음 월요일 · 휴강으로 회차가 밀리면 같이 밀림">' +
+                '<option value="auto"' + (m.task == null ? ' selected' : '') + '>자동' + (m.task_auto != null ? '(' + DOW[m.task_auto] + ')' : '') + '</option>' +
+                [1, 2, 3, 4, 5, 6, 0].map(function (d) { return '<option value="' + d + '"' + (m.task === d ? ' selected' : '') + '>' + DOW[d] + '요일</option>'; }).join('') + '</select></td>' +
               '<td><input class="input" data-hg-in="words" maxlength="200" value="' + esc((m.words || []).join(', ')) + '"></td>' +
               '<td><button type="button" class="btn btn--sm" data-hg-adm="save">저장</button> <button type="button" class="btn btn--sm btn--ghost" data-hg-adm="out">빼기</button></td></tr>';
           }).join('') + '</tbody></table>' +
@@ -245,7 +251,8 @@
       call = sb().rpc('hg_group_save', { p_id: null, p_name: nm });
     } else if (act === 'save' || act === 'out') {
       call = sb().rpc('hg_member_set', { p_group: gid, p_class: tr.dataset.cls, p_on: act === 'save',
-        p_first: act === 'save' ? ($('[data-hg-in="first"]', tr).value || null) : null, p_first_no: 1, p_words: act === 'save' ? words($('[data-hg-in="words"]', tr).value) : null });
+        p_first: act === 'save' ? ($('[data-hg-in="first"]', tr).value || null) : null, p_first_no: 1, p_words: act === 'save' ? words($('[data-hg-in="words"]', tr).value) : null,
+        p_task: act === 'save' && $('[data-hg-in="task"]', tr) ? $('[data-hg-in="task"]', tr).value : null });
     } else if (act === 'add') {
       var first = $('[data-hg-in="addfirst"]', box).value;
       if (!first) { toast('첫 수업일을 골라 주세요', 'bad'); return; }
@@ -280,6 +287,7 @@
     videoLine: videoLine, videoAct: videoAct,
     warnOf: function (id) { return S.warnBy[id] || ''; },
     adminRender: adminRender,
-    data: function () { return S.data; }
+    data: function () { return S.data; },
+    warnText: warnText
   };
 })();

@@ -528,7 +528,7 @@
             (x.from ? ' <span class="hg-who">' + esc(x.from) + '에서 ' + esc(x.act || '씀') + '</span>' : '') +
             (x.local ? ' <button type="button" class="btn btn--sm btn--ghost" data-hgn="common">다시 공통으로</button>'
                      : ' <button type="button" class="btn btn--sm btn--ghost" data-hgn="local">이 반만 바꾸기</button>') +
-            (x.warn ? '<div class="hg-warn" role="note">⚠ 이 반 자료가 아닐 수 있어요 — \'' + esc(x.warn) + '\' 발견 ' +
+            (x.warn ? '<div class="hg-warn" role="note">' + esc(window.Hg && Hg.warnText ? Hg.warnText(x.warn) : '⚠ ' + x.warn) + ' ' +
               '<button type="button" class="btn btn--sm" data-hgn="local">이 반만 바꾸기</button> <button type="button" class="btn btn--sm btn--ghost" data-hgn="ok">공통 맞음</button></div>' : '') +
           '</div>';
         }).join('');

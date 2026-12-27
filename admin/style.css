@@ -6009,3 +6009,5 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 .wk-file.is-drop::after { content: attr(data-drop-msg); position: absolute; right: 8px; top: 6px; max-width: calc(100% - 16px); padding: 3px 10px; border-radius: 999px;
   background: #4C6FFF; color: #fff; font-size: 12.5px; font-weight: 700; pointer-events: none; overflow-wrap: anywhere; }
 .wk-file.is-drop--no::after { background: #6B6F86; }
+/* 반마다 과제 시작일이 더해져 길어짐 — 좁은 화면에서는 줄바꿈 (20261228f) */
+@media (max-width: 600px) { .hg-mem { white-space: normal; max-width: 100%; } }
