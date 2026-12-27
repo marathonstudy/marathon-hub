@@ -138,7 +138,7 @@
     if (!cal || !cal.length || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return null;
     var by = {};
     cal.forEach(function (c) { if (c && /^\d{4}-\d{2}-\d{2}$/.test(c.date || '')) by[c.date] = c; });
-    var mon = plusDay(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7));
+    var mon = global.AppWeek && AppWeek.weekNow ? AppWeek.weekNow(today).mon : plusDay(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7));   /* 20261227b — 한 주 기준 하나 */
     return WD.map(function (w, j) {
       var d = plusDay(mon, j), c = by[d], st = c ? c.status : '';
       var k = j >= 5 ? 'we' : d > today ? 'future' : st === 'onTime' ? 'ok' : st === 'late' ? 'late' : d === today ? 'today' : c ? 'miss' : 'off';

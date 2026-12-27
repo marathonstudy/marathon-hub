@@ -812,6 +812,7 @@
   function todayISO() { if (END) return END.next; return realToday(); }
   function realToday() { return (global.DDay && DDay.today) ? DDay.today() : new Date().toISOString().slice(0, 10); }
   function mondayOf(iso) {
+    if (global.AppWeek && AppWeek.monOf) return AppWeek.monOf(iso);   /* 20261227b — 한 주 기준 하나(AppWeek.weekNow) */
     var s = String(iso).slice(0, 10);
     return plusDays(s, -((new Date(s + 'T00:00:00Z').getUTCDay() + 6) % 7));
   }
@@ -972,7 +973,7 @@
   function weekFrontHtml(d, run) {
     if (!d || !global.AppWeek || !global.OnlineRun || !OnlineRun.weekHtml || !run) return '';
     OCW.data = d; OCW.run = run;
-    var t = todayISO(), mon0 = mondayOf(t), f = firstDayOf(d), minMon = f ? mondayOf(f) : mon0;
+    var t = todayISO(), mon0 = AppWeek.weekNow ? AppWeek.weekNow(t).mon : mondayOf(t), f = firstDayOf(d), minMon = f ? mondayOf(f) : mon0;
     var maxOff = Math.max(0, Math.min(52, Math.round((Date.parse(mon0) - Date.parse(minMon)) / (7 * 864e5))));
     OCW.off = Math.max(0, Math.min(OCW.off, maxOff));
     var mon = plusDays(mon0, -7 * OCW.off), sun = plusDays(mon, 6);

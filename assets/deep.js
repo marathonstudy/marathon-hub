@@ -956,14 +956,21 @@
 
   /* ---------- 이번 주 집계 중 띠 (20261225f) — 새로운 소식 위 · 월 ~ 금 칸만 · 접기 없음 · 정답률 · 점수 · 시간 숫자 없음
      칸 표시는 러닝노트 달력(hub.js CAL_SYM)과 같음 — ● 정시 · △ 늦게 · ✕ 안 냄 · 면제 · 과제 없는 날 —
-     오늘: 기록이 들어왔으면 ● / △ · 아니면 ⏳ 집계 중(✕ 안 씀) · 어제까지 확정 · 아직 안 온 날 · · 토 · 일은 다음 주(월요일부터 집계)
+     오늘: 기록이 들어왔으면 ● / △ · 아니면 ⏳ 집계 중(✕ 안 씀) · 어제까지 확정 · 아직 안 온 날 ·
+     20261227b — 한 주 기준은 AppWeek.weekNow 하나(카드 · 홈과 같음) · 토 · 일은 방금 끝난 그 주(월 ~ 금)를 그대로 보여 주고 「주말 어휘 테스트까지 모아 월요일에 확정돼요」 · 월요일 0시에 새 주
      숫자: 오늘 기록이 있으면 오늘 포함 n/m일 제출 · 없으면 어제까지 n/m일 제출 · 오늘 집계 중 · 셀 날이 없으면 「이번 주 시작 · 월요일부터 집계」 */
   var WK_SYM = { onTime: '●', late: '△', none: '✕' }, WK_DAY = ['월', '화', '수', '목', '금'];
   function rngTxt(mon) { var f = addDays(mon, 4); return md(mon) + '~' + (f.slice(0, 7) === mon.slice(0, 7) ? String(+f.slice(8, 10)) : md(f)); }
+  function weekNow(today) {
+    if (global.AppWeek && AppWeek.weekNow) return AppWeek.weekNow(today);
+    var m = monOf(today), w = new Date(today + 'T00:00:00Z').getUTCDay();
+    return { mon: m, last: addDays(m, -7), weekend: w === 0 || w === 6 };
+  }
+  var WK_END = '주말 어휘 테스트까지 모아 월요일에 확정돼요';
   function curWeek(M, today) {
     if (!M || !M.by || !M.from || !valid(today)) return null;
-    var dow = new Date(today + 'T00:00:00Z').getUTCDay(), wkEnd = dow === 0 || dow === 6;
-    var mon = wkEnd ? addDays(monOf(today), 7) : monOf(today), by = M.by, st0 = by[today];
+    var W0 = weekNow(today), wkEnd = W0.weekend;
+    var mon = W0.mon, by = M.by, st0 = by[today];
     var tDone = !wkEnd && (st0 === 'onTime' || st0 === 'late'), tEx = !wkEnd && st0 === 'exempt', cells = [], n = 0, m = 0;
     for (var i = 0; i < 5; i++) {
       var d = addDays(mon, i), st = by[d], c;
@@ -975,8 +982,9 @@
       else { c = { k: 'x', s: WK_SYM.none, t: '안 냄' }; m++; }
       c.d = d; c.w = WK_DAY[i]; c.today = d === today; cells.push(c);
     }
-    var txt = !m && !tDone ? '이번 주 시작 · 월요일부터 집계' : n + '/' + m + '일 제출' + (tDone || tEx ? '' : ' · 오늘 집계 중');
-    return { mon: mon, range: rngTxt(mon), cells: cells, n: n, m: m, txt: txt };
+    var txt = wkEnd ? (m ? n + '/' + m + '일 제출 · ' : '') + WK_END
+      : !m && !tDone ? '이번 주 시작 · 월요일부터 집계' : n + '/' + m + '일 제출' + (tDone || tEx ? '' : ' · 오늘 집계 중');
+    return { mon: mon, range: rngTxt(mon), cells: cells, n: n, m: m, txt: txt, weekend: wkEnd };
   }
   function bandHtml(W) {
     return '<div class="wkband" id="dpWeekBand"><div class="wbh">⏳ 이번 주 집계 중 · ' + esc(W.range) + '</div><div class="wbc">' +
@@ -2126,7 +2134,7 @@
     S.root.innerHTML = shell(M, S.D, name);
     $('dpKpi').innerHTML = kpiHtml(M, pr);
     /* 새로운 소식 — 마감된 지난주(월 ~ 일) · 주소의 주차가 그보다 앞이면 그 주 */
-    var lastMon = addDays(monOf(today), -7), mon = S.week && S.week <= lastMon && S.week >= Y + '-01-01' ? S.week : lastMon;
+    var lastMon = weekNow(today).last, mon = S.week && S.week <= lastMon && S.week >= Y + '-01-01' ? S.week : lastMon;
     if (off) {
       var ld2 = lastDay(data, Y, today);
       $('dpNews').innerHTML = newsHtml(M, S.D, { label: weekLabel(lastMon), range: mdk(lastMon) + ' ~ ' + mdk(addDays(lastMon, 4)), iso: isoWeek(lastMon) }, ld2 ? weekLabel(monOf(ld2)) : '기록 없음');
@@ -2245,6 +2253,6 @@
 
   global.Deep = { compute: compute, rank: rank, headline: headline, target: target, weeks: weeks, open: open, close: close, isOpen: isOpen, link: link, BAN: BAN, RX: RX,
                   qaCards: qaCards, diaryList: diaryList, pairs: pairs, topWords: topWords, pickScenes: pickScenes, greet: greet, cliche: cliche, keyOf: keyOf, LOCK_NOTE: LOCK_NOTE,
-                  perOf: perOf, monOf: monOf, isoWeek: isoWeek, weekMon: weekMon, weekLabel: weekLabel, solveList: solveList, curWeek: curWeek, rngTxt: rngTxt, timeStats: timeStats, hourStats: hourStats, careStats: careStats, topPct: topPct,
+                  perOf: perOf, monOf: monOf, isoWeek: isoWeek, weekMon: weekMon, weekLabel: weekLabel, solveList: solveList, curWeek: curWeek, weekNow: weekNow, rngTxt: rngTxt, timeStats: timeStats, hourStats: hourStats, careStats: careStats, topPct: topPct,
                   diaryDays: diaryDays, bestDays: bestDays, bestQa: bestQa, bestPhotos: bestPhotos, byHand: byHand, tagsOf: tagsOf, newsCtx: newsCtx, newsOf: newsOf, candidates: candidates, discover: discover, rxFix: rxFix, rxPicks: rxPicks, rxTitle: rxTitle, selfStats: selfStats, selfHtml: selfHtml, rankTxt: rankTxt, mobFolds: mobFolds };
 })(typeof window !== 'undefined' ? window : globalThis);

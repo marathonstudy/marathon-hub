@@ -50,6 +50,15 @@
   }
   /* 토 · 일 — 주중 복습 날 */
   function isWeekend(iso) { var w = new Date(String(iso).slice(0, 10) + 'T00:00:00Z').getUTCDay(); return w === 0 || w === 6; }
+  /* 20261227b — 「한 주」 기준 하나(정밀 분석 「이번 주 집계 중」 띠 · 「지난주 확정」 카드 · 홈 「이번 주」 · 사례 · 코치룸 미리보기 같이)
+     한 주 = 월 ~ 일 · 월요일 0시(한국 날짜)에 새 주 · 토 · 일은 방금 끝난 평일 주(월 ~ 금)가 그대로 「이번 주」(주말 어휘 테스트까지 모아 월요일 0시 확정)
+     mon = 이번 주(집계 중) 월요일 · last = 확정된 지난주 월요일 · weekend = 오늘이 토 · 일 */
+  function monOf(iso) { var s = String(iso).slice(0, 10); return addDays(s, -((new Date(s + 'T00:00:00Z').getUTCDay() + 6) % 7)); }
+  function weekNow(today) {
+    if (!valid(today)) return null;
+    var mon = monOf(today);
+    return { mon: mon, fri: addDays(mon, 4), sun: addDays(mon, 6), last: addDays(mon, -7), weekend: isWeekend(today) };
+  }
   /* 그날 앱에 제출한 기록이 있는지 (달력 정시 · 늦게 또는 그날 제출 시각) */
   function submittedOn(c, subDays, iso) { return !!(c && (c.status === 'onTime' || c.status === 'late')) || !!subDays[iso]; }
   function subDaysOf(data) {
@@ -401,7 +410,7 @@
     '</div>';
   }
 
-  global.AppWeek = { compute: compute, tableHtml: tableHtml, vidLineHtml: vidLineHtml, VID_NOTE: VID_NOTE, vid2: vid2, sumText: sumText, LEGEND2: LEGEND2, TIP: TIP, legendHtml: legendHtml, hwRate: hwRate, tone: tone, LEGEND: LEGEND, HW_MARK: HW_MARK, HW_TIP: HW_TIP,
+  global.AppWeek = { monOf: monOf, weekNow: weekNow, compute: compute, tableHtml: tableHtml, vidLineHtml: vidLineHtml, VID_NOTE: VID_NOTE, vid2: vid2, sumText: sumText, LEGEND2: LEGEND2, TIP: TIP, legendHtml: legendHtml, hwRate: hwRate, tone: tone, LEGEND: LEGEND, HW_MARK: HW_MARK, HW_TIP: HW_TIP,
                      lastWeek: lastWeek, startOf: startOf, cumulative: cumulative, forLesson: forLesson,
                      isWeekend: isWeekend, subDaysOf: subDaysOf, withFix: withFix,
                      normalize: normalize, hwDateOf: hwDateOf, orderDays: orderDays, lateOf: lateOf, cleanTitle: cleanTitle, partOf: partOf, genreOf: genreOf, kstDay: kstDay, titleDate: titleDate };
