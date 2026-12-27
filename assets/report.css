@@ -728,3 +728,6 @@ body {
 .lb-pts { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 5px; }
 .lb-pts li { position: relative; padding-left: 14px; font-size: 15px; font-weight: 400; line-height: 1.65; overflow-wrap: anywhere; }
 .lb-pts li::before { content: '·'; position: absolute; left: 2px; top: 0; font-weight: 900; color: #8A7FD0; }
+
+/* 20261228b — 학생 정보 한 줄 「대일고 · 고3 · 김정우」 (레포트 맨 위 · 출결 위) */
+.rv-stu { margin: 2px 4px 12px; font-size: 14px; font-weight: 700; line-height: 1.4; color: #4B4F6B; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

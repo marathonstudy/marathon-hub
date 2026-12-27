@@ -131,6 +131,11 @@
     }).join('') + '</div>';
     return card('📋 학생 정보', body);
   }
+  /* 학생 정보 한 줄 「대일고 · 고3 · 김정우」 — 레포트 맨 위(머리 · 제목 아래 · 출결 위) · 빈 값은 뺌 (20261228b) */
+  function studentLineHtml(d) {
+    var t = [d.school, d.grade, d.studentName].map(function (x) { return String(x == null ? '' : x).trim(); }).filter(Boolean);
+    return t.length ? '<p class="rv-stu" aria-label="학생 정보">' + esc(t.join(' · ')) + '</p>' : '';
+  }
 
   /* ---------- 출결 ---------- */
 
@@ -322,7 +327,7 @@
     try {
       root.innerHTML =
         (opts.noHeader ? '' : headerHtml(data)) +
-        studentHtml(data) +
+        studentLineHtml(data) +            /* 학생 정보 한 줄 — 머리 아래 · 출결 위 (20261228b) */
         attendanceHtml(data) +
         lessonsHtml(data) +
         focusHtml(data) +
@@ -336,7 +341,7 @@
 
   /* 러닝노트 「레포트」 탭이 칸을 골라 다시 늘어놓을 때 (hub.js · 20261029i)
      parts: header · student · attendance · lessons · focus · tests · comment */
-  var PARTS = { header: headerHtml, student: studentHtml, attendance: attendanceHtml, lessons: lessonsHtml,
+  var PARTS = { header: headerHtml, student: studentHtml, studentLine: studentLineHtml, attendance: attendanceHtml, lessons: lessonsHtml,
                 focus: focusHtml, tests: testsHtml, comment: commentHtml };
   function partsHtml(data, parts, opts) {
     ensureGradient();
