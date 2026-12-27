@@ -1422,23 +1422,22 @@
      다음 주 자료를 미리 올려 두어도 그 주가 되기 전에는 홈에 안 나온다 (레포트 · 반 공지 화면은 예전처럼)
      20261228i — 자리는 이름 카드 · 이번 주 아래(hub-home.js filesHtml) · 기본은 접힌 한 줄 「📦 12/26(토) 수업 배부 자료 · 수업 n · 필수 n · 선택 n · PDF n개」 [펼치기 ▾]
        펼침은 이 기기에서 기억(mhub.hofiles.open · 못 써도 오류 없음) · 새 회차는 처음 한 번 「NEW」만 붙이고 접힌 채로(mhub.hofiles.seen.코드) */
-  var HOF = { fresh: {} };
+  var HOF = { bound: false, code: '' };
+  function hofThumbs(el, code) { if (el && !el.dataset.th) { el.dataset.th = '1'; loadThumbs(el, code); } }
   function hofStore(k, v) { if (PV) return null; return global.HubHome && HubHome.store ? HubHome.store(k, v) : null; }
-  function homeFilesHtml(code) {
-    if (!global.Handout) return '';
+  function homeFilesWeek() {
     var t = realToday(), mon = mondayOf(t), lo = plusDays(mon, -7);
-    var w = ((WEEKLY && WEEKLY.weeks) || []).filter(function (x) {
+    return ((WEEKLY && WEEKLY.weeks) || []).filter(function (x) {
       var m = x.week_start ? mondayOf(x.week_start) : '';
       return m && m <= mon && m >= lo && (x.files || []).some(function (f) { return f && String(f.name || '').trim(); });
-    })[0];
+    })[0] || null;
+  }
+  function homeFilesHtml(code) {
+    if (!global.Handout) return '';
+    var w = homeFilesWeek();
     if (!w) return '';
-    var ws = String(w.week_start).slice(0, 10), seenK = 'mhub.hofiles.seen.' + code;
-    if (HOF.fresh[code] === undefined) {
-      var seen = hofStore(seenK);
-      HOF.fresh[code] = !PV && seen !== ws ? ws : '';        /* 이번 화면에서는 NEW 그대로 · 다음에 열면 저장한 펼침대로 */
-      if (!PV && seen !== ws) hofStore(seenK, ws);
-    }
-    var isNew = HOF.fresh[code] === ws;
+    /* 20261228j — NEW 는 새 소식 한 곳(NewMarks)에서 · 펼쳐 보면 사라짐 · NEW 인 동안은 접힌 채로 */
+    var isNew = !!(global.NewMarks && NewMarks.get().files);
     var open = !isNew && hofStore('mhub.hofiles.open') === '1';
     var fs = (w.files || []).filter(function (f) { return f && String(f.name || '').trim(); });
     var cnt = function (k) { return fs.filter(function (f) { return (f.kind || '') === k; }).length; };
@@ -1451,20 +1450,24 @@
       if (!el || el.dataset.bound) return;
       el.dataset.bound = '1';
       bindFiles(el, code);
-      var thumbs = function () { if (!el.dataset.th) { el.dataset.th = '1'; loadThumbs(el, code); } };
-      if (open) thumbs();
-      el.addEventListener('click', function (e) {
-        var b = e.target.closest('[data-hof-tog]');
+      if (open) hofThumbs(el, code);
+    }, 0);
+    /* [펼치기] — 문서 한 곳에서 받음(홈을 다시 그린 바로 뒤에 눌러도 · 20261228j) */
+    if (!HOF.bound) {
+      HOF.bound = true;
+      document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('#hoFiles [data-hof-tog]');
         if (!b) return;
-        var on = el.classList.toggle('is-open');
+        var el = b.closest('#hoFiles'), on = el.classList.toggle('is-open');
         b.setAttribute('aria-expanded', on ? 'true' : 'false');
         b.querySelector('.ho-files__tg').textContent = on ? '접기 ▴' : '펼치기 ▾';
         el.querySelector('.ho-files__body').hidden = !on;
         var nw = el.querySelector('.ho-files__new'); if (nw && on) nw.parentNode.removeChild(nw);
-        if (on) { HOF.fresh[code] = ''; thumbs(); }
+        if (on) { hofThumbs(el, HOF.code); if (global.NewMarks) NewMarks.seen('files'); }
         hofStore('mhub.hofiles.open', on ? '1' : '0');
       });
-    }, 0);
+    }
+    HOF.code = code;
     return '<section class="gm-card ho-files' + (open ? ' is-open' : '') + '" id="hoFiles" aria-label="이번 수업 배부 자료">' +
       '<button type="button" class="ho-files__head" data-hof-tog aria-expanded="' + open + '" aria-controls="hoFilesBody">' +
         '<span class="ho-files__t">📦 ' + esc(weekName(w.week_start)) + ' 배부 자료' + (isNew ? ' <b class="ho-files__new">NEW</b>' : '') + '</span>' +
@@ -2098,7 +2101,7 @@
           MOGO = v || { reports: [] };
           if (MODE.online && tabMogo) { tabMogo.hidden = true; layoutTabs(); }        /* 온라인 — 모의고사 탭 숨김 (20261118b) */
           drawMogoWeek();
-          if ($('#panelMogo') && !$('#panelMogo').hidden) $('#panelMogo').innerHTML = MogoView.panelHtml(MOGO);
+          if ($('#panelMogo') && !$('#panelMogo').hidden) { $('#panelMogo').innerHTML = MogoView.panelHtml(MOGO); NewMarks.seen('mogo'); } else NewMarks.paint();
         }, function () {
           MOGO = { failed: true };
           if ($('#panelMogo') && !$('#panelMogo').hidden) $('#panelMogo').innerHTML = MogoView.failHtml();
@@ -2441,7 +2444,7 @@
             if (meta && y && y !== 'wait') meta.textContent = [y, st.school, st.grade].filter(Boolean).join(' · ');
             return y;
           },
-          afterPaint: function (root) { ringGrad(); animateRings(root); tabNews(); },   /* 탭 새 소식(오늘 n) — 홈 기록이 오면 다시 (20261228i) */
+          afterPaint: function (root) { ringGrad(); animateRings(root); NewMarks.paint(); },   /* 탭 새 소식(오늘 n) — 홈 기록이 오면 다시 (20261228i) */
           /* 홈 「주간 레포트」 맛보기 (20261228i) — 가장 최근 레포트 한 번만 읽어 별(집중도) · 출결 글자 · 한마디 도착만(점수 숫자 · 이름 없음) */
           reportPeek: function (cb) { return reportPeek(h.code, cb); },   /* 학부모 링크는 요약 카드 (20261117c) */   /* 온라인 마라톤 완주 현황 카드 (20261117a) */
           mode: function () { return MODE; },
@@ -2460,8 +2463,8 @@
               var nt = 0;
               (function seekN() {
                 var el = document.querySelector('#panelReport .tw-notice');
-                if (el && el.scrollIntoView) { el.scrollIntoView({ block: 'start' }); return; }
-                if (++nt < 25) setTimeout(seekN, 120); else window.scrollTo(0, 0);
+                if (el && el.scrollIntoView) { el.scrollIntoView({ block: 'start' }); NewMarks.seen('notice'); return; }
+                if (++nt < 25) setTimeout(seekN, 120); else { window.scrollTo(0, 0); NewMarks.seen('notice'); }
               })();
               return;
             }
@@ -2533,9 +2536,11 @@
         if (media) { openPhoto(''); if (tabVideo && !tabVideo.hidden) openVideos(); }
         if (which === 'info') { openInfo(); openInfoBest(); }
         if (which === 'mogo' && $('#panelMogo') && global.MogoView) $('#panelMogo').innerHTML = MOGO && MOGO.failed ? MogoView.failHtml() : MogoView.panelHtml(MOGO);
-        if (media && tabVideo && !tabVideo.hidden && !PV) { var vk = vidKey(); if (vk && global.HubHome && HubHome.store) HubHome.store('mhub.seenvid.' + h.code, vk); }
+        if (media && tabVideo && !tabVideo.hidden && global.NewMarks) NewMarks.seen('video');
+        if (which === 'mogo' && global.NewMarks) NewMarks.seen('mogo');
         markTabs();
         tabNews();
+        tabTip(which);
       }
       /* ---------- 위쪽 탭 줄 (20261228i) ----------
          ① 지금 여기 — 탭 표시는 「지금 보이는 화면」에서 한 곳(markTabs)으로만 정한다 · 숨긴 탭(내 필기 → 영상·필기 · 우수자 화면 → 레포트 · 체험 홈 → 홈)은 보이는 탭으로
@@ -2553,6 +2558,40 @@
           if (b.getAttribute('aria-selected') !== (on ? 'true' : 'false')) b.setAttribute('aria-selected', on ? 'true' : 'false');
           if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
         });
+        /* 탭이 많아 옆으로 밀리면 — 지금 탭이 가운데 보이게 (20261228j) */
+        var cur = id && $('#' + id);
+        if (cur && tabs.scrollWidth > tabs.clientWidth + 2) {
+          var x = cur.offsetLeft - (tabs.clientWidth - cur.offsetWidth) / 2;
+          try { tabs.scrollTo({ left: Math.max(0, x), behavior: 'auto' }); } catch (e) { tabs.scrollLeft = Math.max(0, x); }
+        }
+      }
+      /* 처음 한 번 안내 말풍선 (20261228j) — 휴대폰 아래 탭 줄일 때만(앱 안 · 앱 홈 상자 · 넓은 화면 없음) · 홈에서 탭 줄 바로 위
+         누르거나 아래 탭을 한 번 누르면 다시 안 나옴 · 8초 지나면 저절로 사라짐(다음에 열면 한 번 더 · 최대 2번) · 이 기기에 저장 */
+      var TIP = { on: false };
+      function tabTip(which) {
+        try {
+          if (TIP.on || PV || which !== 'home' || tabs.hidden) return;
+          var root = document.documentElement;
+          if (root.classList.contains('in-app') || root.classList.contains('hub-embed') || document.body.classList.contains('hub-ye-only')) return;
+          if (!global.matchMedia || !global.matchMedia('(max-width: 720px)').matches) return;
+          if (nmStore('mhub.tabtip.done') === '1') return;
+          var n = +(nmStore('mhub.tabtip.n') || 0);
+          if (n >= 2) return;
+          TIP.on = true;
+          nmStore('mhub.tabtip.n', String(n + 1));
+          var tip = document.createElement('button');
+          tip.type = 'button'; tip.className = 'hub-tabtip'; tip.id = 'hubTabTip';
+          tip.textContent = d.role === 'parent' ? '레포트 · 공지는 아래에서 볼 수 있어요 ↓' : '레포트 · 과제 · 영상은 아래에서 볼 수 있어요 ↓';
+          tip.setAttribute('aria-label', tip.textContent + ' (누르면 닫기)');
+          var tm = 0;
+          var hide = function () { if (tm) clearTimeout(tm); tm = 0; tabs.removeEventListener('click', done); if (tip.parentNode) tip.parentNode.removeChild(tip); };
+          var done = function () { nmStore('mhub.tabtip.done', '1'); hide(); };
+          tip.addEventListener('click', done);
+          tabs.addEventListener('click', done);
+          tip.style.bottom = (Math.round(tabs.getBoundingClientRect().height) || 72) + 10 + 'px';
+          document.body.appendChild(tip);
+          tm = setTimeout(hide, 8000);
+        } catch (e) { /* 말풍선만 빠짐 */ }
       }
       if (global.MutationObserver && $('#hubRoot')) new MutationObserver(function () { markTabs(); }).observe($('#hubRoot'), { attributes: true, attributeFilter: ['hidden'], subtree: true });
       function vidKey() {
@@ -2568,22 +2607,60 @@
         try { if (global.AppWeek && AppWeek.normalize) dd = AppWeek.normalize(dd); } catch (e) { return 0; }
         return (dd.calendar || []).filter(function (c) { return c && c.date === t && c.status === 'none'; }).length;
       }
+      /* ---------- 새 소식 — 한 곳 (NewMarks · 20261228j) ----------
+         판단은 여기서만: 반 공지(안 읽은 최근 공지) · 주간 레포트(안 연 최근 레포트) · 과제(오늘 낼 과제 · 학생 링크만) · 수업 영상(새 영상) · 배부 자료(새 회차) · 모의고사(새 레포트)
+         「본 것」은 이 기기에 저장(HubHome.store · 못 써도 오류 없음) · 열어서 보면 그 표시만 사라짐
+         쓰는 곳: 탭 배지(아래 · 위 탭 줄) · 홈 바로가기 칸 NEW · 홈 배부 자료 접힌 줄 NEW — 모두 NewMarks.get() 결과만 */
+      function nmStore(k, v) { return global.HubHome && HubHome.store ? HubHome.store(k, v) : null; }
+      function noticeKey() {
+        var n = noticeItems()[0];
+        return n ? [n.id || '', String(n.week_start || '').slice(0, 10), n.updated_at || '', String(n.title || '').length + ':' + String(n.special || '').length].join('|') : '';
+      }
+      function mogoKey() {
+        var m = MOGO && !MOGO.failed && MOGO.reports && MOGO.reports[0];
+        return m ? [m.id || '', String(m.date || '').slice(0, 10), m.examName || ''].join('|') : '';
+      }
+      var NM_KEYS = {
+        notice: function () { return noticeKey(); },
+        report: function () { var r = RP.list[RP.latest]; return r && RP.code === h.code ? String(r.week_start) : ''; },
+        video: function () { return vidKey(); },
+        files: function () { var w = homeFilesWeek(); return w ? String(w.week_start).slice(0, 10) : ''; },
+        mogo: function () { return tabMogo && !tabMogo.hidden ? mogoKey() : ''; }
+      };
+      var NM_STORE = { notice: 'mhub.seen.notice.', report: 'mhub.seenrep.', video: 'mhub.seenvid.', files: 'mhub.hofiles.seen.', mogo: 'mhub.seen.mogo.' };
+      var NewMarks = {
+        get: function () {
+          var out = { notice: false, report: false, video: false, files: false, mogo: false, app: 0 };
+          if (PV) return out;
+          try {
+            Object.keys(NM_KEYS).forEach(function (k) { var v = NM_KEYS[k](); out[k] = !!(v && nmStore(NM_STORE[k] + h.code) !== v); });
+            out.app = canWrite && d.role !== 'parent' ? todayLeft() : 0;
+          } catch (e) { /* 표시만 빠짐 */ }
+          return out;
+        },
+        seen: function (kind) {
+          if (PV || !NM_KEYS[kind]) return;
+          var v = NM_KEYS[kind]();
+          if (v) nmStore(NM_STORE[kind] + h.code, v);
+          NewMarks.paint();
+        },
+        paint: function () { tabNews(); if (global.HubHome && HubHome.marks) HubHome.marks(NewMarks.get()); }
+      };
+      global.NewMarks = NewMarks;
       function tabNews() {
         try {
-          var st = global.HubHome && HubHome.store, put = function (b, txt) {
+          var put = function (b, txt) {
             if (!b) return;
             var s = b.querySelector('.hub-tab__nb');
             if (!txt) { if (s) s.parentNode.removeChild(s); return; }
             if (!s) { s = document.createElement('b'); s.className = 'hub-tab__nb'; b.appendChild(s); }
             if (s.textContent !== txt) s.textContent = txt;
           };
-          if (PV || !st) return;
-          var r = RP.list[RP.latest];
-          put($('#tabReport'), r && st('mhub.seenrep.' + h.code) !== r.week_start ? 'NEW' : '');
-          var n = canWrite && d.role !== 'parent' ? todayLeft() : 0;
-          put($('#tabApp'), n ? '오늘 ' + n : '');
-          var vk = vidKey();
-          if (tabVideo) tabVideo.classList.toggle('has-new', !!(vk && st('mhub.seenvid.' + h.code) !== vk));
+          var m = NewMarks.get();
+          put($('#tabReport'), m.report || m.notice ? 'N' : '');      /* 반 공지는 레포트 탭 안 「선생님 공지」 */
+          put($('#tabApp'), m.app ? '오늘 ' + m.app : '');
+          put(tabVideo, m.video ? 'N' : '');
+          put(tabMogo, m.mogo ? 'N' : '');
         } catch (e) { /* 표시만 빠짐 */ }
       }
       if (tabMogo) tabMogo.onclick = function () { select('mogo'); navPush('mogo'); };
@@ -2877,6 +2954,15 @@
       if (fold) fold.hidden = false;
     }).catch(function () {});
   }
+  /* 「선생님 공지」 칸이 화면에 보이면 반 공지 NEW 를 끈다 (IntersectionObserver · 없으면 홈 「현강 공지」를 눌렀을 때만 · 20261228j) */
+  function noticeWatch(root) {
+    var el = root && root.querySelector('#twNotice');
+    if (!el || !global.NewMarks || !global.IntersectionObserver) return;
+    var io = new IntersectionObserver(function (es) {
+      if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); NewMarks.seen('notice'); }
+    }, { threshold: 0.3 });
+    io.observe(el);
+  }
   function renderReportList(code, reports, draft) {
     var host = $('#panelReport');
     if (draft) reports = [{ week_start: draft.week_start, week_end: draft.week_end, lesson_date: draft.lesson_date || '', draft: true }].concat(reports);
@@ -3067,8 +3153,8 @@
   }
 
   function openReport(code, r) {
-    if (r && !r.draft && !PV && global.HubHome) HubHome.markSeen(code, r.week_start);       /* 홈 「새 레포트 NEW」 — 연 레포트는 본 것으로 (이 기기) */
-    if (r && !r.draft && r === RP.list[RP.latest]) { var tnb = document.querySelector('#tabReport .hub-tab__nb'); if (tnb) tnb.parentNode.removeChild(tnb); }   /* 탭 「NEW」도 바로 (20261228i) */
+    /* 홈 「새 레포트 NEW」 — 가장 최근 레포트를 열면 본 것으로 (이 기기 · 지난 레포트를 열어도 최근 것의 NEW 는 그대로 · 20261228j 새 소식 한 곳) */
+    if (r && !r.draft && !PV && r === RP.list[RP.latest] && global.HubHome) { HubHome.markSeen(code, r.week_start); if (global.NewMarks) NewMarks.paint(); }
     var body = $('#reportBody');
     var ov = $('#reportOverview');
     if (ov) ov.hidden = true;
@@ -3103,6 +3189,7 @@
         return;
       }
       if (ReportView.animate) ReportView.animate(body);
+      noticeWatch(body);
       /* 오늘 수업 필기 — 그 수업일에 올라온 그 학생 필기 (없으면 칸이 없다) */
       var ld = lessonDateOf(r, data);
       if (global.Photos && Photos.lessonCard && ld) Photos.lessonCard($('#rwNotes'), code, ld);

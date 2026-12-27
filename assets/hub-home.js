@@ -257,17 +257,21 @@
     /* 20261217g — 현강(인강 화면이 아닐 때): 같은 카드 규칙으로 현강 공지 · 주간 레포트 · 필기 올리기 · 모의고사 (홈 아래 줄 카드 · 「이번 주 퀘스트」 · 능력치 · 학습 분석은 내 정보 탭으로) */
     if (!lite()) {
       var r = c.latestReport ? c.latestReport() : null, mg = c.mogo ? c.mogo() : null, mr = mg && mg.reports && mg.reports[0];
-      var rNew = !!(r && store('mhub.seenrep.' + c.code) !== r.week_start);
+      /* 20261228j — NEW 는 새 소식 한 곳(hub.js NewMarks)에서 · 칸: 현강 공지(공지) · 주간 레포트(레포트) · 필기 올리기(영상·필기 탭의 새 영상) · 모의고사(새 레포트) */
+      var NM = global.NewMarks ? NewMarks.get() : { report: !!(r && store('mhub.seenrep.' + c.code) !== r.week_start) };
+      var rNew = !!(r && NM.report);
+      var nw = function (k, t, on) { return on ? [k + ' is-new', t + ' <span class="gm-go__new2">NEW</span>'] : [k, t]; };
+      var cN = nw('notice', '현강 공지', NM.notice), cR = nw('rep', '주간 레포트', rNew), cP = nw('photo', c.canWrite ? '필기 올리기' : '수업 필기', NM.video), cM = nw('mogo', '모의고사', NM.mogo);
       /* 20261228i — 둘째 줄은 맛보기 한 줄 「12/26 · ★★★★☆ · 💬 한마디 도착」(그 레포트에 있는 것만 · 점수 숫자 · 이름 없음) · 못 읽으면 「12/26 레포트」 · 없으면 「첫 레포트는 수업 뒤에 와요」 */
       var rMd = r ? String(r.label || '').replace(/\s*\([월화수목금토일]\)/, '').replace(/\s*수업$/, '') : '';
       var rPeek = r && c.reportPeek ? c.reportPeek(function (v) { var el = document.querySelector('#gmGoRep .gm-go__d'); if (el && v && v.length) el.textContent = [rMd].concat(v).join(' · '); }) : null;
       var rT = r ? (rPeek && rPeek.length ? [rMd].concat(rPeek).join(' · ') : rMd + ' 레포트') : '첫 레포트는 수업 뒤에 와요';
       var mT = mr ? [mr.date ? md(String(mr.date).slice(0, 10)) : '', mr.examName || ''].filter(Boolean).join(' · ') : '기록 보기';
       return '<section class="gm-gos gm-gos--hyeon" id="gmGos" aria-label="바로가기"><div class="gm-gos__g">' +
-        card('notice', '📢', '현강 공지', '선생님 공지', '공지 보기 ›', { go: 'notice' }) +
-        card('rep' + (rNew ? ' is-new' : ''), '🗞️', '주간 레포트' + (rNew ? ' <span class="gm-go__new2">NEW</span>' : ''), rT, '레포트 보기 ›', { go: 'report' }) +
-        card('photo', '📷', c.canWrite ? '필기 올리기' : '수업 필기', '수업 필기 사진', '필기 보기 ›', { go: 'video' }) +
-        (c.mogoOn && c.mogoOn() ? card('mogo', '📝', '모의고사', mT, '모의고사 보기 ›', { go: 'mogo' }) : '') +
+        card(cN[0], '📢', cN[1], '선생님 공지', '공지 보기 ›', { go: 'notice' }) +
+        card(cR[0], '🗞️', cR[1], rT, '레포트 보기 ›', { go: 'report' }) +
+        card(cP[0], '📷', cP[1], '수업 필기 사진', '필기 보기 ›', { go: 'video' }) +
+        (c.mogoOn && c.mogoOn() ? card(cM[0], '📝', cM[1], mT, '모의고사 보기 ›', { go: 'mogo' }) : '') +
       '</div>' + deepBtn() + chSlot() + '</section>';
     }
     var finT = fi.fresh ? fi.fresh.label + ' 도착' : '완주증 ' + fi.n + '장';            /* 배지 수는 「내 배지」에만 (20261217e) */
@@ -822,6 +826,21 @@
     };
   }
   function markSeen(code, week) { if (code && week) store('mhub.seenrep.' + code, week); }
+  /* 새 소식 표시를 홈 칸에 바로 (NewMarks.paint · 20261228j) — 다시 그리지 않고 NEW · 보라 테두리만 붙였다 뗌 */
+  function marks(m) {
+    if (!m) return;
+    [['gmGoNotice', m.notice], ['gmGoRep', m.report], ['gmGoPhoto', m.video], ['gmGoMogo', m.mogo]].forEach(function (x) {
+      var el = document.getElementById(x[0]);
+      if (!el) return;
+      el.classList.toggle('is-new', !!x[1]);
+      var t = el.querySelector('.gm-go__t'), s = t && t.querySelector('.gm-go__new2');
+      if (x[1] && t && !s) t.insertAdjacentHTML('beforeend', ' <span class="gm-go__new2">NEW</span>');
+      if (!x[1] && s) s.parentNode.removeChild(s);
+    });
+    var fh = document.querySelector('#hoFiles .ho-files__t'), fn = fh && fh.querySelector('.ho-files__new');
+    if (fh && m.files && !fn) fh.insertAdjacentHTML('beforeend', ' <b class="ho-files__new">NEW</b>');
+    if (fn && !m.files) fn.parentNode.removeChild(fn);
+  }
 
   /* 완주증 목록을 늦게 받으면 — 바로가기 카드 글 · 배지 탭 점만 고침 (홈 전체를 다시 그리지 않음) */
   global.addEventListener('mh:fin', function () {
@@ -830,6 +849,6 @@
     if (g) { var tmp = document.createElement('div'); tmp.innerHTML = shortcutsHtml(); var nb = tmp.querySelector('#gmGoBdg'); if (nb) g.parentNode.replaceChild(nb, g); }
     dot();
   });
-  global.HubHome = { render: render, refresh: refresh, markSeen: markSeen, store: store, heroHtml: function () { return H && !H.loading && H.g ? heroHtml() : ""; },   /* 앱 상자 접힘 카드 (app-home-link.js · 20261217b) */ openPicker: openPicker, shareData: shareData, paintSide: function () { if (H) paintSide(); }, seenBadge: seenBadge, _state: function () { return H; },
+  global.HubHome = { render: render, refresh: refresh, markSeen: markSeen, store: store, marks: marks, heroHtml: function () { return H && !H.loading && H.g ? heroHtml() : ""; },   /* 앱 상자 접힘 카드 (app-home-link.js · 20261217b) */ openPicker: openPicker, shareData: shareData, paintSide: function () { if (H) paintSide(); }, seenBadge: seenBadge, _state: function () { return H; },
                      _keep: { firstRec: function () { return firstRec(); }, todayOpen: function () { return todayOpen(); } } };
 })(window);
