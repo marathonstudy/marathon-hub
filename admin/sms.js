@@ -204,10 +204,11 @@
   function pickedStudents() {
     return sortStudents(active().filter(function (s) { return !!st.classes[clsOf(s)] || !!st.extra[s.id]; }));
   }
-  /* 받는 사람 — 「학부모」는 등록된 학부모 번호(1 · 2) 모두 */
+  /* 받는 사람 — 「학부모」는 첫 번째 번호(보통 어머님)만 (229 · 20261227e)
+     두 번째 번호(보통 아버님)는 학생 한 명 창에서 [아버님 번호 보기] → 「아버님께 보내기」를 직접 체크할 때만 (서버도 한 학생일 때만 받음) */
   function targets() {
     if (oneStu()) return ['student', 'parent1', 'parent2'].filter(function (t) { return st.pick[t]; });
-    return st.to === 'parent' ? ['parent1', 'parent2'] : st.to === 'both' ? ['parent1', 'parent2', 'student'] : ['student'];
+    return st.to === 'parent' ? ['parent1'] : st.to === 'both' ? ['parent1', 'student'] : ['student'];
   }
   function toWord() {
     if (oneStu()) return ['student', 'parent1', 'parent2'].filter(function (t) { return st.pick[t]; }).map(function (t) { return PICK_WHO[t]; }).join(' · ') || '받는 사람 없음';
@@ -235,14 +236,21 @@
     if (!box) return;
     box.hidden = !s;
     if (!s) { box.innerHTML = ''; return; }
-    box.innerHTML = '<legend class="wy-lab">받는 사람</legend>' + peopleOf(s).map(function (p) {
+    var ps = peopleOf(s), p2row = ps.filter(function (p) { return p.t === 'parent2' && (p.ok || p.same); })[0];
+    if (!st.showP2) ps = ps.filter(function (p) { return p.t !== 'parent2'; });
+    box.innerHTML = '<legend class="wy-lab">받는 사람</legend>' + ps.map(function (p) {
       var on = !!st.pick[p.t] && p.ok;
       return '<label class="wy-to__r' + (on ? ' is-on' : '') + (p.ok ? '' : ' is-off') + '">' +
         '<input type="checkbox" data-sms-pick="' + p.t + '"' + (on ? ' checked' : '') + (p.ok && !st.done ? '' : ' disabled') + '>' +
         '<span class="wy-to__w">' + p.who + '</span>' + (p.extra ? '<span class="wy-to__x"> · ' + esc(p.extra) + '</span>' : '') +
-        '<span class="wy-to__d num">' + (p.same ? ' · 학부모1과 같은 번호' : p.ok ? ' · ' + p.last4 : ' · 번호 없음') + '</span></label>';
-    }).join('');
+        '<span class="wy-to__d num">' + (p.same ? ' · 첫 번째 번호와 같은 번호' : p.ok ? ' · ' + p.last4 : ' · 번호 없음') + '</span></label>';
+    }).join('') + (p2row && !st.showP2 && !st.done ? '<button type="button" class="p2-btn" data-sms-p2>' + esc(Store.parentTitle2Of(s)) + ' 번호 보기</button>' : '');
   }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-sms-p2]');
+    if (!b) return;
+    e.preventDefault(); st.showP2 = true; renderPeople();
+  });
   /* 지금 받는 사람 기준으로 보낼 번호가 하나라도 있는가 */
   function hasNum(s) { return targets().some(function (t) { return mobile(Store.phoneDigits(numberOf(s, t))); }); }
   /* 이 학생이 보낼 수 있는 줄인가 (체크 · 번호 · 공개 전) */
@@ -1170,7 +1178,7 @@
       : st.notify || st.from === 'send' ? 'both' : 'student';
     /* 학생 한 명 [문자] — 받는 사람 한 줄씩 · 기본은 학생 한 명 (번호가 없으면 학부모1 → 학부모2) */
     st.people = !!opts.single && !opts.to && st.purpose !== 'app' && !st.notify && ids.length === 1 && !(opts.classes || []).length;
-    st.pick = {};
+    st.pick = {}; st.showP2 = false;
     if (st.people) {
       var s1 = active().find(function (x) { return x.id === ids[0]; });
       var first = s1 ? peopleOf(s1).filter(function (p) { return p.ok; })[0] : null;

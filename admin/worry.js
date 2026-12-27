@@ -99,16 +99,19 @@
   function people(s) {
     s = s || {};
     var d0 = digits(s.studentPhone || s.student_phone), d1 = digits(s.parentPhone || s.parent_phone), d2 = digits(s.parentPhone2 || s.parent_phone2);
-    var rel = String(s.parentTitle || s.parent_title || '').trim();
-    var row = function (t, d, extra) {
+    var x = { parentTitle: s.parentTitle || s.parent_title || '', parentTitle2: s.parentTitle2 || s.parent_title2 || '', parentPhone: s.parentPhone || s.parent_phone || '' };
+    var t1 = window.Store && Store.parentTitleOf ? Store.parentTitleOf(x) : (x.parentTitle || '어머님');
+    var t2 = window.Store && Store.parentTitle2Of ? Store.parentTitle2Of(x) : '학부모 2';
+    var row = function (t, d, extra, who) {
       var ok = mobile(d), same = t === 'parent2' && ok && d === d1 && mobile(d1);
-      return { t: t, who: WHO[t], extra: extra || '', d: ok ? d : '', last4: ok ? d.slice(-4) : '', ok: ok && !same, same: same };
+      return { t: t, who: who || WHO[t], extra: extra || '', d: ok ? d : '', last4: ok ? d.slice(-4) : '', ok: ok && !same, same: same };
     };
-    return [row('student', d0, s.name || ''), row('parent1', d1, rel), row('parent2', d2, '')];
+    /* 학부모 = 첫 번째 번호(기본 연락) · 두 번째는 「아버님께 보내기」 — 직접 고를 때만 (229 · 기본 체크 · 여러 학생 한꺼번에는 안 씀) */
+    return [row('student', d0, s.name || ''), row('parent1', d1, '', t1 + ' (기본 연락)'), row('parent2', d2, '', t2 + '께 보내기')];
   }
   /* 기본 체크 — 한 명만: 결석 반복이면 학부모1, 그 밖(과제 · 복습테스트 · 보강 영상 · 자료)은 학생 · 그 번호가 없으면 다음 사람 */
   function defaultPick(s, reasons) {
-    var order = defaultTo(reasons) === 'parent' ? ['parent1', 'parent2', 'student'] : ['student', 'parent1', 'parent2'];
+    var order = defaultTo(reasons) === 'parent' ? ['parent1', 'student'] : ['student', 'parent1'];      /* 두 번째 번호는 기본으로 고르지 않음 (229) */
     var ps = people(s), pick = {};
     var first = order.filter(function (t) { return ps.some(function (p) { return p.t === t && p.ok; }); })[0];
     if (first) pick[first] = true;
@@ -232,13 +235,16 @@
     h += '<p class="wy-why">사유: ' + esc(reasonText(it.reasons)) + '</p>';
     var already = sentWho(it.sid);
     if (already.length) h += '<p class="wy-dup" role="status">오늘 이미 걱정 문자 보냄 (' + esc(already.join(' · ')) + ')</p>';
-    h += '<fieldset class="wy-to" aria-label="받는 사람"><legend class="wy-lab">받는 사람</legend>' + people(s).map(function (p) {
+    /* 두 번째 학부모 번호(보통 아버님)는 학생 한 명일 때만 · [아버님 번호 보기]를 눌러야 줄이 보인다 (229) */
+    var ps = people(s), p2row = n === 1 ? ps.filter(function (p) { return p.t === 'parent2' && (p.ok || p.same); })[0] : null;
+    if (!(p2row && it.showP2)) ps = ps.filter(function (p) { return p.t !== 'parent2'; });
+    h += '<fieldset class="wy-to" aria-label="받는 사람"><legend class="wy-lab">받는 사람</legend>' + ps.map(function (p) {
       var on = !!(it.pick && it.pick[p.t]) && p.ok;
       return '<label class="wy-to__r' + (on ? ' is-on' : '') + (p.ok ? '' : ' is-off') + '">' +
         '<input type="checkbox" data-wy-pick="' + p.t + '"' + (on ? ' checked' : '') + (p.ok ? '' : ' disabled') + '>' +
         '<span class="wy-to__w">' + p.who + '</span>' + (p.extra ? '<span class="wy-to__x"> · ' + esc(p.extra) + '</span>' : '') +
-        '<span class="wy-to__d num">' + (p.same ? ' · 학부모1과 같은 번호' : p.ok ? ' · ' + p.last4 : ' · 번호 없음') + '</span></label>';
-    }).join('') + '</fieldset>';
+        '<span class="wy-to__d num">' + (p.same ? ' · 첫 번째 번호와 같은 번호' : p.ok ? ' · ' + p.last4 : ' · 번호 없음') + '</span></label>';
+    }).join('') + (p2row && !it.showP2 ? '<button type="button" class="p2-btn" data-wy-p2>' + esc(p2row.who.replace(/께 보내기$/, '')) + ' 번호 보기</button>' : '') + '</fieldset>';
     var tg = targets(s, it), as = auds(it);
     if (!picked(it).length) h += '<p class="wy-warn" role="alert">받는 사람을 한 명 이상 골라 주세요</p>';
     else if (!tg.length) h += '<p class="wy-warn" role="alert">고른 사람의 휴대폰 번호가 없습니다</p>';
@@ -265,6 +271,12 @@
       '<button type="button" class="btn btn--primary" id="wySend"' + (st.busy || (n === 1 && !tg.length) ? ' disabled' : '') + '>' + (st.busy ? '보내는 중…' : n > 1 ? sendable().length + '명에게 보내기' : sendWord(s, it)) + '</button></div>';
     return h;
   }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-wy-p2]');
+    if (!b) return;
+    e.preventDefault();
+    var it = cur(); if (it) { it.showP2 = true; paint(); }
+  });
   function paint() {
     var b = document.getElementById('wyBody');
     if (!b) return;

@@ -157,7 +157,7 @@ export function adminText(sat: string, rows: Any[], gift: "off" | "on", g: Recor
   rows.forEach((r) => { if (r.hold) { if (!held.includes(r.class)) held.push(r.class); return; }
     if (reCheck(r)) { lines.push(`[${r.class}] · ${AWARD[r.kind]} · ${r.name} · 조교 검수 전 — 발송 보류(코치룸 [조교 검수 완료])`); return; }
     if (noPhoto(r)) { lines.push(`[${r.class}] · ${AWARD[r.kind]} · ${r.name} · 사진 없음 — 발송 보류(코치룸에서 사진 확인)`); return; }
-    const sp = digits(r.student_phone), pp = [r.parent_phone, r.parent_phone2].map(digits).find(phoneOk) || "";
+    const sp = digits(r.student_phone), pp = [r.parent_phone].map(digits).find(phoneOk) || "";   /* 229 — 학부모는 첫 번째 번호만 */
     const who = phoneOk(sp) ? phoneFmt(sp) : "학생 번호 없음 · " + (pp ? "학부모 " + phoneFmt(pp) : "학부모 번호 없음");
     const x = gift === "on" ? (g[String(r.id)] || {}) : {}, er = String(x.error || "").replace(/\s+/g, " ").slice(0, 30);
     const tail = x.status === "wait" ? (/^상품권 이미지 문제/.test(String(x.error || "")) ? " · 🎁 상품권 대기 — 이미지를 다시 만들면 자동 발송" : " · 🎁 상품권 대기 — 충전하면 자동 발송") : x.status === "ok" ? (x.code ? ` · 기프티콘 ${x.code} 발송` : x.coupon4 ? ` · 기프티콘 발송(쿠폰 …${x.coupon4})` : " · 기프티콘 발송")
@@ -375,9 +375,9 @@ async function flowClass(plan: Any, sat: string, cls: string, f: Any, haveSms: b
       if (smsOn && !haveSms) { res.nokeys = true; continue; }
       if (smsOn) {
         await media(r);
-        const sp = digits(r.student_phone), p1 = digits(r.parent_phone), p2 = digits(r.parent_phone2);
-        const targets: [string, string, string][] = [["student", sp, studentText(r, linkOf[r.id])], ["parent1", p1, parentText(r, linkOf[r.id])],
-          ["parent2", p2 !== p1 ? p2 : "", parentText(r, linkOf[r.id])]];
+        const sp = digits(r.student_phone), p1 = digits(r.parent_phone);
+        /* 229 — 학부모는 첫 번째 번호(보통 어머님)로만 · 두 번째 번호는 자동 발송에 쓰지 않는다 */
+        const targets: [string, string, string][] = [["student", sp, studentText(r, linkOf[r.id])], ["parent1", p1, parentText(r, linkOf[r.id])]];
         for (const [t, ph, text] of targets) {
           if (!phoneOk(ph) || (t !== "student" && ph === sp) || r.sent?.[t] || !(await claim(r.id, t))) continue;
           const x = await sendOne(ph, text, subjectOf(r), imgOf[r.id]);

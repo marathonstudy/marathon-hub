@@ -432,7 +432,7 @@
     tds[1].textContent = s.school || '-';
     tds[2].textContent = s.grade || '-';
 
-    var phones = Store.phonesOf(s);
+    var phones = Store.phonesOf(s);                /* 학부모는 첫 번째 번호만 (229) */
     var box = tds[3].querySelector('.phone-lines');
     if (!phones.length) {
       box.innerHTML = '<span class="roster__phone is-empty">없음</span>';
@@ -1070,7 +1070,13 @@
     /* 수강 시작일 — 있는 학생은 그 값, 새 학생은 그 반 다음 수업일 (20261031q) */
     var fs0 = $('#fStart');
     if (fs0) { fs0.dataset.typed = ''; fs0.dataset.open = ''; fs0.value = s ? (Store.startOf(s) || '') : Store.defaultStartDate($('#fClass').value); paintStartHint(!s); }
-    $('#fParentTitle').value = s ? (s.parentTitle || '') : (settings.lastParentTitle || '');
+    /* 호칭은 고르기 (229) — 예전에 손으로 적은 호칭이면 그 값을 목록에 더해 그대로 */
+    var setTitle = function (sel, v) {
+      if (v && ![].some.call(sel.options, function (o) { return o.value === v; })) { var o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); }
+      sel.value = v || sel.options[0].value;
+    };
+    setTitle($('#fParentTitle'), s ? (s.parentTitle || '어머님') : (settings.lastParentTitle || '어머님'));
+    setTitle($('#fParentTitle2'), s && s.parentTitle2 ? s.parentTitle2 : (Store.parentTitle2Of({ parentTitle: $('#fParentTitle').value }) === '어머님' ? '어머님' : '아버님'));
     /* 번호는 가려서 보여 준다 — 그대로 두면 원래 번호가 남고, 지우고 새로 적으면 바뀐다 */
     $('#fPhone').value  = s && s.parentPhone ? Store.phoneMask(s.parentPhone) : '';
     $('#fPhone3').value = s && s.parentPhone2 ? Store.phoneMask(s.parentPhone2) : '';
@@ -1220,6 +1226,7 @@
       grade: $('#fGrade').value.trim(),
       className: $('#fClass').value.trim(),
       parentTitle: $('#fParentTitle').value.trim(),
+      parentTitle2: phone3 ? $('#fParentTitle2').value.trim() : '',
       parentPhone: phone,
       parentPhone2: phone3,
       studentPhone: phone2,

@@ -25,6 +25,7 @@
 
   /* 학부모 번호 2 (students.parent_phone2 · migration-020) — 서버에 그 칸이 있을 때만 보낸다 */
   var hasP2 = false;
+  var hasT2 = false;            /* students.parent_title2 두 번째 번호 호칭 (migration-229 · 20261227e) — 칸이 있을 때만 보낸다 */
   var hasLeft = false;          /* students.left_on 퇴원일 (migration-037) — 칸이 있을 때만 보낸다 */
   var hasStart = false;         /* students.start_on 수강 시작일 (migration-044 · 20261031q) — 칸이 있을 때만 보낸다 */
   function hasPhone2() { return hasP2; }
@@ -44,6 +45,7 @@
       sort_order: s.sortOrder || 0
     };
     if (hasP2) row.parent_phone2 = s.parentPhone2 || '';
+    if (hasT2) row.parent_title2 = s.parentTitle2 || '';
     if (hasLeft || s.leftOn) row.left_on = s.leftOn || null;
     if (hasStart && s.startOn) row.start_on = s.startOn;
     return row;
@@ -59,6 +61,7 @@
       parentTitle: r.parent_title || '',
       parentPhone: r.parent_phone || '',
       parentPhone2: (r.parent_phone2 !== undefined && (hasP2 = true)) ? (r.parent_phone2 || '') : '',
+      parentTitle2: (r.parent_title2 !== undefined && (hasT2 = true)) ? (r.parent_title2 || '') : '',
       studentPhone: r.student_phone || '',
       extra: r.extra || {},
       archived: !!r.archived,

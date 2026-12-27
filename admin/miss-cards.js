@@ -44,10 +44,11 @@
     var digits = function (n) { return String(n || '').replace(/[^0-9]/g, ''); };
     var out = [];
     var stuP = ph.filter(function (p) { return p.who === 'student' && !p.same; })[0];
-    var par = ph.filter(function (p) { return p.who === 'parent' || p.who === 'parent2'; })[0];
+    var par = ph.filter(function (p) { return p.who === 'parent'; })[0];          /* 첫 번째 번호(보통 어머님)만 · 두 번째는 아래 [아버님 번호 보기] (229) */
     if (stuP) out.push('<a class="btn btn--sm" href="tel:' + digits(stuP.number) + '">학생 전화</a>', '<a class="btn btn--sm" href="sms:' + digits(stuP.number) + '">학생 문자</a>');
-    if (par) out.push('<a class="btn btn--sm" href="tel:' + digits(par.number) + '">학부모 전화</a>', '<a class="btn btn--sm" href="sms:' + digits(par.number) + '">학부모 문자</a>');
-    return out.length ? '<div class="mc-call">' + out.join('') + '</div>' : '<p class="mc-nophone">등록된 번호가 없어요</p>';
+    if (par) out.push('<a class="btn btn--sm" href="tel:' + digits(par.number) + '">' + esc(par.label) + ' 전화</a>', '<a class="btn btn--sm" href="sms:' + digits(par.number) + '">' + esc(par.label) + ' 문자</a>');
+    var p2 = global.Parent2 ? Parent2.html(s, 'mc-p2') : '';
+    return (out.length ? '<div class="mc-call">' + out.join('') + '</div>' : '<p class="mc-nophone">등록된 번호가 없어요</p>') + p2;
   }
   function photoHtml(s) {
     var has = global.Profile && Profile.hasPhoto(s.id);

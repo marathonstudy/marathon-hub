@@ -728,12 +728,25 @@
   function parentTitleOf(s) {
     return (s && String(s.parentTitle || '').trim()) || '어머님';
   }
+  /* 두 번째 번호의 호칭 (229 · parent_title2) — 비었으면 첫 번째의 반대(어머님 ↔ 아버님) · 그 밖이면 「학부모 2」 */
+  function parentTitle2Of(s) {
+    var t = s && String(s.parentTitle2 || '').trim();
+    if (t) return t;
+    var t1 = parentTitleOf(s);
+    return t1 === '아버님' ? '어머님' : t1 === '어머님' ? '아버님' : '학부모 2';
+  }
+  /* 두 번째 번호 (첫 번째와 같으면 없음) — 화면에서 [아버님 번호 보기]를 눌렀을 때만 쓴다 */
+  function parent2Of(s) {
+    var d = phoneDigits(s && s.parentPhone2);
+    return d && d !== phoneDigits(s && s.parentPhone) ? { who: 'parent2', label: parentTitle2Of(s), number: s.parentPhone2 } : null;
+  }
 
-  /* 번호 목록 — 학부모 번호는 「학부모 1 · 2」로 나누지 않고 같은 이름(어머님)으로 · 학생 번호가 학부모 번호와 같으면 same (20261030b) */
+  /* 번호 목록 — 학부모는 첫 번째 번호(보통 어머님)만 · 학생 번호가 학부모 번호와 같으면 same (20261030b)
+     두 번째 번호(보통 아버님)는 넣지 않는다 (229 · 20261227e) — 레포트 발송 · 청구서 · 사진 명단 등 모든 곳이 이 목록을 쓴다
+     두 번째 번호는 parent2Of(s) 로 따로 — 학생 한 명 화면에서 [아버님 번호 보기]를 눌렀을 때만 */
   function phonesOf(s) {
     var out = [];
     if (s && s.parentPhone) out.push({ who: 'parent', label: parentTitleOf(s), number: s.parentPhone });
-    if (s && s.parentPhone2 && phoneDigits(s.parentPhone2) !== phoneDigits(s.parentPhone)) out.push({ who: 'parent2', label: parentTitleOf(s), number: s.parentPhone2 });
     if (s && s.studentPhone) out.push({ who: 'student', label: '학생 본인', number: s.studentPhone, same: samePhone(s) });
     return out;
   }
@@ -1760,7 +1773,7 @@
     phoneFormat: phoneFormat,
     phoneMask: phoneMask,
     phoneValid: phoneValid,
-    parentTitleOf: parentTitleOf,
+    parentTitleOf: parentTitleOf, parentTitle2Of: parentTitle2Of, parent2Of: parent2Of,
     phonesOf: phonesOf,
     samePhone: samePhone,
 

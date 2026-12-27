@@ -5819,3 +5819,13 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 .mc-saved { font-size: 13px; color: #1F7A3D; font-weight: 700; }
 .mc-empty { margin: 16px 0; color: #5B5F73; }
 @media (max-width: 480px) { .mc-grid { grid-template-columns: 1fr; } .mc-modal { width: calc(100vw - 8px); } }
+
+/* ---------- 학부모 두 번째 번호 — 일부러 열 때만 (parent2.js · 20261227e) ---------- */
+.p2 { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.p2-btn { appearance: none; border: 1px dashed #B9B3D6; background: #fff; color: #4A34B8; border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.p2-btn:hover, .p2-btn:focus-visible { background: #F3F0FF; }
+.p2-box { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 10px; background: #FFF8E6; border: 1px solid #F0D58A; }
+.p2-box[hidden] { display: none; }
+.p2-t { color: #7A5600; }
+.p2-close { appearance: none; border: 0; background: none; color: #5B5F73; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.mc-p2 { margin-top: 2px; }

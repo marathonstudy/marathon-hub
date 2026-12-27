@@ -274,7 +274,8 @@
      students × 보낼 곳 → { items, noPhone, noCode, dup, people }
      · 학부모 2 번호가 1 과 같으면 한 번 · 학생 번호가 학부모 번호와 같고 둘 다 보내면 학생 줄은 뺀다 (학부모 글이 간다)
      · 오늘 같은 종류를 이미 보낸 줄은 dup (again 이면 보낸다) */
-  function targetsOf(to) { return to === 'none' ? [] : to === 'student' ? ['student'] : to === 'parent' ? ['parent1', 'parent2'] : ['parent1', 'parent2', 'student']; }
+  /* 학부모 = 첫 번째 번호(보통 어머님)만 — 두 번째 번호는 자동 · 일괄 발송에 쓰지 않는다 (229 · 20261227e) */
+  function targetsOf(to) { return to === 'none' ? [] : to === 'student' ? ['student'] : to === 'parent' ? ['parent1'] : ['parent1', 'student']; }
   function bodyFor(t, s) {
     if (st.kind !== 'nudge') return t === 'student' ? st.bodySt : st.bodyPa;
     if (t !== 'student') return weekWord(st.custom && !st.custom.nudgePa && s && st.pick ? tplOf('nudgePa', s.id) : st.bodyPa);
@@ -287,9 +288,9 @@
     list.forEach(function (s) {
       if (st.off && st.off[s.id]) return;
       var mine = {}, anyNum = false;
-      var pa = [digits(s.parentPhone), digits(s.parentPhone2)];
+      var pa = [digits(s.parentPhone)];
       var missing = [];
-      if (ts.indexOf('parent1') !== -1 && !mobile(pa[0]) && !mobile(pa[1])) missing.push('학부모');
+      if (ts.indexOf('parent1') !== -1 && !mobile(pa[0])) missing.push('학부모');
       if (ts.indexOf('student') !== -1 && !mobile(digits(s.studentPhone))) missing.push('학생');
       ts.forEach(function (t) {
         var d = digits(numberOf(s, t));
@@ -513,11 +514,11 @@
   function planPraise() {
     var out = { items: [], noPhone: [], praised: [], left: [], people: 0, lms: 0 };
     if (!st.pr) return out;
-    var ts = (st.pr.toPa ? ['parent1', 'parent2'] : []).concat(st.pr.toSt ? ['student'] : []);
+    var ts = (st.pr.toPa ? ['parent1'] : []).concat(st.pr.toSt ? ['student'] : []);
     st.pr.ids.map(byId).filter(Boolean).forEach(function (s) {
       if (!st.pr.on || st.pr.off[s.id] || !ts.length) return;            /* 오늘 이미 받은 학생은 처음에 체크가 풀려 있다 — 다시 체크하면 보낸다 (20261108r) */
-      var pa = [digits(s.parentPhone), digits(s.parentPhone2)], mine = {}, missing = [], anyNum = false;
-      if (st.pr.toPa && !mobile(pa[0]) && !mobile(pa[1])) missing.push('학부모');
+      var pa = [digits(s.parentPhone)], mine = {}, missing = [], anyNum = false;
+      if (st.pr.toPa && !mobile(pa[0])) missing.push('학부모');
       if (st.pr.toSt && !mobile(digits(s.studentPhone))) missing.push('학생');
       ts.forEach(function (t) {
         var d = digits(numberOf(s, t));
@@ -567,7 +568,7 @@
       var today = gotToday(kind, s.id), many = st.hist && winRows(s.id, 'nudge').length >= 3;
       var toS = isN ? st.toSt : st.pr.toSt, toP = isN ? st.toPa : st.pr.toPa;
       var noNum = toS && !mobile(digits(s.studentPhone));
-      var noPa = toP && !mobile(digits(s.parentPhone)) && !mobile(digits(s.parentPhone2));
+      var noPa = toP && !mobile(digits(s.parentPhone));
       var key = kind + ':' + s.id, open = !!st.open[key];
       return '<li class="wc-row" data-wc-row="' + esc(s.id) + '"><label class="wc-pick' + (off ? ' is-off' : '') + '"><input type="checkbox" ' + (isN ? 'data-wc-off' : 'data-wc-proff') + '="' + esc(s.id) + '"' + (off ? '' : ' checked') + '>' +
         '<span class="wc-pick__n">' + esc(s.name) + '</span>' +

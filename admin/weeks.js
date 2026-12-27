@@ -197,7 +197,7 @@
   }
   function phonesOf(s) {
     var ok = function (v) { return /^01[016789]\d{7,8}$/.test(Store.phoneDigits(v || '')); };
-    return ok(s.studentPhone) || ok(s.parentPhone) || ok(s.parentPhone2);
+    return ok(s.studentPhone) || ok(s.parentPhone);          /* 두 번째 학부모 번호로는 보내지 않는다 (229) */
   }
   function toggleWhy(open) {
     if (st.why[open]) { delete st.why[open]; render(); return; }

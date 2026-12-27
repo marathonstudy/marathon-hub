@@ -840,7 +840,7 @@
         if (!inf.sp) miss++; else if (!inf.scode) nolink++; else if (sent.indexOf('student') >= 0) dup++; else { items.push({ s: s, to: 'student', body: FS.bs }); add++; }
       }
       if (FS.to !== 'student') {
-        var pt = inf.pp ? 'parent1' : inf.pp2 ? 'parent2' : '';
+        var pt = inf.pp ? 'parent1' : '';          /* 두 번째 학부모 번호로는 보내지 않는다 (229) */
         if (!pt) miss++; else if (!inf.hcode) nolink++; else if (sent.indexOf('parent1') >= 0 || sent.indexOf('parent2') >= 0) dup++; else { items.push({ s: s, to: pt, body: FS.bp }); add++; }
       }
       if (add) who[s.id] = 1;

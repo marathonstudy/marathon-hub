@@ -92,7 +92,7 @@
       else if (k === 'school') out.push(s.school || '');
       else if (k === 'grade') out.push(s.grade || '');
       else if (k === 'sp') out.push(phone(s.studentPhone));
-      else if (k === 'pp') out.push([s.parentPhone, s.parentPhone2].map(phone).filter(Boolean).join(' / '));
+      else if (k === 'pp') out.push(phone(s.parentPhone));     /* 학부모는 첫 번째 번호(기본 연락)만 (229) */
       else if (k === 'join') out.push(X && X.joinedOf ? X.joinedOf(s) : (s.startOn || ''));
       else if (k === 'state') { out.push(gone(s) ? '퇴원' : '재원'); out.push(s.leftOn || ''); }
       else if (k === 'app') out.push(APP[(app || {})[s.id]] || '안 됨');

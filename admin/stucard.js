@@ -95,20 +95,27 @@
     var ln = window.Mogo && Mogo.linkState && !(window.OnlineClass && OnlineClass.off(cls, 'mogo')) ? Mogo.linkState(sid) : null;   /* 모의고사가 꺼진 온라인 반은 모고 표시 없음 (107) */
     var line1 = [cls, whenOf(cls), wk ? wk + '주째' : ''].filter(Boolean).map(esc).join(' · ') +
       (ln ? ' <span class="sc-mg is-' + esc(ln.k) + '">모고 ' + esc(ln.t) + '</span>' : '') + alTagHtml(sid);
-    var p2 = digits(s.parentPhone2) && digits(s.parentPhone2) !== digits(s.parentPhone);
-    var line2 = phoneHtml('학생', s.studentPhone) + phoneHtml('학부모', s.parentPhone) + (p2 ? phoneHtml('학부모2', s.parentPhone2) : '') +
+    var t1 = Store.parentTitleOf(s);
+    /* 학부모는 첫 번째 번호(보통 어머님)만 · 두 번째(보통 아버님)는 [아버님 번호 보기]를 눌러야 (229 · 20261227e) */
+    var line2 = phoneHtml('학생', s.studentPhone) + phoneHtml(t1, s.parentPhone) + (window.Parent2 ? Parent2.html(s, 'sc-p2') : '') +
       '<span class="sc-pinwrap" data-sc-pinwrap>' + pinHtml(sid) + '</span>';
     var more = '';
     if (ui.edit) {
+      var tsel = function (k, label, v) {
+        var o = ['어머님', '아버님', '보호자님'];
+        if (v && o.indexOf(v) === -1) o.push(v);
+        return '<label class="sc-f"><span>' + label + '</span><select class="input" data-sc-f="' + k + '">' + o.map(function (x) { return '<option value="' + esc(x) + '"' + (x === v ? ' selected' : '') + '>' + esc(x === '보호자님' ? '기타(보호자님)' : x) + '</option>'; }).join('') + '</select></label>';
+      };
       var f = function (k, label, v, type) { return '<label class="sc-f"><span>' + label + '</span><input class="input" data-sc-f="' + k + '"' + (type ? ' type="' + type + '" inputmode="numeric"' : '') + ' value="' + esc(v || '') + '"></label>'; };
       more = '<div class="sc-edit">' + f('school', '학교', s.school) + f('grade', '학년', s.grade) + f('studentPhone', '학생 번호', s.studentPhone, 'tel') +
-        f('parentPhone', '학부모 번호', s.parentPhone, 'tel') + f('parentPhone2', '학부모 번호 2', s.parentPhone2, 'tel') +
+        tsel('parentTitle', '학부모 1 호칭 (기본 연락)', s.parentTitle || '어머님') + f('parentPhone', '학부모 1 번호 (기본 연락)', s.parentPhone, 'tel') +
+        tsel('parentTitle2', '학부모 2 호칭 (필요할 때만)', s.parentTitle2 || (Store.parentTitle2Of(s) === '학부모 2' ? '아버님' : Store.parentTitle2Of(s))) + f('parentPhone2', '학부모 2 번호 (필요할 때만)', s.parentPhone2, 'tel') +
         '<div class="sc-acts"><button type="button" class="btn btn--sm btn--primary" data-sc-save>정보 저장</button><button type="button" class="btn btn--sm" data-sc-edit>취소</button></div></div>';
     } else if (ui.infoMore) {
       more = '<dl class="sc-dl"><dt>학교</dt><dd>' + esc(s.school || '—') + '</dd><dt>학년</dt><dd>' + esc(s.grade || '—') + '</dd>' +
         '<dt>등록일</dt><dd class="num">' + esc(start ? mdw(start) + (wk ? ' · ' + wk + '주째' : '') : '—') + '</dd>' +
         '<dt>학생 번호</dt><dd class="num">' + esc(digits(s.studentPhone) ? phoneFmt(s.studentPhone) : '번호 없음') + '</dd>' +
-        '<dt>학부모 번호</dt><dd class="num">' + esc([s.parentPhone, p2 ? s.parentPhone2 : ''].filter(function (x) { return digits(x); }).map(phoneFmt).join(' · ') || '번호 없음') + '</dd></dl>' +
+        '<dt>' + esc(t1) + ' (기본 연락)</dt><dd class="num">' + esc(digits(s.parentPhone) ? phoneFmt(s.parentPhone) : '번호 없음') + '</dd></dl>' +
         '<div class="sc-acts"><button type="button" class="btn btn--sm" data-sc-pv>러닝노트 미리보기</button><button type="button" class="btn btn--sm" data-sc-edit>정보 수정</button></div>';
     }
     return '<section class="sc-sec sc-info" id="scInfo" aria-label="기본 정보">' +

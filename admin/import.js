@@ -25,14 +25,16 @@
     school:       ['학교', '학교명', 'school'],
     grade:        ['학년', 'grade'],
     className:    ['반', '반이름', '클래스', 'class'],
-    parentTitle:  ['학부모호칭', '호칭', '보호자호칭'],
-    parentPhone:  ['학부모연락처', '학부모번호', '학부모전화', '보호자연락처', '부모님연락처', '어머님연락처', '학부모'],
+    parentTitle:  ['학부모1호칭', '학부모1(기본연락)호칭', '학부모호칭', '호칭', '보호자호칭'],
+    parentPhone:  ['학부모1(기본연락)', '학부모1연락처', '학부모1번호', '학부모1', '학부모연락처', '학부모번호', '학부모전화', '보호자연락처', '부모님연락처', '어머님연락처', '학부모'],
+    parentTitle2: ['학부모2호칭', '학부모2(필요할때만)호칭', '호칭2'],
+    parentPhone2: ['학부모2(필요할때만)', '학부모2연락처', '학부모2번호', '학부모2', '학부모연락처2', '아버님연락처'],
     studentPhone: ['학생연락처', '학생번호', '학생전화', '본인연락처'],
     appCode:      ['앱공유링크', '앱링크', '앱공유코드', '앱코드', '마라톤앱', '공유링크'],
     startDate:    ['수강시작일', '수강 시작일', '시작일', '등록일', '수강일']
   };
 
-  var TEMPLATE_HEAD = ['이름', '학교', '학년', '반', '학부모호칭', '학부모연락처', '학생연락처', '앱공유링크', '수강시작일'];
+  var TEMPLATE_HEAD = ['이름', '학교', '학년', '반', '학부모1호칭', '학부모1(기본 연락)', '학부모2호칭', '학부모2(필요할 때만)', '학생연락처', '앱공유링크', '수강시작일'];
 
   /* 2026-03-02 · 2026.3.2 · 2026/3/2 · 3/2/26(엑셀 표시) · 46083(엑셀 날짜 숫자) → 'YYYY-MM-DD'.
      비었으면 '', 알아볼 수 없으면 null */
@@ -179,7 +181,9 @@
 
       var parentPhone = phoneFix(cellOf(row, map, 'parentPhone'));
       var studentPhone = phoneFix(cellOf(row, map, 'studentPhone'));
-      if (!Store.phoneValid(parentPhone)) { out.errors.push({ line: line, msg: name + ' — 학부모 연락처 자릿수가 이상합니다' }); return; }
+      var parentPhone2 = phoneFix(cellOf(row, map, 'parentPhone2'));
+      if (!Store.phoneValid(parentPhone)) { out.errors.push({ line: line, msg: name + ' — 학부모 1 연락처 자릿수가 이상합니다' }); return; }
+      if (!Store.phoneValid(parentPhone2)) { out.errors.push({ line: line, msg: name + ' — 학부모 2 연락처 자릿수가 이상합니다' }); return; }
       if (!Store.phoneValid(studentPhone)) { out.errors.push({ line: line, msg: name + ' — 학생 연락처 자릿수가 이상합니다' }); return; }
 
       var appRaw = cellOf(row, map, 'appCode');
@@ -195,6 +199,8 @@
         className: cellOf(row, map, 'className').replace(/\s+/g, ' '),
         parentTitle: cellOf(row, map, 'parentTitle'),
         parentPhone: parentPhone,
+        parentTitle2: parentPhone2 ? cellOf(row, map, 'parentTitle2') : '',
+        parentPhone2: parentPhone2,
         studentPhone: studentPhone
       };
 
@@ -217,7 +223,7 @@
         var changes = [];
         var next = {};
         Object.keys(hit).forEach(function (k) { next[k] = hit[k]; });
-        ['school', 'grade', 'className', 'parentTitle', 'parentPhone', 'studentPhone'].forEach(function (k) {
+        ['school', 'grade', 'className', 'parentTitle', 'parentPhone', 'parentTitle2', 'parentPhone2', 'studentPhone'].forEach(function (k) {
           if (vals[k] && vals[k] !== (hit[k] || '')) {
             changes.push({ key: k, from: hit[k] || '', to: vals[k] });
             next[k] = vals[k];
@@ -237,6 +243,7 @@
           id: Store.newId(), name: name, school: vals.school, grade: vals.grade,
           className: vals.className, parentTitle: vals.parentTitle,
           parentPhone: parentPhone, studentPhone: studentPhone,
+          parentTitle2: vals.parentTitle2, parentPhone2: parentPhone2,
           archived: false, extra: {}, sortOrder: 0, createdAt: new Date().toISOString(),
           /* 수강 시작일 — 칸에 없으면 그 반의 오늘이거나 앞선 가장 가까운 수업일 · 첫 수업 전이면 첫 수업일 (20261101b) · 미리 보기에서 바꿀 수 있다 */
           startOn: startDate || Store.defaultStartDate(vals.className)
@@ -250,8 +257,8 @@
     return out;
   }
 
-  var LABEL = { school: '학교', grade: '학년', className: '반', parentTitle: '호칭',
-                parentPhone: '학부모', studentPhone: '학생번호', archived: '상태' };
+  var LABEL = { school: '학교', grade: '학년', className: '반', parentTitle: '학부모1 호칭',
+                parentPhone: '학부모1(기본 연락)', parentTitle2: '학부모2 호칭', parentPhone2: '학부모2(필요할 때만)', studentPhone: '학생번호', archived: '상태' };
 
   function showVal(k, v) {
     return /Phone$/.test(k) ? Store.phoneFormat(v) : v;
