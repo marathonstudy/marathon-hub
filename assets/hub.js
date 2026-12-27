@@ -2306,7 +2306,7 @@
             if ((!PV && global.AppMode && global.AppMode.on) || !(a && a.linked && a.share_url)) return null;
             return { url: safeUrl(a.share_url), name: nowM() };
           },
-          topHtml: function () { return yearTop(h.code); },                        /* 20261210c — ?y=2026 이면 맨 위 「2026 결산」 */
+          topHtml: function () { return (global.WeekNote && !PV ? WeekNote.top(h.code, rpc) : '') + yearTop(h.code); },   /* 20261227g — 맨 위 「📋 이번 주 알림장」(공개된 주만) */                        /* 20261210c — ?y=2026 이면 맨 위 「2026 결산」 */
           /* 20261215b — 결산 링크 「1년 이야기」(year-view.js) — 해 · 달마다 풀이 흔적 링크(지금 반 토큰 + 지난 반 토큰 hub_share_past · 이미 부른 것 다시 씀 · 앱 서버는 안 부름) */
           yearInfo: function () {
             if (!YE.y || YE.code !== h.code || PV) return null;
