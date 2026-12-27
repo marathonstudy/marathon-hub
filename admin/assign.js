@@ -72,11 +72,48 @@
     return '<div class="asg-row" data-uid="' + esc(q.uid) + '">' +
       '<div class="asg-who">' + (window.Profile ? Profile.avatar({ id: '', name: q.name }, 's') : '') + '<b>' + esc(q.name) + '</b>' + (q.grade ? ' <span class="muted-note">' + esc(q.grade) + '</span>' : '') +
       (q.tail ? ' <span class="muted-note num">번호 뒤 ' + esc(q.tail) + '</span>' : '') +
-      (q.app ? '<br><span class="muted-note">앱 반 ' + esc(q.app) + '</span>' : '') + '</div>' + prev +
+      (q.app ? '<br><span class="muted-note">앱 반 ' + esc(q.app) + '</span>' : '') + '</div>' + prev + dupHtml(q) +
       '<div class="asg-acts">' + (cands.length ? cands.map(function (c) {
         return '<button class="btn btn--sm btn--primary" type="button" data-asg="set" data-cls="' + esc(c) + '">' + esc(c) + '</button>';
       }).join('') : '<span class="muted-note">배정할 반이 없습니다(반 관리에서 앱 반을 이어 주세요)</span>') +
       '<button class="btn btn--sm btn--ghost" type="button" data-asg="skip">배정 안 함</button></div></div>';
+  }
+  /* 같은 번호 학생 (20261228m · migration-245) — 반을 누르면 먼저 「같은 학생인가요?」 */
+  function md(v) { var s = String(v || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? (+s.slice(5, 7)) + '/' + (+s.slice(8, 10)) : ''; }
+  function dupLabel(d) { return d.name + '(' + (d.cls || '반 없음') + (md(d.start) ? ' · ' + md(d.start) + ' 등록' : '') + ')'; }
+  function dupHtml(q) {
+    var ds = q.dups || [];
+    if (!ds.length) return '';
+    return '<p class="asg-dup" role="note">⚠ 같은 번호 학생이 이미 있어요 — ' + ds.map(function (d) { return '<b>' + esc(dupLabel(d)) + '</b>' + (d.linked ? ' <span class="muted-note">예전 앱 연결 있음</span>' : ''); }).join(' · ') +
+      ' <span class="muted-note">반을 누르면 같은 학생인지 먼저 물어요</span></p>';
+  }
+  function askSame(q, cls, ds) {
+    var d = ds[0];
+    var choices = ds.map(function (x, i) { return { v: 'same:' + i, label: '같은 학생 — ' + dupLabel(x) + '에 새 앱 연결(새로 만들지 않음)' }; })
+      .concat([{ v: 'new', label: '다른 학생 — 새로 만들기 (' + cls + ')' }]);
+    return Promise.resolve(UI.confirmAsk('이미 있는 ' + dupLabel(d) + '과 같은 학생인가요?',
+      q.name + ' 학생과 번호가 같은 학생이 이미 있어요. 같은 학생이면 새로 만들지 않고 그 학생에 새 앱 연결을 붙여요(예전 앱 연결은 기록으로 남고, 앱 기록은 새 연결로 받아요).',
+      '확인', '취소', { choices: choices })).then(function (ans) {
+      if (!ans) return null;
+      if (ans === 'new') return { p_new: true };
+      var x = ds[+String(ans).split(':')[1]] || d;
+      if (!x.cls || x.cls === cls) return { p_same: x.id, p_move: false };
+      return Promise.resolve(UI.confirmAsk('반을 옮길까요?', x.name + ' 학생은 지금 ' + x.cls + ' 학생이에요. 고른 반(' + cls + ')으로 옮길까요?', cls + '으로 옮기기', x.cls + ' 그대로'))
+        .then(function (mv) { return { p_same: x.id, p_move: !!mv }; });
+    });
+  }
+  function setClass(q, cls, prev, extra) {
+    var c = sb();
+    S.busy = true;
+    return Promise.resolve(c.rpc('app_assign_set', Object.assign({ p_uid: Number(q.uid), p_class: cls, p_prev: prev }, extra || {}))).then(function (r) {
+      S.busy = false;
+      if (r.error) { toast(noSql(r) ? 'migration-222 SQL 을 먼저 실행해 주세요' : r.error.message, 'bad'); return load(true).then(render); }
+      var d = r.data || {};
+      if (d.ok === false && d.reason === 'dup') {
+        return askSame(q, cls, d.dups || []).then(function (ex) { if (ex) return setClass(q, cls, prev, ex); });
+      }
+      return after(q.name + (d.same ? ' → 이미 있던 학생에 새 앱 연결' + (d.class ? ' (' + d.class + ')' : '') : ' → ' + cls + (prev ? ' (작년 기록 이어 붙임)' : '')));
+    }, function () { S.busy = false; });
   }
   function render() {
     var b = dlg && dlg.querySelector('#asgBody');
@@ -125,12 +162,9 @@
     if (act === 'set') {
       var cls = b.dataset.cls, pv = row.querySelector('[data-asg-prev]');
       var prev = pv && pv.checked ? pv.dataset.asgPrev : null;
-      S.busy = true;
-      Promise.resolve(c.rpc('app_assign_set', { p_uid: uid, p_class: cls, p_prev: prev })).then(function (r) {
-        S.busy = false;
-        if (r.error) { toast(noSql(r) ? 'migration-222 SQL 을 먼저 실행해 주세요' : r.error.message, 'bad'); return load(true).then(render); }
-        return after(q.name + ' → ' + cls + (prev ? ' (작년 기록 이어 붙임)' : ''));
-      }, function () { S.busy = false; });
+      /* 같은 번호 학생이 있으면 반 고르기 전에 「같은 학생인가요?」 (20261228m) */
+      if (!prev && (q.dups || []).length) { askSame(q, cls, q.dups).then(function (ex) { if (ex) return setClass(q, cls, null, ex); }); return; }
+      setClass(q, cls, prev, null);
       return;
     }
     if (act === 'skip') {

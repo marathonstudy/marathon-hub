@@ -23,16 +23,19 @@
     no_account: ['앱 계정 없음', '이름 + 번호로 앱 학생을 찾지 못했어요'],
     many: ['후보 여러 명', '같은 이름 · 번호의 앱 학생이 여럿이에요 · 맞는 번호를 골라 주세요'],
     /* 반의 앱 명단으로 채우다 멈춘 학생 (20261219m · migration-182 app_roster_link) — 이름은 있는데 같은 사람인지 확실하지 않음 */
+    /* 같은 번호의 새 앱 계정 (20261228m · migration-245) — 바로 바꾸지 않고 [연결] 한 번 · 아니면 [다른 학생] → 반 배정 필요로 */
+    new_account: ['새 앱 계정 · 같은 번호', '같은 번호로 새 앱 계정이 들어왔어요 · 같은 학생이면 [이 학생에 연결](예전 앱 연결은 기록으로 남음) · 아니면 [다른 학생]'],
     roster_check: ['연결 확인 필요', '앱 반 명단에 이름은 있는데 같은 사람인지 확실하지 않아요(번호가 다르거나 같은 이름이 여럿) · 맞는 앱 학생을 골라 주세요'],
     /* 끊긴 연결 (20261203a · migration-134 · 설정 「온라인 반 명단 맞추기」 ② 가 켜져 있을 때만 목록에 옴) */
     user_notfound: ['앱에서 계정을 찾을 수 없음', '탈퇴 · 재가입 가능 · 러닝노트는 마지막으로 받은 값을 그대로 보여 줘요']
   };
-  var ORDER = ['roster_check', 'user_notfound', 'no_phone', 'phone_mismatch', 'name_mismatch', 'no_account', 'many'];
+  var ORDER = ['new_account', 'roster_check', 'user_notfound', 'no_phone', 'phone_mismatch', 'name_mismatch', 'no_account', 'many'];
   function mdOf(v) { var t = v ? new Date(v) : null; return t && !isNaN(t) ? (t.getMonth() + 1) + '월 ' + t.getDate() + '일' : ''; }
   var GUESS_T = '앱 응답만으로는 확실하지 않아 가장 가까운 이유로 적었어요';
   /* 이유 한 줄 — { state, why, guess, note } */
   function whyOf(i) {
     if (!i) return null;
+    if (i.state === 'relink') return { k: 'new_account', label: WHY.new_account[0], desc: WHY.new_account[1], guess: false };
     if (i.state === 'retry') return { k: 'retry', label: '다시 찾는 중', desc: '번호를 고쳤어요 · 다음 동기화(5분 안)에 다시 찾아요', guess: false };
     if (i.state === 'lost') return { k: 'user_notfound', label: WHY.user_notfound[0] + '(탈퇴 · 재가입 가능)',
       desc: '앱 학생 #' + (i.uid || '') + ' · ' + (+i.fails || 0) + '번 이어서 못 찾음' + (i.last ? ' · 러닝노트는 ' + mdOf(i.last) + ' 기준 값' : ''), guess: false };
@@ -79,6 +82,13 @@
   function rowHtml(x) {
     var cands = Array.isArray(x.cands) ? x.cands : [], m = S.msg[x.id] || '';
     /* 끊긴 연결 — 번호 고치기 · 다시 찾기는 쓰지 않는다(이미 앱 학생번호가 있음) · 새 번호를 알면 직접 바꾸기만 · 학생 · 기록은 그대로 */
+    if (x.state === 'relink') return '<li class="anl-row anl-row--relink" data-anl="' + esc(x.id) + '">' +
+      '<div class="anl-h"><b class="anl-n">' + Profile.nameHtml(x) + '</b><span class="anl-c">' + esc(x.class || '반 없음') + '</span></div>' +
+      '<p class="anl-w">' + whyHtml(x) + '</p>' +
+      '<p class="anl-w num">새 앱 계정 #' + esc(x.new_uid) + (x.new_name ? ' (' + esc(x.new_name) + ')' : '') + (x.uid ? ' · 지금 연결 #' + esc(x.uid) : ' · 지금 연결 없음') + '</p>' +
+      '<div class="anl-cands"><button type="button" class="btn btn--sm btn--primary" data-anl-relink="' + esc(x.new_uid) + '">이 학생에 연결</button>' +
+      '<button type="button" class="btn btn--sm btn--ghost" data-anl-relink-no="' + esc(x.new_uid) + '">다른 학생 — 반 배정으로</button></div>' +
+      (m ? '<p class="anl-m" role="status">' + esc(m) + '</p>' : '') + '</li>';
     if (x.state === 'lost') return '<li class="anl-row anl-row--lost" data-anl="' + esc(x.id) + '">' +
       '<div class="anl-h"><b class="anl-n">' + Profile.nameHtml(x) + '</b><span class="anl-c">' + esc(x.class || '반 없음') + '</span></div>' +
       '<p class="anl-w">' + whyHtml(x) + '</p>' +
@@ -173,8 +183,23 @@
     var pk = t.closest('[data-anl-pick]');
     if (pk) { link(id, +pk.getAttribute('data-anl-pick')); return; }
     if (t.closest('[data-anl-set]')) { var v = digits(row.querySelector('[data-anl-uid]').value); if (!v) setMsg(id, '앱 학생 번호를 넣어 주세요'); else link(id, +v); return; }
-    if (t.closest('[data-anl-find]')) findNow(id);
+    if (t.closest('[data-anl-find]')) { findNow(id); return; }
+    var rl = t.closest('[data-anl-relink], [data-anl-relink-no]');
+    if (rl) relink(id, +(rl.getAttribute('data-anl-relink') || rl.getAttribute('data-anl-relink-no')), rl.hasAttribute('data-anl-relink'));
   });
+  /* 「새 앱 계정 · 같은 번호」 — [이 학생에 연결] / [다른 학생 — 반 배정으로] (app_relink_set · 245) */
+  function relink(id, uid, same) {
+    var c = sb();
+    if (!c || !uid) return;
+    setMsg(id, same ? '연결하는 중…' : '반 배정으로 보내는 중…');
+    Promise.resolve(c.rpc('app_relink_set', { p_student: id, p_uid: uid, p_same: !!same })).then(function (r) {
+      if (r && !r.error && r.data && r.data.ok) {
+        toast(same ? '새 앱 계정 #' + uid + '으로 연결했어요 — 예전 연결은 기록으로 남았어요' : '다른 학생으로 — 「오늘」 반 배정 필요에서 반을 골라 주세요', 'good');
+        delete S.msg[id]; load();
+        if (window.Assign && Assign.paint) setTimeout(Assign.paint, 0);
+      } else setMsg(id, (r && r.error && r.error.message) || '처리하지 못했어요');
+    }, function () { setMsg(id, '처리하지 못했어요'); });
+  }
   /* 명단이 열리면 숫자만 한 번 (직원 로그인 뒤) */
   window.addEventListener('jt:roster-changed', function () { if (S.list) paintBtn(); });
   function boot() { if (sb() && btn()) load(); }
