@@ -21,7 +21,7 @@
   var TAG = {
     book:     { t: '정규 교재', s: '수업 시간에 쓰는 책', p: '▣', c: 'book' },
     required: { t: '필수 과제', s: '꼭 해 주세요',       p: '★', c: 'must' },
-    optional: { t: '선택 과제', s: '웬만하면 같이 해요',  p: '☆', c: 'opt' },
+    optional: { t: '선택 과제', s: '필수는 아니지만 수행하는 것을 추천해요!',  p: '☆', c: 'opt' },
     gift:     { t: '기타',     s: '',                   p: '🎁', c: 'gift' }
   };
   var GROUPS = [

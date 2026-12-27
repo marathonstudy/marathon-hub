@@ -358,16 +358,18 @@
 
     var focus = opts.focus || '';
     /* 20261217e (팀 피드백) — 올린 필기가 없으면 「아직 올린 필기가 없어요」(오류처럼 보이지 않게) · 진짜 불러오기 실패(연결 · 서버 응답 없음)일 때만 「다시 시도」 */
-    function failed() { $('#phStat', host).innerHTML = '불러오지 못했어요 <button type="button" class="btn-ghost ph-retry" data-ph-retry>다시 시도</button>'; $('#phAlbum', host).innerHTML = ''; }
+    function failed() { $('#phStat', host).hidden = false; $('#phStat', host).innerHTML = '불러오지 못했어요 <button type="button" class="btn-ghost ph-retry" data-ph-retry>다시 시도</button>'; $('#phAlbum', host).innerHTML = ''; }
     function refresh() {
       return list(code).then(function (res) {
         if (!res || /^http/.test(String(res.reason || ''))) { failed(); return; }      /* 연결 · 서버 응답 실패만 */
         if (!res.ok) {
-          $('#phStat', host).textContent = res.reason === 'closed' ? '더 이상 쓸 수 없는 링크입니다.' : NONE;
+          $('#phStat', host).textContent = res.reason === 'closed' ? '더 이상 쓸 수 없는 링크입니다.' : '';   /* 20261228i — 없으면 「아직 올린 필기가 없어요」 줄 없이 버튼만 */
+          $('#phStat', host).hidden = res.reason !== 'closed';
           $('#phAlbum', host).innerHTML = '';
           return;
         }
-        $('#phStat', host).textContent = res.total ? '지금까지 ' + res.total + '장 · ' + res.days + '회 수업' : NONE;
+        $('#phStat', host).textContent = res.total ? '지금까지 ' + res.total + '장 · ' + res.days + '회 수업' : '';
+        $('#phStat', host).hidden = !res.total;
         $('#phToday', host).textContent = '오늘 ' + (res.today_count || 0) + ' / ' + (res.limit || 10) + '장';
         var groups = groupByDate(res.photos || []);
         $('#phAlbum', host).innerHTML = groups.length ? groups.map(function (g) { return dayCard(g, true); }).join('') : '';
@@ -436,8 +438,10 @@
     host.phFocus = function (date) { focus = date; if ($('#phAlbum', host).children.length) { focusDay(host, date); focus = ''; } };
     list(code).then(function (res) {
       if (!res || /^http/.test(String(res.reason || ''))) { $('#phStat', host).textContent = '불러오지 못했어요 · 잠시 뒤 다시 열어 주세요'; return; }
-      if (!res.ok) { $('#phStat', host).textContent = NONE; return; }
-      $('#phStat', host).textContent = res.total ? '지금까지 ' + res.total + '장 · ' + res.days + '회 수업' : NONE;
+      /* 20261228i — 학부모(보기만): 올린 필기가 없으면 「수업 시간에 쓴 내 필기」 칸 전체를 숨김 */
+      if (!res.ok || !res.total || !(res.photos || []).length) { host.innerHTML = ''; host.classList.add('ph-none'); return; }
+      host.classList.remove('ph-none');
+      $('#phStat', host).textContent = '지금까지 ' + res.total + '장 · ' + res.days + '회 수업';
       var groups = groupByDate(res.photos || []);
       $('#phAlbum', host).innerHTML = groups.length ? groups.map(function (g) { return dayCard(g, false); }).join('')
         : '';

@@ -176,3 +176,50 @@ body.hub-lite .hub-tabs .hub-tab { color: var(--app-dim); font-weight: 500; }
 .nt-special__label { color: var(--app-p); }
 /* 배지 탭 — 프로필 카드에 이름 · 레벨 · XP 가 있으니 위 띠(같은 숫자)는 숨김 */
 body:has(#panelBest:not([hidden]) #hubBadgeTop:not(:empty)) #hubBar { display: none !important; }
+
+/* ============================================================
+   20261228i — 위쪽 탭 줄 · 홈 배부 자료 접힘 · 주간 레포트 맛보기
+   ============================================================ */
+/* 지금 여기 — 보라 꽉 채움 + 흰 글씨 + 아래 작은 ▼ (탭이 위에 있을 때: 넓은 화면 · 앱 안 · 앱 홈 상자) · 휴대폰 개인 링크의 아래 고정 탭은 보라 채움만 */
+html body .hub-tabs .hub-tab.hub-tab[aria-selected="true"] { background: var(--app-p); color: #fff; font-weight: 700; }
+@media (min-width: 721px) {
+  html body .hub-tabs .hub-tab.hub-tab[aria-selected="true"]::after {
+    content: '▼'; position: absolute; left: 50%; right: auto; top: auto; bottom: -11px; transform: translateX(-50%);
+    width: auto; height: auto; background: none; box-shadow: none; border-radius: 0; font-size: 9px; line-height: 1; color: var(--app-p); pointer-events: none; }
+}
+html.in-app body .hub-tabs .hub-tab.hub-tab[aria-selected="true"]::after, html.hub-embed body .hub-tabs .hub-tab.hub-tab[aria-selected="true"]::after {
+  content: '▼'; position: absolute; left: 50%; right: auto; top: auto; bottom: -11px; transform: translateX(-50%);
+  width: auto; height: auto; background: none; box-shadow: none; border-radius: 0; font-size: 9px; line-height: 1; color: var(--app-p); pointer-events: none; }
+html.in-app body #hubTabs, html.hub-embed body #hubTabs { margin-bottom: 14px !important; overflow: visible; }
+/* 앱 홈 상자 — 탭 줄도 화면을 내려도 위에 붙어 있게 */
+html.hub-embed body #hubTabs { position: sticky !important; top: 0; z-index: 30; }
+/* 여섯 탭이 390px 한 줄에 — 글자 · 간격 줄이고 넘치면 옆으로 */
+@media (max-width: 480px) {
+  html.in-app body #hubTabs, html.hub-embed body #hubTabs { grid-auto-flow: column; grid-auto-columns: minmax(50px, 1fr); grid-template-columns: none !important; gap: 2px !important; padding: 4px !important; overflow-x: auto; scrollbar-width: none; }
+  html.in-app body #hubTabs::-webkit-scrollbar, html.hub-embed body #hubTabs::-webkit-scrollbar { display: none; }
+  html.in-app body #hubTabs .hub-tab, html.hub-embed body #hubTabs .hub-tab { padding: 8px 1px 9px; font-size: 12px; letter-spacing: -0.05em; white-space: nowrap; word-break: keep-all; }
+  html.hub-embed body #hubTabs .hub-tab { min-height: 54px; }
+  html.in-app body #hubTabs, html.hub-embed body #hubTabs { padding-bottom: 12px !important; }   /* ▼ 자리 */
+  html.in-app body #hubTabs .hub-tab.hub-tab[aria-selected="true"]::after, html.hub-embed body #hubTabs .hub-tab.hub-tab[aria-selected="true"]::after { bottom: -10px; }
+}
+/* 새 소식 — 작은 표시(레포트 NEW · 과제 오늘 n) · 영상·필기는 점(.has-new) */
+.hub-tab .hub-tab__nb { position: absolute; top: 1px; right: 1px; z-index: 1; padding: 1px 4px; border-radius: 999px; background: #E5484D; color: #fff;
+  font-size: 9.5px; font-weight: 800; line-height: 1.3; letter-spacing: -0.02em; white-space: nowrap; pointer-events: none; box-shadow: 0 0 0 1.5px #fff; }
+.hub-tab[aria-selected="true"] .hub-tab__nb { box-shadow: 0 0 0 1.5px var(--app-p); }
+
+/* 홈 「📦 ○○ 수업 배부 자료」 — 접힌 한 줄 + [펼치기 ▾] */
+.ho-files { padding: 0; overflow: hidden; }
+.ho-files__head { appearance: none; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; width: 100%; text-align: left;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 13px 14px; min-height: 48px; }
+.ho-files__t { font-size: 15px; font-weight: 700; color: #212121; min-width: 0; }
+.ho-files__n { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--app-ink3, #6B6E80); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ho-files__tg { margin-left: auto; flex: none; padding: 5px 10px; border-radius: 999px; background: var(--app-p-soft, #F3F1FF); color: var(--app-p); font-size: 12.5px; font-weight: 700; }
+.ho-files__new { display: inline-block; margin-left: 2px; padding: 1px 6px; border-radius: 999px; background: #E5484D; color: #fff; font-size: 10.5px; font-weight: 800; vertical-align: 2px; }
+.ho-files__body { padding: 0 14px 14px; }
+.ho-files__body[hidden] { display: none; }
+
+/* 홈 「주간 레포트」 — 안 연 새 레포트면 보라 테두리 · 제목 옆 NEW · 둘째 줄은 한 줄(넘치면 …) */
+.gm-go--rep.is-new { box-shadow: 0 0 0 2px var(--app-p), var(--app-shadow); }
+.gm-go__new2 { display: inline-block; margin-left: 3px; padding: 1px 5px; border-radius: 999px; background: #E5484D; color: #fff; font-size: 10px; font-weight: 800; vertical-align: 2px; letter-spacing: 0; }
+.gm-go--rep .gm-go__d { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-none { display: none; }

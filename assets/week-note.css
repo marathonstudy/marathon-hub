@@ -23,7 +23,7 @@
 .wn-tag--must { background: #5A3FD0; color: #fff; box-shadow: 0 2px 6px rgba(90, 63, 208, .35); }
 .wn-tag--opt { background: #fff; color: #4A34B8; border: 2px dashed #8A6FF0; }
 .wn-tag--book { background: #EEF0F6; color: #2B2F45; border: 2px solid #9AA0B8; border-radius: 6px; }
-.wn-tsub { display: block; margin: 3px 0 2px; font-size: 12px; color: #6A6390; font-weight: 700; }
+.wn-tsub { display: block; margin: 3px 0 2px; font-size: 12px; line-height: 1.4; color: #6A6390; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }   /* 딱지 아래 한 줄 · 좁으면 낱말 단위로 (20261228i) */
 .wn-in { display: block; font-size: 15px; font-weight: 900; line-height: 1.35; overflow-wrap: anywhere; }
 .wn-id { margin: 3px 0 0; font-size: 13.5px; line-height: 1.45; color: #3E3766; word-break: keep-all; }
 .wn-ip { margin: 3px 0 0; font-size: 13px; font-weight: 800; color: #5A3FD0; }
