@@ -5755,3 +5755,22 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .sms-call { margin: 6px 0; font-size: 13px; }
 .sms-call summary { cursor: pointer; font-weight: 600; }
 .sms-call__list { margin: 6px 0; padding-left: 18px; display: grid; gap: 2px; overflow-wrap: anywhere; }
+
+/* 반은 고르기만 (20261227c · migration-227) — 학생 창 안내 · 새 반 필수 칸 · 엑셀 없는 반 · 「오늘」 설정이 빈 반 */
+.cls-pick-hint { display: block; margin-top: 4px; }
+.cn-req { color: var(--bad, #c0392b); font-weight: 700; }
+.cn-reqnote { margin: 2px 0 0; }
+.imp-bad { border: 1px solid #f0c8c0; background: #fff7f5; border-radius: 10px; padding: 10px 12px; }
+.imp-bad__row { padding: 8px 0; border-top: 1px dashed #f0c8c0; }
+.imp-bad__row:first-of-type { border-top: 0; }
+.imp-bad__t { margin: 0 0 6px; overflow-wrap: anywhere; }
+.imp-bad__act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.imp-bad__sel { flex: 1 1 160px; min-width: 0; max-width: 100%; }
+.td-unset { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #f3d27a; background: #fff8e1; border-radius: 12px; }
+.td-unset__t { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.td-unset__t small { display: block; color: #7a6a3a; margin-top: 2px; }
+.cu-row { padding: 10px 0; border-top: 1px solid var(--line, #e5e5e5); }
+.cu-row:first-child { border-top: 0; }
+.cu-row__f { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.cu-row__f .field { min-width: 0; }
+.cu-row__a { display: flex; justify-content: flex-end; margin-top: 6px; }

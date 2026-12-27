@@ -147,6 +147,9 @@
     return i === undefined ? '' : String(row[i] == null ? '' : row[i]).trim();
   }
 
+  /* 반은 고르기만 (20261227c · migration-227) — 「반」 값이 지금 있는 반(보관 안 됨) 이름과 정확히 같지 않으면 그 줄은 넣지 않고
+     미리보기에 「없는 반: ○○ → 비슷한 반: △△?」 · [이 반으로 바꾸기] 한 번이면 같은 이름 줄 모두 바뀜(fix) · 새 반을 만들지 않음 */
+  var lastRows = null, fix = {};
   function buildPlan(rows) {
     if (!rows.length) throw new Error('파일이 비어 있습니다.');
 
@@ -165,7 +168,7 @@
       byNameClass[s.name + '|' + (s.className || '')] = byNameClass[s.name + '|' + (s.className || '')] || s;
     });
 
-    var out = { adds: [], updates: [], same: 0, errors: [], appCodes: {}, startDates: {}, map: map };
+    var out = { adds: [], updates: [], same: 0, errors: [], appCodes: {}, startDates: {}, map: map, badCls: [] };
     var seen = {};
 
     rows.slice(headIdx + 1).forEach(function (row, n) {
@@ -189,11 +192,17 @@
         name: name,
         school: cellOf(row, map, 'school'),
         grade: cellOf(row, map, 'grade'),
-        className: cellOf(row, map, 'className'),
+        className: cellOf(row, map, 'className').replace(/\s+/g, ' '),
         parentTitle: cellOf(row, map, 'parentTitle'),
         parentPhone: parentPhone,
         studentPhone: studentPhone
       };
+
+      if (vals.className && fix[vals.className]) vals.className = fix[vals.className];
+      if (vals.className && !Store.isPickable(vals.className)) {
+        out.badCls.push({ line: line, name: name, cls: vals.className, sug: Store.suggestClass(vals.className), arch: Store.isArchivedClass(vals.className) });
+        return;
+      }
 
       /* 같은 파일 안에서 겹치는 줄 */
       var fileKey = parentPhone ? 'p|' + name + '|' + parentPhone : 'c|' + name + '|' + vals.className;
@@ -260,6 +269,7 @@
       '<span class="imp-pill imp-pill--upd">고칠 학생 ' + plan.updates.length + '명</span>' +
       '<span class="imp-pill">바뀐 것 없음 ' + plan.same + '명</span>' +
       (plan.errors.length ? '<span class="imp-pill imp-pill--err">건너뜀 ' + plan.errors.length + '줄</span>' : '') +
+      (plan.badCls.length ? '<span class="imp-pill imp-pill--err">없는 반 ' + plan.badCls.length + '줄</span>' : '') +
       (Object.keys(plan.startDates).length ? '<span class="imp-pill">수강 시작일 ' + Object.keys(plan.startDates).length + '명</span>' : '');
     host.appendChild(sum);
 
@@ -318,11 +328,59 @@
       if (u.app) parts.push('앱 코드 갱신');
       return u.student.name + ' — ' + parts.join(', ');
     });
+    badClsHtml(host);
     section('건너뜀 (고쳐서 다시 넣어 주세요)', plan.errors, function (e) {
       return e.line + '번째 줄: ' + e.msg;
     });
 
     $('#btnImportApply').disabled = !(plan.adds.length || plan.updates.length || Object.keys(plan.startDates).length);
+  }
+
+  /* 없는 반 — 반 이름마다 한 줄: 「없는 반: ○○ (n줄) → 비슷한 반: △△?」 [고르기] [이 반으로 바꾸기] · 넣지 않은 줄은 명단에 들어가지 않음 */
+  function badClsHtml(host) {
+    if (!plan.badCls.length) return;
+    var by = {}, order = [];
+    plan.badCls.forEach(function (b) { if (!by[b.cls]) { by[b.cls] = { cls: b.cls, sug: b.sug, arch: b.arch, rows: [] }; order.push(b.cls); } by[b.cls].rows.push(b); });
+    var box = document.createElement('div');
+    box.className = 'imp-sec imp-bad';
+    box.id = 'impBadCls';
+    var h = document.createElement('div');
+    h.className = 'imp-sec__title';
+    h.textContent = '없는 반 — 이 줄들은 넣지 않습니다 (새 반을 만들지 않아요 · 새 반은 「반 관리 → 새 반 만들기」)';
+    box.appendChild(h);
+    var opts = Store.pickClasses().map(function (c) { return c.name; });
+    order.forEach(function (k) {
+      var g = by[k], row = document.createElement('div');
+      row.className = 'imp-bad__row';
+      row.setAttribute('data-imp-bad', g.cls);
+      var t = document.createElement('p');
+      t.className = 'imp-bad__t';
+      t.textContent = (g.arch ? '보관된 반: ' : '없는 반: ') + g.cls + ' (' + g.rows.length + '줄 · ' + g.rows.slice(0, 3).map(function (r) { return r.line + '번째'; }).join(', ') + (g.rows.length > 3 ? ' …' : '') + ')' +
+        (g.sug ? ' → 비슷한 반: ' + g.sug + '?' : ' → 비슷한 반 없음 · 아래에서 골라 주세요');
+      row.appendChild(t);
+      var sel = document.createElement('select');
+      sel.className = 'input imp-bad__sel';
+      sel.setAttribute('aria-label', g.cls + ' 대신 넣을 반');
+      sel.innerHTML = '<option value="">반 고르기</option>' + opts.map(function (n) { return '<option>' + n.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</option>'; }).join('');
+      sel.value = g.sug || '';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn--sm btn--primary imp-bad__go';
+      btn.textContent = '이 반으로 바꾸기';
+      btn.disabled = !sel.value;
+      sel.addEventListener('change', function () { btn.disabled = !sel.value; });
+      btn.addEventListener('click', function () {
+        if (!sel.value || !lastRows) return;
+        fix[g.cls] = sel.value;
+        try { plan = buildPlan(lastRows); renderPlan(); } catch (e) { showError(e.message); }
+      });
+      var act = document.createElement('div');
+      act.className = 'imp-bad__act';
+      act.appendChild(sel); act.appendChild(btn);
+      row.appendChild(act);
+      box.appendChild(row);
+    });
+    host.appendChild(box);
   }
 
   function showError(msg) {
@@ -337,6 +395,7 @@
     renderPlan();
     $('#importPreview').innerHTML = '<p class="panel__hint">읽는 중…</p>';
     readFile(file).then(function (rows) {
+      lastRows = rows; fix = {};
       plan = buildPlan(rows);
       renderPlan();
     }).catch(function (e) {
@@ -472,6 +531,6 @@
   });
 
   /* 자동 확인용 */
-  window.Importer = { parseCsv: parseCsv, buildPlan: buildPlan, phoneFix: phoneFix };
+  window.Importer = { parseCsv: parseCsv, buildPlan: buildPlan, phoneFix: phoneFix, handleFile: handleFile, plan: function () { return plan; } };
 
 })();

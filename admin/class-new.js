@@ -17,6 +17,7 @@
   function noSql(r) { return r && r.error && /Could not find the function|does not exist|schema cache/i.test(r.error.message || ''); }
   function md(iso) { return iso ? (+iso.slice(5, 7)) + '/' + (+iso.slice(8, 10)) : ''; }
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
+  function josaOf(w) { var c = String(w).charCodeAt(String(w).length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? '을' : '를'; }
 
   /* ---------- 반마다 이어진 앱 반 ---------- */
   var links = null;
@@ -69,12 +70,13 @@
       '<div class="modal__body cn-form">' +
       '<div class="cn-new"><label class="field"><span class="field__label">반 이름</span><input class="input" id="cnName" type="text" maxlength="30" autocomplete="off" placeholder="예: 목동 PGA"></label>' +
       '<div class="cn-two"><label class="field"><span class="field__label">반 종류</span><select class="input" id="cnKind"><option value="">현강</option><option value="online">온라인</option></select></label>' +
-      '<label class="field"><span class="field__label">수업 요일</span><select class="input" id="cnDow"><option value="">정하지 않음</option>' +
+      '<label class="field"><span class="field__label">수업 요일 <span class="cn-req">*</span></span><select class="input" id="cnDow"><option value="">요일 고르기</option>' +
       DOW.map(function (d, i) { return '<option value="' + i + '">' + d + '요일</option>'; }).join('') + '</select></label></div>' +
-      '<div class="cn-two"><label class="field"><span class="field__label">시작 시각</span><input class="input" id="cnStart" type="time"></label>' +
-      '<label class="field"><span class="field__label">끝 시각</span><input class="input" id="cnEnd" type="time"></label></div>' +
-      '<div class="cn-two"><label class="field"><span class="field__label">개강일(첫 수업)</span><input class="input" id="cnFirst" type="date"></label>' +
-      '<label class="field"><span class="field__label">종강일</span><input class="input" id="cnEndOn" type="date"></label></div></div>' +
+      '<div class="cn-two"><label class="field"><span class="field__label">시작 시각 <span class="cn-req">*</span></span><input class="input" id="cnStart" type="time"></label>' +
+      '<label class="field"><span class="field__label">끝 시각 <span class="cn-req">*</span></span><input class="input" id="cnEnd" type="time"></label></div>' +
+      '<div class="cn-two"><label class="field"><span class="field__label">개강일(첫 수업) <span class="cn-req">*</span></span><input class="input" id="cnFirst" type="date"></label>' +
+      '<label class="field"><span class="field__label">종강일 <span class="cn-req">*</span></span><input class="input" id="cnEndOn" type="date"></label></div>' +
+      '<p class="field__hint cn-reqnote">* 현강 반은 모두 넣어야 만들 수 있어요(빠지면 레포트 · 출석 · 발송 대상에서 학생이 빠질 수 있음) · 온라인 반은 비워도 돼요</p></div>' +
       '<label class="field"><span class="field__label" id="cnAppL">연결할 앱 반</span><select class="input" id="cnApp"><option value="">불러오는 중…</option></select></label>' +
       '<label class="field" id="cnTypeWrap" hidden><span class="field__label">앱 반 이름</span><input class="input" id="cnAppTitle" type="text" maxlength="120" autocomplete="off" placeholder="예: [현장] 윈터 국어 마라톤"></label>' +
       '<label class="field cn-from" hidden><span class="field__label">이 앱 반 시작일(앞 앱 반은 그 전날까지)</span><input class="input" id="cnFrom" type="date"></label>' +
@@ -134,6 +136,12 @@
     if (mode === 'new') {
       var name = q('cnName').value.replace(/\s+/g, ' ').trim(), dow = q('cnDow').value, first = q('cnFirst').value || null;
       if (!name) { err.textContent = '반 이름을 적어 주세요.'; return; }
+      /* 20261227c (migration-227) — 현강 반은 요일 · 시작 · 끝 시각 · 개강일 · 종강일 필수(서버 class_create 도 같은 규칙) */
+      if (!q('cnKind').value) {
+        var miss = [[dow === '', '수업 요일'], [!q('cnStart').value, '시작 시각'], [!q('cnEnd').value, '끝 시각'], [!first, '개강일'], [!q('cnEndOn').value, '종강일']]
+          .filter(function (x) { return x[0]; }).map(function (x) { return x[1]; });
+        if (miss.length) { err.textContent = '현강 반은 ' + miss.join(' · ') + josaOf(miss[miss.length - 1]) + ' 넣어야 만들 수 있어요.'; return; }
+      }
       if (dow !== '' && first && new Date(first + 'T00:00:00').getDay() !== +dow) { err.textContent = '개강일이 ' + DOW[+dow] + '요일이 아닙니다.'; return; }
       p = c.rpc('class_create', { p_name: name, p_kind: q('cnKind').value, p_dow: dow === '' ? null : +dow, p_start: q('cnStart').value || '', p_end: q('cnEnd').value || '',
         p_first: first, p_end_on: q('cnEndOn').value || null, p_app: app ? app.id : null, p_app_title: app ? app.title : '' });

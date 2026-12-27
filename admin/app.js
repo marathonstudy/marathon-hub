@@ -747,29 +747,38 @@
     sel.value = Array.prototype.some.call(sel.options, function (o) { return o.value === keep; }) ? keep : '';
   }
 
-  /* ---------- 학생 창의 반 고르기 — 목록 + 맨 아래 [+ 새 반 만들기] ---------- */
-
-  var NEW_CLASS = '__new__';
-  var classConfirm = '';   /* 비슷한 이름 경고를 본 뒤 한 번 더 누르면 만든다 */
-
+  /* ---------- 학생 창의 반 고르기 — 고르기만 (20261227c · migration-227) ----------
+     목록 = Store.pickClasses()(classes 표에 있고 보관 안 된 반) · 현강 / 온라인 묶음 · 손으로 적는 칸 · 「+ 새 반 만들기」 없음
+     새 반은 「반 관리 → 새 반 만들기」(class-new.js · 현강은 요일 · 시각 · 개강일 · 종강일 필수)에서만 — 만들면 목록을 다시 그림(jt:class-made)
+     고치는 학생의 지금 반이 보관된 반이면 그 값만 그대로(바꾸지 않고 저장하면 서버도 그대로) */
+  function classGroups() {
+    var on = function (n) { return !!(window.OnlineClass && OnlineClass.isOnline(n)); };
+    var cs = Store.pickClasses();
+    return [['현강', cs.filter(function (c) { return !on(c.name); })], ['온라인', cs.filter(function (c) { return on(c.name); })]];
+  }
   function fillStudentClass(value, keepUnknown) {
     var sel = $('#fClass');
-    var classes = Store.getClasses();
     sel.textContent = '';
-    function add(v, t) {
+    function add(host, v, t) {
       var o = document.createElement('option');
       o.value = v; o.textContent = t;
-      sel.appendChild(o);
+      host.appendChild(o);
       return o;
     }
-    add('', '반 없음');
-    classes.forEach(function (c) { add(c.name, c.name + ' (' + c.count + '명)'); });
-    var known = !value || classes.some(function (c) { return c.name === value; });
-    if (!known && keepUnknown) add(value, value + (Store.isArchivedClass(value) ? ' (보관됨)' : ''));
-    add(NEW_CLASS, '+ 새 반 만들기');
+    add(sel, '', '반 없음');
+    classGroups().forEach(function (g) {
+      if (!g[1].length) return;
+      var og = document.createElement('optgroup');
+      og.label = g[0];
+      g[1].forEach(function (c) { add(og, c.name, c.name + ' (' + c.count + '명)'); });
+      sel.appendChild(og);
+    });
+    var known = !value || Store.isPickable(value);
+    if (!known && keepUnknown) add(sel, value, value + (Store.isArchivedClass(value) ? ' (보관된 반 · 지금 반)' : ' (목록에 없는 반 · 지금 반)'));
     sel.value = known || keepUnknown ? value : '';
     sel.dataset.prev = sel.value;
-    showNewClass(false);
+    sel.dataset.keep = !known && keepUnknown ? value : '';
+    classHint('');
   }
 
   function classHint(msg, bad) {
@@ -778,52 +787,15 @@
     h.textContent = msg || '';
     h.classList.toggle('tb-warn', !!bad);
   }
-
-  /* 12월 새 반 — 미리 적어 둔 값(app_settings 'class_presets' · migration-049)에서 고르면 이름 · 수업 요일 · 첫 수업일(개강일) · 시각이 같이 (20261031w) */
-  var presets = null, pickedPreset = null;
-  function loadPresets() {
-    if (presets) return Promise.resolve(presets);
-    return Promise.resolve(SB.client.from('app_settings').select('value').eq('key', 'class_presets')).then(function (r) {
-      presets = (!r.error && r.data && r.data[0] && r.data[0].value && r.data[0].value.list) || [];
-      return presets;
-    }, function () { presets = []; return presets; });
-  }
-  function fillPresets() {
-    var sel = $('#fClassPreset');
-    if (!sel) return;
-    loadPresets().then(function (list) {
-      var have = Store.getClasses().map(function (c) { return c.name; });
-      list = list.filter(function (p) { return have.indexOf(p.name) === -1; });
-      sel.hidden = !list.length;
-      sel.innerHTML = '<option value="">미리 적어 둔 반에서 고르기 (' + list.length + ')</option>' + list.map(function (p, i) {
-        var D = ['일', '월', '화', '수', '목', '금', '토'][p.dow] || '';
-        return '<option value="' + presets.indexOf(p) + '">' + escAttr(p.name + ' (' + D + ') ' + p.start + '~' + p.end + ' · 개강 ' + (+p.first.slice(5, 7)) + '/' + (+p.first.slice(8, 10))) + '</option>';
-      }).join('');
-    });
-  }
-  if ($('#fClassPreset')) $('#fClassPreset').addEventListener('change', function (e) {
-    pickedPreset = e.target.value === '' ? null : presets[+e.target.value];
-    if (pickedPreset) $('#fClassNewName').value = pickedPreset.name;
+  /* 「새 반은 반 관리에서」 — 직원이면 그 자리에서 새 반 만들기 창 */
+  if ($('#fClassNewBtn')) $('#fClassNewBtn').addEventListener('click', function () { if (window.ClassNew) ClassNew.open(); });
+  window.addEventListener('jt:class-made', function (e) {
+    var m = $('#studentModal');
+    if (!m || !m.open) return;
+    var nm = e.detail && e.detail.name, keep = $('#fClass').value;
+    /* 새 반 목록을 받은 뒤 다시 그림 — 방금 만든 반을 고름 */
+    setTimeout(function () { fillStudentClass(nm && Store.isPickable(nm) ? nm : keep, !!editingId); }, 600);
   });
-  /* 만든 뒤 — 수업 요일 · 첫 수업일 · 시각 */
-  function applyPreset(name) {
-    var p = pickedPreset && pickedPreset.name === name ? pickedPreset : null;
-    pickedPreset = null;
-    if (!p) return Promise.resolve();
-    return Store.setSchedule(name, p.dow, [], p.first).catch(function () {}).then(function () {
-      return SB.client.rpc('class_meta_set', { p_class: name, p_start: p.start, p_end: p.end, p_end_on: null, p_staff: [], p_remind: false, p_min: 5 });
-    }).then(function (r) {
-      if (r && !r.error) Store.setMetaLocal(name, { start: p.start, end: p.end, endOn: '', staff: [], remind: false, min: 5 });
-    }, function () {});
-  }
-
-  function showNewClass(on) {
-    $('#fClassNew').hidden = !on;
-    if (on) fillPresets();
-    classConfirm = '';
-    classHint(on ? '만들면 이 학생의 반으로 바로 골라지고, 모든 탭의 반 목록에 나옵니다.' : '');
-    if (on) { $('#fClassNewName').value = ''; setTimeout(function () { $('#fClassNewName').focus(); }, 0); }
-  }
 
   /* 새 학생 — 반을 바꾸면 그 반 다음 수업일로 (직접 고친 뒤에는 그대로) */
   function paintStartHint(isNew) {
@@ -843,56 +815,8 @@
   if ($('#fStartChange')) $('#fStartChange').addEventListener('click', function () { $('#fStart').dataset.open = '1'; paintStartHint(!editingId); setTimeout(function () { $('#fStart').focus(); }, 0); });
   $('#fClass').addEventListener('change', function () {
     var sf = $('#fStart');
-    if (sf && !editingId && !sf.dataset.typed && $('#fClass').value !== NEW_CLASS) { sf.value = Store.defaultStartDate($('#fClass').value); paintStartHint(true); }
-    var sel = $('#fClass');
-    if (sel.value === NEW_CLASS) { showNewClass(true); return; }
-    sel.dataset.prev = sel.value;
-    showNewClass(false);
-  });
-
-  $('#btnClassNewCancel').addEventListener('click', function () {
-    var sel = $('#fClass');
-    sel.value = sel.dataset.prev || '';
-    showNewClass(false);
-  });
-
-  function createClass() {
-    var name = $('#fClassNewName').value.replace(/\s+/g, ' ').trim();
-    if (!name) { classHint('새 반 이름을 적어 주세요.', true); return; }
-    if (name.length > 30) { classHint('반 이름은 30자까지 적을 수 있습니다.', true); return; }
-    if (Store.isArchivedClass(name)) {
-      classHint('‘' + name + '’ 은 보관된 반입니다. 학생 → 명단 → [반 관리] → 보관된 반 보기에서 되살릴 수 있습니다.', true);
-      return;
-    }
-    var same = Store.getClasses().some(function (c) { return c.name === name; });
-    if (same) {
-      fillStudentClass(name);
-      toast('이미 있는 반이라 그 반으로 골랐습니다');
-      return;
-    }
-    var like = Store.similarClasses(name);
-    if (like.length && classConfirm !== name) {
-      classConfirm = name;
-      classHint('이름이 비슷한 반이 있습니다: ' + like.join(', ') + '. 같은 반이면 목록에서 고르세요. ' +
-                '다른 반이 맞으면 [만들기]를 한 번 더 누르세요.', true);
-      return;
-    }
-    var btn = $('#btnClassNewOk');
-    btn.disabled = true;
-    Store.addClass(name).then(function () { return applyPreset(name); }).then(function () {
-      btn.disabled = false;
-      fillStudentClass(name, true);
-      toast('새 반 ‘' + name + '’을 만들었습니다', 'good');
-    }).catch(function (e) {
-      btn.disabled = false;
-      classHint('반을 만들지 못했습니다 — ' + e.message, true);
-    });
-  }
-
-  $('#btnClassNewOk').addEventListener('click', createClass);
-  $('#fClassNewName').addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { e.preventDefault(); createClass(); }
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('#btnClassNewCancel').click(); }
+    if (sf && !editingId && !sf.dataset.typed) { sf.value = Store.defaultStartDate($('#fClass').value); paintStartHint(true); }
+    $('#fClass').dataset.prev = $('#fClass').value;
   });
 
   rosterList.addEventListener('click', function (e) {
@@ -1271,7 +1195,8 @@
     var appCode = Store.extractAppCode($('#fAppCode').value);
 
     if (!name) { showStudentError('이름을 입력해 주세요.'); return; }
-    if ($('#fClass').value === NEW_CLASS) { showStudentError('새 반 이름을 적고 [만들기]를 누르거나, 목록에서 반을 골라 주세요.'); return; }
+    var cv = $('#fClass').value.trim();   /* 반은 고르기만 (20261227c) — 목록의 반 · 반 없음 · 고치는 학생의 지금 반(그대로)만 */
+    if (cv && !Store.isPickable(cv) && cv !== ($('#fClass').dataset.keep || '')) { showStudentError('‘' + cv + '’ 은 고를 수 없는 반입니다. 목록에서 반을 골라 주세요. 새 반은 「반 관리 → 새 반 만들기」에서 만듭니다.'); return; }
     if (!Store.phoneValid(phone))  { showStudentError('학부모 연락처의 자릿수를 확인해 주세요.'); return; }
     if (!Store.phoneValid(phone2)) { showStudentError('학생 연락처의 자릿수를 확인해 주세요.'); return; }
     if (!Store.phoneValid(phone3)) { showStudentError('학부모 연락처 2의 자릿수를 확인해 주세요.'); return; }

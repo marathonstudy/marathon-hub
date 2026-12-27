@@ -941,7 +941,37 @@
       .filter(function (n) { return n !== name && classKey(n) === k; });
   }
 
-  /* 새 반 만들기 — 서버의 classes 표에 한 줄. 이미 있으면 그대로 둔다. */
+  /* 20261227c (migration-227) — 반은 고르기만: 고를 수 있는 반 = classes 표에 있고 보관 안 된 반(학생의 반 이름만으로 생긴 반은 뺌)
+     classes 표를 아직 못 읽었으면 getClasses() 그대로 */
+  function pickClasses() {
+    var tbl = read(KEYS.classes, null);
+    var all = getClasses();
+    if (!Array.isArray(tbl)) return all;
+    return all.filter(function (c) { return tbl.indexOf(c.name) !== -1; });
+  }
+  function isPickable(name) {
+    var n = String(name || '').trim();
+    return !!n && pickClasses().some(function (c) { return c.name === n; });
+  }
+  /* 없는 반 이름에 가장 비슷한 반 하나(없으면 '') — 띄어쓰기 · 끝 「반」 무시 같은 이름 → 글자 두 개씩 겹치는 정도(가장 많이 겹치는 반) */
+  function bigrams(k) { var o = []; for (var i = 0; i < k.length - 1; i++) o.push(k.slice(i, i + 2)); return o; }
+  function suggestClass(name) {
+    var k = classKey(name);
+    if (!k) return '';
+    var list = pickClasses().map(function (c) { return c.name; }), best = '', bs = 0;
+    for (var i = 0; i < list.length; i++) if (classKey(list[i]) === k) return list[i];
+    var a = bigrams(k);
+    list.forEach(function (n) {
+      var b = bigrams(classKey(n)), pool = b.slice(), hit = 0;
+      a.forEach(function (x) { var j = pool.indexOf(x); if (j !== -1) { hit++; pool.splice(j, 1); } });
+      var sc = a.length + b.length ? 2 * hit / (a.length + b.length) : 0;
+      if (sc > bs) { bs = sc; best = n; }
+    });
+    return bs > 0 ? best : '';
+  }
+
+  /* 새 반 만들기 — 서버의 classes 표에 한 줄. 이미 있으면 그대로 둔다.
+     (20261227c · 227 뒤로는 서버가 화면에서 바로 넣기를 막는다 — 새 반은 반 관리 「새 반 만들기」(class_create)) */
   function addClass(name) {
     name = String(name || '').trim();
     if (!name) return Promise.reject(new Error('반 이름을 적어 주세요'));
@@ -1721,6 +1751,7 @@
     setSchedule: setSchedule,
     setClassWeek: setClassWeek,
     similarClasses: similarClasses,
+    pickClasses: pickClasses, isPickable: isPickable, suggestClass: suggestClass,   /* 반은 고르기만 (20261227c) */
     archivedClasses: archivedClasses,
     isArchivedClass: isArchivedClass,
     addClass: addClass,
