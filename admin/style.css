@@ -6000,3 +6000,12 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 .hg-nrow { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .hg-nrow .btn { margin-left: 4px; }
 .hg-nrow .hg-warn { margin-top: 4px; }
+
+/* 실물 카드에 파일 붙이기 · 카드에 끌어다 놓기 (20261228e · migration-241) */
+.wk-attach { white-space: nowrap; }
+.wk-file.is-drop { position: relative; outline: 3px dashed #4C6FFF; outline-offset: 2px; background: #F2F5FF; }
+.wk-file.is-drop--cv .wk-cv img, .wk-file.is-drop--cv .wk-cv__none { outline: 3px solid #4C6FFF; outline-offset: 1px; }
+.wk-file.is-drop--no { outline-color: #B8BCCB; background: #F6F6F8; }
+.wk-file.is-drop::after { content: attr(data-drop-msg); position: absolute; right: 8px; top: 6px; max-width: calc(100% - 16px); padding: 3px 10px; border-radius: 999px;
+  background: #4C6FFF; color: #fff; font-size: 12.5px; font-weight: 700; pointer-events: none; overflow-wrap: anywhere; }
+.wk-file.is-drop--no::after { background: #6B6F86; }

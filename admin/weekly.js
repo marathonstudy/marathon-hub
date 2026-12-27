@@ -502,6 +502,9 @@
           '<div class="wk-fb__row wk-fb__acts">' +
             '<span class="wk-file__size num">' + (file ? sizeText(f.bytes) + (f.thumb_path ? ' · <span class="wk-file__th" title="PDF 첫 장 그림이 표지로 보입니다">🖼 첫 장</span>' : '') : '파일 없음 · 실물로 나눠 준 자료') + '</span>' +
             (file ? '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="fget">열기</button>' : '') +
+            /* 실물 카드에 파일 붙이기 · [파일 빼기] (20261228e · migration-241) — 카드에 끌어다 놓아도 됨 */
+            (f.course_src ? '' : file ? '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="detach" title="파일을 빼고 실물로 되돌립니다 · 파일은 보관함에 남습니다">파일 빼기</button>'
+              : '<label class="btn btn--sm wk-attach" title="PDF · HWP · PPT 등 자료 파일을 붙입니다 · 카드에 끌어다 놓아도 됩니다">📎 파일 붙이기<input type="file" data-wk="attach" hidden accept=".pdf,.hwp,.hwpx,.doc,.docx,.ppt,.pptx,.xlsx,.jpg,.jpeg,.png"></label>') +
             /* 20261228b · migration-238 — 올린 파일은 무조건 학생 · 학부모가 받기 (안 주려면 파일 없이 실물로만) · 공개 켜기/끄기 칸 없앰 */
             (f.course_src ? '<span class="wk-tag wk-tag--course" title="과정 화면에서 고치고 지웁니다">과정 공통</span>'
               : canDelete(f) ? '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="fdel" aria-label="자료 지우기">삭제</button>' : '') +
@@ -721,6 +724,105 @@
     });
   }
 
+  /* ---------- 실물 카드에 파일 붙이기 · [파일 빼기] (20261228e · migration-241) ----------
+     파일 칸은 고칠 수 없어서 서버가 같은 id 로 새 줄을 넣고 옛 줄을 지운다 — 꼬리표 · 이름 · 설명 · 쪽수 · 순서 · 표지 그대로
+     현강 묶음 공통 자료면 묶음의 공통 줄 모두 · 「이 반만」이면 이 반만 */
+  function hgAllText(f) { return f.hg_key && !f.hg_local && window.Hg && Hg.member && Hg.member() ? ' — ' + ((Hg.data && Hg.data() && (Hg.data().members || []).length) || '묶음') + '반 모두' : ''; }
+  function swapRows(rows) {
+    (rows || []).forEach(function (row) {
+      var i = st.files.findIndex(function (x) { return x.id === row.id; });
+      if (i >= 0) st.files[i] = row;
+    });
+  }
+  function attachFile(f, file) {
+    if (st.busy) { toast('올리는 중입니다. 끝난 뒤 다시 해 주세요', 'bad'); return Promise.resolve(); }
+    if (f.path || f.course_src) return Promise.resolve();
+    var ext = extOf(file.name);
+    if (!MIME[ext]) { toast(file.name + ' — 붙일 수 없는 형식입니다 (PDF · HWP · DOC · PPT · XLSX · JPG · PNG)', 'bad'); return Promise.resolve(); }
+    if (!file.size) { toast('빈 파일입니다', 'bad'); return Promise.resolve(); }
+    if (file.size > MAX_BYTES) { toast('20MB 를 넘습니다 (' + sizeText(file.size) + ')', 'bad'); return Promise.resolve(); }
+    st.busy = true;
+    toast('「' + f.name + '」에 파일 붙이는 중…');
+    var key = st.key, path = f.week_start + '/' + uuid() + '.' + ext;
+    return Promise.resolve(sb().storage.from(BUCKET).upload(path, file, { contentType: MIME[ext], upsert: false })).then(function (up) {
+      if (up.error) throw new Error(up.error.message);
+      return sb().rpc('class_file_attach', { p_id: f.id, p_file: { path: path, ext: ext, mime: MIME[ext], bytes: file.size, orig_name: file.name.normalize('NFC').slice(0, 200) } });
+    }).then(function (r) {
+      if (r.error) {
+        var er = new Error(isMissing(r.error) ? 'migration-241 SQL 을 먼저 실행해 주세요 (실물 카드에 파일 붙이기)' : r.error.message);
+        return Promise.resolve(sb().storage.from(BUCKET).remove([path])).catch(function () {}).then(function () { throw er; });
+      }
+      var rows = r.data || [], mine = rows.find(function (x) { return x.id === f.id; }) || rows[0];
+      st.busy = false;
+      if (key === st.key) { swapRows(rows); renderFiles(); }
+      toast('「' + f.name + '」에 파일을 붙였습니다' + (rows.length > 1 ? ' · ' + rows.length + '개 반' : '') + ' — 학생 · 학부모가 받을 수 있습니다', 'good');
+      changed(); loadUsage();
+      var th = mine && window.FileThumb && FileThumb.can(ext) ? makeThumb(mine, file).catch(function () { return null; }) : Promise.resolve();
+      return th.then(function () { if (key === st.key) renderFiles(); if (window.Hg && Hg.reload) Hg.reload(); });
+    }).catch(function (e) { st.busy = false; toast('파일을 붙이지 못했습니다 — ' + e.message, 'bad'); });
+  }
+  function detachFile(f) {
+    if (!f.path || f.course_src) return Promise.resolve();
+    return UI.confirmAsk('파일 빼기', '「' + f.name + '」의 파일을 빼고 실물로 나눠 준 자료로 되돌립니다' + hgAllText(f) +
+      '. 학생 · 학부모는 더 이상 파일을 받지 못합니다. 꼬리표 · 이름 · 설명 · 표지는 그대로이고, 파일은 지우지 않고 보관함에 남깁니다.', '파일 빼기').then(function (yes) {
+      if (!yes) return;
+      var key = st.key;
+      return Promise.resolve(sb().rpc('class_file_detach', { p_id: f.id })).then(function (r) {
+        if (r.error) { toast('빼지 못했습니다 — ' + (isMissing(r.error) ? 'migration-241 SQL 을 먼저 실행해 주세요' : r.error.message), 'bad'); return; }
+        if (key === st.key) { swapRows(r.data); renderFiles(); }
+        toast('파일을 뺐습니다 — 실물 자료로 보입니다 (파일은 보관함에)', 'good');
+        changed(); loadUsage();
+        if (window.Hg && Hg.reload) Hg.reload();
+      });
+    });
+  }
+
+  /* ---------- 카드에 끌어다 놓기 (20261228e) — 새 자료 줄은 생기지 않는다 ----------
+     표지 칸: 그림 → 표지 · 파일 있는 카드에 PDF → 첫 장으로 표지만 · 실물 카드에 자료 파일 → 파일 붙이기
+     카드 나머지: 실물 카드 → 파일 붙이기 · 파일 있는 카드 → 놓을 수 없음(표지 칸 안내) */
+  function dropPlan(card, onCover, type, name) {
+    var f = card && st.files.find(function (x) { return x.id === card.dataset.f; });
+    if (!f || f.course_src) return { act: '', msg: '과정 공통 자료는 과정 화면에서 고칩니다' };
+    var ext = name ? extOf(name) : '';
+    var img = /^image\/(jpeg|png)$/.test(type || '') || /^(jpe?g|png)$/.test(ext);
+    var pdf = type === 'application/pdf' || ext === 'pdf';
+    if (onCover && (img || (pdf && f.path))) return { act: 'cover', f: f, msg: '여기에 놓기 — 표지 바꾸기' };
+    if (!f.path) return { act: 'attach', f: f, msg: '여기에 놓기 — 파일 붙이기' };
+    return { act: '', f: f, msg: '표지 칸에 그림 · PDF 를 놓으면 표지만 바뀝니다' };
+  }
+  function dropClear() {
+    Array.prototype.forEach.call(document.querySelectorAll('#wkFiles .is-drop'), function (el) {
+      el.classList.remove('is-drop', 'is-drop--no', 'is-drop--cv'); el.removeAttribute('data-drop-msg');
+    });
+  }
+  function onFilesDrag(e) {
+    e.preventDefault();                 /* 카드 위에 놓아도 브라우저가 파일을 열거나 새 자료가 생기지 않게 */
+    e.stopPropagation();
+    var card = e.target.closest && e.target.closest('.wk-file');
+    dropClear();
+    if (!card) { if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'; return; }
+    var it = e.dataTransfer && e.dataTransfer.items && e.dataTransfer.items[0];
+    var p = dropPlan(card, !!e.target.closest('.wk-cv'), it ? it.type : '', '');
+    card.classList.add('is-drop');
+    if (!p.act) card.classList.add('is-drop--no');
+    if (p.act === 'cover') card.classList.add('is-drop--cv');
+    card.setAttribute('data-drop-msg', p.msg);
+    if (e.dataTransfer) e.dataTransfer.dropEffect = p.act ? 'copy' : 'none';
+  }
+  function onFilesDrop(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    dropClear();
+    var card = e.target.closest && e.target.closest('.wk-file');
+    var file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!card || !file) return;
+    if (e.dataTransfer.files.length > 1) toast('한 카드에는 파일 하나만 — 첫 파일만 씁니다');
+    var p = dropPlan(card, !!e.target.closest('.wk-cv'), file.type, file.name);
+    if (p.act === 'cover') setCover(p.f, file);
+    else if (p.act === 'attach') attachFile(p.f, file);
+    else toast(p.msg, 'bad');
+  }
+
   function onFileChange(e) {
     var el = e.target, f = fileOf(el);
     if (f && el.hasAttribute('data-hg-refile') && window.Hg) {
@@ -731,6 +833,7 @@
     }
     if (!f || !el.dataset.wk) return;
     if (el.dataset.wk === 'cvfile') { var file = el.files && el.files[0]; el.value = ''; if (file) setCover(f, file); return; }
+    if (el.dataset.wk === 'attach') { var af = el.files && el.files[0]; el.value = ''; if (af) attachFile(f, af); return; }
     var patch = {};
     if (el.dataset.wk === 'kind') patch.kind = el.value;
     if (el.dataset.wk === 'descr') patch.descr = el.value.trim().slice(0, 300);
@@ -757,6 +860,7 @@
     var f = fileOf(b);
     if (!f) return;
     if (b.dataset.wkAct === 'nocover') { saveCover(f, ''); return; }
+    if (b.dataset.wkAct === 'detach') { detachFile(f); return; }
     if (b.dataset.wkAct === 'fget') {
       if (!f.path) return;
       sb().storage.from(BUCKET).createSignedUrl(f.path, 60, { download: f.name + '.' + f.ext }).then(function (r) {
@@ -942,6 +1046,10 @@
     $('#wkFileInput').addEventListener('change', function (e) { uploadFiles(e.target.files); e.target.value = ''; });
     $('#wkFiles').addEventListener('change', onFileChange);
     $('#wkFiles').addEventListener('click', onFileClick);
+    ['dragenter', 'dragover'].forEach(function (t) { $('#wkFiles').addEventListener(t, onFilesDrag); });
+    $('#wkFiles').addEventListener('dragleave', function (e) { if (!e.relatedTarget || !$('#wkFiles').contains(e.relatedTarget)) dropClear(); });
+    $('#wkFiles').addEventListener('drop', onFilesDrop);
+    document.addEventListener('dragend', dropClear);
 
     $('#btnWkCleanup').addEventListener('click', openCleanup);
     $('#btnWkThumbs').addEventListener('click', makeAllThumbs);
