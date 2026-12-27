@@ -1,0 +1,21 @@
+/* ============================================================
+   handout.css — 배부 자료 묶음 (handout.js · 20261227k)
+   알림장(week-note.css)의 칸 모양(.wn-sec · .wn-it · .wn-cover · .wn-tag)을 그대로 쓰고, 카드 안에 맞게 여백 · 파일 열기 줄만 더한다
+   ============================================================ */
+.cf-list { margin: 2px 0 0; }
+.cf-list .wn-sec { padding: 10px 0 4px; border-top: 1px solid #EEEAFB; }
+.cf-list .wn-sec:first-child { border-top: 0; padding-top: 2px; }
+.cf-it .wn-ib { flex: 1; min-width: 0; }
+button.cf-body { display: block; text-align: left; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.cf-body:focus-visible { outline: 3px solid #8A6FF0; outline-offset: 3px; border-radius: 6px; }
+button.cf-body.is-busy, button.cf-body:disabled { opacity: .6; }
+.cf-open { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 800; color: #4A34B8; border-bottom: 1.5px solid #B9A9F5; padding-bottom: 1px; }
+.cf-cover { color: #5A3FD0; font-size: 26px; }
+.cf-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cf-ask { font-weight: 800; }
+.cf-ask a { color: inherit; font-weight: 900; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
+.ho-files .card-note { font-size: 12px; font-weight: 700; color: #6B5FB0; margin-left: 4px; }
+.ho-files .cf-list { margin-top: 4px; }
+@media (max-width: 400px) {
+  .cf-it .wn-cover { width: 62px; height: 86px; }
+}

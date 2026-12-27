@@ -1368,12 +1368,35 @@
   }
   function filesOf(w) {
     var files = (w && w.files) || [], html = '';
+    /* 20261227k — 배부 자료 묶음(handout.js · 알림장 모양) · 표지 · 이름 · 설명 · 쪽수 · 파일 있는 자료는 누르면 열기 */
+    if (global.Handout) return global.Handout.listHtml(files);
     FILE_ORDER.forEach(function (k) {
       var list = files.filter(function (f) { return kindOf(f) === k[0]; });
       if (list.length) html += '<div class="nt-sub">' + k[1] + '</div><div class="fc-grid">' + list.map(fileCardHtml).join('') + '</div>';
     });
     return html;
   }
+  /* 홈 맨 위 「📦 이번 수업 배부 자료」 (20261227k · 알림장 대신) — 이번 주 또는 지난주(2주 안)에 자료가 있는 가장 최근 수업 하나
+     다음 주 자료를 미리 올려 두어도 그 주가 되기 전에는 홈에 안 나온다 (레포트 · 반 공지 화면은 예전처럼) */
+  function homeFilesHtml(code) {
+    if (!global.Handout) return '';
+    var t = realToday(), mon = mondayOf(t), lo = plusDays(mon, -7);
+    var w = ((WEEKLY && WEEKLY.weeks) || []).filter(function (x) {
+      var m = x.week_start ? mondayOf(x.week_start) : '';
+      return m && m <= mon && m >= lo && (x.files || []).some(function (f) { return f && String(f.name || '').trim(); });
+    })[0];
+    if (!w) return '';
+    setTimeout(function () {
+      var el = document.getElementById('hoFiles');
+      if (!el || el.dataset.bound) return;
+      el.dataset.bound = '1';
+      bindFiles(el, code);
+      loadThumbs(el, code);
+    }, 0);
+    return '<section class="gm-card ho-files" id="hoFiles" aria-label="이번 수업 배부 자료"><h2 class="gm-h">📦 이번 수업 배부 자료 <span class="card-note">' + esc(weekName(w.week_start)) + '</span></h2>' +
+      global.Handout.listHtml(w.files) + '</section>';
+  }
+
   /* 가장 최근 레포트 아래 — 그 수업 말고 다른 주에 올린 과제 · 자료 (예전 「이번 주」의 지난 과제 · 자료) */
   function otherFilesHtml(mon) {
     var other = ((WEEKLY && WEEKLY.weeks) || []).filter(function (x) { return x.week_start && mondayOf(x.week_start) !== mon && (x.files || []).length; });
@@ -1407,6 +1430,13 @@
     b.classList.add('has-img');
   }
   function loadThumbs(root, code) {
+    /* 20261227k — 표지 사진(hub_file_covers · 개인 · 반 링크로만) · PDF 첫 장 그림(class-file 함수) */
+    if (root && global.Handout) {
+      global.Handout.load(root, {
+        thumbs: function (ids) { return fileThumbs(code, ids); },
+        covers: function (ids) { return PV ? (PV.fileCovers ? PV.fileCovers(ids) : []) : rpc('hub_file_covers', { p_code: code, p_ids: ids }); }
+      });
+    }
     if (!root || !code) return;
     var btns = Array.prototype.filter.call(root.querySelectorAll('.fc[data-thumb]'), function (b) { return !b.dataset.thumbDone; });
     if (!btns.length) return;
@@ -1604,7 +1634,7 @@
       ReportView.partsHtml(d2, ['comment']) +
       weekVideosHtml(w) +                         /* 이 수업 영상 — 선생님 한마디 바로 아래 (영상이 없으면 안내 한 줄 · 20261101o) */
       '<div id="rwNote"></div>' +                 /* 이번 수업 복습 노트 — 확정된 노트가 있을 때만 (20261031l) */
-      (files ? '<div class="card tw-files rw-files"><h2 class="card-title">✏️ 이 수업 과제 · 자료</h2>' + files + '</div>' : '') +
+      (files ? '<div class="card tw-files rw-files"><h2 class="card-title">📦 이 수업 배부 자료</h2>' + files + '</div>' : '') +
       (latest ? otherFilesHtml(mon) : '') +
       (latest ? teacherNoticeHtml(noticeItems()) : weekNoticeHtml(mon)) +
       ReportView.partsHtml(d2, ['student']) +
@@ -1623,7 +1653,8 @@
         Array.prototype.forEach.call(document.querySelectorAll('.rw-contact'), function (el) { el.outerHTML = contactHtml(); });
       });
     }
-    return '<div class="card rw-contact"><p class="rw-contact__t">' + esc(CONTACT_TEXT) + '</p>' +
+    var cline = global.Handout && WEEKLY && WEEKLY.contact ? global.Handout.contactLine(WEEKLY.contact) : '';   /* 20261227k */
+    return '<div class="card rw-contact"><p class="rw-contact__t">' + (cline || esc(CONTACT_TEXT)) + '</p>' +
       (CONTACT.url ? '<a class="hub-btn rw-contact__btn" href="' + esc(CONTACT.url) + '" target="_blank" rel="noopener">문의하기</a>' : '') + '</div>';
   }
 
@@ -2306,7 +2337,7 @@
             if ((!PV && global.AppMode && global.AppMode.on) || !(a && a.linked && a.share_url)) return null;
             return { url: safeUrl(a.share_url), name: nowM() };
           },
-          topHtml: function () { return (global.WeekNote && !PV ? WeekNote.top(h.code, rpc) : '') + yearTop(h.code); },   /* 20261227g — 맨 위 「📋 이번 주 알림장」(공개된 주만) */                        /* 20261210c — ?y=2026 이면 맨 위 「2026 결산」 */
+          topHtml: function () { return homeFilesHtml(h.code) + yearTop(h.code); },   /* 20261227k — 「📋 이번 주 알림장」은 내림 · 「📦 이번 수업 배부 자료」 */   /* 20261227g — 맨 위 「📋 이번 주 알림장」(공개된 주만) */                        /* 20261210c — ?y=2026 이면 맨 위 「2026 결산」 */
           /* 20261215b — 결산 링크 「1년 이야기」(year-view.js) — 해 · 달마다 풀이 흔적 링크(지금 반 토큰 + 지난 반 토큰 hub_share_past · 이미 부른 것 다시 씀 · 앱 서버는 안 부름) */
           yearInfo: function () {
             if (!YE.y || YE.code !== h.code || PV) return null;

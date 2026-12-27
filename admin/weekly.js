@@ -28,6 +28,7 @@
   function isMissing(e) { return /does not exist|Could not find the|schema cache|relation .* does not exist/i.test((e && e.message) || ''); }
   var NEED_SQL = 'migration-011 SQL 을 먼저 실행해 주세요 (README 5-8).';
   var NEED_029 = '미리보기 그림은 migration-029 SQL 을 먼저 실행해 주세요 (README 5-26).';
+  var NEED_234 = 'migration-234 SQL 을 먼저 실행해 주세요 (꼬리표 넷 · 설명 · 쪽수 · 표지 · 실물 자료)';
 
   var BUCKET = 'class-files';
   var MAX_BYTES = 20 * 1024 * 1024;
@@ -39,8 +40,9 @@
     xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png'
   };
-  var KINDS = [['material', '배부 자료'], ['required', '필수 과제'], ['optional', '선택 과제']];
-  var KIND_LABEL = { material: '배부 자료', required: '필수 과제', optional: '선택 과제' };
+  /* 꼬리표 넷 (20261227k · migration-234) — 예전 material(배부 자료)은 「기타」로 보이고, 고르면 새 꼬리표로 바뀐다 */
+  var KINDS = [['book', '📚 수업(정규 교재)'], ['required', '★ 필수 과제'], ['optional', '☆ 선택 과제'], ['gift', '🎁 기타']];
+  var KIND_LABEL = { book: '수업(정규 교재)', required: '필수 과제', optional: '선택 과제', gift: '기타', material: '기타(예전 배부 자료)' };
   /* 기본은 「수업 영상(전체)」 하나 (1 · 2차시가 한 영상). 차시별 영상이 따로 있는 주는 1 · 2차시 칸 (migration-012) */
   var PARTS = [['full', '수업 영상(전체)'], ['1', '1차시'], ['2', '2차시'], ['makeup', '보강']];
   var PART_LABEL = { full: '수업 영상(전체)', '1': '1차시', '2': '2차시', makeup: '보강' };
@@ -48,7 +50,8 @@
 
   var st = {
     cls: '', week: '', key: '', loading: null, missing: false,
-    videos: [], files: [], fresh: {}, openWho: {}, me: { email: '', role: '' }, usage: null, busy: false, tmp: 0
+    videos: [], files: [], fresh: {}, openWho: {}, me: { email: '', role: '' }, usage: null, busy: false, tmp: 0,
+    thumbUrl: {}, thumbAt: {}, signing: false
   };
 
   /* ============================================================
@@ -58,12 +61,13 @@
   function extOf(name) { var m = /\.([A-Za-z0-9]+)$/.exec(name || ''); return m ? m[1].toLowerCase() : ''; }
   function baseName(name) { return String(name || '').normalize('NFC').replace(/\.[A-Za-z0-9]+$/, '').trim(); }
 
-  /* 파일명 → 분류 */
+  /* 파일명 → 꼬리표 (20261227k — 「교재」면 수업, 그 밖은 기타 · 학생 화면에서 절대 필수로 잘못 보이지 않게) */
   function classify(name) {
     var n = String(name || '').normalize('NFC');
     if (/필수\s*과제/.test(n)) return 'required';
     if (/선택\s*과제/.test(n)) return 'optional';
-    return 'material';
+    if (/교재/.test(n)) return 'book';
+    return 'gift';
   }
 
   function sizeText(b) {
@@ -106,6 +110,7 @@
     var key = (cls || '') + '|' + (week || '');
     st.cls = cls || ''; st.week = week || '';
     renderLesson();
+    if (window.HandoutAdmin) HandoutAdmin.render(st.cls, st.week);   /* 실물 자료 · 보관함 · 지난주 그대로 · 문의처 · 배부용 인쇄 (20261227k) */
     if (key !== st.key) {
       st.key = key;
       st.videos = []; st.files = []; st.fresh = {}; st.openWho = {};
@@ -452,31 +457,68 @@
      자료 파일
      ============================================================ */
 
+  /* 자료 한 칸 (20261227k · migration-234) — 표지 · 꼬리표(수업 · 필수 · 선택 · 기타) · 이름 · 설명 · 쪽수 · 열기 · 삭제
+     순서는 학생 화면과 같게 — 📚 수업 → ✏️ 과제(필수 → 선택) → 🎁 기타, 묶음 안은 넣은 순서 */
+  var KORDER = { book: 0, required: 1, optional: 2, gift: 3, material: 3 };
+  function kindKey(f) { var k = f && f.kind; return k === 'book' || k === 'required' || k === 'optional' ? k : 'gift'; }
+  function sortedFiles() {
+    return st.files.slice().sort(function (a, b) {
+      return (KORDER[kindKey(a)] - KORDER[kindKey(b)]) || String(a.created_at || '').localeCompare(String(b.created_at || '')) ||
+        ((a.sort || 0) - (b.sort || 0)) || String(a.name).localeCompare(String(b.name), 'ko');
+    });
+  }
+  function coverOf(f) { return f.cover || (f.thumb_path && st.thumbUrl[f.thumb_path]) || ''; }
+  var KIND_ICON = { book: '▣', required: '★', optional: '☆', gift: '🎁' };
   function renderFiles() {
     var host = $('#wkFiles');
     if (!host) return;
     $('#btnWkCleanup').hidden = !isTeacher();
     if (st.missing) { host.innerHTML = '<p class="panel__hint">' + NEED_SQL + '</p>'; return; }
-    if (!st.files.length) { host.innerHTML = '<p class="panel__hint">이 주차에 올린 파일이 없습니다.</p>'; return; }
-    var order = { material: 0, required: 1, optional: 2 };
-    var list = st.files.slice().sort(function (a, b) {
-      return (order[a.kind] - order[b.kind]) || String(a.name).localeCompare(String(b.name), 'ko');
-    });
-    host.innerHTML = list.map(function (f) {
-      var fresh = st.fresh[f.id];
-      return '<div class="wk-file' + (fresh ? ' is-fresh' : '') + '" data-f="' + esc(f.id) + '">' +
-        '<span class="wk-file__ext">' + esc(String(f.ext).toUpperCase()) + '</span>' +
-        '<input class="input wk-file__name" data-wk="fname" maxlength="120" value="' + esc(f.name) + '" aria-label="보이는 이름"' + (f.course_src ? ' disabled' : '') + '>' +
-        '<select class="input wk-file__kind wk-kind--' + esc(f.kind) + '" data-wk="kind" aria-label="학생에게 보이는 분류" title="학생에게 보이는 분류 — 필수 과제 · 선택 과제 · 배부 자료"' + (f.course_src ? ' disabled' : '') + '>' + KINDS.map(function (k) {
-          return '<option value="' + k[0] + '"' + (f.kind === k[0] ? ' selected' : '') + '>' + k[1] + '</option>';
-        }).join('') + '</select>' +
-        '<span class="wk-file__size num">' + sizeText(f.bytes) + (f.thumb_path ? ' <span class="wk-file__th" title="학생 화면 카드에 첫 페이지 그림이 보입니다">🖼</span>' : '') + '</span>' +
-        '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="fget">열기</button>' +
-        (f.course_src ? '<span class="wk-tag wk-tag--course" title="과정 화면에서 고치고 지웁니다">과정 공통</span>'
-          : canDelete(f) ? '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="fdel" aria-label="파일 지우기">삭제</button>' : '<span></span>') +
-        (fresh ? '<span class="wk-tag">방금 올림 · 자동 분류: ' + esc(KIND_LABEL[fresh]) + '</span>' : '') +
+    if (!st.files.length) { host.innerHTML = '<p class="panel__hint">이 주차에 올린 자료가 없습니다. 파일을 올리거나 [+ 실물 자료 더하기] · [📂 보관함에서 꺼내기] · [⏮ 지난주 그대로 불러오기]</p>'; return; }
+    host.innerHTML = sortedFiles().map(function (f) {
+      var fresh = st.fresh[f.id], k = kindKey(f), lock = f.course_src ? ' disabled' : '', file = !!f.path, cv = coverOf(f);
+      return '<div class="wk-file wk-file2 wk-k--' + k + (fresh ? ' is-fresh' : '') + '" data-f="' + esc(f.id) + '">' +
+        '<div class="wk-cv">' + (cv ? '<img src="' + esc(cv) + '" alt="표지">' : '<span class="wk-cv__none" aria-hidden="true">' + KIND_ICON[k] + '</span>') +
+          (f.course_src ? '' : '<label class="btn btn--sm btn--ghost wk-cv__btn">사진으로 바꾸기<input type="file" data-wk="cvfile" accept="image/jpeg,image/png,.pdf" hidden></label>' +
+            (f.cover ? '<button type="button" class="btn btn--sm btn--ghost wk-cv__btn" data-wk-act="nocover">표지 빼기</button>' : '')) + '</div>' +
+        '<div class="wk-fb">' +
+          '<div class="wk-fb__row">' +
+            '<span class="wk-file__ext' + (file ? '' : ' wk-file__ext--real') + '">' + (file ? esc(String(f.ext).toUpperCase()) : '실물') + '</span>' +
+            '<select class="input wk-file__kind wk-kind--' + esc(k) + '" data-wk="kind" aria-label="꼬리표" title="학생 화면 묶음 — 📚 수업 · ✏️ 과제(필수 · 선택) · 🎁 기타"' + lock + '>' +
+              (f.kind === 'material' ? '<option value="material" selected>🎁 기타 (예전 배부 자료)</option>' : '') +
+              KINDS.map(function (o) { return '<option value="' + o[0] + '"' + (f.kind === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+            '<input class="input wk-file__name" data-wk="fname" maxlength="120" value="' + esc(f.name) + '" aria-label="자료 이름"' + lock + '>' +
+          '</div>' +
+          '<div class="wk-fb__row">' +
+            '<input class="input wk-file__desc" data-wk="descr" maxlength="300" value="' + esc(f.descr || '') + '" placeholder="설명 (예: 날짜에 맞춰 하루 한 지문 풀고 앱에 인증)" aria-label="설명"' + lock + '>' +
+            (k === 'gift' ? '' : '<input class="input wk-file__pages" data-wk="pages" maxlength="60" value="' + esc(f.pages || '') + '" placeholder="쪽수 (예: 21 ~ 75쪽)" aria-label="쪽수"' + lock + '>') +
+          '</div>' +
+          '<div class="wk-fb__row wk-fb__acts">' +
+            '<span class="wk-file__size num">' + (file ? sizeText(f.bytes) + (f.thumb_path ? ' · <span class="wk-file__th" title="PDF 첫 장 그림이 표지로 보입니다">🖼 첫 장</span>' : '') : '파일 없음 · 실물로 나눠 준 자료') + '</span>' +
+            (file ? '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="fget">열기</button>' : '') +
+            (f.course_src ? '<span class="wk-tag wk-tag--course" title="과정 화면에서 고치고 지웁니다">과정 공통</span>'
+              : canDelete(f) ? '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="fdel" aria-label="자료 지우기">삭제</button>' : '') +
+            (fresh ? '<span class="wk-tag">방금 올림 · 자동 꼬리표: ' + esc(KIND_LABEL[fresh] || '기타') + '</span>' : '') +
+          '</div>' +
+        '</div>' +
       '</div>';
     }).join('');
+    signThumbs();
+  }
+  /* PDF 첫 장 그림 — 코치룸에서 보는 표지(10분 서명 주소 · 9분 기억) */
+  function signThumbs() {
+    var now = Date.now();
+    var need = st.files.filter(function (f) { return f.thumb_path && !f.cover && !(st.thumbUrl[f.thumb_path] && now - (st.thumbAt[f.thumb_path] || 0) < 540000); })
+      .map(function (f) { return f.thumb_path; });
+    if (!need.length || st.signing) return;
+    var stg = sb().storage.from(BUCKET);
+    if (!stg.createSignedUrls) return;
+    st.signing = true;
+    Promise.resolve(stg.createSignedUrls(need, 600)).then(function (r) {
+      st.signing = false;
+      ((r && r.data) || []).forEach(function (x) { if (x && x.path && x.signedUrl) { st.thumbUrl[x.path] = x.signedUrl; st.thumbAt[x.path] = Date.now(); } });
+      if (((r && r.data) || []).length) renderFiles();
+    }, function () { st.signing = false; });
   }
 
   function fileOf(el) {
@@ -565,11 +607,11 @@
       st.busy = false;
       if (key === st.key) Object.assign(st.fresh, freshNow);
       if (done) changed();
-      var counts = { material: 0, required: 0, optional: 0 };
-      Object.keys(freshNow).forEach(function (id) { counts[freshNow[id]]++; });
+      var counts = { book: 0, required: 0, optional: 0, gift: 0 };
+      Object.keys(freshNow).forEach(function (id) { counts[freshNow[id]] = (counts[freshNow[id]] || 0) + 1; });
       note.innerHTML =
-        (done ? '<p class="wk-done">✅ ' + done + '개를 올렸습니다 — 배부 자료 ' + counts.material + ' · 필수 과제 ' + counts.required +
-                ' · 선택 과제 ' + counts.optional + '. 분류가 틀린 파일은 아래에서 바로 바꿔 주세요.</p>' : '') +
+        (done ? '<p class="wk-done">✅ ' + done + '개를 올렸습니다 — 수업 ' + counts.book + ' · 필수 과제 ' + counts.required +
+                ' · 선택 과제 ' + counts.optional + ' · 기타 ' + counts.gift + '. 꼬리표가 틀린 자료는 아래에서 바로 바꾸고, 설명 · 쪽수를 적어 주세요.</p>' : '') +
         (fails.length ? '<div class="wk-err">올리지 못한 파일<br>' + fails.map(esc).join('<br>') + '</div>' : '');
       renderFiles();
       loadUsage();
@@ -613,6 +655,32 @@
     });
   }
 
+  /* 표지 사진 (20261227k) — 고른 사진(또는 PDF 첫 장)을 줄여 그림 글자로 · 학생 화면에서 PDF 첫 장 그림보다 먼저 */
+  function coverData(file) {
+    var ext = extOf(file.name);
+    if (file.type === 'application/pdf') ext = 'pdf';
+    if (!window.FileThumb || !FileThumb.can(ext)) return Promise.reject(new Error('JPG · PNG · PDF 만 표지로 쓸 수 있습니다'));
+    return Promise.resolve(FileThumb.make(file, ext)).then(function (blob) {
+      if (!blob) throw new Error('표지를 만들지 못했습니다');
+      return new Promise(function (res, rej) { var rd = new FileReader(); rd.onload = function () { res(String(rd.result || '')); }; rd.onerror = rej; rd.readAsDataURL(blob); });
+    }).then(function (u) {
+      if (!/^data:image\/(jpeg|png);base64,/.test(u) || u.length > 300000) throw new Error('표지 그림이 너무 큽니다');
+      return u;
+    });
+  }
+  function saveCover(f, u) {
+    return sb().from('class_files').update({ cover: u }).eq('id', f.id).select().then(function (r) {
+      if (r.error) { toast('표지를 저장하지 못했습니다 — ' + (isMissing(r.error) ? NEED_234 : r.error.message), 'bad'); return false; }
+      f.cover = u; renderFiles(); changed();
+      toast(u ? '표지를 바꿨습니다' : '표지를 뺐습니다 (PDF 는 첫 장 그림이 보입니다)', 'good');
+      return true;
+    });
+  }
+  function setCover(f, file) {
+    toast('표지 만드는 중…');
+    return coverData(file).then(function (u) { return saveCover(f, u); }).catch(function (e) { toast(e.message, 'bad'); });
+  }
+
   /* [미리보기 그림 만들기] — 그 반의 모든 주에서 그림이 없는 PDF · JPG · PNG 를 한 번에 */
   function makeAllThumbs() {
     if (!st.cls) { toast('반을 먼저 골라 주세요', 'bad'); return; }
@@ -648,18 +716,21 @@
   function onFileChange(e) {
     var el = e.target, f = fileOf(el);
     if (!f || !el.dataset.wk) return;
+    if (el.dataset.wk === 'cvfile') { var file = el.files && el.files[0]; el.value = ''; if (file) setCover(f, file); return; }
     var patch = {};
     if (el.dataset.wk === 'kind') patch.kind = el.value;
+    if (el.dataset.wk === 'descr') patch.descr = el.value.trim().slice(0, 300);
+    if (el.dataset.wk === 'pages') patch.pages = el.value.trim().slice(0, 60);
     if (el.dataset.wk === 'fname') {
       var n = el.value.trim();
       if (!n) { el.value = f.name; toast('이름을 비울 수 없습니다', 'bad'); return; }
       patch.name = n.slice(0, 120);
     }
     sb().from('class_files').update(patch).eq('id', f.id).select().then(function (r) {
-      if (r.error) { toast('바꾸지 못했습니다 — ' + r.error.message, 'bad'); return; }
+      if (r.error) { toast('바꾸지 못했습니다 — ' + (isMissing(r.error) || /check constraint/.test(r.error.message) ? NEED_234 : r.error.message), 'bad'); return; }
       Object.assign(f, (r.data && r.data[0]) || patch);
       if (patch.kind) { delete st.fresh[f.id]; renderFiles(); }
-      toast(patch.kind ? KIND_LABEL[patch.kind] + '(으)로 바꿨습니다' : '이름을 바꿨습니다', 'good');
+      toast(patch.kind ? KIND_LABEL[patch.kind] + '(으)로 바꿨습니다' : patch.descr != null ? '설명을 저장했습니다' : patch.pages != null ? '쪽수를 저장했습니다' : '이름을 바꿨습니다', 'good');
       changed();
     });
   }
@@ -669,7 +740,9 @@
     if (!b) return;
     var f = fileOf(b);
     if (!f) return;
+    if (b.dataset.wkAct === 'nocover') { saveCover(f, ''); return; }
     if (b.dataset.wkAct === 'fget') {
+      if (!f.path) return;
       sb().storage.from(BUCKET).createSignedUrl(f.path, 60, { download: f.name + '.' + f.ext }).then(function (r) {
         if (r.error || !r.data) { toast('열지 못했습니다 — ' + ((r.error && r.error.message) || ''), 'bad'); return; }
         window.open(r.data.signedUrl, '_blank', 'noopener');
@@ -700,7 +773,7 @@
         /* 첫 페이지 그림도 같이 (migration-029) */
         /* 과정에서 복사된 줄(course_src)은 원본과 같은 파일을 가리킨다 — 줄만 지우고 파일은 그대로 (20261031a) */
         var paths = [];
-        part.forEach(function (f) { if (f.course_src) return; paths.push(f.path); if (f.thumb_path) paths.push(f.thumb_path); });
+        part.forEach(function (f) { if (f.course_src) return; if (f.path) paths.push(f.path); if (f.thumb_path) paths.push(f.thumb_path); });
         return (paths.length ? sb().storage.from(BUCKET).remove(paths) : Promise.resolve({})).then(function (r) {
           if (r.error) throw new Error('보관함에서 지우지 못했습니다 — ' + r.error.message);
           return sb().from('class_files').delete().in('id', part.map(function (f) { return f.id; })).select('id');
@@ -918,6 +991,10 @@
                     openSched: openSchedNow,
                     videos: function () { return st.videos.slice(); }, addVideoUrl: addVideoUrl, videoNotify: videoNotify,
                     where: function () { return { cls: st.cls, week: st.week }; },
+                    /* 배부 자료 (handout-admin.js · 20261227k) — 지금 반 · 주 자료 · 영상 · 표지 주소 · 다시 불러오기 · 표지 만들기 */
+                    handout: function () { return { cls: st.cls, week: st.week, files: sortedFiles(), videos: st.videos.slice(), missing: st.missing, course: isCourseKey(), usage: st.usage, cover: coverOf }; },
+                    reloadFiles: function () { return load().then(function () { loadUsage(); changed(); }); },
+                    coverData: coverData, isTeacher: isTeacher,
                     /* 코멘트 「AI로 초안 쓰기」 자료 — 그 반 그 주 파일 이름 · 분류 (write.js · 20261029g) */
                     fileFacts: function (cls, week) {
                       if (st.cls !== cls || st.week !== week) return null;

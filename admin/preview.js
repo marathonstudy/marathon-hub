@@ -203,6 +203,13 @@
       });
     },
 
+    /* 배부 자료 표지 사진 (migration-234 · 20261227k) — 학생 화면의 hub_file_covers 와 같은 모양 [{ id, cover }] */
+    fileCovers: function (ids) {
+      return sb().from('class_files').select('id,cover').in('id', ids || []).then(function (r) {
+        return (r.data || []).filter(function (f) { return f.cover; }).map(function (f) { return { id: f.id, cover: f.cover }; });
+      }, function () { return []; });
+    },
+
     /* 자료 카드의 첫 페이지 그림 (migration-029) — 그림이 있는 파일만 */
     fileThumbs: function (ids) {
       return sb().from('class_files').select('id,thumb_path').in('id', ids || []).then(function (r) {

@@ -5886,3 +5886,57 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 .p2-t { color: #7A5600; }
 .p2-close { appearance: none; border: 0; background: none; color: #5B5F73; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .mc-p2 { margin-top: 2px; }
+
+/* ============================================================
+   📦 배부 자료 (handout-admin.js · weekly.js · 20261227k · migration-234)
+   자료 한 칸 = 표지(왼쪽) + 꼬리표 · 이름 / 설명 · 쪽수 / 크기 · 열기 · 삭제 · 실물 자료 · 보관함 · 문의처 · 배부용 인쇄 창
+   ============================================================ */
+.wk-file.wk-file2 { display: flex; gap: 10px; align-items: flex-start; }
+.wk-cv { flex: 0 0 76px; display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.wk-cv img, .wk-cv__none { width: 76px; height: 100px; border-radius: 6px; border: 1px solid var(--line); object-fit: cover; background: var(--surface-2); display: flex; align-items: center; justify-content: center; font-size: 26px; color: #6B55D6; }
+.wk-cv__btn { font-size: 11px !important; padding: 3px 4px !important; text-align: center; white-space: normal; line-height: 1.25; }
+.wk-fb { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.wk-fb__row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.wk-fb__row .wk-file__name, .wk-fb__row .wk-file__desc { flex: 1 1 180px; min-width: 0; }
+.wk-fb__row .wk-file__kind { flex: 0 0 auto; width: auto; }
+.wk-fb__row .wk-file__pages { flex: 0 1 150px; min-width: 0; }
+.wk-fb__acts .wk-file__size { text-align: left; margin-right: auto; }
+.wk-file2 .wk-tag { white-space: normal; }
+.wk-file__ext--real { background: #FFF6E0; color: #7A5600; border-color: #F1DCA4; padding: 3px 6px; }
+.wk-kind--book { color: #2F55B8; font-weight: 700; }
+.wk-kind--gift, .wk-kind--material { color: #8A5A00; font-weight: 700; }
+.wk-k--book { border-left: 4px double #2F55B8; }
+.wk-k--required { border-left: 4px solid #B2455F; }
+.wk-k--optional { border-left: 4px dashed #6B55D6; }
+.wk-k--gift { border-left: 4px dotted #8A5A00; }
+.ho-tools { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 2px; }
+.ho-msg:empty { display: none; }
+.ho-phys, .ho-lib { border: 1px solid #DCD3FA; background: #FBFAFF; border-radius: 10px; padding: 10px; margin-top: 8px; display: grid; gap: 8px; }
+.ho-phys__t { margin: 0; font-weight: 800; font-size: 14px; }
+.ho-phys__row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ho-phys__row .input { flex: 1 1 180px; min-width: 0; }
+.ho-phys__row select.input { flex: 0 0 auto; }
+.ho-phys__row .ho-phys__pg { flex: 0 1 150px; }
+.ho-lib ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 360px; overflow: auto; }
+.ho-lib li label { display: flex; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
+.ho-lib li label:hover { background: #F1EDFF; }
+.ho-lib li.is-dup { opacity: .5; }
+.ho-lib img, .ho-lib__nc { width: 34px; height: 44px; border-radius: 4px; object-fit: cover; flex: 0 0 34px; background: var(--surface-2); display: flex; align-items: center; justify-content: center; }
+.ho-lib__t { display: grid; min-width: 0; }
+.ho-lib__t small { color: var(--ink-light); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ho-lib__go { display: flex; gap: 6px; }
+.ho-contact { display: grid; gap: 4px; }
+.ho-contact__pv { font-size: 12px; color: var(--ink-light); }
+.ho-pm { width: min(860px, 96vw); }
+.ho-pm__mode { display: flex; gap: 14px; flex-wrap: wrap; margin: 6px 0; }
+.ho-pm__mode label { display: flex; gap: 6px; align-items: baseline; font-weight: 700; }
+.ho-pm__mode small { font-weight: 500; color: var(--ink-light); }
+.ho-pm__fit { margin: 4px 0 8px; font-size: 14px; }
+.ho-fit--ok { color: #1F7A4D; font-weight: 700; }
+.ho-fit--over { color: #B2455F; font-weight: 700; }
+.ho-pm__frame { border: 1px solid var(--line); border-radius: 8px; overflow: auto; background: #E9E9EF; height: min(70vh, 900px); }
+.ho-pm__frame iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+@media (max-width: 520px) {
+  .wk-cv { flex-basis: 60px; }
+  .wk-cv img, .wk-cv__none { width: 60px; height: 80px; }
+}
