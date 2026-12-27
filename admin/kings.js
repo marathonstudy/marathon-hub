@@ -94,14 +94,23 @@
       if (!cls || c === cls) h.outerHTML = classHtml(c);
     });
     var kr = document.getElementById('krHost');
-    if (kr) kr.outerHTML = reportHtml();
+    if (kr) kr.outerHTML = reportHtml(rp.tab);
     /* 20261222j — PDF 쪽 미리보기 빈 칸 채우기 · 그 주 PDF 상태 */
     if (kr) { setTimeout(fillPages, 0); if (st.sql) { pdfLoad(reportWeek()); chLoad(reportWeek()); redoLoad(reportWeek()); costLoad(reportWeek()); } }
-    Array.prototype.forEach.call(document.querySelectorAll('[data-kr-badge]'), function (b) { b.innerHTML = badgeHtml(); });   /* 「오늘」 온라인 탭 배지 (20261219b) */
+    Array.prototype.forEach.call(document.querySelectorAll('[data-kr-badge]'), function (b) { b.innerHTML = badgeHtml(b.getAttribute('data-kr-badge') || ''); });   /* 「오늘」 탭 배지 — 그 탭 반만 (20261219b · 20261228l) */
   }
   /* 승인 남은 보고서 줄 수(초안 · 이번 주 없음 후보) — 「오늘」 온라인 탭 이름 옆 「🏆 n」 · 0 이면 없음 (20261219b) */
-  function pending() { var w = st.sql ? reportWeek() : null; return w ? w.rows.filter(function (r) { return r.status === 'open' || r.status === 'none'; }).length : 0; }
-  function badgeHtml() { var n = pending(); return n ? ' <span class="td-kr-badge num" title="이번 주 우수자 보고서 — 승인 남은 ' + n + '줄">🏆 ' + n + '</span>' : ''; }
+  /* 20261228l — 「오늘」 현강 · 온라인 탭에 맞춰 나눔(화면만 · 서버 · 판정 · 승인 데이터는 그대로) — tab 'class' 현강 · 'online' 온라인 · 빈 값이면 전체 */
+  function tabOfCls(cls) { return isHy(cls) ? 'class' : 'online'; }
+  function weekFor(tab) {
+    var w = st.sql ? reportWeek() : null;
+    if (!w || (tab !== 'class' && tab !== 'online')) return w;
+    var cs = w.classes.filter(function (c) { return tabOfCls(c.cls) === tab; }), keep = {};
+    cs.forEach(function (c) { keep[c.cls] = 1; });
+    return { lesson: w.lesson, from: w.from, to: w.to, classes: cs, rows: w.rows.filter(function (r) { return keep[r.class]; }), all: w };
+  }
+  function pending(tab) { var w = weekFor(tab); return w ? w.rows.filter(function (r) { return r.status === 'open' || r.status === 'none'; }).length : 0; }
+  function badgeHtml(tab) { var n = pending(tab); return n ? ' <span class="td-kr-badge num" title="이번 주 우수자 보고서 — 승인 남은 ' + n + '줄">🏆 ' + n + '</span>' : ''; }
 
   /* ============================================================
      이번 주 우수자 보고서 (20261218j · migration-173 · king-pick runReport) — 「오늘」 온라인 탭 맨 위 (20261219b — 현강 탭에서는 안 보임 · 탭 이름 옆 🏆 배지는 늘)
@@ -1371,8 +1380,16 @@
     }, function () { mk.busy = false; mk.err = true; mk.msg = '대상 반을 찾지 못했습니다'; paint(); });
   }
   var GUIDE = '지문장악왕: 문제 없이 상자 안에 직접 정리한 페이지가 있어야 합니다. 오답정리왕: 문제 페이지에 틀린 이유·깨달음을 직접 쓴 사진이 있어야 합니다.';
-  function reportHtml() {
-    var w = st.sql ? reportWeek() : null;
+  var EMPTY_TAB = { 'class': '이번 주 현강 반은 우수자 대상 과제가 없어요(개강 전 주 등)', online: '이번 주 온라인 반 우수자 보고서가 없어요' };
+  function reportHtml(tab) {
+    tab = tab === 'class' || tab === 'online' ? tab : (rp.tab || '');
+    rp.tab = tab;
+    var w = weekFor(tab);
+    if (st.sql && tab && (!w || !w.classes.length)) {
+      /* 이 탭에 대상 반이 없음 — 한 줄 + 공통(지금 만들기 · AI 비용 · PDF 재판정 · 자동 발송 설정) */
+      return '<section class="kr" id="krHost" aria-label="이번 주 우수자 보고서"><details class="kr-d"' + (rp.open ? ' open' : '') + '><summary class="kr-s">🏆 이번 주 우수자 보고서 <span class="kg-s__n kr-none">' + esc(EMPTY_TAB[tab]) + '</span></summary>' +
+        '<div class="kr-b"><p class="panel__hint kr-none-t">' + esc(EMPTY_TAB[tab]) + '</p>' + mkHtml() + pdfHtml(w) + autoCfgHtml() + '</div></details></section>';
+    }
     if (!w) return st.sql && st.owner ? '<section class="kr" id="krHost" aria-label="이번 주 우수자 보고서"><details class="kr-d"' + (rp.open ? ' open' : '') + '><summary class="kr-s">🏆 이번 주 우수자 보고서 <span class="kg-s__n">아직 없음 · 토요일 0시에 자동</span></summary><div class="kr-b">' + mkHtml() + '</div></details></section>'
       : '<section class="kr" id="krHost" hidden></section>';
     var pend = w.rows.filter(function (r) { return r.status === 'open' || r.status === 'none'; }).length;

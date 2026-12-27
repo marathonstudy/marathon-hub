@@ -2282,12 +2282,13 @@
   var TAB_KEY = 'mh.td.tab';
   function tdTab() { if (st.tab) return st.tab; var v = ''; try { v = localStorage.getItem(TAB_KEY) || ''; } catch (e) { /* 그대로 */ } return (st.tab = v === 'online' ? 'online' : 'class'); }
   function setTab(v) { st.tab = v === 'online' ? 'online' : 'class'; try { localStorage.setItem(TAB_KEY, st.tab); } catch (e) { /* 그대로 */ } render(); }
-  function krBadge() { return '<span class="td-tab__kr" data-kr-badge>' + (window.Kings && Kings.badgeHtml ? Kings.badgeHtml() : '') + '</span>'; }
+  /* 🏆 그 탭 반의 승인 필요 수 (현강 · 온라인 따로 · 20261228l) */
+  function krBadge(tab) { return '<span class="td-tab__kr" data-kr-badge="' + tab + '">' + (window.Kings && Kings.badgeHtml ? Kings.badgeHtml(tab) : '') + '</span>'; }
   function tabsHtml(nh, no, tab) {
     var imp = document.getElementById('moreOnlineImport'), canImp = !!(imp && !imp.hidden);
     return '<div class="td-tabs" role="tablist" aria-label="현강 · 온라인">' +
-        '<button type="button" role="tab" class="td-tab' + (tab === 'class' ? ' is-on' : '') + '" aria-selected="' + (tab === 'class') + '" data-td-tab="class">🏫 현강 <b class="num">' + nh + '</b></button>' +
-        '<button type="button" role="tab" class="td-tab' + (tab === 'online' ? ' is-on' : '') + '" aria-selected="' + (tab === 'online') + '" data-td-tab="online">💻 온라인 <b class="num">' + no + '</b>' + krBadge() + '</button>' +   /* 🏆 승인 남은 이번 주 우수자 보고서 줄 — 현강 탭에서도 보임 (kings.js · 20261219b) */
+        '<button type="button" role="tab" class="td-tab' + (tab === 'class' ? ' is-on' : '') + '" aria-selected="' + (tab === 'class') + '" data-td-tab="class">🏫 현강 <b class="num">' + nh + '</b>' + krBadge('class') + '</button>' +
+        '<button type="button" role="tab" class="td-tab' + (tab === 'online' ? ' is-on' : '') + '" aria-selected="' + (tab === 'online') + '" data-td-tab="online">💻 온라인 <b class="num">' + no + '</b>' + krBadge('online') + '</button>' +   /* 🏆 승인 남은 이번 주 우수자 보고서 줄 — 탭마다 그 탭 반만 (kings.js · 20261228l) */
         '<span class="td-tabs__sp"></span>' +
         (window.Roster ? Roster.btnHtml([], 'td-roster') : '') +   /* 📋 명단 받기 — 반 고르기부터 (roster.js · 128 · 20261125a) */
         (tab === 'class' ? '<button type="button" class="btn btn--sm" data-td-newcls>+ 현강 반 만들기</button>' : (canImp ? '<button type="button" class="btn btn--sm" data-td-import>📥 온라인 반 가져오기</button>' : '')) +
@@ -2374,7 +2375,7 @@
     var head = tabsHtml(hyunCls.length, onCls.length, tab);
     document.body.classList.toggle('td-online', tab === 'online');      /* 온라인 탭 — 현강 모고 기록 받기 줄(mgOps) 숨김 */
     if (tab === 'online' && window.OnlineToday) {
-      $('#tdBody').innerHTML = '<div class="td-pending-wrap" id="tdPending" hidden></div><div class="td-assign-wrap" id="tdAssign" hidden></div>' + (window.ClassUnset ? ClassUnset.html() : '') + head + (window.Kings && Kings.reportHtml ? Kings.reportHtml() : '') + (window.Gifts && Gifts.html ? Gifts.html() : '') + (window.Refs && Refs.html ? Refs.html() : '') +   /* 🎁 기프티콘 보관함(gifts.js · 20261222e) · 맨 위 — 이번 주 우수자 보고서 · 온라인 탭에서만 (kings.js · 20261218j · 20261219b) */
+      $('#tdBody').innerHTML = '<div class="td-pending-wrap" id="tdPending" hidden></div><div class="td-assign-wrap" id="tdAssign" hidden></div>' + (window.ClassUnset ? ClassUnset.html() : '') + head + (window.Kings && Kings.reportHtml ? Kings.reportHtml('online') : '') + (window.Gifts && Gifts.html ? Gifts.html() : '') + (window.Refs && Refs.html ? Refs.html() : '') +   /* 🎁 기프티콘 보관함(gifts.js · 20261222e) · 맨 위 — 이번 주 우수자 보고서 · 온라인 탭에서만 (kings.js · 20261218j · 20261219b) */
         '<div class="ot-wrap">' + OnlineToday.html(onCls, { repaint: render, rep: function (n) { var c = (st.clsBy || {})[n]; var x = c ? appTitles(c) : null; return x && x.rep ? x.rep : ''; } }) + '</div>' + endedHtml();
       paintSearch();
       if (window.Staff && Staff.paintToday) setTimeout(Staff.paintToday, 0);
@@ -2386,7 +2387,7 @@
     $('#tdBody').innerHTML = '<div class="td-pending-wrap" id="tdPending" hidden></div><div class="td-assign-wrap" id="tdAssign" hidden></div>' +   /* 반 배정 필요(assign.js · 222) ·  맨 위 — 운영진 모두에게 「새 조교 승인 대기 … [승인] [거절]」 (staff.js · migration-051) */
       (window.ClassUnset ? ClassUnset.html() : '') +   /* 설정이 빈 반 n개 [설정하기] (class-unset.js · 20261227c) */
       head +
-      (window.Kings && Kings.reportHtml ? Kings.reportHtml() : '') +   /* 🏆 이번 주 우수자 보고서 — 20261227m(migration-236)부터 현강 탭에도(현강 정규반이 같은 보고서 · 반 이름 옆 「현강」) · 예전 반 카드 👑 칸은 내림 */
+      (window.Kings && Kings.reportHtml ? Kings.reportHtml('class') : '') +   /* 🏆 이번 주 우수자 보고서 — 현강 반만(20261228l) ·  — 20261227m(migration-236)부터 현강 탭에도(현강 정규반이 같은 보고서 · 반 이름 옆 「현강」) · 예전 반 카드 👑 칸은 내림 */
       transitionHtml() +
       '<div class="td-rules" id="tdRules"' + (st.rulesOpen ? '' : ' hidden') + '><p class="panel__hint tdc-rule">반 이름 아래 칩 = 최근 3번 수업 레포트를 보낸 학생 비율 (초록 100% · 주황 일부 · 빨강 0% · 회색 수업 당일 작성 중). 칩을 누르면 그 수업 발송 화면으로 갑니다. ' +
         '학생 줄 「과제 n/5일」 = 지난 수업 레포트 기간(수업 전 일주일) 평일 중 과제를 낸 날 (토 · 일은 세지 않음). 회색 「과제 링크 연결 필요」 = 마라톤 앱 공유 링크가 없는 학생(누르면 링크 넣는 칸). ' +
