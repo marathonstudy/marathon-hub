@@ -118,6 +118,9 @@
   /* ============================================================
      수업 영상 — 눌러서 그 자리에서 재생 (youtube-nocookie · 16:9 · 한 번에 하나만)
        아래에 [유튜브 앱에서 보기]. 영상 번호를 못 찾는 주소는 예전처럼 링크로 연다.
+     20261228a — 재생 칸 아래 맨 앞 큰 버튼 [크게 보기] · [닫기]는 그대로
+       누르면 유튜브(앱이 있으면 앱 · 없으면 사이트 — youtu.be 주소)로 보던 시점부터(?t=초) · 시각은 유튜브 IFrame API(enablejsapi · postMessage)로 받음
+       시각을 못 받으면 처음부터 · 넘어갈 때 이 자리 영상은 멈춤 · 앱 안 화면(in-app · embed)에서는 예전처럼 안 보임(.yt-app)
      ============================================================ */
   function videoHtml(url, titleHtml) {
     var u = safeUrl(url), id = youtubeId(u);
@@ -152,19 +155,41 @@
     closePlayers(box);
     if (box.classList.contains('is-playing')) return;
     var title = (box.querySelector('.nt-video__title') || {}).textContent || '수업 영상';
+    var org = /^https?:\/\//.test(location.origin || '') ? '&enablejsapi=1&origin=' + encodeURIComponent(location.origin) : '';
+    box.__ytT = 0;
     var p = document.createElement('div');
     p.className = 'yt-player';
     p.innerHTML =
-      '<div class="yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&playsinline=1&rel=0" ' +
+      '<div class="yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&playsinline=1&rel=0' + org + '" ' +
         'title="' + esc(title) + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen ' +
         'referrerpolicy="strict-origin-when-cross-origin"></iframe></div>' +
       '<div class="yt-actions">' +
-        '<a class="yt-app" href="' + esc(safeUrl(box.dataset.url) || ('https://youtu.be/' + id)) + '" target="_blank" rel="noopener">유튜브 앱에서 보기</a>' +
+        '<a class="yt-app yt-big" href="https://youtu.be/' + id + '" target="_blank" rel="noopener" data-yt-big>크게 보기</a>' +
         '<button type="button" class="yt-close" data-yt-close>닫기</button>' +
       '</div>';
     box.querySelector('[data-yt-play]').hidden = true;
     box.appendChild(p);
     box.classList.add('is-playing');
+    var fr = p.querySelector('iframe');
+    if (org && fr) fr.addEventListener('load', function () { ytSay(fr, { event: 'listening', id: id, channel: 'widget' }); });
+  }
+  /* 유튜브 IFrame API(postMessage) — 듣기 시작 · 멈춤 · 지금 시각 받기 (20261228a · 스크립트를 따로 읽지 않음) */
+  function ytSay(fr, msg) {
+    try { if (fr && fr.contentWindow) fr.contentWindow.postMessage(JSON.stringify(msg), '*'); } catch (e) { /* 못 보내면 처음부터 */ }
+  }
+  window.addEventListener('message', function (e) {
+    if (!/^https:\/\/www\.youtube(?:-nocookie)?\.com$/.test(String(e.origin || ''))) return;
+    var m; try { m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; }
+    var t = m && m.info && typeof m.info === 'object' ? +m.info.currentTime : NaN;
+    if (!isFinite(t) || t < 0) return;
+    Array.prototype.forEach.call(document.querySelectorAll('.nt-video.is-playing iframe'), function (fr) {
+      if (fr.contentWindow === e.source) { var b = fr.closest('.nt-video'); if (b) b.__ytT = t; }
+    });
+  });
+  /* [크게 보기] 주소 — youtu.be/영상번호(?t=초) · 1초 미만이면 처음부터 */
+  function ytBigUrl(box) {
+    var id = box && box.dataset.yt, t = Math.floor(+(box && box.__ytT) || 0);
+    return /^[A-Za-z0-9_-]{11}$/.test(id || '') ? 'https://youtu.be/' + id + (t >= 1 ? '?t=' + t : '') : '';
   }
 
   document.addEventListener('click', function (e) {
@@ -172,6 +197,14 @@
     if (!t || !t.closest) return;
     var play = t.closest('[data-yt-play]');
     if (play) { playVideo(play.closest('.nt-video')); return; }
+    var big = t.closest('[data-yt-big]');
+    if (big) {
+      var vb = big.closest('.nt-video'), url = ytBigUrl(vb);
+      if (url) big.href = url;                                         /* 보던 시점부터 · 링크 그대로 열림(앱이 있으면 앱) */
+      var fr = vb && vb.querySelector('.yt-player iframe');
+      if (fr) ytSay(fr, { event: 'command', func: 'pauseVideo', args: '' });
+      return;
+    }
     if (t.closest('[data-yt-close]')) closePlayers(null);
   });
 

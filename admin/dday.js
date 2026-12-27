@@ -7,6 +7,10 @@
      [미리보기 · 기록] 앞으로 7일(날짜 · 기준 D-day · D-n · 실제 글 · 대상 수 · 단문/장문) · 날짜별 보냄 · 실패(이유)
      [D-day 목록] 이름 · 짧은 이름 · 날짜 · 대상 학년(기본 전체) · [명언] 분야별 · 켜기/끄기 · 고치기 · 여러 줄 붙여 넣기
      [내 문장] 특정 날짜 · 특정 D-n 이면 명언 대신 · [받는 사람] 반별 켜기/끄기 · 학생별 받지 않기 · 번호 없음
+   20261228a · migration-237 — 받는 사람 = 「보낼 반」만 고르기(classes_on · 기본 아무 반도 안 보냄 · 새 반이 생겨도 저절로 안 켜짐)
+     [현강 반만 고르기](여의도 공날 · 목동 PGA · 반포 송림 · 대전 온율) · [모두 끄기] · 반마다 「받을 n명 / 전체 n명」
+     미리보기 맨 위 「보낼 반 n개 · n명 · 단문/장문」 · 237 이 들어가면 한 번 일시정지 — 원장 시험 발송 확인 뒤 [다시 시작]
+     237 전(classes_on 없음)에는 예전 「끌 반」 화면 그대로 + 안내 한 줄
    ============================================================ */
 (function (global) {
   'use strict';
@@ -22,6 +26,21 @@
   var TPL_DEF = '{짧은이름} D-{n} {명언}';
   var UNREG = '솔라피에 등록되지 않은 발신번호예요 · 등록 후 보낼 수 있어요';
   var LMS_WARN = '장문(LMS)으로 나가요 · 비용이 더 들어요';
+  var HY = ['여의도 공날', '목동 PGA', '반포 송림', '대전 온율'];   /* 현강 정규반 4개 (check-hyeongang-1226.sql 과 같은 이름) */
+  function onMode() { var c = st.status && st.status.cfg; return !!(c && Array.isArray(c.classes_on)); }
+  function countOf(cl) { var k = ((st.status && st.status.class_counts) || []).filter(function (x) { return x['class'] === cl; })[0]; return k || null; }
+  /* 보낼 반 n개 · n명 · 단문/장문 (237) */
+  function sumHtml() {
+    if (!onMode()) return '';
+    var on = st.status.cfg.classes_on || [], n = 0;
+    on.forEach(function (cl) { var k = countOf(cl); if (k) n += +k.recv || 0; });
+    var ks = {};
+    ((st.pv && st.pv.days) || []).forEach(function (d) { (d.groups || []).forEach(function (g) { ks[g.kind === 'LMS' ? '장문' : '단문'] = 1; }); });
+    var kk = Object.keys(ks);
+    if (!kk.length) kk = [kindOf(textOf(st.status.cfg.tpl, '김마라', '수능', 80, '선은 결코 실패하지 않는 유일한 투자이다.')) === 'LMS' ? '장문' : '단문'];
+    return '<p class="dd-sum' + (on.length ? '' : ' is-none') + '" id="ddSum">보낼 반 <b class="num">' + on.length + '</b>개 · <b class="num">' + n + '</b>명 · ' + esc(kk.sort().join('/')) +
+      (on.length ? '' : ' <small>— 받는 사람 탭에서 보낼 반을 골라야 보내요</small>') + '</p>';
+  }
 
   var st = { tab: 'pv', status: null, list: [], quotes: [], mine: [], pv: null, missing: false, field: '', busy: false, editQ: 0, editD: '', loaded: false };
 
@@ -79,7 +98,8 @@
       : '<p class="dd-sender__u" id="ddSenderUnknown">아직 확인 전 · 보내는 시각에 솔라피 등록을 확인해요</p>';
     return '<div class="dd-head">' +
         '<div class="dd-head__l"><h2 class="panel__title">D-day 문자</h2><p class="dd-line" id="ddLine">' + line + '</p>' +
-          (c.paused ? '<p class="cp-warn" id="ddPaused">일시정지 중 — 다시 시작할 때까지 보내지 않아요</p>' : '') + '</div>' +
+          (c.paused ? '<p class="cp-warn" id="ddPaused">일시정지 중 — 다시 시작할 때까지 보내지 않아요' +
+            (onMode() ? ' · [시험 발송]으로 원장 번호 1통을 확인하고 보낼 반을 고른 뒤 [다시 시작]' : '') + '</p>' : '') + '</div>' +
         '<div class="dd-head__b"><button type="button" class="btn btn--sm' + (c.paused ? ' btn--primary' : '') + '" data-dd-pause>' + (c.paused ? '다시 시작' : '일시정지') + '</button>' +
           '<button type="button" class="btn btn--sm" data-dd-test>시험 발송</button></div>' +
       '</div>' +
@@ -106,7 +126,7 @@
   }
   function pvHtml() {
     var p = st.pv;
-    var out = '<h3 class="dd-sub">앞으로 7일</h3>';
+    var out = sumHtml() + '<h3 class="dd-sub">앞으로 7일</h3>';
     if (!p) out += '<p class="panel__hint">불러오는 중…</p>';
     else if (p.error) out += '<p class="cp-warn">' + esc(p.error) + '</p>';
     else out += '<ol class="dd-pv" id="ddPv">' + (p.days || []).map(function (d) {
@@ -184,6 +204,7 @@
       '<button type="button" class="btn btn--sm btn--primary" data-dd-madd>내 문장 추가</button></div>';
   }
   function whoHtml() {
+    if (onMode()) return whoOnHtml();
     var c = st.status.cfg, offC = c.classes_off || [], offS = c.students_off || [];
     var np = {}; (st.status.nophone || []).forEach(function (x) { np[x.id] = 1; });
     var all = UI.activeStudents ? UI.activeStudents() : [];
@@ -198,12 +219,35 @@
           }).join('') + '</div>' : '<p class="muted-note">이 반은 받지 않아요</p>') + '</li>';
       }).join('') + '</ul>';
   }
+  /* 받는 사람 — 보낼 반만 고르기 (237) · 학생별 받지 않기 · 번호 없음은 그대로 */
+  function whoOnHtml() {
+    var c = st.status.cfg, on = c.classes_on || [], offS = c.students_off || [];
+    var np = {}; (st.status.nophone || []).forEach(function (x) { np[x.id] = 1; });
+    var all = UI.activeStudents ? UI.activeStudents() : [];
+    var names = classes(); on.forEach(function (cl) { if (names.indexOf(cl) === -1) names.push(cl); });
+    return '<h3 class="dd-sub">받는 사람 <small class="muted-note">보낼 반만 체크 · 재원 중인 학생 본인만 (학부모 제외) · 번호 없는 학생은 빠져요 · 새 반은 저절로 켜지지 않아요</small></h3>' +
+      '<div class="dd-row dd-pick"><button type="button" class="btn btn--sm btn--primary" data-dd-hy>현강 반만 고르기</button>' +
+        '<button type="button" class="btn btn--sm btn--ghost" data-dd-none>모두 끄기</button>' +
+        '<small class="muted-note">' + esc(HY.join(' · ')) + '</small></div>' + sumHtml() +
+      '<ul class="dd-cls" id="ddWho">' + names.map(function (cl) {
+        var yes = on.indexOf(cl) !== -1, k = countOf(cl), ss = all.filter(function (s) { return (s.className || '').trim() === cl; });
+        var cnt = k ? '받을 ' + k.recv + '명 / 전체 ' + k.all + '명' : ss.length + '명';
+        return '<li class="dd-cls__i' + (yes ? ' is-on' : '') + '"><label class="dd-cls__h"><input type="checkbox" data-dd-clsin="' + esc(cl) + '"' + (yes ? ' checked' : '') + '> <b>' + esc(cl) + '</b> <small class="num" data-dd-cnt>' + esc(cnt) + '</small></label>' +
+          (yes ? '<div class="dd-stu">' + ss.map(function (s) {
+            var off = offS.indexOf(s.id) !== -1;
+            return '<label class="dd-stu__i' + (off ? ' is-off' : '') + '"><input type="checkbox" data-dd-stuon="' + esc(s.id) + '"' + (off ? '' : ' checked') + '> ' + (window.Profile && Profile.nameHtml ? Profile.nameHtml(s, { narrow: true }) : esc(s.name)) +
+              (np[s.id] ? ' <small class="dd-tag is-mute" data-dd-nophone>번호 없음</small>' : '') + '</label>';
+          }).join('') + '</div>' : '') + '</li>';
+      }).join('') + '</ul>';
+  }
   function paint() {
     var r = root();
     if (!r) return;
     if (st.missing) { r.innerHTML = '<p class="cp-warn">migration-094 SQL 을 먼저 실행해 주세요 (D-day 문자).</p>'; return; }
     if (!st.status) { r.innerHTML = '<p class="cp-warn">' + esc(st.err || '불러오지 못했어요') + '</p>'; return; }
-    var body = st.tab === 'list' ? listHtml() : st.tab === 'quotes' ? quotesHtml() : st.tab === 'mine' ? mineHtml() : st.tab === 'who' ? whoHtml() : pvHtml();
+    var body0 = '';
+    if (!onMode() && st.tab === 'who') body0 = '<p class="cp-warn" id="ddOnNeed">migration-237 SQL 을 실행하면 「보낼 반만 고르기」로 바뀌어요 (지금은 예전 「끌 반」 방식)</p>';
+    var body = body0 + (st.tab === 'list' ? listHtml() : st.tab === 'quotes' ? quotesHtml() : st.tab === 'mine' ? mineHtml() : st.tab === 'who' ? whoHtml() : pvHtml());
     var tplNow = document.getElementById('ddTpl') ? document.getElementById('ddTpl').value : null;
     r.innerHTML = headHtml() + tabsHtml() + '<section class="dd-sec dd-body" id="ddBody">' + body + '</section>';
     if (tplNow != null) document.getElementById('ddTpl').value = tplNow;
@@ -246,6 +290,8 @@
     if (tb) { st.tab = tb.getAttribute('data-dd-tab'); if (st.tab === 'pv') { st.pv = null; paint(); loadPv().then(paint); } else paint(); return; }
     if (t.closest('[data-dd-pause]')) { cfgSave({ paused: !st.status.cfg.paused }, st.status.cfg.paused ? '다시 보내요' : '일시정지했어요'); return; }
     if (t.closest('[data-dd-test]')) { testSend(); return; }
+    if (t.closest('[data-dd-hy]')) { cfgSave({ classes_on: HY.slice() }, '현강 반 ' + HY.length + '개만 보내요'); return; }
+    if (t.closest('[data-dd-none]')) { cfgSave({ classes_on: [] }, '아무 반에도 보내지 않아요'); return; }
     if (t.closest('[data-dd-sender]')) { cfgSave({ sender: document.getElementById('ddSender').value }, '발신번호를 저장했어요 · 보내는 시각에 솔라피 등록을 확인해요'); return; }
     if (t.closest('[data-dd-check]')) { fn({ action: 'dday', op: 'check' }).then(function (r) { toast(r.ok ? (r.sender_state === 'ok' ? '솔라피 등록 확인됨' : r.sender_state === 'unregistered' ? UNREG : '솔라피가 답하지 않아 확인하지 못했어요') : (r.message || '확인하지 못했어요'), r.ok && r.sender_state === 'ok' ? 'good' : 'bad'); refresh(); }); return; }
     if (t.closest('[data-dd-cfg]')) { cfgSave({ send_time: document.getElementById('ddTime').value, tpl: document.getElementById('ddTpl').value }, '저장했어요'); return; }
@@ -313,6 +359,12 @@
     if (!t.closest || !t.closest('#ddayRoot')) return;
     var qo = t.closest('[data-dd-qon]');
     if (qo) { Promise.resolve(sb().from('dday_quotes').update({ on_: qo.checked }).eq('id', +qo.getAttribute('data-dd-qon'))).then(function () { var q = st.quotes.find(function (x) { return x.id === +qo.getAttribute('data-dd-qon'); }); if (q) q.on_ = qo.checked; paint(); }); return; }
+    var ci = t.closest('[data-dd-clsin]');
+    if (ci) {
+      var ons = (st.status.cfg.classes_on || []).filter(function (x) { return x !== ci.getAttribute('data-dd-clsin'); });
+      if (ci.checked) ons.push(ci.getAttribute('data-dd-clsin'));
+      cfgSave({ classes_on: ons }); return;
+    }
     var co = t.closest('[data-dd-clson]');
     if (co) {
       var off = (st.status.cfg.classes_off || []).filter(function (x) { return x !== co.getAttribute('data-dd-clson'); });

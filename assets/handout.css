@@ -19,3 +19,17 @@ button.cf-body.is-busy, button.cf-body:disabled { opacity: .6; }
 @media (max-width: 400px) {
   .cf-it .wn-cover { width: 62px; height: 86px; }
 }
+
+/* 20261228a — 카드 오른쪽은 둘 중 하나: [PDF 받기 ↓](학생에게 공개) · 「실물로만 배부」 (migration-237) */
+.cf-it--open { cursor: pointer; }
+.cf-it--open .wn-cover { cursor: pointer; }
+.cf-cover { position: relative; }
+.cf-pdf { position: absolute; right: 3px; bottom: 3px; z-index: 1; font-style: normal; font-size: 9.5px; font-weight: 900; line-height: 1.3; letter-spacing: .02em; color: #fff; background: #5A3FD0; border-radius: 4px; padding: 1px 4px; }
+.cf-size { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 600; color: #8A84A8; }
+.cf-dl { flex: none; align-self: center; white-space: nowrap; background: #5A3FD0; color: #fff; font-size: 13px; font-weight: 800; line-height: 1.2; border-radius: 999px; padding: 8px 11px; }
+.cf-it--open:active .cf-dl { background: #4A34B8; }
+.cf-real { flex: none; align-self: center; white-space: nowrap; color: #8C8A99; font-size: 12.5px; font-weight: 700; }
+@media (max-width: 400px) {
+  .cf-dl { padding: 7px 9px; font-size: 12.5px; }
+  .cf-real { font-size: 12px; }
+}

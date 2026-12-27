@@ -4,6 +4,10 @@
        📚 수업(정규 교재) → ✏️ 과제(필수 먼저 · 그다음 선택) → 🎁 기타 · 자료가 없는 묶음은 제목도 숨김
        꼬리표 — book 수업 · required 필수 과제 · optional 선택 과제 · 그 밖(gift · 예전 material · 모르는 값)은 모두 「기타」 (절대 필수로 안 보임)
        자료마다 표지 · 이름 · 설명 · 쪽수 · 표지를 누르면 크게 · 파일 있는 자료는 누르면 파일 열기(hub.js 의 [data-file])
+       20261228a · migration-237 — 카드 오른쪽은 둘 중 하나만
+         「학생에게 공개」 켜진 파일(open) — [PDF 받기 ↓] 보라 버튼 · 표지 오른쪽 아래 작은 「PDF」 딱지 · 카드 어디를 눌러도 받기 · 용량은 설명 아래 작게
+         그 밖(공개 꺼짐 · 실물) — 회색 「실물로만 배부」 · 눌러도 파일은 안 열림(표지가 있으면 크게 보기만) · 서버도 꺼진 파일은 막음
+         237 전(open 값이 없음)에는 예전처럼 파일 있으면 받기
        표지 — 사람이 고른 표지 사진(cover · hub_file_covers 개인 · 반 링크로만) → PDF 첫 장 그림(thumb · class-file 함수) → 꼬리표 그림
      그림 · 모양은 알림장(week-note.css)과 같은 칸 이름을 쓴다
    · 배부용 A4 인쇄본(printDoc) — 머리(반 · 수업일 · 다음 수업) → 묶음 → 반 공지 → 문의처 → QR
@@ -37,6 +41,12 @@
   function extName(ext) { ext = String(ext || '').toLowerCase(); return ext === 'jpeg' ? 'JPG' : ext.toUpperCase(); }
   function sizeText(b) { b = Number(b) || 0; return b >= 1048576 ? (b / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(b / 1024)) + 'KB'; }
   function hasFile(f) { return f && (f.file === true || (f.file == null && !!f.ext)); }
+  /* 학생이 받을 수 있나 — 학생 화면 open · 코치룸 미리보기 pdf_open · 둘 다 없으면(237 전) 파일 있으면 받기 */
+  function openOf(f) {
+    if (!hasFile(f)) return false;
+    if (f.open == null && f.pdf_open == null) return true;
+    return f.open === true || f.pdf_open === true;
+  }
 
   /* 묶음 — 이름 있는 자료만 · 묶음 안 순서는 꼬리표 순서(필수 → 선택) 다음 받은 순서 그대로 */
   function groups(files) {
@@ -71,8 +81,9 @@
 
   /* ---------- 학생 · 학부모 화면 ---------- */
   function itemHtml(f) {
-    var k = kindOf(f), T = TAG[k], file = hasFile(f), ext = String(f.ext || '').toLowerCase();
+    var k = kindOf(f), T = TAG[k], file = hasFile(f), ext = String(f.ext || '').toLowerCase(), open = openOf(f), xn = esc(extName(ext) || '파일');
     var canImg = !!f.cover || (file && THUMB_EXT[ext]);
+    if (open) return openItemHtml(f, k, T, ext, xn, canImg);
     var cover = canImg
       ? '<button type="button" class="wn-cover wn-cover--none cf-cover' + (k === 'gift' ? ' wn-cover--gift' : '') + '" data-cf-big data-cf-id="' + esc(f.id) + '"' +
           (f.cover ? ' data-cf-cv="1"' : '') + (file && THUMB_EXT[ext] ? ' data-cf-thumb="1"' : '') + ' aria-label="' + esc(f.name + ' 표지 크게 보기') + '">' + T.p + '</button>'
@@ -81,12 +92,23 @@
       '<b class="wn-in">' + esc(f.name) + '</b>' +
       (String(f.descr || '').trim() ? '<p class="wn-id">' + esc(f.descr) + '</p>' : '') +
       (k !== 'gift' && String(f.pages || '').trim() ? '<p class="wn-ip num">' + esc(f.pages) + '</p>' : '');
-    return '<li class="wn-it wn-it--' + T.c + ' cf-it">' + cover +
-      (file
-        ? '<button type="button" class="wn-ib cf-body" data-file="' + esc(f.id) + '" aria-label="' + esc(f.name + ' 파일 열기') + '">' + body +
-            '<span class="cf-open num">📄 ' + esc(extName(ext) || '파일') + ' 열기 · ' + sizeText(f.bytes) + ' ›</span></button>'
-        : '<div class="wn-ib cf-body">' + body + '</div>') +
-      '</li>';
+    return '<li class="wn-it wn-it--' + T.c + ' cf-it cf-it--real">' + cover + '<div class="wn-ib cf-body">' + body + '</div>' +
+      '<span class="cf-real">실물로만 배부</span></li>';
+  }
+  /* 받을 수 있는 파일 — 카드 전체가 받기([data-file]) · 표지 딱지 · 오른쪽 보라 버튼 · 용량은 설명 아래 */
+  function openItemHtml(f, k, T, ext, xn, canImg) {
+    var id = esc(f.id);
+    var cover = '<span class="wn-cover wn-cover--none cf-cover' + (k === 'gift' ? ' wn-cover--gift' : '') + '" aria-hidden="true"' +
+      (canImg ? ' data-cf-img data-cf-id="' + id + '"' + (f.cover ? ' data-cf-cv="1"' : '') + (THUMB_EXT[ext] ? ' data-cf-thumb="1"' : '') : '') + '>' + T.p +
+      '<i class="cf-pdf">' + xn + '</i></span>';
+    var body = '<span class="wn-tag wn-tag--' + T.c + '">' + T.p + ' ' + T.t + '</span>' + (T.s ? '<small class="wn-tsub">' + T.s + '</small>' : '') +
+      '<b class="wn-in">' + esc(f.name) + '</b>' +
+      (String(f.descr || '').trim() ? '<p class="wn-id">' + esc(f.descr) + '</p>' : '') +
+      (k !== 'gift' && String(f.pages || '').trim() ? '<p class="wn-ip num">' + esc(f.pages) + '</p>' : '') +
+      '<small class="cf-size num">' + xn + ' · ' + sizeText(f.bytes) + '</small>';
+    return '<li class="wn-it wn-it--' + T.c + ' cf-it cf-it--open" data-file="' + id + '">' + cover +
+      '<button type="button" class="wn-ib cf-body" data-file="' + id + '" aria-label="' + esc(f.name) + ' ' + xn + ' 받기">' + body + '</button>' +
+      '<span class="cf-dl" aria-hidden="true">' + xn + ' 받기 ↓</span></li>';
   }
   function listHtml(files) {
     var G = groups(files);
@@ -104,13 +126,13 @@
     im.alt = ''; im.setAttribute('loading', 'lazy'); im.setAttribute('decoding', 'async');
     im.onerror = function () { im.remove(); };
     im.src = src;
-    b.textContent = '';
-    b.appendChild(im);
+    Array.prototype.slice.call(b.childNodes).forEach(function (n) { if (!(n.classList && n.classList.contains('cf-pdf'))) b.removeChild(n); });   /* 「PDF」 딱지는 남김 */
+    b.insertBefore(im, b.firstChild);
     b.classList.remove('wn-cover--none');
   }
   function load(root, fetch) {
     if (!root || !root.querySelectorAll || !fetch) return;
-    var bs = Array.prototype.filter.call(root.querySelectorAll('[data-cf-big]'), function (b) { return !b.dataset.cfDone; });
+    var bs = Array.prototype.filter.call(root.querySelectorAll('[data-cf-big], [data-cf-img]'), function (b) { return !b.dataset.cfDone; });
     if (!bs.length) return;
     var now = Date.now(), needCv = [], needTh = [];
     bs.forEach(function (b) {
@@ -147,6 +169,8 @@
   if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('click', function (e) {
       var b = e.target && e.target.closest && e.target.closest('[data-cf-big]');
+      var row0 = !b && e.target && e.target.closest && e.target.closest('.cf-it--real');   /* 실물 카드 — 어디를 눌러도 표지 크게만 */
+      if (row0) b = row0.querySelector('[data-cf-big]');
       if (!b) return;
       var im = b.querySelector('img'), src = okImg(im && im.getAttribute('src'));
       if (!src) return;

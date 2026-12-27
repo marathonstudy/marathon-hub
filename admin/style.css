@@ -5952,3 +5952,12 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 .snd-via .check-line.is-off { opacity: .45; }
 .snd-via__why { flex-basis: 100%; margin: 0; }
 .snd-via__ok { flex: none; }
+
+/* 20261228a — D-day 문자 보낼 반만 고르기 (migration-237) */
+.dd-sum { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--grad-soft, #f3f4f8); font-size: 14px; }
+.dd-sum.is-none { background: #fff4e5; }
+.dd-pick { flex-wrap: wrap; gap: 6px 8px; margin-bottom: 8px; }
+.dd-cls__i.is-on > .dd-cls__h b { color: var(--ink-deep, inherit); }
+/* 20261228a — 배부 자료 「PDF 학생에게 공개」 켜기/끄기 */
+.wk-open { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 2px 8px; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: #6B6880; background: #F3F2F7; white-space: nowrap; cursor: pointer; }
+.wk-open.is-on { color: #4A34B8; background: #EFEBFD; }

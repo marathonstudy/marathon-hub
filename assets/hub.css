@@ -1413,3 +1413,6 @@ html.mgv-open, html.mgv-open body { overflow: hidden; }
 #hubInfoBest:empty { display: none; }
 #hubInfoBest { margin: 14px 0; }
 .ob-hy-h { font-size: 18px; font-weight: 900; margin: 4px 2px 10px; color: #2A1E73; }
+
+/* 20261228a — 수업 영상 [크게 보기] 맨 앞 큰 버튼 · [닫기]는 그대로 */
+.yt-actions .yt-big { order: -1; flex: 1 1 60%; min-height: 48px; font-size: 15px; }

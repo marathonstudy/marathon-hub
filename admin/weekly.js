@@ -496,6 +496,9 @@
           '<div class="wk-fb__row wk-fb__acts">' +
             '<span class="wk-file__size num">' + (file ? sizeText(f.bytes) + (f.thumb_path ? ' · <span class="wk-file__th" title="PDF 첫 장 그림이 표지로 보입니다">🖼 첫 장</span>' : '') : '파일 없음 · 실물로 나눠 준 자료') + '</span>' +
             (file ? '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="fget">열기</button>' : '') +
+            /* 20261228a · migration-237 — 학생 · 학부모가 받을 수 있게(기본 꺼짐 · 꺼지면 학생 화면 「실물로만 배부」 · 서버도 막음) */
+            (file && f.pdf_open != null ? '<label class="wk-open' + (f.pdf_open ? ' is-on' : '') + '" title="끄면 학생 화면에 「실물로만 배부」 · 링크로 받을 수 없음"><input type="checkbox" data-wk="pdfopen"' + (f.pdf_open ? ' checked' : '') + lock + '> ' +
+              esc(String(f.ext || '').toLowerCase() === 'jpeg' ? 'JPG' : String(f.ext || '').toUpperCase()) + ' 학생에게 공개</label>' : '') +
             (f.course_src ? '<span class="wk-tag wk-tag--course" title="과정 화면에서 고치고 지웁니다">과정 공통</span>'
               : canDelete(f) ? '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="fdel" aria-label="자료 지우기">삭제</button>' : '') +
             (fresh ? '<span class="wk-tag">방금 올림 · 자동 꼬리표: ' + esc(KIND_LABEL[fresh] || '기타') + '</span>' : '') +
@@ -718,6 +721,7 @@
     if (!f || !el.dataset.wk) return;
     if (el.dataset.wk === 'cvfile') { var file = el.files && el.files[0]; el.value = ''; if (file) setCover(f, file); return; }
     var patch = {};
+    if (el.dataset.wk === 'pdfopen') patch.pdf_open = !!el.checked;
     if (el.dataset.wk === 'kind') patch.kind = el.value;
     if (el.dataset.wk === 'descr') patch.descr = el.value.trim().slice(0, 300);
     if (el.dataset.wk === 'pages') patch.pages = el.value.trim().slice(0, 60);
@@ -730,6 +734,7 @@
       if (r.error) { toast('바꾸지 못했습니다 — ' + (isMissing(r.error) || /check constraint/.test(r.error.message) ? NEED_234 : r.error.message), 'bad'); return; }
       Object.assign(f, (r.data && r.data[0]) || patch);
       if (patch.kind) { delete st.fresh[f.id]; renderFiles(); }
+      if (patch.pdf_open != null) { renderFiles(); toast(patch.pdf_open ? '학생 · 학부모가 받을 수 있어요' : '「실물로만 배부」로 바꿨어요 · 링크로 받을 수 없어요', 'good'); changed(); return; }
       toast(patch.kind ? KIND_LABEL[patch.kind] + '(으)로 바꿨습니다' : patch.descr != null ? '설명을 저장했습니다' : patch.pages != null ? '쪽수를 저장했습니다' : '이름을 바꿨습니다', 'good');
       changed();
     });
