@@ -2519,6 +2519,8 @@
     retryMany: retryMany,
     /* 처음 불러오기가 끝났나 (작성 화면이 한 번 저절로 다시 시도할 때 본다) */
     appSettled: function () { return !!st.data && !appMeta.busy && liveList().every(function (s) { return !!app[s.id]; }); },
+    /* 학생별 코멘트 AI 초안 (note-comment.js · 20261228k) — 불러온 앱 기록 그대로(읽기만) · 없으면 null */
+    appDataOf: function (sid) { var a = app[sid]; return a && a.ok && a.data ? a.data : null; },
     studentFacts: function (sid, lessonDate) {
       var s = rowById(sid);
       if (!s) return null;

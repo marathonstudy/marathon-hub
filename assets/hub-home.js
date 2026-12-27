@@ -261,7 +261,7 @@
       var NM = global.NewMarks ? NewMarks.get() : { report: !!(r && store('mhub.seenrep.' + c.code) !== r.week_start) };
       var rNew = !!(r && NM.report);
       var nw = function (k, t, on) { return on ? [k + ' is-new', t + ' <span class="gm-go__new2">NEW</span>'] : [k, t]; };
-      var cN = nw('notice', '현강 공지', NM.notice), cR = nw('rep', '주간 레포트', rNew), cP = nw('photo', c.canWrite ? '필기 올리기' : '수업 필기', NM.video), cM = nw('mogo', '모의고사', NM.mogo);
+      var cN = nw('notice', '현강 공지', NM.notice), cR = nw('rep', '주간 레포트', rNew), cP = c.canWrite && NM.photo ? ['photo is-new is-due', '필기 올리기 <span class="gm-go__new2 gm-go__due">오늘 올려 주세요</span>'] : ['photo', c.canWrite ? '필기 올리기' : '수업 필기'], cM = nw('mogo', '모의고사', NM.mogo);
       /* 20261228i — 둘째 줄은 맛보기 한 줄 「12/26 · ★★★★☆ · 💬 한마디 도착」(그 레포트에 있는 것만 · 점수 숫자 · 이름 없음) · 못 읽으면 「12/26 레포트」 · 없으면 「첫 레포트는 수업 뒤에 와요」 */
       var rMd = r ? String(r.label || '').replace(/\s*\([월화수목금토일]\)/, '').replace(/\s*수업$/, '') : '';
       var rPeek = r && c.reportPeek ? c.reportPeek(function (v) { var el = document.querySelector('#gmGoRep .gm-go__d'); if (el && v && v.length) el.textContent = [rMd].concat(v).join(' · '); }) : null;
@@ -829,12 +829,14 @@
   /* 새 소식 표시를 홈 칸에 바로 (NewMarks.paint · 20261228j) — 다시 그리지 않고 NEW · 보라 테두리만 붙였다 뗌 */
   function marks(m) {
     if (!m) return;
-    [['gmGoNotice', m.notice], ['gmGoRep', m.report], ['gmGoPhoto', m.video], ['gmGoMogo', m.mogo]].forEach(function (x) {
+    /* 필기 칸은 「오늘 올려 주세요」(그 반 수업 날 · 아직 안 올림 · 학생만 · 20261228k) — 영상 NEW 는 영상·필기 탭 「N」에만 */
+    [['gmGoNotice', m.notice, 'NEW'], ['gmGoRep', m.report, 'NEW'], ['gmGoPhoto', m.photo, '오늘 올려 주세요'], ['gmGoMogo', m.mogo, 'NEW']].forEach(function (x) {
       var el = document.getElementById(x[0]);
       if (!el) return;
       el.classList.toggle('is-new', !!x[1]);
+      if (x[0] === 'gmGoPhoto') el.classList.toggle('is-due', !!x[1]);
       var t = el.querySelector('.gm-go__t'), s = t && t.querySelector('.gm-go__new2');
-      if (x[1] && t && !s) t.insertAdjacentHTML('beforeend', ' <span class="gm-go__new2">NEW</span>');
+      if (x[1] && t && !s) t.insertAdjacentHTML('beforeend', ' <span class="gm-go__new2' + (x[2] !== 'NEW' ? ' gm-go__due' : '') + '">' + x[2] + '</span>');
       if (!x[1] && s) s.parentNode.removeChild(s);
     });
     var fh = document.querySelector('#hoFiles .ho-files__t'), fn = fh && fh.querySelector('.ho-files__new');

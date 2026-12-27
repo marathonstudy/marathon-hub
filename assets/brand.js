@@ -47,7 +47,7 @@
   BRAND.tagline      = '1일 1지문 1코칭';
   BRAND.motto        = '루틴이 점수를 만든다 · ' + BRAND.brandName;
   BRAND.mottoShort   = '루틴이 점수를 만든다';                       /* 러닝노트 맨 아래 — 「마라톤국어」 세 번 안 겹치게 (20261217e) */
-  BRAND.commentTitle = BRAND.teacherName + ' 종합 코멘트';
+  BRAND.commentTitle = BRAND.teacherName + ' 코멘트';     /* 20261228k — 학생별 코멘트 (반 공통 「종합 코멘트」는 레포트에서 뺌) */
   BRAND.signName     = BRAND.brandName + ' 드림';                /* 「✒️ 마라톤국어 드림」 (20261203b · 예전 「김종현 T 드림」) */
 
   global.BRAND = BRAND;

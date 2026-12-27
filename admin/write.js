@@ -61,12 +61,9 @@
   /* 이 학생 레포트에 실제로 들어갈 코멘트와 그 출처.
      학생 코멘트에 글이 있으면 그것, 비어 있으면 반 공통.
      레포트를 만드는 report.js 의 commentFor 와 같은 규칙이다. */
+  /* 20261228k — 학생별 코멘트만 레포트에 나간다(반 공통 코멘트는 안 나감 · 반 전체에 할 말은 반 공지로) */
   function commentOf(studentId) {
-    var s = students().find(function (x) { return x.id === studentId; });
-    var own = (entryOf(studentId).comment || '').trim();
-    if (own) return { text: own, shared: false };
-    var shared = Report.commentFor(effCommon((s && s.className) || '_'), {});
-    return { text: shared, shared: true };
+    return { text: (entryOf(studentId).comment || '').trim(), shared: false };
   }
 
   function loadDraft() {
@@ -649,6 +646,16 @@
 
   function renderCommonComment() {
     var c = commonOf(currentClass || '_');
+    var old = $('#ncOldCommon'), ot = String(c.comment || '').trim();
+    if (old) {
+      old.hidden = !ot;
+      if (ot && old.dataset.t !== ot) {
+        old.dataset.t = ot;
+        old.innerHTML = '<div class="sub__head"><span class="sub__title">예전 반 공통 코멘트 <span class="say-note">레포트에는 나가지 않아요 · 반 전체에 할 말은 반 공지로</span></span><div class="spacer"></div>' +
+          '<button class="btn btn--sm" type="button" id="btnNcToNotice">반 공지로 보내기</button></div><p class="nc-old__t"></p>';
+        old.querySelector('.nc-old__t').textContent = ot;
+      }
+    }
     setFresh($('#commonComment'), c.comment || '');
 
     var n = (c.comment || '').length;
@@ -902,6 +909,8 @@
               '<span class="comment-btn__text"></span>' +
               '<span class="comment-btn__count num"></span>' +
             '</button>' +
+            /* AI 초안 · [확정] · [초안 다시] (note-comment.js · 20261228k) */
+            '<div class="nc-slot" data-role="nc"></div>' +
           '</div>' +
           '<div class="fieldline fieldline--notes">' +
             '<span class="fieldline__label">상담</span>' +
@@ -953,6 +962,7 @@
           : '코멘트 작성';
     /* 휴대폰 — 잘리지 않고 2줄까지 줄바꿈 · 길면 「더 보기」(누르면 전체 · 20261109c) */
     el.querySelector('.comment-btn__count').textContent = txt ? txt.length + '자' + (txt.length > 40 ? ' · 더 보기' : '') : '';
+    if (window.NoteComment && NoteComment.fill) NoteComment.fill(el, s);
   }
 
   /* 학생 카드 「복습테스트」 — 그 주 수업일 복습테스트 기록 (review.js 가 불러온 것 · 20261029g)
@@ -1350,10 +1360,10 @@
       var own = (entryOf(id).comment || '').trim();
       $('#commentWho').textContent = (s ? s.name + ' 학생 ' : '') + '코멘트';
       commentOrig = { id: id, value: entryOf(id).comment || '' };
-      /* 공통을 쓰는 중이면 그 글을 보여 준다. 그대로 저장하면 공통인 채로 남는다. */
-      commentOwnMode = !!own;
-      freshCommentText(own || (commonOf((s && s.className) || '_').comment || ''));
-      renderCommentMode();
+      /* 20261228k — 늘 이 학생 글(반 공통 모드 없음) */
+      commentOwnMode = true;
+      freshCommentText(own);
+      $('#commentMode').hidden = true;
     }
     var ms = $('#commentSaveState');
     if (ms) { ms.textContent = ''; ms.className = 'save-state'; }
@@ -1474,13 +1484,8 @@
       return false;
     }
     if (!commentTargetId) return false;
-    var s = students().find(function (x) { return x.id === commentTargetId; });
-    var shared = (commonOf((s && s.className) || '_').comment || '');
-    /* 공통으로 돌아가는 경우
-         · '공통으로 되돌리기' 를 골랐다
-         · 글을 비웠다 (빈 개별 코멘트는 만들 수 없다)
-         · 공통과 글자 하나 다르지 않다 (굳이 따로 둘 이유가 없다) */
-    var backToShared = !commentOwnMode || !v.trim() || v === shared;
+    /* 20261228k — 이 학생 글 그대로 (비우면 코멘트 없음 · 반 공통으로 돌아가지 않음) */
+    var backToShared = !v.trim();
     entryOf(commentTargetId).comment = backToShared ? '' : v;
     saveDraft();
     replaceCard(commentTargetId);
@@ -1529,8 +1534,6 @@
 
     /* 학생 창에서 저장하면 그 학생 것이 된다.
        비우고 저장하면 반 공통으로 돌아간다. */
-    var s = students().find(function (x) { return x.id === commentTargetId; });
-    var shared = (commonOf((s && s.className) || '_').comment || '');
     var backToShared = applyModal();
     flushDraft();
     commentModal.close();
@@ -1538,9 +1541,8 @@
     renderCommonComment();
     selectStudent(commentTargetId);
 
-    toast(backToShared
-      ? (shared.trim() ? '반 공통 코멘트를 씁니다' : '코멘트를 비웠습니다')
-      : '이 학생 코멘트를 저장했습니다', 'good');
+    if (window.NoteComment && NoteComment.typed) NoteComment.typed(commentTargetId);
+    toast(backToShared ? '코멘트를 비웠습니다' : '이 학생 코멘트를 저장했습니다', 'good');
   });
 
   function renderSnipBar() {
@@ -2005,8 +2007,6 @@
     if (rv && rv.length) f.복습테스트 = rv;
     var ls = lessonsOfClass();
     if (ls.length) f.이번주수업 = ls;
-    var cc = String(commonOf((s.className || '').trim() || currentClass || '_').comment || '').trim();
-    if (cc) f.반공통코멘트 = cc;
     return { target: 'student', facts: f, note: ls.length ? '' : NEED_LESSONS };
   }
 
@@ -2055,6 +2055,11 @@
     refresh: function () { if (!$('#panel-write').hidden) refreshAll(); },
     commonOf: function (cls) { return commonOf(cls); },
     entryOf: function (id) { return entryOf(id); },
+    /* 학생별 코멘트 AI 초안 (note-comment.js · 20261228k) */
+    studentFacts: function (id) { var x = studentDraftFacts(id); return x ? x.facts : null; },
+    weekStart: function () { return (draft && draft.weekStart) || ''; },
+    classStudents: function () { return studentsOfClass(currentClass); },
+    setComment: function (id, text) { entryOf(id).comment = String(text || ''); saveDraft(); var p = flushDraft(); replaceCard(id); return p; },
     /* 복습테스트 「미응시 · 결석」 (review.js · 20261029h) — 지금 쓰는 주가 그 주일 때만 출결 ('' = 비어 있음, null = 다른 주) */
     attendOf: function (id, week) {
       if (!draft || !week || !window.Lesson) return null;

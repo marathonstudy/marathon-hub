@@ -1258,6 +1258,14 @@
     });
     return v;
   }
+  /* 20261228k — 레포트 발송 전 「코멘트 확정 안 된 학생 n명」 (그 주를 ① 작성에서 열어 둔 때 · 학생 입력 코멘트 칸이 빈 학생) */
+  function ncWarn(items) {
+    if (!st.week || st.notify || !window.Writer || !Writer.weekStart || !Writer.entryOf) return '';
+    if (String(Writer.weekStart() || '').slice(0, 10) !== String(st.week).slice(0, 10)) return '';
+    var ids = uniq((items || []).map(function (x) { return x.s.id; }));
+    var n = ids.filter(function (id) { var e = Writer.entryOf(id); return !String((e && e.comment) || '').trim(); }).length;
+    return n ? ' ⚠ 코멘트 확정 안 된 학생 ' + n + '명 — 그 학생 레포트에는 코멘트 칸이 없습니다.' : '';
+  }
   function payload(items, body0) {
     var body = body0 != null ? body0 : $('#smsBody').value;
     return {
@@ -1329,6 +1337,7 @@
       (st.purpose === 'app' ? ' 보내면 상담 카드에 「앱 안내 문자 보냄」이 남습니다.' : '') +
       (p.left.length ? ' ⚠ 바뀌지 않은 칸이 있어 ' + p.left.map(function (x) { return x.s.id; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).length + '명에게는 보내지 않습니다 (' + p.left.map(function (x) { return x.left.join(' '); }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(', ') + ').' : '') +
       ' 오늘 ' + ((st.cfg && st.cfg.today) || 0) + ' / ' + cfg().dailyMax + '건.' +
+      ncWarn(p.items) +
       detailText(st.purpose === 'app' || p.items.length <= 5 ? (kk ? (stuKk() ? [] : p.items.filter(function (x) { return x.t === 'student'; })) : p.items) : []);
     /* 이미 보낸 것을 다시 보내려 하면 — 언제 · 누가 · 몇 명 · 「안 받은 사람에게만」(기본) / 「모두에게 다시」 (send_dup_check · 085 · 20261108q) */
     var ids0 = uniq(p.items.map(function (x) { return x.s.id; }));

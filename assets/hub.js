@@ -144,8 +144,8 @@
       var p = v.querySelector('.yt-player');
       if (p) p.remove();
       v.classList.remove('is-playing');
-      var b = v.querySelector('[data-yt-play]');
-      if (b) b.hidden = false;
+      Array.prototype.forEach.call(v.querySelectorAll('[data-yt-play]'), function (b) { b.hidden = false; });
+      if (v.classList.contains('vd-big')) vRelabel(v);
     });
   }
 
@@ -156,19 +156,24 @@
     if (box.classList.contains('is-playing')) return;
     var title = (box.querySelector('.nt-video__title') || {}).textContent || '수업 영상';
     var org = /^https?:\/\//.test(location.origin || '') ? '&enablejsapi=1&origin=' + encodeURIComponent(location.origin) : '';
-    box.__ytT = 0;
+    var vs = vGet(id), from = box.__from0 || vs.d ? 0 : Math.floor(+vs.p || 0);   /* 이어 보기 — 보다 만 곳부터 (20261228k) */
+    if (from < 30) from = 0;
+    box.__from0 = false;
+    box.__ytT = from;
+    if (box.__from0 === false && vs.d && !from) vPut(id, { p: 0, l: vs.l || 0, d: false });
     var p = document.createElement('div');
     p.className = 'yt-player';
     p.innerHTML =
-      '<div class="yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&playsinline=1&rel=0' + org + '" ' +
+      '<div class="yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&playsinline=1&rel=0' + (from ? '&start=' + from : '') + org + '" ' +
         'title="' + esc(title) + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen ' +
         'referrerpolicy="strict-origin-when-cross-origin"></iframe></div>' +
       '<div class="yt-actions">' +
         '<a class="yt-app yt-big" href="https://youtu.be/' + id + '" target="_blank" rel="noopener" data-yt-big>크게 보기</a>' +
         '<button type="button" class="yt-close" data-yt-close>닫기</button>' +
       '</div>';
-    box.querySelector('[data-yt-play]').hidden = true;
-    box.appendChild(p);
+    var pbs = box.querySelectorAll('[data-yt-play]');
+    Array.prototype.forEach.call(pbs, function (b) { b.hidden = true; });
+    if (box.classList.contains('vd-big') && pbs[0]) pbs[0].parentNode.insertBefore(p, pbs[0].nextSibling); else box.appendChild(p);
     box.classList.add('is-playing');
     var fr = p.querySelector('iframe');
     if (org && fr) fr.addEventListener('load', function () { ytSay(fr, { event: 'listening', id: id, channel: 'widget' }); });
@@ -182,10 +187,29 @@
     var m; try { m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; }
     var t = m && m.info && typeof m.info === 'object' ? +m.info.currentTime : NaN;
     if (!isFinite(t) || t < 0) return;
+    var dur = m && m.info && +m.info.duration;
     Array.prototype.forEach.call(document.querySelectorAll('.nt-video.is-playing iframe'), function (fr) {
-      if (fr.contentWindow === e.source) { var b = fr.closest('.nt-video'); if (b) b.__ytT = t; }
+      if (fr.contentWindow === e.source) { var b = fr.closest('.nt-video'); if (b) { b.__ytT = t; vSave(b, t, dur); } }
     });
   });
+  /* 이어 보기 저장 — 5초마다 · 길이를 알면 끝 30초 안(또는 95%)이면 「다 봤어요」 */
+  function vSave(box, t, dur) {
+    var id = box && box.dataset.yt;
+    if (!id || !box.classList.contains('vd-big')) return;
+    var o = vGet(id), l = isFinite(dur) && dur > 0 ? dur : (+o.l || 0);
+    var done = !!(l && (t >= l - 30 || t / l >= 0.95));
+    if (!done && Math.abs((+o.p || 0) - t) < 5 && (+o.l || 0) === l && !!o.d === done) return;
+    vPut(id, { p: Math.floor(t), l: Math.round(l), d: done || (!!o.d && t < 5) });
+  }
+  function vRelabel(box) {
+    var id = box.dataset.yt, st = vGet(id), pos = +st.p || 0, t = box.querySelector('.vd-big__go .nt-video__title'), go = box.querySelector('.vd-big__go');
+    if (!t || !go) return;
+    var base = t.getAttribute('data-base') || '';
+    if (!base) { base = /^▶ /.test(t.textContent) && !/이어 보기/.test(t.textContent) ? t.textContent : '▶ 수업 영상 보기'; t.setAttribute('data-base', base); }
+    t.textContent = st.d ? '✓ 다 봤어요 · 다시 보기' : pos >= 30 ? '▶ 이어 보기 (' + hms(pos) + '부터)' : base;
+    if (st.d) go.setAttribute('data-yt-from', '0'); else go.removeAttribute('data-yt-from');
+    box.classList.toggle('is-done', !!st.d);
+  }
   /* [크게 보기] 주소 — youtu.be/영상번호(?t=초) · 1초 미만이면 처음부터 */
   function ytBigUrl(box) {
     var id = box && box.dataset.yt, t = Math.floor(+(box && box.__ytT) || 0);
@@ -196,7 +220,7 @@
     var t = e.target;
     if (!t || !t.closest) return;
     var play = t.closest('[data-yt-play]');
-    if (play) { playVideo(play.closest('.nt-video')); return; }
+    if (play) { var pv = play.closest('.nt-video'); if (pv && play.hasAttribute('data-yt-from')) pv.__from0 = true; playVideo(pv); return; }
     var big = t.closest('[data-yt-big]');
     if (big) {
       var vb = big.closest('.nt-video'), url = ytBigUrl(vb);
@@ -378,12 +402,56 @@
   /* 영상 한 줄 — 「▶ 수업 영상 보기」 · 여러 개면 차시 이름을 붙인다 (「▶ 1교시 영상 보기」 · 20261031x) */
   var PART_WATCH = { full: '수업 전체 영상 보기', '1': '1교시 영상 보기', '2': '2교시 영상 보기', makeup: '보강 영상 보기' };
   var VD_PLAIN = /^\s*(수업\s*영상|수업\s*전체|전체\s*영상|전체|영상|\d\s*(차시|교시)(\s*영상)?|강의\s*영상|보강(\s*영상)?)?\s*$/;
-  function weekVideoHtml(v, i, all) {
+  function weekVideoHtml(v, i, all, w) {
     var many = all && all.length > 1;
     /* 선생님이 붙인 제목(예: 관동별곡 해설 · 가나 보강)은 그 제목 한 줄 · 기본값이면 「수업 영상 보기」 */
     var label = !VD_PLAIN.test(v.title || '') ? String(v.title).trim()
       : many ? (PART_WATCH[v.part] || '수업 영상 보기') : (v.part === 'makeup' ? '보강 영상 보기' : '수업 영상 보기');
-    return videoHtml(v.url, '<span class="vd-watch">▶ ' + esc(label) + (v.personal ? ' · 나만 보는 영상' : '') + '</span>');
+    var u = safeUrl(v.url), id = youtubeId(u);
+    if (!id) return videoHtml(v.url, '<span class="vd-watch">▶ ' + esc(label) + (v.personal ? ' · 나만 보는 영상' : '') + '</span>');
+    return bigVideoHtml(v, id, u, label, w);
+  }
+  /* ---------- 큰 수업 영상 카드 (20261228k) ----------
+     폭 가득 16:9 썸네일 + 가운데 큰 보라 재생 버튼(아무 데나 누르면 그 자리에서 재생 · [크게 보기] 그대로)
+     아래 「12/26(토) 수업 · 3시간 1분」(길이는 이 기기에서 한 번 열어 알게 된 것만) + 폭 가득 보라 버튼
+     이 기기에서 보다 만 영상 「▶ 이어 보기 (1:12:30부터)」 · 끝까지 본 영상 「✓ 다 봤어요 · 다시 보기」 (로컬 저장 · 못 써도 오류 없음)
+     아직 안 본 새 영상(새 소식 한 곳 NewMarks)이면 썸네일 왼쪽 위 「NEW」 */
+  var VNEW = { fresh: '' };
+  function vGet(id) { try { var x = JSON.parse(global.localStorage.getItem('mhub.v.' + id) || 'null'); return x && typeof x === 'object' ? x : {}; } catch (e) { return {}; } }
+  function vPut(id, o) { if (PV) return; try { global.localStorage.setItem('mhub.v.' + id, JSON.stringify(o)); } catch (e) { /* 저장 못 함 — 이어 보기만 빠짐 */ } }
+  function hms(s) {
+    s = Math.max(0, Math.floor(+s || 0));
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return h ? h + ':' + p(m) + ':' + p(x) : m + ':' + p(x);
+  }
+  function lenText(s) {
+    s = Math.round(+s || 0);
+    if (s < 60) return '';
+    var h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60);
+    return h ? h + '시간' + (m ? ' ' + m + '분' : '') : m + '분';
+  }
+  function vidIsNew(w) {
+    var ws = w && String(w.week_start || '').slice(0, 10);
+    if (!ws) return false;
+    var nw = global.NewMarks && NewMarks.get ? NewMarks.get().video : false, k = NEWVID_KEY();
+    return (nw && k.slice(0, 10) === ws) || (VNEW.fresh && VNEW.fresh.slice(0, 10) === ws);
+  }
+  var NEWVID_KEY = function () { return ''; };
+  var PLAY_SVG = '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" focusable="false"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.6-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>';
+  function bigVideoHtml(v, id, u, label, w) {
+    var st = vGet(id), len = lenText(st.l), done = !!st.d, pos = +st.p || 0;
+    var go = done ? '✓ 다 봤어요 · 다시 보기' : pos >= 30 ? '▶ 이어 보기 (' + hms(pos) + '부터)' : '▶ ' + label;
+    var meta = [w && w.week_start ? weekName(w.week_start) : '', len].filter(Boolean).join(' · ');
+    var custom = label !== '수업 영상 보기';
+    return '<div class="nt-video nt-video--yt vd-big' + (done ? ' is-done' : '') + '" data-yt="' + id + '" data-url="' + esc(u) + '">' +
+      '<button type="button" class="nt-video__btn vd-big__thumb" data-yt-play aria-label="' + esc(label + ' 재생') + '">' +
+        '<span class="vd-big__img" style="background-image:url(https://i.ytimg.com/vi/' + id + '/hqdefault.jpg)"></span>' +
+        '<span class="vd-big__play">' + PLAY_SVG + '</span>' +
+        (vidIsNew(w) ? '<span class="vd-big__new">NEW</span>' : '') +
+      '</button>' +
+      '<p class="vd-big__meta num">' + esc(meta) + (custom ? '<span class="vd-big__lbl">' + esc(label) + '</span>' : '') + (v.personal ? '<span class="vd-big__lbl">나만 보는 영상</span>' : '') + '</p>' +
+      '<button type="button" class="vd-big__go" data-yt-play' + (done ? ' data-yt-from="0"' : '') + '><span class="nt-video__title">' + esc(go) + '</span></button>' +
+    '</div>';
   }
 
   /* 「어떤 수업이었는지」 (20261031t · migration-046) — 확정된 수업 내용 요약 · 키워드 칩(복습 노트 「다룬 지문」 우선) */
@@ -448,7 +516,7 @@
     var html = lessonsHtml(w.lessons);
     var vids = sortVideos((w.videos || []).filter(function (v) { return v && safeUrl(v.url); }));
     if (vids.length) {
-      html += '<div class="nt-sub">▶️ 수업 영상</div><div class="nt-videos">' + vids.map(weekVideoHtml).join('') + '</div>';
+      html = '<div class="nt-sub">▶️ 수업 영상</div><div class="nt-videos">' + vids.map(function (v, i, a) { return weekVideoHtml(v, i, a, w); }).join('') + '</div>' + html;   /* 영상이 요약보다 위 (20261228k) */
     }
     html += filesOf(w);                 /* 카드 — 필수 과제 → 선택 과제 → 배부 자료 (20261029i) */
     return html || '<p class="hub-muted">이 주에는 영상 · 자료가 없습니다.</p>';
@@ -555,8 +623,8 @@
   function videoWeekCard(x) {
     return '<div class="card vd-week">' +
              '<h2 class="card-title">' + esc(weekName(x.w.week_start)) + '</h2>' +
+             '<div class="nt-videos">' + x.vids.map(function (v, i, a) { return weekVideoHtml(v, i, a, x.w); }).join('') + '</div>' +   /* 날짜 제목 → 큰 영상 → 요약 → 키워드 (20261228k 원장 결정) */
              lessonInfoHtml(x.w, x.vids, { kws: true }) +
-             '<div class="nt-videos">' + x.vids.map(weekVideoHtml).join('') + '</div>' +
            '</div>';
   }
   function renderVideos(host) {
@@ -758,11 +826,40 @@
   function withStart(d) { return d && HUBSTART && !(d.startOn && String(d.startOn).slice(0, 10) >= HUBSTART) ? Object.assign({}, d, { startOn: HUBSTART }) : d; }   /* 둘 중 늦은 날 (20261227m) */
   /* 20261227m — 현강 학생 수강 시작일을 서버에서 늘 받는다(hub_start_on · migration-236 · 학생 시작일과 반 첫 수업일 중 늦은 날)
      예전에는 공개한 레포트에서만 받아 첫 레포트 전에는 앱 반 달력의 개강 전 날짜가 「✕ 미제출」로 보였다 · 레포트 값과 둘 중 늦은 날 · 236 전 · 실패면 예전 그대로 */
-  function startOnOf(code) {
-    if (PV) return Promise.resolve('');
-    return Promise.resolve().then(function () { return rpc('hub_start_on', { p_code: code }); })
-      .then(function (v) { v = String(v || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }, function () { return ''; });
+  /* 20261228k — 개강 기준일(한 곳 · migration-244 hub_open) { start: 반 첫 수업일 · 학생 수강 시작일 중 늦은 날, task: 그 반 첫 과제 시작일 }
+     레포트 과제 기간 · 홈 「이번 주」 ◀ · 달력 · 과제 탭이 그 앞 주로 가지 않게 · 코치룸 미리보기도 같은 규칙(staff_hub_open) · 244 전이면 hub_start_on 만 */
+  var OPEN = { code: '', p: null, start: '', task: '' };
+  function isDay(x) { return /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')); }
+  function openOf(code) {
+    if (OPEN.code === code && OPEN.p) return OPEN.p;
+    OPEN.code = code; OPEN.start = ''; OPEN.task = '';
+    OPEN.p = Promise.resolve().then(function () { return rpc('hub_open', { p_code: code }); }).then(function (o) {
+      if (o && typeof o === 'object' && isDay(String(o.start || '').slice(0, 10))) return { start: String(o.start).slice(0, 10), task: isDay(String(o.task || '').slice(0, 10)) ? String(o.task).slice(0, 10) : '' };
+      throw new Error('none');
+    }).catch(function () {
+      if (PV) return { start: '', task: '' };
+      return Promise.resolve().then(function () { return rpc('hub_start_on', { p_code: code }); })
+        .then(function (v) { v = String(v || '').slice(0, 10); return { start: isDay(v) ? v : '', task: '' }; }, function () { return { start: '', task: '' }; });
+    }).then(function (o) {
+      if (OPEN.code === code) { OPEN.start = o.start; OPEN.task = o.task; if (o.start && o.start > HUBSTART) HUBSTART = o.start; }
+      return o;
+    });
+    return OPEN.p;
   }
+  function startOnOf(code) { return openOf(code).then(function (o) { return o.start || ''; }); }
+  /* 개강 기준일(아는 것 중 늦은 날) */
+  function openDay(d) {
+    var a = OPEN.start || '', b = HUBSTART || '', c = d && isDay(String(d.startOn || '').slice(0, 10)) ? String(d.startOn).slice(0, 10) : '';
+    return [a, b, c].filter(isDay).sort().pop() || '';
+  }
+  /* 첫 수업 레포트 — 그 레포트 과제 기간(수업 전 일주일)이 통째로 개강 기준일 앞 */
+  function preOpen(ld) {
+    var o = openDay(null), pw = ld && global.AppWeek ? AppWeek.lastWeek(ld) : null;
+    return !!(o && pw && pw.to < o);
+  }
+  /* 「첫 수업 레포트예요 · 과제는 12/28(월)부터 시작해요」 */
+  function firstRepText() { return '첫 수업 레포트예요' + (OPEN.task ? ' · 과제는 ' + Lesson.md(OPEN.task) + '부터 시작해요' : ''); }
+  function firstRepHtml() { return '<div class="card awb aw-card rw-first" id="rwFirst"><h2 class="card-title">지난주 과제</h2><p class="awb-wait">' + esc(firstRepText()) + '</p></div>'; }
   function appData(code) {
     if (APP.code !== code || !APP.p) {
       APP.code = code;
@@ -875,10 +972,11 @@
     return ring(0, label).replace(/<div class="rate-num num">0<small>%<\/small><\/div>/, '<div class="rate-num num">—</div>');
   }
   function calMonths(data, first) {
-    var set = {};
+    var set = {}, om = openDay(data).slice(0, 7);
     ((data && data.calendar) || []).forEach(function (c) { if (c && /^\d{4}-\d{2}/.test(c.date || '')) set[c.date.slice(0, 7)] = 1; });
     if (first) set[first] = 1;
-    return Object.keys(set).sort();
+    var out = Object.keys(set).sort(), cut = om ? out.filter(function (m) { return m >= om; }) : out;   /* 개강 기준일 앞 달로는 안 감 (20261228k) */
+    return cut.length ? cut : out;
   }
   /* 달력 제목 옆 「수강 시작 10/13」 — 달력에 수강 시작 전 날이 보일 수 있을 때 한 번만 (20261102d) */
   function calStart(data, months) {
@@ -948,7 +1046,7 @@
     var s = (data && data.stats) || {};
     if (opt.first) {
       var fin = '<h2 class="card-title">' + esc(opt.title || '과제 요약') + '</h2>' +
-        (opt.sub ? '<p class="awb-sub">' + opt.sub + '</p>' : '') + '<p class="awb-wait">' + (opt.newStudent ? '첫 수업입니다 · 다음 레포트부터 과제 기록이 보입니다' : '첫 주라 지난 기록이 없습니다') + '</p>';
+        (opt.sub ? '<p class="awb-sub">' + opt.sub + '</p>' : '') + '<p class="awb-wait">' + (opt.newStudent ? esc(firstRepText()) : '첫 주라 지난 기록이 없습니다') + '</p>';
       return opt.card === false ? '<div class="awb" id="' + id + '">' + fin + '</div>' : '<div class="card awb aw-card" id="' + id + '">' + fin + '</div>';
     }
     var body = !w || !w.hwDays
@@ -1016,6 +1114,8 @@
     if (!d || !global.AppWeek || !global.OnlineRun || !OnlineRun.weekHtml || !run) return '';
     OCW.data = d; OCW.run = run;
     var t = todayISO(), mon0 = AppWeek.weekNow ? AppWeek.weekNow(t).mon : mondayOf(t), f = firstDayOf(d), minMon = f ? mondayOf(f) : mon0;
+    var od = openDay(d);
+    if (od && mondayOf(od) > minMon) minMon = mondayOf(od) > mon0 ? mon0 : mondayOf(od);   /* 개강 기준일이 든 주 앞으로는 ◀ 없음 (20261228k) */
     var maxOff = Math.max(0, Math.min(52, Math.round((Date.parse(mon0) - Date.parse(minMon)) / (7 * 864e5))));
     OCW.off = Math.max(0, Math.min(OCW.off, maxOff));
     var mon = plusDays(mon0, -7 * OCW.off), sun = plusDays(mon, 6);
@@ -1542,7 +1642,7 @@
   function weekVideosHtml(w) {
     var vids = w ? sortVideos((w.videos || []).filter(function (v) { return v && safeUrl(v.url); })) : [];
     if (!vids.length) return '<div class="card tw-videos rw-videos rw-videos--none"><h2 class="card-title">수업 영상</h2><p class="rw-novid">아직 올라온 영상이 없어요</p></div>';
-    return '<div class="card tw-videos rw-videos"><h2 class="card-title">' + esc(weekName(w.week_start)) + '</h2>' + lessonInfoHtml(w, vids) + '<div class="nt-videos">' + vids.map(weekVideoHtml).join('') + '</div></div>';
+    return '<div class="card tw-videos rw-videos"><h2 class="card-title">' + esc(weekName(w.week_start)) + '</h2>' + '<div class="nt-videos">' + vids.map(function (v, i, a) { return weekVideoHtml(v, i, a, w); }).join('') + '</div>' + lessonInfoHtml(w, vids) + '</div>';
   }
 
   /* 선생님 공지 — 수업일 · 영상 · 자료는 위 칸과 겹치므로 빼고, 공지 글만 */
@@ -1601,8 +1701,9 @@
      지금 진행 중인 주(D ~ 다음 수업 전날)는 「과제 상세」 탭에서만. 수업일을 모르는 예전 레포트는 저장된 과제 기간으로 */
   function drawReportApp(box, code, r, data, idx) {
     if (!box) return;
-    if (!(APP.info && APP.info.linked)) { box.innerHTML = ''; return; }
     var ld = lessonDateOf(r, data);
+    if (ld && preOpen(ld)) { box.innerHTML = firstRepHtml(); return; }        /* 첫 수업 레포트 — 표 · 원형 대신 한 줄 (20261228k) */
+    if (!(APP.info && APP.info.linked)) { box.innerHTML = ''; return; }
     if (data && data.startOn && String(data.startOn).slice(0, 10) > HUBSTART) HUBSTART = String(data.startOn).slice(0, 10);   /* 늦은 날만 (20261227m) */
     box.innerHTML = appWaitHtml();
     appWaitSlow(box);
@@ -1712,13 +1813,30 @@
       '<div id="rwCats"></div>' +                 /* 🎯 영역별 정답률 — 과제 요약 바로 아래 (과제 탭과 같은 카드 · 20261110h) */
       '<div id="rwSubs"></div>' +                 /* ✍️ 이번 주 풀이 흔적 — 그 칸이 화면에 들어올 때만 (sub-view.js · 20261110j) */
       (hasLessons ? ReportView.partsHtml(d2, ['lessons']) : learnHtml(w)) +
-      ReportView.partsHtml(d2, ['comment']) +
+      cmtHtml(d2) +
       weekVideosHtml(w) +                         /* 이 수업 영상 — 선생님 한마디 바로 아래 (영상이 없으면 안내 한 줄 · 20261101o) */
       '<div id="rwNote"></div>' +                 /* 이번 수업 복습 노트 — 확정된 노트가 있을 때만 (20261031l) */
       (files ? '<div class="card tw-files rw-files"><h2 class="card-title">📦 이 수업 배부 자료</h2>' + files + '</div>' : '') +
       (latest ? otherFilesHtml(mon) : '') +
       (latest ? teacherNoticeHtml(noticeItems()) : weekNoticeHtml(mon)) +
       contactHtml();
+  }
+
+  /* 코멘트 (20261228k) — 학생별 코멘트(commentSrc 'student')는 바로 · 그 칸이 없는 예전 레포트는 숨겨 두고
+     서버가 「반 공통 코멘트 글이 아님」이라고 하면 보임(hub_cmt_hide · 반 공통 글은 화면에서만 숨김 · 지우지 않음) */
+  function cmtHtml(d) {
+    var h = ReportView.partsHtml(d, ['comment']);
+    if (!h || d.commentSrc === 'student') return h;
+    return '<div id="rwCmt" hidden>' + h + '</div>';
+  }
+  function cmtCheck(code, r, idx) {
+    var box = $('#rwCmt');
+    if (!box || r.draft) { if (box) box.hidden = false; return; }
+    Promise.resolve().then(function () { return rpc('hub_cmt_hide', { p_code: code, p_week: r.week_start }); }).then(function (hide) {
+      if (RP.cur !== idx) return;
+      var b = $('#rwCmt');
+      if (b && hide !== true) b.hidden = false;
+    }, function () { var b = $('#rwCmt'); if (b && RP.cur === idx) b.hidden = false; });
   }
 
   /* 문의 안내 (20261031w · migration-049) — 레포트 맨 아래 · 학생 · 학부모 · 미리보기 같다
@@ -2628,19 +2746,48 @@
         mogo: function () { return tabMogo && !tabMogo.hidden ? mogoKey() : ''; }
       };
       var NM_STORE = { notice: 'mhub.seen.notice.', report: 'mhub.seenrep.', video: 'mhub.seenvid.', files: 'mhub.hofiles.seen.', mogo: 'mhub.seen.mogo.' };
+      /* 필기 (20261228k) — 그 반 수업 날(그날 · 다음 날 자정까지) 그 학생이 그날 필기를 아직 안 올렸으면 「오늘 올려 주세요」 · 학생 링크만
+         올렸는지는 그 수업일 하루만 물어봄(Photos.list) · 올리면(mhub:photo) 다시 물어봄 · 못 물어보면 표시 없음 */
+      var PHN = { date: '', has: null, busy: false };
+      function photoDay() {
+        var t = realToday(), out = '';
+        [plusDays(t, -1), t].forEach(function (x) {
+          var L = lessonOf(mondayOf(x));
+          if (L && !L.canceled && (L.days && L.days.length ? L.days : [L.date]).indexOf(x) !== -1) out = x;
+        });
+        return out;
+      }
+      function photoDue() {
+        if (PV || !canWrite || d.role === 'parent' || !global.Photos || !Photos.list) return false;
+        var D = photoDay();
+        if (!D) return false;
+        if (PHN.date !== D && !PHN.busy) {
+          PHN.busy = true; PHN.date = D; PHN.has = null;
+          Promise.resolve().then(function () { return Photos.list(h.code, D, D); }).then(function (r) {
+            PHN.busy = false;
+            PHN.has = r && r.ok ? (r.photos || []).some(function (p) { return p && String(p.lesson_date).slice(0, 10) === D; }) : null;
+            NewMarks.paint();
+          }, function () { PHN.busy = false; PHN.has = null; });
+        }
+        return PHN.date === D && PHN.has === false;
+      }
+      global.addEventListener('mhub:photo', function () { PHN.date = ''; PHN.has = null; NewMarks.paint(); });
+      NEWVID_KEY = function () { try { return vidKey() || ''; } catch (e) { return ''; } };
       var NewMarks = {
         get: function () {
-          var out = { notice: false, report: false, video: false, files: false, mogo: false, app: 0 };
+          var out = { notice: false, report: false, video: false, files: false, mogo: false, app: 0, photo: false };
           if (PV) return out;
           try {
             Object.keys(NM_KEYS).forEach(function (k) { var v = NM_KEYS[k](); out[k] = !!(v && nmStore(NM_STORE[k] + h.code) !== v); });
             out.app = canWrite && d.role !== 'parent' ? todayLeft() : 0;
+            out.photo = photoDue();
           } catch (e) { /* 표시만 빠짐 */ }
           return out;
         },
         seen: function (kind) {
           if (PV || !NM_KEYS[kind]) return;
           var v = NM_KEYS[kind]();
+          if (kind === 'video' && v && nmStore(NM_STORE[kind] + h.code) !== v) VNEW.fresh = v;   /* 이번에 연 동안은 큰 영상 카드에 NEW 그대로 */
           if (v) nmStore(NM_STORE[kind] + h.code, v);
           NewMarks.paint();
         },
@@ -3114,13 +3261,15 @@
     var name = function (r) { return (r.draft ? '공개 전 · ' : '') + reportLabel(r); };
     /* 한 줄 (20261110f) — 「◀ 11/7(토) 수업 주간 레포트 ▶ · 과제 10/31~11/6 · 누적 추이」 */
     if (global.HubHome && global.Game) {
-      var ld = lessonDateOf(cur, null), pw = ld && global.AppWeek ? AppWeek.lastWeek(ld) : null;
+      var ld = lessonDateOf(cur, null), pw = ld && global.AppWeek ? AppWeek.lastWeek(ld) : null, pre = preOpen(ld), od = openDay(null);
+      if (pre) pw = null;                                                        /* 첫 수업 레포트 — 과제 기간 · 누적 추이 없음 (20261228k) */
+      else if (pw && od && pw.from < od) pw = { from: od, to: pw.to, lesson: pw.lesson };   /* 걸친 주 — 개강 기준일부터 */
       return '<div class="rw-one' + (global.HubShare && !PV && HubShare.btnHtml('report') ? ' rw-one--sh' : '') + '">' +
           '<button type="button" class="rw-arrow" data-rw="' + (i + 1) + '"' + (i + 1 >= n ? ' disabled' : '') + ' aria-label="지난 수업 레포트">◀</button>' +
           '<div class="rw-one__mid"><button type="button" class="rw-now num" id="rwNow" aria-haspopup="listbox" aria-expanded="false"' + (n < 2 ? ' disabled' : '') + '>' +
             esc((cur.draft ? '공개 전 · ' : '') + shortRep(cur)) + ' 주간 레포트' + (n > 1 ? '<span class="rw-caret" aria-hidden="true">▾</span>' : '') + '</button>' +
             '<span class="rw-one__p num">' + (pw ? '<span id="rwPeriod">과제 ' + esc(Lesson.md(pw.from, false) + '~' + Lesson.md(pw.to, false)) + '</span>' : '') +
-            '<button type="button" class="rw-trend" data-rw-trend>누적 추이</button></span></div>' +
+            (pre ? '' : '<button type="button" class="rw-trend" data-rw-trend>누적 추이</button>') + '</span></div>' +
           '<button type="button" class="rw-arrow" data-rw="' + (i - 1) + '"' + (i - 1 < 0 ? ' disabled' : '') + ' aria-label="다음 수업 레포트">▶</button>' +
           (global.HubShare && !PV ? HubShare.btnHtml('report') : '') +          /* 공유하기 (20261110k) */
         '</div>' +
@@ -3166,6 +3315,7 @@
     if (idx === -1 && !r.draft) idx = indexOfWeek(r.week_start);
     RP.cur = idx;
     drawReportNav(idx);
+    openOf(code).then(function () { if (RP.cur === idx) drawReportNav(idx); });    /* 개강 기준일을 받은 뒤 한 번 더 (첫 레포트 과제 기간 숨김 · 20261228k) */
     body.innerHTML = '<div class="empty">레포트를 불러오는 중입니다…</div>';
     window.scrollTo(0, 0);
     var mon = mondayOf(r.week_start);
@@ -3178,7 +3328,7 @@
       }, function () { RVW[mon] = null; });
     }
 
-    rpc('hub_report', { p_code: code, p_week: r.draft ? '__draft' : r.week_start }).then(function (data) {
+    Promise.all([rpc('hub_report', { p_code: code, p_week: r.draft ? '__draft' : r.week_start }), openOf(code)]).then(function (x) { return x[0]; }).then(function (data) {
       if (RP.cur !== idx) return;                       /* 그 사이 다른 수업을 눌렀다 */
       if (!data) { body.innerHTML = '<div class="empty">이 레포트는 지금 볼 수 없습니다.</div>'; return; }
       RP.data = data; RP.r = r;
@@ -3190,6 +3340,7 @@
       }
       if (ReportView.animate) ReportView.animate(body);
       noticeWatch(body);
+      cmtCheck(code, r, idx);
       /* 오늘 수업 필기 — 그 수업일에 올라온 그 학생 필기 (없으면 칸이 없다) */
       var ld = lessonDateOf(r, data);
       if (global.Photos && Photos.lessonCard && ld) Photos.lessonCard($('#rwNotes'), code, ld);
@@ -3408,6 +3559,8 @@
     if (key === 'month') return { from: t.slice(0, 8) + '01', to: t };
     var first = (global.AppWeek && AppWeek.startOf) ? AppWeek.startOf(d) : '';
     (d.history || []).forEach(function (h) { var x = String(h.submittedAt || '').slice(0, 10); if (isDay(x) && (!first || x < first)) first = x; });
+    var od = openDay(d);
+    if (od && (!first || first < od) && od <= t) first = od;                 /* 개강 기준일부터 (20261228k) */
     return { from: first || t, to: t };
   }
 

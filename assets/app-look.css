@@ -259,3 +259,29 @@ html.hub-embed body #hubTabs { position: sticky !important; top: 0; z-index: 30;
 .hub-tabtip::after { content: ''; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; margin-left: -6px; background: #fff; transform: rotate(45deg); box-shadow: 2px 2px 0 0 #7858FE; }
 @keyframes hubTip { from { opacity: 0; transform: translate(-50%, 10px) scale(.94); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .hub-tabtip { animation: none; } }
+
+/* ============================================================
+   20261228k — 큰 수업 영상 카드 · 첫 수업 레포트 한 줄 · 필기 칸 「오늘 올려 주세요」
+   ============================================================ */
+.nt-videos .vd-big, .vd-big { display: block; width: 100%; margin: 0 0 14px; padding: 0; border: 0; background: none; box-shadow: none; }
+.vd-big:last-child { margin-bottom: 4px; }
+.vd-big__thumb { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: #1E1838; cursor: pointer; }
+.vd-big__img { position: absolute; inset: 0; background-size: cover; background-position: center; transition: transform .25s ease; }
+.vd-big__thumb:hover .vd-big__img { transform: scale(1.02); }
+.vd-big__thumb::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20, 12, 60, 0) 45%, rgba(20, 12, 60, .35) 100%); }
+.vd-big__play { position: absolute; z-index: 1; left: 50%; top: 50%; width: 68px; height: 68px; margin: -34px 0 0 -34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: #6E4DF5; color: #fff; box-shadow: 0 6px 20px rgba(40, 20, 140, .45), 0 0 0 4px rgba(255, 255, 255, .85); }
+.vd-big__play svg { margin-left: 4px; }
+.vd-big__new { position: absolute; z-index: 1; left: 10px; top: 10px; padding: 3px 9px; border-radius: 999px; background: #FF5A5A; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .02em; }
+.vd-big__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 10px 2px 8px; font-size: 14px; font-weight: 700; color: #3A2F6B; }
+.vd-big__lbl { font-weight: 600; color: #6B6385; font-size: 13px; }
+.vd-big__go { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; padding: 10px 14px; border: 0; border-radius: 14px; cursor: pointer;
+  background: linear-gradient(135deg, #7858FE 0%, #5B3FE0 100%); color: #fff; font: inherit; font-size: 16px; font-weight: 800; box-shadow: 0 4px 14px rgba(91, 63, 224, .3); }
+.vd-big__go .nt-video__title { color: inherit; font: inherit; }
+.vd-big.is-done .vd-big__go { background: #EFEAFF; color: #4A2FD0; box-shadow: none; }
+.vd-big.is-playing .yt-player { margin: 0 0 8px; }
+.vd-week .nt-videos, .rw-videos .nt-videos { display: block; margin-bottom: 10px; }
+.rw-first .awb-wait { font-size: 15px; font-weight: 700; color: #3A2F6B; }
+.gm-go.is-due { box-shadow: 0 0 0 2px var(--app-p), var(--app-shadow); }
+.gm-go__new2.gm-go__due { background: #6E4DF5; }
+@media (prefers-reduced-motion: reduce) { .vd-big__img { transition: none; } }

@@ -56,18 +56,15 @@
       requiredRate: -1,
       optionalRate: -1,
       comment: commentFor(common, entry),
+      commentSrc: 'student',          /* 20261228k — 학생별 코멘트만 (러닝노트가 예전 반 공통 코멘트를 숨길 때 가른다) */
       /* 수강 시작일 (migration-044 · 20261031q) — 러닝노트가 그 앞 날을 「신입생」으로 · 첫 레포트는 「첫 수업입니다」 */
       startOn: global.Store && global.Store.startOf ? global.Store.startOf(student) : ''
     }, lesson);
   }
 
-  /* 학생 코멘트에 글이 있으면 그것, 비어 있으면 반 공통 코멘트 */
+  /* 20261228k (원장 결정) — 학생별 코멘트만. 반 공통 코멘트(· 이 반만 한 줄)는 레포트에 넣지 않는다(반 전체에 할 말은 반 공지로 · 글은 지우지 않음) */
   function commentFor(common, entry) {
-    var own = ((entry && entry.comment) || '').trim();
-    if (own) return own;
-    /* 과정에 든 반 — 반 공통 코멘트 뒤에 「이 반만 한 줄 추가」 (migration-033 · 20261031a) */
-    var base = ((common && common.comment) || '').trim(), extra = ((common && common.extra) || '').trim();
-    return base && extra ? base + String.fromCharCode(10) + extra : (base || extra);
+    return ((entry && entry.comment) || '').trim();
   }
 
   /* ============================================================
@@ -101,7 +98,7 @@
 
   /* 공개 직전 한 줄 — 「출결 안 넣은 학생 2명: 김OO, 이OO」. 빠진 게 없으면 ''
      rows: [{ name, common, entry }] */
-  var GAP_TEXT = { '출결': '출결 안 넣은', '집중도': '집중도 안 넣은', '코멘트': '코멘트 없는' };
+  var GAP_TEXT = { '출결': '출결 안 넣은', '집중도': '집중도 안 넣은', '코멘트': '코멘트 확정 안 된' };
   function gapLine(rows) {
     var by = {};
     (rows || []).forEach(function (r) {

@@ -679,7 +679,8 @@
   }
   /* 홈 「이번 주」 — ◀ 지난주 · 2주 전 … · 지난 주를 볼 때만 ▶ · 칸 아래 그 주 한 줄(n/n일 제출 · 영상 n/n일 · 정답률) */
   function weekHtml(o) {
-    var head = '<div class="ocw-h"><button type="button" class="ocw-step" data-ocw-step="1" aria-label="지난주"' + (o.prev ? '' : ' disabled') + '>◀</button>' +
+    /* 더 앞 주가 없으면(개강 주 · 20261228k) ◀ 자리만 남기고 숨김 — ▶ 와 같은 모양 */
+    var head = '<div class="ocw-h">' + (o.prev ? '<button type="button" class="ocw-step" data-ocw-step="1" aria-label="지난주">◀</button>' : '<span class="ocw-step ocw-step--none" aria-hidden="true"></span>') +
       '<h2 class="ocw-t">' + esc(o.title) + cellTip('이번 주') + '</h2>' +
       (o.next ? '<button type="button" class="ocw-step" data-ocw-step="-1" aria-label="다음 주">▶</button>' : '<span class="ocw-step ocw-step--none" aria-hidden="true"></span>') + '</div>';
     return '<section class="card ocw" id="ocw" aria-label="' + esc(o.title) + '">' + head +

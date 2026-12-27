@@ -6023,3 +6023,24 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 .hg-st--me { color: #9A4B00; }
 .hg-fl .btn, .hg-vl .btn { margin-left: 4px; }
 .hg-when { display: block; color: #8A8EA3; font-size: 11.5px; margin-top: 2px; }
+
+/* ============================================================
+   20261228k — 학생별 코멘트 AI 초안 (note-comment.js)
+   ============================================================ */
+.nc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #F4F0FF; border: 1px solid #DCD2FF; }
+.nc-bar__n, .nc-bar__u, .nc-bar__p { font-size: 13px; color: #4A3A8F; }
+.nc-bar__n { font-weight: 700; }
+.nc-bar__m { font-size: 12.5px; color: #8A4B00; }
+.nc-bar__hint { flex-basis: 100%; margin: 0; font-size: 12px; color: #6B6385; }
+.nc-slot { flex-basis: 100%; width: 100%; }
+.nc { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.nc--draft { display: block; padding: 8px 10px; border-radius: 10px; background: #FBF9FF; border: 1px dashed #B9A8F5; }
+.nc__head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.nc__tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #EEE; color: #555; }
+.nc__tag--draft { background: #FFF1D6; color: #8A4B00; }
+.nc__tag--ok { background: #E3F6E9; color: #1D6B3A; }
+.nc__who { font-size: 12px; color: #777; }
+.nc__text { width: 100%; min-height: 96px; font-size: 14px; line-height: 1.55; }
+.nc__btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.nc__err { font-size: 12px; color: #B3261E; }
+.nc-old__t { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: #F6F6F8; color: #555; font-size: 13px; white-space: pre-wrap; }

@@ -399,6 +399,7 @@
         }
         msg((i + 1) + ' / ' + files.length + ' 올리는 중…');
         return uploadOne(code, date, files[i++]).then(function (r) {
+          if (r && r.ok) { try { global.dispatchEvent(new CustomEvent('mhub:photo', { detail: { date: date } })); } catch (e) { /* 표시만 늦음 */ } }   /* 홈 필기 칸 「오늘 올려 주세요」 지우기 (20261228k) */
           if (r && r.ok) { done++; return next(); }
           host.classList.remove('is-busy');
           msg((done ? done + '장을 올렸습니다. ' : '') + ((r && r.message) || '올리지 못했습니다.'), true);
