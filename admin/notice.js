@@ -524,12 +524,14 @@
         hb.innerHTML = hgRows.map(function (r) {
           var x = state.hg.rows[r.id];
           return '<div class="hg-nrow" data-nid="' + esc(r.id) + '"><b>' + esc(r.className) + '</b> <span class="muted-note">' + esc(Store.shortDate(r.weekStart)) + ' 주</span> ' +
-            (x.local ? '<span class="hg-tag hg-tag--me">이 반만</span>' : '<span class="hg-tag">' + esc(hgAll(r.className)) + '</span>') +
-            (x.from ? ' <span class="hg-who">' + esc(x.from) + '에서 ' + esc(x.act || '씀') + '</span>' : '') +
-            (x.local ? ' <button type="button" class="btn btn--sm btn--ghost" data-hgn="common">다시 공통으로</button>'
-                     : ' <button type="button" class="btn btn--sm btn--ghost" data-hgn="local">이 반만 바꾸기</button>') +
+            /* 쉬운 말 (20261228h) */
+            (x.local ? '<span class="hg-st hg-st--me">✂ ' + esc(r.className) + '만 따로 — ' + esc(String(r.className).split(' ')[0]) + '용 공지입니다. 다른 반에서 고쳐도 그대로 남습니다</span>' +
+                       ' <button type="button" class="btn btn--sm btn--ghost" data-hgn="common">다시 ' + esc(hgAll(r.className)) + '으로</button>'
+                     : '<span class="hg-st">🔗 ' + esc(hgAll(r.className)) + ' — 여기서 고치면 ' + esc(String(hgAll(r.className)).replace(' 공통', '')) + ' 모두 바뀝니다</span>' +
+                       ' <button type="button" class="btn btn--sm btn--ghost" data-hgn="local">이 반만 따로 쓰기</button>') +
+            (x.from ? '<span class="hg-when">' + esc(window.Hg && Hg.whoText ? Hg.whoText(x.from, x.act || '씀', x.at) : x.from) + '</span>' : '') +
             (x.warn ? '<div class="hg-warn" role="note">' + esc(window.Hg && Hg.warnText ? Hg.warnText(x.warn) : '⚠ ' + x.warn) + ' ' +
-              '<button type="button" class="btn btn--sm" data-hgn="local">이 반만 바꾸기</button> <button type="button" class="btn btn--sm btn--ghost" data-hgn="ok">공통 맞음</button></div>' : '') +
+              '<button type="button" class="btn btn--sm" data-hgn="local">이 반만 따로 쓰기</button> <button type="button" class="btn btn--sm btn--ghost" data-hgn="ok">공통 맞음</button></div>' : '') +
           '</div>';
         }).join('');
         card.appendChild(hb);

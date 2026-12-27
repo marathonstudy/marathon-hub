@@ -22,6 +22,25 @@
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
   /* 경고 글 — 과제 시작일(migration-242)은 서버 글 그대로 · 그 밖(알아볼 이름 · 요일+시각)은 「'…' 발견」 */
   function warnText(w) { return /^과제 시작일/.test(String(w || '')) ? '⚠ ' + w : '⚠ 이 반 자료가 아닐 수 있어요 — \'' + w + '\' 발견'; }
+  /* 쉬운 말 (20261228h) — 「🔗 4반 공통 — …」 · 「✂ 대전 온율만 따로 — …」 · 누가 언제는 작게 회색 */
+  function shortCls(c) { return String(c || '').split(' ')[0] || '이 반'; }
+  function verb(act) {
+    var a = String(act || '');
+    if (/올림/.test(a)) return '올림';
+    if (/씀|고침/.test(a)) return a.indexOf('고침') >= 0 ? '고침' : '씀';
+    if (/붙임/.test(a)) return '파일 붙임';
+    if (/뺌/.test(a)) return '파일 뺌';
+    if (/공통으로/.test(a)) return '공통으로 돌림';
+    if (a === '이 반만') return '따로 쓰기 시작';
+    return '바꿈';
+  }
+  function whoText(from, act, at) { if (!from) return ''; return (at ? md(at) + ' ' : '') + from + '에서 ' + verb(act); }
+  function commonText(what) { return '🔗 ' + allLabel() + ' — 여기서 ' + (what || '바꾸') + '면 ' + n() + '반 모두 바뀝니다'; }
+  function localText(cls, same, kind) {
+    var s = shortCls(cls);
+    if (same) return '✂ ' + cls + '만 따로 — 아직 다른 반과 같은 파일입니다. ' + s + '용 파일을 이 카드에 끌어다 놓거나 [파일 바꾸기]를 누르세요';
+    return '✂ ' + cls + '만 따로 — ' + s + '용 ' + (kind || '파일') + '입니다. 다른 반에서 고쳐도 그대로 남습니다';
+  }
   function mdw(iso) { if (!iso) return ''; var d = new Date(String(iso).slice(0, 10) + 'T00:00:00'); return md(iso) + '(' + DOW[d.getDay()] + ')'; }
 
   var S = { cls: '', week: '', key: '', data: null, warnBy: {}, reading: {}, jump: '', scope: 'common', admin: null };
@@ -39,6 +58,7 @@
       if (key !== S.key) return null;
       S.data = r && !r.error ? r.data : (r && r.error && isMissing(r.error) ? { member: false, missing: true } : { member: false });
       S.warnBy = {};
+      S.same = {}; ((S.data && S.data.same) || []).forEach(function (id) { S.same[id] = 1; });
       ((S.data && S.data.warns) || []).forEach(function (w) { if (w.cls === S.cls) S.warnBy[w.id] = w.word; });
       paint();
       readTexts();
@@ -141,17 +161,17 @@
   /* ---------- 자료 카드 ---------- */
   function fileLine(f) {
     if (!member() || !f || !f.hg_key) return '';
-    var who = f.hg_from || f.hg_origin || '';
-    var act = f.hg_act || (f.hg_local ? '이 반만' : '올림');
-    var warn = S.warnBy[f.id];
+    var warn = S.warnBy[f.id], same = f.hg_local && !!S.same[f.id] && !!f.path;
+    var who = whoText(f.hg_from || f.hg_origin || '', f.hg_act || (f.hg_local ? '이 반만' : '올림'), f.hg_at);
     return '<div class="hg-fl">' +
-      (f.hg_local ? '<span class="hg-tag hg-tag--me">이 반만</span>' : '<span class="hg-tag">' + allLabel() + '</span>') +
-      ' <span class="hg-who">' + (who ? esc(who) + '에서 ' + esc(act) : esc(act)) + '</span>' +
-      (f.hg_local ? ' <button type="button" class="btn btn--sm btn--ghost" data-hg-file="common">다시 공통으로</button>' +
-                    (f.path !== undefined ? ' <label class="btn btn--sm btn--ghost">이 반만 다른 파일로<input type="file" data-hg-refile hidden accept=".pdf,.hwp,.hwpx,.doc,.docx,.ppt,.pptx,.xlsx,.jpg,.jpeg,.png"></label>' : '')
-                  : ' <button type="button" class="btn btn--sm btn--ghost" data-hg-file="local">이 반만 바꾸기</button>') +
+      (f.hg_local
+        ? '<span class="hg-st hg-st--me">' + esc(localText(f.class_name || S.cls, same, f.path ? '파일' : '자료')) + '</span>' +
+          (same ? ' <label class="btn btn--sm btn--primary">파일 바꾸기<input type="file" data-wk="swap" hidden accept=".pdf,.hwp,.hwpx,.doc,.docx,.ppt,.pptx,.xlsx,.jpg,.jpeg,.png"></label>' : '') +
+          ' <button type="button" class="btn btn--sm btn--ghost" data-hg-file="common">다시 ' + esc(allLabel()) + '으로</button>'
+        : '<span class="hg-st">' + esc(commonText()) + '</span> <button type="button" class="btn btn--sm btn--ghost" data-hg-file="local">이 반만 따로 쓰기</button>') +
+      (who ? '<span class="hg-when">' + esc(who) + '</span>' : '') +
       (warn ? '<div class="hg-warn" role="note">' + esc(warnText(warn)) + ' ' +
-              '<button type="button" class="btn btn--sm" data-hg-file="local">이 반만 바꾸기</button> ' +
+              (f.hg_local ? '' : '<button type="button" class="btn btn--sm" data-hg-file="local">이 반만 따로 쓰기</button> ') +
               '<button type="button" class="btn btn--sm btn--ghost" data-hg-file="ok">공통 맞음</button></div>' : '') +
     '</div>';
   }
@@ -162,7 +182,7 @@
     var go = function () {
       return Promise.resolve(sb().rpc(fn, { p_id: f.id })).then(function (r) {
         if (r.error) { toast((isMissing(r.error) ? NEED : r.error.message), 'bad'); return; }
-        toast(act === 'local' ? '이 반만 바꿀 수 있습니다 — 이름 · 설명 · 표지 · 파일을 고치면 이 반에만' : act === 'common' ? allLabel() + ' 자료로 돌렸습니다 (이 반 전용 파일은 보관함에 보관)' : '이 반에서 경고를 껐습니다', 'good');
+        toast(act === 'local' ? shortCls(S.cls) + '만 따로 씁니다 — ' + shortCls(S.cls) + '용 파일을 이 카드에 끌어다 놓거나 [파일 바꾸기]를 누르세요' : act === 'common' ? allLabel() + ' 자료로 돌렸습니다 (이 반 전용 파일은 보관함에 보관)' : '이 반에서 경고를 껐습니다', 'good');
         return window.Weekly && Weekly.reloadFiles ? Weekly.reloadFiles() : reload();
       });
     };
@@ -190,9 +210,11 @@
   /* ---------- 수업 영상 ---------- */
   function videoLine(v) {
     if (!member() || !v || !v.hg_key) return '';
-    return '<span class="hg-vl">' + (v.hg_local ? '<span class="hg-tag hg-tag--me">이 반만</span> <button type="button" class="btn btn--sm btn--ghost" data-hg-video="common">다시 공통으로</button>'
-      : '<span class="hg-tag">' + allLabel() + '</span> <button type="button" class="btn btn--sm btn--ghost" data-hg-video="local">이 반만</button>') +
-      (v.hg_from ? ' <span class="hg-who">' + esc(v.hg_from) + '에서 ' + esc(v.hg_act || '올림') + '</span>' : '') + '</span>';
+    var who = whoText(v.hg_from || '', v.hg_act || '올림', v.hg_at);
+    return '<span class="hg-vl">' + (v.hg_local
+        ? '<span class="hg-st hg-st--me">' + esc(localText(v.class_name || S.cls, false, '영상')) + '</span> <button type="button" class="btn btn--sm btn--ghost" data-hg-video="common">다시 ' + esc(allLabel()) + '으로</button>'
+        : '<span class="hg-st">' + esc(commonText()) + '</span> <button type="button" class="btn btn--sm btn--ghost" data-hg-video="local">이 반만 따로 쓰기</button>') +
+      (who ? '<span class="hg-when">' + esc(who) + '</span>' : '') + '</span>';
   }
   function videoAct(v, act) {
     return Promise.resolve(sb().rpc('hg_video_local', { p_id: v.id, p_on: act === 'local' })).then(function (r) {
@@ -288,6 +310,6 @@
     warnOf: function (id) { return S.warnBy[id] || ''; },
     adminRender: adminRender,
     data: function () { return S.data; },
-    warnText: warnText
+    warnText: warnText, whoText: whoText, localText: localText
   };
 })();
