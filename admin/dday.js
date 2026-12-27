@@ -193,7 +193,7 @@
         return '<li class="dd-cls__i"><label class="dd-cls__h"><input type="checkbox" data-dd-clson="' + esc(cl) + '"' + (on ? ' checked' : '') + '> <b>' + esc(cl) + '</b> <small class="num">' + ss.length + '명</small></label>' +
           (on ? '<div class="dd-stu">' + ss.map(function (s) {
             var off = offS.indexOf(s.id) !== -1;
-            return '<label class="dd-stu__i' + (off ? ' is-off' : '') + '"><input type="checkbox" data-dd-stuon="' + esc(s.id) + '"' + (off ? '' : ' checked') + '> ' + Profile.nameHtml(s, { narrow: true }) +
+            return '<label class="dd-stu__i' + (off ? ' is-off' : '') + '"><input type="checkbox" data-dd-stuon="' + esc(s.id) + '"' + (off ? '' : ' checked') + '> ' + (window.Profile && Profile.nameHtml ? Profile.nameHtml(s, { narrow: true }) : esc(s.name)) +
               (np[s.id] ? ' <small class="dd-tag is-mute" data-dd-nophone>번호 없음</small>' : '') + '</label>';
           }).join('') + '</div>' : '<p class="muted-note">이 반은 받지 않아요</p>') + '</li>';
       }).join('') + '</ul>';

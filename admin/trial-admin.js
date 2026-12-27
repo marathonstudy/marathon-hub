@@ -25,7 +25,7 @@
   }
   function rowHtml(x) {
     var n = days(x.from, x.to);
-    return '<li class="tr-row" data-id="' + esc(x.id) + '"><div class="tr-row__t"><b>' + Profile.nameHtml(x) + '</b><small>' + esc((x.title || '') + ' · ' + md(x.from) + '~' + md(x.to)) + '</small></div>' +
+    return '<li class="tr-row" data-id="' + esc(x.id) + '"><div class="tr-row__t"><b>' + (window.Profile && Profile.nameHtml ? Profile.nameHtml(x) : esc(x.name)) + '</b><small>' + esc((x.title || '') + ' · ' + md(x.from) + '~' + md(x.to)) + '</small></div>' +
       '<span class="tr-row__n">' + esc((+x.done || 0) + (n ? '/' + n : '') + '일 제출') + '</span>' +
       '<span class="tr-row__b"><button type="button" class="btn btn--sm" data-pv="student" data-pv-view="trial" data-sid="' + esc(x.id) + '">체험 레포트 미리보기</button>' +
       '<button type="button" class="btn btn--sm btn--ghost" data-pv="parent" data-pv-view="trial" data-sid="' + esc(x.id) + '">학부모 화면</button></span></li>';
@@ -43,7 +43,7 @@
   function logHtml(log) {
     if (!log.length) return '<p class="field__hint">아직 발송 기록이 없습니다.</p>';
     return '<ul class="tr-log">' + log.map(function (x) {
-      return '<li class="tr-log__i tr-log__i--' + esc(x.status) + '"><span>' + esc(when(x.at)) + '</span><b>' + (x.test ? '[시험]' : Profile.nameHtml({ id: x.sid || x.student_id || '', name: x.name || '' }, { narrow: true })) + '</b>' +
+      return '<li class="tr-log__i tr-log__i--' + esc(x.status) + '"><span>' + esc(when(x.at)) + '</span><b>' + (x.test ? '[시험]' : (window.Profile && Profile.nameHtml ? Profile.nameHtml({ id: x.sid || x.student_id || '', name: x.name || '' }, { narrow: true }) : esc(x.name || ''))) + '</b>' +
         '<span>' + esc(KIND[x.kind] + ' · ' + TGT[x.target]) + '</span><span>' + esc((x.channel === 'kt' ? '알림톡' : x.channel === 'sms' ? '문자' : '') + (x.tail ? ' ·' + x.tail : '')) + '</span>' +
         '<em>' + esc(ST[x.status] || x.status) + (x.why ? ' · ' + (WHY[x.why] || x.why) : '') + (x.status === 'wait' && x.send_at ? ' · ' + when(x.send_at) + ' 예정' : '') + (x.error ? ' · ' + x.error : '') + '</em></li>';
     }).join('') + '</ul>';
