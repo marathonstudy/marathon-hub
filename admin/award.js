@@ -113,12 +113,12 @@
     var meta = x.pct + '%' + (x.showTop ? ' · 상위 ' + x.top + '%' : '') + ' · 연속 ' + x.streak + '일 · 과제 ' + x.total + '개 중 ' + x.done + '개';
     var to = [x.phone ? '학생' : '', x.parent ? '학부모' : ''].filter(Boolean).join(' · ') || '번호 없음';
     if (x.sent) {
-      return '<li class="awd-row is-sent"><span class="awd-row__n"><b>' + esc(x.name) + '</b> <small class="num">' + esc(meta) + '</small></span>' +
+      return '<li class="awd-row is-sent"><span class="awd-row__n">' + (window.Profile && x.id ? Profile.avatar({ id: x.id, name: x.name }, 's') : '') + '<b>' + esc(x.name) + '</b> <small class="num">' + esc(meta) + '</small></span>' +
         '<span class="awd-row__sent">보냄 ' + esc(md(x.sent)) + '</span>' +
         '<button type="button" class="link-btn" data-awd-pv="' + esc(x.id) + '">학생 화면</button></li>';
     }
     return '<li class="awd-row' + (x.excluded ? ' is-out' : '') + '">' +
-      '<label class="awd-row__n"><input type="checkbox" data-awd-pick="' + esc(x.id) + '"' + (x.excluded ? '' : ' checked') + (owner ? '' : ' disabled') + '> <b>' + esc(x.name) + '</b> <small class="num">' + esc(meta) + '</small> <small class="awd-row__to">' + esc(to) + '</small></label>' +
+      '<label class="awd-row__n"><input type="checkbox" data-awd-pick="' + esc(x.id) + '"' + (x.excluded ? '' : ' checked') + (owner ? '' : ' disabled') + '> ' + (window.Profile && x.id ? Profile.avatar({ id: x.id, name: x.name }, 's') : '') + '<b>' + esc(x.name) + '</b> <small class="num">' + esc(meta) + '</small> <small class="awd-row__to">' + esc(to) + '</small></label>' +
       '<input class="input awd-row__note" data-awd-note="' + esc(x.id) + '" maxlength="120" placeholder="선생님 한마디 (비워도 됨)" value="' + esc(x.note || '') + '"' + (owner ? '' : ' disabled') + ' aria-label="' + esc(x.name + ' 선생님 한마디') + '">' +
       '<button type="button" class="btn btn--sm" data-awd-pv="' + esc(x.id) + '" aria-expanded="' + (st.pv === x.id) + '">미리보기</button>' +
     '</li>';

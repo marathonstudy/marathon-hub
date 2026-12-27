@@ -158,7 +158,7 @@
   function cardOf(sid) {
     var s = stu(sid) || {};
     return '<div class="fd-card' + (drill.shown ? ' is-shown' : '') + '">' +
-      '<button type="button" class="fd-photo" data-fd-show aria-label="누르면 이름이 보여요">' + (global.Profile ? Profile.avatar(s, 'xxl') : '') + '</button>' +
+      '<button type="button" class="fd-photo" data-fd-show aria-label="누르면 이름이 보여요">' + (global.Profile ? Profile.avatar(s, 'xxl', true) : '') + '</button>' +
       (drill.shown
         ? '<p class="fd-name" id="fdName">' + esc(s.name || '') + '</p><p class="fd-school">' + esc([s.school, s.grade].filter(Boolean).join(' · ') || '학교 정보 없음') + '</p>' +
           '<div class="fd-acts"><button type="button" class="btn btn--primary" data-fd-knew>알았어요</button><button type="button" class="btn" data-fd-miss>헷갈려요</button></div>'

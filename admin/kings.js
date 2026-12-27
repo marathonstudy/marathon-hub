@@ -55,7 +55,7 @@
       var on = r.status === 'picked' && r.picked === c.sid;
       return '<li class="kg-c' + (on ? ' is-on' : '') + '">' +
         (c.img ? '<a class="kg-img" href="' + esc(c.img) + '" target="_blank" rel="noopener" aria-label="' + esc((c.name || '') + ' 사진 크게 보기') + '"><img src="' + esc(c.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '<span class="kg-img kg-img--none" aria-hidden="true">—</span>') +
-        '<span class="kg-c__m"><span class="kg-c__n"><span class="num">' + (i + 1) + '위</span> <b>' + esc(c.name || '(학생)') + '</b> <span class="kg-score num">' + (+c.score || 0) + '점</span></span>' +
+        '<span class="kg-c__m"><span class="kg-c__n"><span class="num">' + (i + 1) + '위</span> ' + (window.Profile && c.sid ? Profile.avatar({ id: c.sid, name: c.name }, 's') : '') + '<b>' + esc(c.name || '(학생)') + '</b> <span class="kg-score num">' + (+c.score || 0) + '점</span></span>' +
         (c.why ? '<span class="kg-why">' + esc(c.why) + '</span>' : '') + '</span>' +
         (on ? '' : '<button type="button" class="btn btn--sm kg-pick" data-kg-pick="' + r.id + '" data-kg-sid="' + esc(c.sid) + '">확정</button>') +
       '</li>';
@@ -486,7 +486,7 @@
         : pgsOf(c).length ? pgSlot(pgsOf(c)[0], 'kg-img kr-img', (c.name || '') + ' PDF 쪽 크게 보기')
         : pdfpOf(c).length ? '<a class="kg-img kr-img kr-pg kr-pg--pdf" href="' + esc(pdfpOf(c)[0].u + '#page=' + pdfpOf(c)[0].pg) + '" target="_blank" rel="noopener" aria-label="' + esc((c.name || '') + ' PDF ' + pdfpOf(c)[0].pg + '쪽 열기') + '">📄<small class="num">' + pdfpOf(c)[0].pg + '쪽</small></a>'
         : '<span class="kg-img kg-img--none kr-img" aria-hidden="true">—</span>') + evdHtml(c) + '</span>' +
-      '<span class="kr-c__m">' + confWarn(c, r) + '<span class="kr-c__n">' + (role ? '<span class="kr-role">' + role + '</span> ' : '') + '<b>' + esc(c.name || '(학생)') + '</b> <span class="kg-score num">' + (+c.score || 0) + '점</span></span>' +
+      '<span class="kr-c__m">' + confWarn(c, r) + '<span class="kr-c__n">' + (role ? '<span class="kr-role">' + role + '</span> ' : '') + (window.Profile && c.sid ? Profile.avatar({ id: c.sid, name: c.name }, 's') : '') + '<b>' + esc(c.name || '(학생)') + '</b> <span class="kg-score num">' + (+c.score || 0) + '점</span></span>' +
         '<span class="kr-chips">' + chipsHtml(c) + '</span>' + (c.kc ? '<span class="kr-kc num">페이지 ' + kcTxt(c) + '</span>' : '') +
         chTag(c, r) + (c.why ? '<span class="kg-why">' + esc(c.why) + '</span>' : '') + (flags ? '<span class="kr-flags">' + flags + '</span>' : '') +
         pgsHtml(c) + pdfpHtml(c) +

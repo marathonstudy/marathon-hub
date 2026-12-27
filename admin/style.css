@@ -5774,3 +5774,48 @@ dialog.orp-modal[open] { display: flex; flex-direction: column; }
 .cu-row__f { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
 .cu-row__f .field { min-width: 0; }
 .cu-row__a { display: flex; justify-content: flex-end; margin-top: 6px; }
+
+/* ---------- 작은 사진 누르면 크게 · 증명사진 한꺼번에 · 미제출 사진 명단 (20261227d) ---------- */
+img.av--zoom { cursor: zoom-in; }
+img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,63,208,.35); outline: none; }
+.photo-big__box { position: relative; }
+.photo-big__x { position: absolute; top: 6px; right: 6px; z-index: 2; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(20,22,40,.6); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+.photo-big__zoom { overflow: hidden; border-radius: 12px; touch-action: none; }
+.photo-big__zoom .photo-big__img { transform-origin: center center; transition: transform .05s linear; user-select: none; -webkit-user-drag: none; }
+.photo-big__who { display: grid; gap: 2px; min-width: 0; }
+.photo-big__who small { color: #5B5F73; font-size: 13px; }
+.fb-note { margin: 0 0 10px; font-size: 14px; line-height: 1.55; color: #3A3E52; }
+.fb-agree { display: flex; gap: 6px; align-items: center; margin: 0 0 10px; font-weight: 700; }
+.fb-pick { margin-bottom: 10px; }
+.fb-h { margin: 14px 0 6px; font-size: 15px; }
+.fb-list { display: grid; gap: 6px; }
+.fb-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border: 1px solid #E3E1EE; border-radius: 10px; }
+.fb-row.is-ask { border-color: #F2B8A6; background: #FFF8F5; }
+.fb-thumb { flex: none; width: 56px; height: 56px; border-radius: 8px; overflow: hidden; background: #EFEBFD; }
+.fb-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fb-main { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.fb-file { font-size: 13px; color: #5B5F73; overflow-wrap: anywhere; }
+.fb-why { font-size: 13px; color: #B3401F; font-weight: 700; }
+.fb-repl { font-size: 12px; padding: 1px 6px; border-radius: 6px; background: #FFF1C9; color: #7A5600; }
+.fb-sel { width: 100%; max-width: 100%; }
+.fb-ok { color: #1F7A3D; font-weight: 700; font-size: 13px; }
+.fb-bad { color: #B3401F; font-weight: 700; font-size: 13px; }
+.mc-modal { width: min(980px, calc(100vw - 16px)); max-width: none; }
+.mc-note { margin: 0 0 10px; font-size: 13px; color: #5B5F73; }
+.mc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.mc-card { display: grid; gap: 10px; padding: 12px; border: 1px solid #E3E1EE; border-radius: 14px; background: #fff; }
+.mc-photo { appearance: none; border: 0; padding: 0; background: #EFEBFD; border-radius: 12px; overflow: hidden; width: 100%; aspect-ratio: 1 / 1; display: grid; place-items: center; cursor: zoom-in; }
+.mc-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mc-photo--none { cursor: default; }
+.mc-info { display: grid; gap: 6px; min-width: 0; }
+.mc-name { margin: 0; font-size: 20px; font-weight: 900; }
+.mc-meta { margin: 0; color: #5B5F73; font-size: 14px; }
+.mc-call { display: flex; flex-wrap: wrap; gap: 6px; }
+.mc-call .btn { text-decoration: none; }
+.mc-nophone { margin: 0; font-size: 13px; color: #8A8DA0; }
+.mc-memo { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
+.mc-memo textarea { width: 100%; box-sizing: border-box; font-weight: 400; }
+.mc-save { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mc-saved { font-size: 13px; color: #1F7A3D; font-weight: 700; }
+.mc-empty { margin: 16px 0; color: #5B5F73; }
+@media (max-width: 480px) { .mc-grid { grid-template-columns: 1fr; } .mc-modal { width: calc(100vw - 8px); } }

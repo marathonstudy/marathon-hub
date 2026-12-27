@@ -70,7 +70,7 @@
     var prev = q.prev ? '<label class="asg-prev"><input type="checkbox" data-asg-prev="' + esc(q.prev.id) + '" checked> 작년 기록 이어 붙이기 ' +
       '<small>(이름 · 번호가 같은 학생 — ' + esc(q.prev.cls || '반 없음') + (q.prev.left ? ' · 퇴원' : '') + ' · 그 학생을 고른 반으로 옮겨 지난 기록이 이어집니다)</small></label>' : '';
     return '<div class="asg-row" data-uid="' + esc(q.uid) + '">' +
-      '<div class="asg-who"><b>' + esc(q.name) + '</b>' + (q.grade ? ' <span class="muted-note">' + esc(q.grade) + '</span>' : '') +
+      '<div class="asg-who">' + (window.Profile ? Profile.avatar({ id: '', name: q.name }, 's') : '') + '<b>' + esc(q.name) + '</b>' + (q.grade ? ' <span class="muted-note">' + esc(q.grade) + '</span>' : '') +
       (q.tail ? ' <span class="muted-note num">번호 뒤 ' + esc(q.tail) + '</span>' : '') +
       (q.app ? '<br><span class="muted-note">앱 반 ' + esc(q.app) + '</span>' : '') + '</div>' + prev +
       '<div class="asg-acts">' + (cands.length ? cands.map(function (c) {
