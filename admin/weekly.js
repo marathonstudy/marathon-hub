@@ -116,6 +116,8 @@
       st.videos = []; st.files = []; st.fresh = {}; st.openWho = {};
       renderVideos(); renderFiles();
       load();
+      /* 현강 묶음 한 줄 · 이 반만 · 관리자 경고 (hg.js · migration-239 · 20261228c) */
+      if (window.Hg) Hg.load(st.cls, st.week);
     }
     /* AI 수업 요약 (summary.js · migration-012) */
     if (window.Summary) Summary.render(st.cls, st.week);
@@ -146,6 +148,7 @@
       st.videos = (res[0].data || []).map(function (v) { return Object.assign({}, v); }).concat(keepNew);
       st.files = res[1].data || [];
       renderVideos(); renderFiles();
+      if (window.Hg && Hg.member()) Hg.reload();
     }).catch(function (e) {
       toast('수업 영상 · 자료를 불러오지 못했습니다 — ' + e.message, 'bad');
     });
@@ -323,6 +326,7 @@
           (v.part === 'makeup' ? '<button class="btn btn--sm" type="button" data-wk-act="who">' + whoText + '</button>' : '<span></span>') +
           '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="vdel" aria-label="영상 지우기">×</button>' +
         '</div>' +
+        (window.Hg && v.id ? Hg.videoLine(v) : '') +
         (v.part === 'makeup' && st.openWho[key]
           ? '<div class="wk-who"><span class="panel__hint">아무도 안 고르면 반 전체에 보입니다. 고르면 그 학생 개인 링크에만 보입니다.</span><div class="wk-who__list">' +
               studs.map(function (s) {
@@ -428,6 +432,8 @@
   }
 
   function onVideoClick(e) {
+    var hv = e.target.closest('[data-hg-video]');
+    if (hv && window.Hg) { var vv = videoOf(hv); if (vv && vv.id) Hg.videoAct(vv, hv.dataset.hgVideo); return; }
     var b = e.target.closest('[data-wk-act]');
     if (!b) return;
     var v = videoOf(b);
@@ -501,6 +507,7 @@
               : canDelete(f) ? '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="fdel" aria-label="자료 지우기">삭제</button>' : '') +
             (fresh ? '<span class="wk-tag">방금 올림 · 자동 꼬리표: ' + esc(KIND_LABEL[fresh] || '기타') + '</span>' : '') +
           '</div>' +
+          (window.Hg ? Hg.fileLine(f) : '') +
         '</div>' +
       '</div>';
     }).join('');
@@ -582,10 +589,10 @@
         var kind = classify(f.name);
         return sb().storage.from(BUCKET).upload(path, f, { contentType: MIME[ext], upsert: false }).then(function (up) {
           if (up.error) throw new Error(/bucket not found/i.test(up.error.message) ? NEED_SQL : up.error.message);
-          return sb().from('class_files').insert({
+          return sb().from('class_files').insert(Object.assign({
             class_name: cls, week_start: week, kind: kind, name: baseName(f.name).slice(0, 120),
             orig_name: f.name.normalize('NFC').slice(0, 200), ext: ext, mime: MIME[ext], bytes: f.size, path: path
-          }).select().then(function (r) {
+          }, hgScope())).select().then(function (r) {
             if (r.error) {
               /* 기록을 못 남겼으면 올린 파일도 지운다 */
               return sb().storage.from(BUCKET).remove([path]).then(function () { throw new Error(isMissing(r.error) ? NEED_SQL : r.error.message); });
@@ -716,6 +723,12 @@
 
   function onFileChange(e) {
     var el = e.target, f = fileOf(el);
+    if (f && el.hasAttribute('data-hg-refile') && window.Hg) {
+      var nf = el.files && el.files[0]; el.value = '';
+      if (nf) Hg.refile(f, nf, { extOf: extOf, MIME: MIME, MAX: MAX_BYTES, uuid: uuid, BUCKET: BUCKET,
+        thumb: function (row, blob) { if (window.FileThumb && FileThumb.can(row.ext)) makeThumb(row, blob).catch(function () { return null; }); } });
+      return;
+    }
     if (!f || !el.dataset.wk) return;
     if (el.dataset.wk === 'cvfile') { var file = el.files && el.files[0]; el.value = ''; if (file) setCover(f, file); return; }
     var patch = {};
@@ -737,6 +750,8 @@
   }
 
   function onFileClick(e) {
+    var hb = e.target.closest('[data-hg-file]');
+    if (hb && window.Hg) { var hf = fileOf(hb); if (hf) Hg.fileAct(hf, hb.dataset.hgFile); return; }
     var b = e.target.closest('[data-wk-act]');
     if (!b) return;
     var f = fileOf(b);
@@ -764,6 +779,31 @@
     }
   }
 
+  /* 새로 올리는 자료 — 현강 묶음이면 「4반 공통 / 이 반만」 (묶음 밖이면 칸을 보내지 않음 · hg.js) */
+  function hgScope() { var l = window.Hg ? Hg.scopeLocal() : undefined; return l === undefined ? {} : { hg_local: !!l }; }
+  /* 지울 묶음 줄의 파일 · 첫 장 그림 중 지운 뒤에도 쓰는 줄이 남는 것 — 같은 열쇠의 공통 줄은 서버가 함께 지우므로 남는 것에서 뺀다 · 보관한 파일도 남김 */
+  function hgUsedPaths(part, hgRows) {
+    if (!hgRows.length) return Promise.resolve({});
+    var paths = [];
+    hgRows.forEach(function (f) { paths.push(f.path); if (f.thumb_path) paths.push(f.thumb_path); });
+    var ids = {}, keys = {};
+    part.forEach(function (f) { ids[f.id] = 1; if (f.hg_key && !f.hg_local) keys[f.hg_key] = 1; });
+    return Promise.all([
+      sb().from('class_files').select('id,path,thumb_path,hg_key,hg_local').in('path', paths),
+      sb().from('class_files').select('id,path,thumb_path,hg_key,hg_local').in('thumb_path', paths),
+      sb().from('class_file_parked').select('path,thumb_path').in('path', paths)
+    ]).then(function (res) {
+      var keep = {};
+      (res[0].data || []).concat(res[1].data || []).forEach(function (x) {
+        if (ids[x.id] || (x.hg_key && !x.hg_local && keys[x.hg_key])) return;
+        if (x.path) keep[x.path] = 1; if (x.thumb_path) keep[x.thumb_path] = 1;
+      });
+      (res[2].data || []).forEach(function (x) { if (x.path) keep[x.path] = 1; if (x.thumb_path) keep[x.thumb_path] = 1; });
+      if (res[0].error || res[1].error) paths.forEach(function (p) { keep[p] = 1; });   /* 못 읽으면 지우지 않는다 */
+      return keep;
+    });
+  }
+
   /* 파일부터 지우고 기록 줄을 지운다 (줄을 먼저 지우면 보관함 권한 확인이 안 된다). 지운 개수를 돌려준다 */
   function removeFiles(list) {
     var n = 0;
@@ -773,9 +813,12 @@
       return p.then(function () {
         /* 첫 페이지 그림도 같이 (migration-029) */
         /* 과정에서 복사된 줄(course_src)은 원본과 같은 파일을 가리킨다 — 줄만 지우고 파일은 그대로 (20261031a) */
+        /* 현강 묶음 줄(hg_key)은 파일 하나를 여러 반이 같이 쓴다 — 지운 뒤에도 그 파일을 가리키는 줄이 남으면 파일은 그대로 (migration-239) */
+        var hgRows = part.filter(function (f) { return f.hg_key && f.path; });
+        return hgUsedPaths(part, hgRows).then(function (keep) {
         var paths = [];
-        part.forEach(function (f) { if (f.course_src) return; if (f.path) paths.push(f.path); if (f.thumb_path) paths.push(f.thumb_path); });
-        return (paths.length ? sb().storage.from(BUCKET).remove(paths) : Promise.resolve({})).then(function (r) {
+        part.forEach(function (f) { if (f.course_src) return; if (f.path && !keep[f.path]) paths.push(f.path); if (f.thumb_path && !keep[f.thumb_path]) paths.push(f.thumb_path); });
+        return (paths.length ? sb().storage.from(BUCKET).remove(paths) : Promise.resolve({})); }).then(function (r) {
           if (r.error) throw new Error('보관함에서 지우지 못했습니다 — ' + r.error.message);
           return sb().from('class_files').delete().in('id', part.map(function (f) { return f.id; })).select('id');
         }).then(function (r) {
@@ -995,6 +1038,8 @@
                     /* 배부 자료 (handout-admin.js · 20261227k) — 지금 반 · 주 자료 · 영상 · 표지 주소 · 다시 불러오기 · 표지 만들기 */
                     handout: function () { return { cls: st.cls, week: st.week, files: sortedFiles(), videos: st.videos.slice(), missing: st.missing, course: isCourseKey(), usage: st.usage, cover: coverOf }; },
                     reloadFiles: function () { return load().then(function () { loadUsage(); changed(); }); },
+                    repaint: function () { renderFiles(); renderVideos(); },
+                    hgScope: hgScope,
                     coverData: coverData, isTeacher: isTeacher,
                     /* 코멘트 「AI로 초안 쓰기」 자료 — 그 반 그 주 파일 이름 · 분류 (write.js · 20261029g) */
                     fileFacts: function (cls, week) {

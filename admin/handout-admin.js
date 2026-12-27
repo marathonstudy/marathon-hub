@@ -28,6 +28,8 @@
   var BUCKET = 'class-files';
   var KO = (window.Handout && Handout.KIND_OPTIONS) || [['book', '📚 수업(정규 교재)'], ['required', '★ 필수 과제'], ['optional', '☆ 선택 과제'], ['gift', '🎁 기타']];
   var KNAME = { book: '수업', required: '필수 과제', optional: '선택 과제', gift: '기타', material: '기타' };
+  /* 현강 묶음이면 「4반 공통 / 이 반만」 고른 대로 (hg.js · migration-239) */
+  function hgScope() { return window.Weekly && Weekly.hgScope ? Weekly.hgScope() : {}; }
   function kindNew(k) { return k === 'book' || k === 'required' || k === 'optional' ? k : 'gift'; }
 
   var S = { cls: '', week: '', lib: null, libOpen: false, physOpen: false, busy: false, info: null, infoCls: '' };
@@ -114,10 +116,10 @@
     var file = $('#hoPhPhoto') && $('#hoPhPhoto').files && $('#hoPhPhoto').files[0];
     var cv = file && Weekly.coverData ? Weekly.coverData(file) : Promise.resolve('');
     return Promise.resolve(cv).then(function (cover) {
-      return sb().from('class_files').insert({
+      return sb().from('class_files').insert(Object.assign({
         class_name: h.cls, week_start: h.week, kind: kind, name: name, descr: descr, pages: pages, cover: cover || '',
         sort: h.files.length + 1, orig_name: '', ext: '', mime: '', bytes: 0, path: null
-      }).select();
+      }, hgScope())).select();
     }).then(function (r) {
       if (r.error) { toast('더하지 못했습니다 — ' + (isMissing(r.error) ? NEED_234 : r.error.message), 'bad'); return false; }
       S.physOpen = false; paintPhys();
@@ -226,7 +228,7 @@
           });
         }
         return step.then(function () {
-          return sb().from('class_files').insert(row).select();
+          return sb().from('class_files').insert(Object.assign(row, hgScope())).select();
         }).then(function (r) {
           if (r.error) {
             var er = new Error(isMissing(r.error) ? NEED_234 : r.error.message);

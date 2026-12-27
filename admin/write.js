@@ -2086,6 +2086,15 @@
     openWeeks: openWeeks,
     autoOpen: autoOpen,
     autoNote: function () { return autoNote ? { cls: autoNote.cls, week: autoNote.week, text: autoNote.text } : null; },
+    /* 현강 묶음 「확인 필요」 → 그 반 그 주 ① 작성 (hg.js · 20261228c) */
+    goClassWeek: function (cls, week) {
+      if (!cls || !Store.getClasses().some(function (c) { return c.name === cls; })) return Promise.resolve();
+      flushDraft();
+      currentClass = cls;
+      selectedId = '';
+      refreshAll();
+      return openWeek(week);
+    },
     /* 뒤로가기 · 새로고침으로 반을 되돌릴 때 (nav.js) */
     selectClass: function (cls) {
       if (!cls || cls === currentClass) return;
