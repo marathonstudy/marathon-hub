@@ -580,7 +580,7 @@
     var n = rows.length ? (rows[0].students || 0) : 0;
     /* 20261222h(migration-193 ⑩) — 금요일 밤 12시 뒤에 받은 앱 기록이 없는 학생 수(아직 승인 안 된 줄 · 받기가 먼저 받는 중 · 다 받으면 [다시 계산]) */
     var sx = rows.map(function (r) { return r.x && r.x.stale && +r.x.stale.n > 0 && (r.status === 'open' || r.status === 'none') ? +r.x.stale.n : 0; }).sort(function (a, b) { return b - a; })[0] || 0;
-    return '<div class="kr-cls" data-kr-cls="' + esc(c.cls) + '"><p class="kr-cls__t"><b>' + esc(c.cls) + '</b> <span class="muted-note num">학생 ' + n + '명</span>' + (sx ? ' <span class="kg-need" data-kr-stale title="금요일 밤 12시 뒤에 받은 앱 기록이 없는 학생 — 앱 기록을 먼저 받는 중이에요. 다 받은 뒤 [후보 다시 계산]">⚠ 기록 미반영 ' + sx + '명</span>' : '') + (pend ? ' <span class="kg-need">승인 ' + pend + '개 남음</span>' : ' <span class="kg-done">✓ 다 정함</span>') + chBadge(c) + '</p>' + chList(c) +
+    return '<div class="kr-cls" data-kr-cls="' + esc(c.cls) + '"><p class="kr-cls__t"><b>' + esc(c.cls) + '</b>' + (isHy(c.cls) ? ' <span class="kr-hychip">현강</span>' : '') + ' <span class="muted-note num">학생 ' + n + '명</span>' + (sx ? ' <span class="kg-need" data-kr-stale title="금요일 밤 12시 뒤에 받은 앱 기록이 없는 학생 — 앱 기록을 먼저 받는 중이에요. 다 받은 뒤 [후보 다시 계산]">⚠ 기록 미반영 ' + sx + '명</span>' : '') + (pend ? ' <span class="kg-need">승인 ' + pend + '개 남음</span>' : ' <span class="kg-done">✓ 다 정함</span>') + chBadge(c) + '</p>' + chList(c) +
       '<div class="kr-kinds">' + (w ? kindBlock(w) : '') + (t ? kindBlock(t) : '') + '</div>' + afterHtml(c) + '</div>';
   }
 
@@ -669,6 +669,13 @@
       : '<button type="button" class="btn btn--sm btn--ghost" data-kr-hold="' + esc(c.cls) + '" data-kr-on="1">⏸ 보류</button> <span class="muted-note">누르면 이 반은 자동으로 안 나가요</span>') + '</div>';
     return h + '</div>';
   }
+  /* 20261227m(migration-236) — 현강 반(흐름 hy · 없으면 반 종류) · 현강 기프티콘 스위치 */
+  function isHy(cls) {
+    var w = reportWeek(), c = w && w.classes.find(function (x) { return x.cls === cls; }), f = c ? flowOf(c) : null;
+    if (f && 'hy' in f) return !!f.hy;
+    return !!(window.OnlineClass && OnlineClass.isOnline && !OnlineClass.isOnline(cls) && OnlineClass.state);
+  }
+  function hyGiftOn() { return !!(st.scfg && st.scfg.hy_gift_auto); }
   /* 20261224e(migration-206) — 반 흐름: 조교 검수 n/2 → 시험 문자(원장 시험 번호) → [발송하기] 또는 자동 발송 예정(2시간 뒤 · 밤이면 아침 9시) · [보류] */
   function flowOf(c) { var r = c.rows.wrong || c.rows.text; return r && st.flows ? st.flows[String(r.lesson).slice(0, 10) + '|' + c.cls] || null : null; }
   function leftTxt(iso) {
@@ -686,6 +693,21 @@
       (f.ready ? ' <span class="kg-done">✓ 검수 완료</span>' : ' <span class="kg-need">두 칸 모두 [조교 검수 완료]를 눌러야 보낼 수 있어요</span>') + '</p>';
     if (!f.ready) return h + '</div>';
     if (!rows.length) return h + '<p class="muted-note">보낼 수상자가 없어요(이번 주 없음)</p></div>';
+    /* 20261227m(migration-236) — 현강 · 현강 축하 문자 꺼짐: 문자 · 시험 문자 없이 2시간 뒤(밤이면 아침 9시) 학생 화면에 발표 · [지금 발표] */
+    if (f.hy && f.quiet) {
+      h += '<ul class="kr-sms__to">' + rows.map(function (r) {
+        var S = sendsOf(r), chips = ['student', 'parent1', 'parent2', 'gift'].map(function (t) { return sendChip(S[t], t, r); }).filter(Boolean).join(' · ');
+        return '<li>' + RK[r.kind][0] + ' ' + RK[r.kind][1] + ' · <b>' + Profile.nameHtml({ id: r.picked, name: r.picked_name || '' }) + '</b> ' + (chips || '<span class="muted-note">문자 없음(현강)</span>') + '</li>';
+      }).join('') + '</ul>';
+      if (f.shown) return h + '<p class="kg-done kr-hyshown">✓ 학생 · 학부모 화면에 발표됨 <span class="muted-note">(현강 축하 문자 꺼짐 · 문자 없이)</span></p></div>';
+      var qw = f.hold ? '<span class="kg-need">⏸ 보류 중' + (f.hold_by ? ' (' + esc(f.hold_by) + ')' : '') + ' — 자동으로 발표하지 않아요</span>'
+        : f.due ? '<span class="kr-flow__due">학생 화면 발표 예정 <b class="num">' + esc(ago(f.due)) + '</b> <span class="muted-note">(' + esc(leftTxt(f.due)) + ' · 현강 축하 문자 꺼짐 — 문자 없이)</span></span>' : '';
+      if (qw) h += '<p class="kr-flow__when">' + qw + '</p>';
+      if (+f.pending > 0) h += '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-go="' + esc(c.cls) + '">지금 발표</button>' +
+        (f.hold ? '<button type="button" class="btn btn--sm" data-kr-hold="' + esc(c.cls) + '" data-kr-on="0">보류 풀기</button>'
+          : '<button type="button" class="btn btn--sm btn--ghost" data-kr-hold="' + esc(c.cls) + '" data-kr-on="1">⏸ 보류</button>') + '</div>';
+      return h + '</div>';
+    }
     var sentAll = +f.pending === 0 && +f.done > 0;
     if (TEST_TXT[f.test]) h += '<p class="' + (f.test === 'ok' ? 'kg-done' : f.test === 'fail' ? 'kg-need' : 'muted-note') + ' kr-flow__test">' + TEST_TXT[f.test] + '</p>';
     h += '<ul class="kr-sms__to">' + rows.map(function (r) {
@@ -735,12 +757,49 @@
     if (!st.owner || !st.scfg) return '';
     var c = st.scfg;
     /* 20261224f(migration-207) — 기프티콘은 항상 켜짐 · 보관함(GS 상품권 이미지) 고정 — 끄기 스위치 · 기프티쇼 선택지 없음 */
-    return '<details class="kr-acfg"' + (acfg.open ? ' open' : '') + '><summary>⚙ 자동 발송 설정 (원장) <span class="muted-note">축하 문자 ' + (c.sms_auto ? '<b>켜짐</b>' : '꺼짐') + ' · 기프티콘 <b>항상 켜짐</b> · 보관함</span></summary>' +
+    return '<details class="kr-acfg"' + (acfg.open ? ' open' : '') + '><summary>⚙ 자동 발송 설정 (원장) <span class="muted-note">축하 문자 ' + (c.sms_auto ? '<b>켜짐</b>' : '꺼짐') + ' · 기프티콘 <b>항상 켜짐</b> · 보관함' + ('hy_sms_auto' in c ? ' · 현강 ' + (c.hy_sms_auto || c.hy_gift_auto ? '<b>켜짐</b>' : '꺼짐') : '') + '</span></summary>' +
       '<div class="kr-acfg__b"><label class="kr-tg"><input type="checkbox" data-kr-acfg="sms_auto"' + (c.sms_auto ? ' checked' : '') + '> 축하 문자 자동 — 반의 두 칸 조교 검수 완료 2시간 뒤(밤이면 아침 9시) · 학생 · 학부모 · 카드 첨부</label>' +
       '<p class="kr-tg kr-giftfix">🎁 기프티콘 — <b>항상 켜짐</b> · 보관함(GS 상품권 이미지)을 학생 번호로 1장(MMS · 유효기간 짧은 것부터) · 이미지가 모자라면 「상품권 대기」로 남고 관리자 번호로 충전 알림 → 충전하면 자동 발송</p>' +
       aphonesBox(c) +
       (c.gift_stop ? '<p class="kg-need">' + md(c.gift_stop) + ' 주 기프티콘 — 잔액 부족으로 멈춤</p>' : '') +
-      '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-acfgsave>저장</button></div></div></details>';
+      '<div class="kr-after"><button type="button" class="btn btn--sm btn--primary" data-kr-acfgsave>저장</button></div>' + hyCfgHtml(c) + '</div></details>';
+  }
+  /* 20261227m(migration-236) — 현강 반만 따로 끄는 스위치(기본 꺼짐) · 켜기 전 원장 번호로 시험 1통 · 온라인 설정과 따로 저장 */
+  var hyc = { busy: '', msg: '', err: false };
+  function hyCfgHtml(c) {
+    if (!('hy_sms_auto' in c)) return '';
+    var t = c.hy_test, last = t && t.at ? (t.ok ? '✓ ' : '✕ ') + ago(t.at) + (t.sample ? ' · 예시 문구' : '') : '아직 안 보냄';
+    return '<div class="kr-hycfg" data-kr-hycfg><p class="field__label">🏫 현강 반(정규반) <span class="muted-note">온라인 설정과 따로 · 기본 꺼짐 — 꺼져 있으면 조교 검수 2시간 뒤 문자 없이 학생 화면에만 발표</span></p>' +
+      '<label class="kr-tg"><input type="checkbox" data-kr-hy="sms"' + (c.hy_sms_auto ? ' checked' : '') + '> 현강 축하 문자 — 학생 · 학부모(카드 첨부) · 금요일 20:00 도전 안내 문자도</label>' +
+      '<label class="kr-tg"><input type="checkbox" data-kr-hy="gift"' + (c.hy_gift_auto ? ' checked' : '') + '> 현강 기프티콘 — 보관함 1장(학생 번호)</label>' +
+      '<p class="muted-note kr-hytest">원장 번호 시험 1통: <span class="num">' + esc(last) + '</span> — 켜기 전에 먼저 보내 보세요(학생 · 학부모에게는 안 감)</p>' +
+      (hyc.msg ? '<p class="' + (hyc.err ? 'cs-err' : 'fa-fs__res') + '" role="' + (hyc.err ? 'alert' : 'status') + '">' + esc(hyc.msg) + '</p>' : '') +
+      '<div class="kr-after"><button type="button" class="btn btn--sm" data-kr-hytest' + (hyc.busy ? ' disabled' : '') + '>' + (hyc.busy === 'test' ? '보내는 중…' : '원장 번호로 시험 1통') + '</button>' +
+      '<button type="button" class="btn btn--sm btn--primary" data-kr-hysave' + (hyc.busy ? ' disabled' : '') + '>현강 설정 저장</button></div></div>';
+  }
+  function hyCfgSave() {
+    var g = function (k) { var i = document.querySelector('[data-kr-hy="' + k + '"]'); return !!(i && i.checked); };
+    var vs = g('sms'), vg = g('gift'), on = vs || vg, was = !!(st.scfg && (st.scfg.hy_sms_auto || st.scfg.hy_gift_auto)), t = st.scfg && st.scfg.hy_test;
+    if (on && !was && !(t && t.ok)) { hyc.err = true; hyc.msg = '먼저 [원장 번호로 시험 1통]을 보내 문구를 확인해 주세요'; acfg.open = true; paint(); return; }
+    hyc.busy = 'save'; paint();
+    Promise.resolve(sb().rpc('king_hy_cfg_set', { p_sms: vs, p_gift: vg })).then(function (x) {
+      var d = x && x.data; hyc.busy = '';
+      if (x.error || !d || !d.ok) { hyc.err = true; hyc.msg = d && d.reason === 'owner' ? '원장 계정만 바꿀 수 있어요' : '저장하지 못했어요 (migration-236 확인)'; paint(); return; }
+      hyc.err = false; hyc.msg = '현강 설정 저장 — 축하 문자 ' + (d.hy_sms_auto ? '켜짐' : '꺼짐') + ' · 기프티콘 ' + (d.hy_gift_auto ? '켜짐' : '꺼짐') + (d.fixed ? ' · 이미 발표된 ' + d.fixed + '칸은 문자 없이 그대로' : '');
+      acfg.open = true; toast(hyc.msg, 'good');
+      return load();
+    }, function () { hyc.busy = ''; hyc.err = true; hyc.msg = '저장하지 못했어요(연결)'; paint(); });
+  }
+  function hyTest() {
+    var fns = sb() && sb().functions;
+    if (!fns || hyc.busy) return;
+    hyc.busy = 'test'; hyc.msg = ''; acfg.open = true; paint();
+    fns.invoke('king-send', { body: { action: 'hy_test' } }).then(function (r) {
+      var d = (r && r.data) || {};
+      hyc.busy = ''; hyc.err = !d.ok;
+      hyc.msg = d.ok ? '원장 번호(끝 ' + (d.to4 || '') + ')로 시험 1통을 보냈어요' + (d.sample ? ' — 아직 현강 수상자가 없어 예시 문구' : '') : '시험 발송 실패 — ' + (d.message || d.reason || '함수 king-send 배포 확인');
+      return load();
+    }, function () { hyc.busy = ''; hyc.err = true; hyc.msg = '시험 발송 실패 — 함수 king-send 배포 확인'; paint(); });
   }
   /* 20261222d(migration-189) — 관리자 번호(최대 5) · 월 12:00 「이번 주 우수자 목록」 문자 · 원장만 넣고 뺌 · 저장을 눌러야 반영 */
   var PHONE_RE = /^01[016789]\d{7,8}$/;
@@ -1284,7 +1343,7 @@
     Promise.resolve(sb().rpc('king_report_targets', { p_sat: sat })).then(function (r) {
       var list = r && !r.error && Array.isArray(r.data) ? r.data : null;
       if (!list) { mk.busy = false; mk.err = true; mk.msg = '대상 반을 찾지 못했습니다 — migration-174 SQL 을 먼저 실행해 주세요(원장 계정만)'; paint(); return; }
-      if (!list.length) { mk.busy = false; mk.msg = '이번 주 보고서 대상 반이 없어요(이달 관리 대상 온라인 마라톤 반)'; paint(); return; }
+      if (!list.length) { mk.busy = false; mk.msg = '이번 주 보고서 대상 반이 없어요(이달 관리 대상 온라인 마라톤 반 · 종강 전 현강 정규반)'; paint(); return; }
       var done = 0, fail = 0, aiFail = '', photoFail = 0, nokey = false;
       (function next(k) {
         var c = list[k];
@@ -1414,13 +1473,16 @@
     var c = clsOf(name), r = c && (c.rows.wrong || c.rows.text), f = c && flowOf(c), fns = sb() && sb().functions;
     if (!r || !f || !fns) return Promise.resolve();
     var who = pickedOf(c).filter(sendable).map(function (x) { return RK[x.kind][1] + ' ' + (x.picked_name || ''); }).join(' · ');
-    var msg = name + ' — ' + (who || '수상자') + '\n학생 · 학부모 축하 문자(카드 첨부)와 기프티콘을 지금 바로 보냅니다. 보낸 뒤에는 바꾸거나 취소할 수 없어요.';
-    return Promise.resolve(UI.confirmAsk('지금 실제 발송', msg, '발송하기')).then(function (yes) {
+    var quiet = !!(f.hy && f.quiet);      /* 20261227m(migration-236) — 현강 · 축하 문자 꺼짐: 문자 없이 학생 화면에 지금 발표 */
+    var msg = name + ' — ' + (who || '수상자') + (quiet ? '\n현강 축하 문자가 꺼져 있어 문자 없이 학생 · 학부모 화면에 지금 발표합니다' + (hyGiftOn() ? '(현강 기프티콘은 켜져 있어 보냄)' : '(기프티콘 없음)') + '.'
+      : '\n학생 · 학부모 축하 문자(카드 첨부)와 기프티콘을 지금 바로 보냅니다. 보낸 뒤에는 바꾸거나 취소할 수 없어요.');
+    return Promise.resolve(UI.confirmAsk(quiet ? '지금 발표' : '지금 실제 발송', msg, quiet ? '발표하기' : '발송하기')).then(function (yes) {
       if (!yes) return;
       return Promise.resolve(fns.invoke('king-send', { body: { action: 'go', sat: String(r.lesson).slice(0, 10), class: name } })).then(function (x) {
         var d = x && x.data;
         if (!d || !d.ok) { toast('보내지 못했어요 — ' + (GO_WHY[d && d.reason] || '함수 king-send 배포 · migration-206 확인'), 'bad'); return load(); }
         var cl = (d.classes || [])[0] || {};
+        if (quiet && !(+cl.sms || 0) && !(+cl.gift || 0)) { toast('발표했어요 — 학생 · 학부모 화면에 수상이 보여요(문자 없음)', 'good'); return load(); }
         toast('보냈어요 — 축하 문자 ' + (+cl.sms || 0) + '통 · 기프티콘 ' + (+cl.gift || 0) + '장' + (cl.nokeys ? ' (문자 키 없음)' : ''), 'good');
         return load();
       }, function () { toast('보내지 못했어요(연결)', 'bad'); });
@@ -1579,6 +1641,8 @@
     if (t.closest('[data-kr-chcopy]')) { chCopy(); return; }
     if ((b = t.closest('[data-kr-hold]'))) { holdSet(b.getAttribute('data-kr-hold'), b.getAttribute('data-kr-on') === '1'); return; }
     if (t.closest('[data-kr-acfgsave]')) { autoCfgSave(); return; }
+    if (t.closest('[data-kr-hysave]')) { hyCfgSave(); return; }
+    if (t.closest('[data-kr-hytest]')) { hyTest(); return; }
     if (t.closest('[data-kr-aphadd]')) { aphoneAdd(); return; }
     if ((b = t.closest('[data-kr-aphdel]'))) { aphoneDel(b.getAttribute('data-kr-aphdel')); return; }
     if ((b = t.closest('[data-kr-photo]'))) { getPhotos(b.getAttribute('data-kr-photo')); return; }

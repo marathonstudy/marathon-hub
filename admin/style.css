@@ -5286,6 +5286,10 @@ dialog.modal.fa-ps { width: min(620px, calc(100vw - 16px)); max-height: calc(100
 .kr-auto .kr-sms__to li { line-height: 1.7; }   /* 20261219e 자동 발송 */
 .kr-acfg { margin: 8px 0; padding: 8px 10px; border: 1px dashed #DDD8F5; border-radius: 10px; } .kr-acfg summary { cursor: pointer; font-weight: 800; }
 .kr-acfg__b { display: grid; gap: 6px; margin-top: 6px; }
+/* 20261227m(migration-236) — 현강 반 주간 우수자 · 현강 스위치 */
+.kr-hychip { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: #EEF6EF; color: #1F6B4E; font-size: 11.5px; font-weight: 800; vertical-align: 1px; }
+.kr-hycfg { display: grid; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #DDD8F5; }
+.kr-hycfg .kr-tg { overflow-wrap: anywhere; } .kr-hyshown { margin: 4px 0 0; }
 /* 20261222e — 🎁 기프티콘 보관함 (gifts.js) */
 .gf-d { background: #F6FBFF; border-color: #CFE3F5; } .gf-d .kr-s { color: #0B3B66; }
 .gf-drop { border: 2px dashed #B8D3EC; border-radius: 12px; padding: 12px; display: grid; gap: 6px; background: #fff; } .gf-drop.is-over { border-color: #2B7BD0; background: #EEF6FF; }
@@ -5940,3 +5944,11 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
   .wk-cv { flex-basis: 60px; }
   .wk-cv img, .wk-cv__none { width: 60px; height: 80px; }
 }
+
+/* 20261227m — 3 발송 「보내는 방법」 문자(기본) / 알림톡(템플릿 승인 표시 뒤에만) */
+.snd-via { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 6px 0 10px; padding: 10px 12px; border: 1px solid var(--line, #e5e3f0); border-radius: 12px; background: #fafaff; }
+.snd-via__t { font-weight: 800; }
+.snd-via .check-line { margin: 0; }
+.snd-via .check-line.is-off { opacity: .45; }
+.snd-via__why { flex-basis: 100%; margin: 0; }
+.snd-via__ok { flex: none; }

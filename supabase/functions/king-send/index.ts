@@ -376,7 +376,9 @@ async function flowClass(plan: Any, sat: string, cls: string, f: Any, haveSms: b
 
   /* 실제 발송 — [발송하기](manual) 또는 자동 시각 */
   if (f.do_send) {
-    const manual = !!f.manual, smsOn = manual || !!cfg.sms_auto, giftOn = manual || !!cfg.gift_auto;
+    /* 20261227m(migration-236) — 현강 반은 현강 스위치(hy_sms_auto · hy_gift_auto) · 꺼진 쪽은 계획(sent)에 'off' 라 [발송하기]로도 안 나감 */
+    const hy = list.some((r: Any) => r.hy === true);
+    const manual = !!f.manual, smsOn = manual || !!(hy ? cfg.hy_sms_auto : cfg.sms_auto), giftOn = manual || !!(hy ? cfg.hy_gift_auto : cfg.gift_auto);
     res.manual = manual; res.sms = 0; res.gift = 0;
     const doneIds: number[] = [];
     for (const r of list) {
@@ -547,6 +549,30 @@ export async function runChallenge(nowIso: string, started = Date.now()) {
   }
   return res;
 }
+/* 20261227m(migration-236) — 현강 스위치를 켜기 전 원장 번호로 시험 1통(원장만 · 받는 번호 1개 · 학생 · 학부모에게는 안 감 · 같은 분에 두 번 안 나감)
+   보여 줄 현강 수상 줄이 있으면 그 학생 · 학부모 문구 그대로(카드 첨부 · 24시간 시험 링크) · 없으면 예시 문구 */
+export function hyTestText(r: Any | null, testUrl: string, cfg: Any) {
+  const sw = `현강 축하 문자 ${cfg && cfg.hy_sms_auto ? "켜짐" : "꺼짐"} · 현강 기프티콘 ${cfg && cfg.hy_gift_auto ? "켜짐" : "꺼짐"}`;
+  const x = r || { name: "(학생 이름)", class: "(현강 반)", kind: "wrong", to: new Date().toISOString().slice(0, 10), ext: "" };
+  return [`[테스트] 현강 주간 우수자 — 스위치를 켜면 학생 · 학부모에게 이렇게 갑니다(지금 ${sw})`, r ? "" : "(아직 현강 수상자가 없어 예시 문구예요)", "",
+    "— 학생에게 갈 문자 —", studentText(x, ""), "",
+    "— 학부모에게 갈 문자 —", parentText(x, ""),
+    testUrl ? "\n선정된 과제 사진 보기 ▶ " + testUrl + "\n(이 링크는 24시간 유효)" : null].filter((y) => y !== null).join("\n");
+}
+export async function runHyTest(nowIso: string) {
+  if (!(env("SOLAPI_API_KEY") && env("SOLAPI_API_SECRET") && env("SOLAPI_SENDER"))) return { ok: false, reason: "nokeys", message: "문자 키가 없어요" };
+  const p: Any = await rpc("king_hy_test_plan", {});
+  const to = digits(Array.isArray(p?.to) ? p.to[0] : "");
+  if (!phoneOk(to)) return { ok: false, reason: "nophone", message: "원장 시험 번호가 없어요" };
+  const key = "hytest:" + String(nowIso).slice(0, 16);
+  const got = await rpc("king_flow_claim", { p_key: key, p_kind: "hytest", p_info: {} }).then((x: unknown) => x === true, () => false);
+  if (!got) return { ok: false, reason: "already", message: "방금 보냈어요 — 1분 뒤에 다시 눌러 주세요" };
+  const r: Any = p?.row && p.row.id ? p.row : null;
+  const img = r && r.card_jpg ? await cardImageId(String(r.card_jpg)) : "";
+  const x = await sendOne(to, hyTestText(r, r ? await testLink(r) : "", p?.cfg || {}), TEST_SUBJECT, img);
+  await rpc("king_flow_note", { p_key: key, p_info: { ok: x.ok, sample: !r, to4: to.slice(-4) } }).catch(() => false);
+  return { ok: x.ok, sent: x.ok ? 1 : 0, to4: to.slice(-4), sample: !r, message: x.ok ? "" : x.error || "보내지 못했어요" };
+}
 /* 코치룸 [테스트 발송] — 원장만 · 관리자 번호 전체(없으면 원장 시험 번호) · 학생에게는 안 감 */
 export async function runChallengeTest(nowIso: string) {
   const k = kst(nowIso);
@@ -713,7 +739,7 @@ Deno.serve(async (req: Request) => {
         if (!can) return out({ ok: false, reason: "auth" }, 403);
         return out(await runGiftFill(new Date().toISOString(), true));
       }
-      if (!["challenge_test", "gift_probe", "gift_test", "gift_retry"].includes(String(body.action))) return out({ ok: false, reason: "input" }, 400);
+      if (!["challenge_test", "gift_probe", "gift_test", "gift_retry", "hy_test"].includes(String(body.action))) return out({ ok: false, reason: "input" }, 400);
       let owner = false;
       try { owner = (await rpcUser("king_ch_can_test", auth, apikey)) === true; } catch { owner = false; }
       if (!owner) return out({ ok: false, reason: "owner", message: "원장 계정만 할 수 있어요" }, 403);
@@ -721,6 +747,7 @@ Deno.serve(async (req: Request) => {
       if (body.action === "gift_probe") return out(await giftProbe(body.old === true));
       if (body.action === "gift_test") return out(await giftTest());
       if (body.action === "gift_retry") return out(await giftRetry(Number(body.week) || 0, new Date().toISOString()));
+      if (body.action === "hy_test") return out(await runHyTest(new Date().toISOString()));
       return out(await runChallengeTest(new Date().toISOString()));
     }
     let okKey = false;

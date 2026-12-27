@@ -722,12 +722,20 @@
   }
   /* 수강 시작일 — 레포트(report_data.startOn · 코치룸이 공개할 때 담는다)에서 · 그 앞 날은 「신입생」 (20261031q) */
   var HUBSTART = '';
-  function withStart(d) { return d && HUBSTART && !d.startOn ? Object.assign({}, d, { startOn: HUBSTART }) : d; }
+  function withStart(d) { return d && HUBSTART && !(d.startOn && String(d.startOn).slice(0, 10) >= HUBSTART) ? Object.assign({}, d, { startOn: HUBSTART }) : d; }   /* 둘 중 늦은 날 (20261227m) */
+  /* 20261227m — 현강 학생 수강 시작일을 서버에서 늘 받는다(hub_start_on · migration-236 · 학생 시작일과 반 첫 수업일 중 늦은 날)
+     예전에는 공개한 레포트에서만 받아 첫 레포트 전에는 앱 반 달력의 개강 전 날짜가 「✕ 미제출」로 보였다 · 레포트 값과 둘 중 늦은 날 · 236 전 · 실패면 예전 그대로 */
+  function startOnOf(code) {
+    if (PV) return Promise.resolve('');
+    return Promise.resolve().then(function () { return rpc('hub_start_on', { p_code: code }); })
+      .then(function (v) { v = String(v || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }, function () { return ''; });
+  }
   function appData(code) {
     if (APP.code !== code || !APP.p) {
       APP.code = code;
       APP.syncAt = '';
-      APP.p = Promise.all([appReport(code), hwFix(code)]).then(function (x) {
+      APP.p = Promise.all([appReport(code), hwFix(code), startOnOf(code)]).then(function (x) {
+        if (x[2] && x[2] > HUBSTART) HUBSTART = x[2];
         var r = x[0];
         APP.why = r && !r.ok ? String(r.reason || '') : '';      /* 'expired' — 링크 만료 (과제 상세 탭 안내 · 20261031n) */
         /* 연결이 안 된 것(nolink · expired · 저장본 없음)과 불러오기 실패(시간 초과 · 서버 · 네트워크)를 가른다 (20261118a · 온라인 화면 [다시 시도]) */
@@ -745,6 +753,7 @@
         var base = r.data || {};
         if (r.old && typeof r.old === 'object' && Array.isArray(r.old.history)) base = Object.assign({}, base, { old: r.old });
         base = global.AppWeek && AppWeek.withFix ? AppWeek.withFix(base, x[1]) : base;
+        if (x[2] && !(base.startOn && String(base.startOn).slice(0, 10) >= x[2])) base = Object.assign({}, base, { startOn: x[2] });
         /* 집계 중 (20261222h · sync-pend.js) — 저장본은 받은 시각(r.at = fetched_at) · 앱에서 바로 받은 것은 지금
            받은 날 뒤 · 오늘 앞 평일의 안 낸 칸은 ✕ 대신 「집계 중」(세지 않음) */
         APP.syncAt = r.at ? String(r.at) : new Date().toISOString();
@@ -1523,7 +1532,7 @@
     if (!box) return;
     if (!(APP.info && APP.info.linked)) { box.innerHTML = ''; return; }
     var ld = lessonDateOf(r, data);
-    if (data && data.startOn) HUBSTART = String(data.startOn).slice(0, 10);
+    if (data && data.startOn && String(data.startOn).slice(0, 10) > HUBSTART) HUBSTART = String(data.startOn).slice(0, 10);   /* 늦은 날만 (20261227m) */
     box.innerHTML = appWaitHtml();
     appWaitSlow(box);
     APP_RETRY.report = function () { drawReportApp(box, code, r, data, idx); };
@@ -1549,7 +1558,7 @@
       animateRings(box);
       /* 🎯 영역별 정답률 — 레포트 탭에도 (과제 탭과 같은 앱 영역 값 · 없으면 빈칸 · 능력치에서 누르면 여기로) */
       var cb = $('#rwCats');
-      if (cb) cb.innerHTML = apCatsHtml(dd.categories || [], 'rpCats');
+      if (cb) cb.innerHTML = apCatsHtml(catsOf(dd), 'rpCats');
       /* ✍️ 이번 주 풀이 흔적 — 그 레포트 과제 기간(수업 전 일주일) · 그 학생 링크로만 · 화면에 들어올 때만 부른다 (코치룸 미리보기(PV)에는 없음 — 코치룸은 학생 카드에서) */
       var sv = $('#rwSubs'), pw = ld && global.AppWeek ? AppWeek.lastWeek(ld) : null;
       if (sv && pw && global.SubView && !PV) SubView.mountHub(sv, code, pw.from, pw.to, { note: Lesson.md(pw.from, false) + '~' + Lesson.md(pw.to, false) });
@@ -3174,6 +3183,8 @@
   function appDays(d, from, to) {
     d = AppWeek.normalize ? AppWeek.normalize(d) : d;           /* 과제 날짜로 맞춘 달력 (요약 · 요일 칸과 같은 정시 기준 · 20261031y) */
     var t = todayISO(), lec = {}, byOrder = AppWeek.orderDays ? AppWeek.orderDays(d) : {}, days = {};
+    var so = /^\d{4}-\d{2}-\d{2}/.test(String(d.startOn || '')) ? String(d.startOn).slice(0, 10) : '';   /* 수강 시작 전 날 — 미제출로 안 셈 (20261227m) */
+    if (so && so > from) from = so;
     for (var wd = from, k = 0; wd <= to && wd <= t && k < 400; wd = plusDays(wd, 1), k++) {
       if (AppWeek.isWeekend(wd)) days[wd] = { date: wd, status: 'wk', weekend: true, lecture: null, items: [] };
     }
@@ -3275,14 +3286,40 @@
     if (!n || /^(기타|분류없음|미분류|없음)$/.test(n)) return false;
     return !(global.Ability && Ability.groupOf && Ability.groupOf(n, n) === '기타');
   }
+  /* 20261227m — 🎯 영역별 정답률을 문항 단위 누적으로(원장 결정 · 온라인 「파트별 정답률」과 같은 셈)
+     지난 앱 반 기록(data.old · 분기마다 새 앱 반으로 옮겨도 이어짐) + 지금 기록 · 같은 제출은 한 번만 · 파트(정답 k / 문항 n)를 영역별로 더함
+     파트 값이 하나도 없으면(예전 기록) 앱이 보낸 영역 값 그대로 */
+  function cumCats(d) {
+    if (!d) return null;
+    var seen = {}, by = {}, order = [], any = false;
+    [].concat((d.old && d.old.history) || [], d.history || d.recent || []).forEach(function (h) {
+      if (!h || !Array.isArray(h.parts)) return;
+      var key = (h.id != null ? 'i' + h.id : 't' + (h.title || '')) + '|' + (h.submittedAt || '');
+      if (seen[key]) return;
+      seen[key] = 1;
+      var hit = {};
+      h.parts.forEach(function (p) {
+        if (!p || !(+p.n > 0)) return;
+        var nm = String(p.c || '기타').trim() || '기타', b = by[nm];
+        if (!b) { b = by[nm] = { k: 0, n: 0, cnt: 0 }; order.push(nm); }
+        b.k += Math.max(0, Math.min(+p.k || 0, +p.n)); b.n += +p.n; any = true;
+        if (!hit[nm]) { hit[nm] = 1; b.cnt++; }
+      });
+    });
+    if (!any) return null;
+    return order.map(function (nm) { var b = by[nm]; return { name: nm, rate: Math.round(b.k / b.n * 100), count: b.cnt, k: b.k, n: b.n }; });
+  }
+  function catsOf(d) { return cumCats(d) || (d && d.categories) || []; }
   function apCatsHtml(cats, id) {
     if (!cats.length) return '';
+    var cum = cats.some(function (c) { return c.n != null; });
     var low = cats.filter(function (c) { return (c.count == null || c.count > 0) && catRanked(c) && +c.rate < 100; }).slice().sort(function (a, b) { return a.rate - b.rate; }).slice(0, 3);
-    return '<div class="card ap-cats"' + (id ? ' id="' + id + '"' : '') + '><h2 class="card-title">🎯 영역별 정답률<span class="card-note">전체 기간</span></h2>' +
+    return '<div class="card ap-cats"' + (id ? ' id="' + id + '"' : '') + '><h2 class="card-title">🎯 영역별 정답률<span class="card-note">' + (cum ? '지금까지 누적' : '전체 기간') + '</span></h2>' +
       (cats.length > 1 && low.length ? '<div class="ap-top"><div class="ap-top__t">자주 틀리는 영역 TOP ' + low.length + '</div><ol class="ap-top__list">' + low.map(function (c) {
-        return '<li><b>' + esc(c.name) + '</b> <span class="num">' + c.rate + '%</span>' + (c.count ? ' <span class="ap-muted num">' + c.count + '회</span>' : '') + '</li>';
+        return '<li><b>' + esc(c.name) + '</b> <span class="num">' + c.rate + '%</span>' + (c.n != null ? ' <span class="ap-muted num">' + c.k + '/' + c.n + '문항</span>' : c.count ? ' <span class="ap-muted num">' + c.count + '회</span>' : '') + '</li>';
       }).join('') + '</ol></div>' : '') +
-      categoriesHtml(cats) + '</div>';
+      categoriesHtml(cats) +
+      (cum ? '<p class="ap-muted ap-cats__note">지난 앱 반 기록까지 문항 단위로 더한 값이에요</p>' : '') + '</div>';
   }
 
   var AP_ST = { onTime: ['정시', 'app-tag'], late: ['늦게', 'app-tag app-tag--late'], none: ['미제출', 'app-tag app-tag--none'],
@@ -3434,8 +3471,8 @@
       }
 
       var d = res.data || {};
-      if (d.startOn) HUBSTART = String(d.startOn).slice(0, 10);
-      else if (HUBSTART) { d = Object.assign({}, d, { startOn: HUBSTART }); }
+      if (d.startOn && String(d.startOn).slice(0, 10) > HUBSTART) HUBSTART = String(d.startOn).slice(0, 10);
+      else if (HUBSTART && String(d.startOn || '').slice(0, 10) !== HUBSTART) { d = Object.assign({}, d, { startOn: HUBSTART }); }
       /* 레포트 수업일 L 기준 (20261031v) — 이 수업 과제 (L-7 ~ L-1) · 진행 중 (L ~ 다음 수업 전날) */
       var L = base || appBaseDate(reports), t = todayISO();
       var lp = L && global.AppWeek ? AppWeek.forLesson(d, L, t) : null;
@@ -3448,7 +3485,7 @@
       host.innerHTML = syncAgoHtml() + appMoreHtml(app) + emptyHtml(emptyKind(res.data)) + top +
         (np ? progressHtml(nw, np) : '') +
         '<div id="apDetail">' + apDetailHtml(d) + '</div>' +
-        apCatsHtml(d.categories || []) +
+        apCatsHtml(catsOf(d)) +
         apLecturesHtml(d.lectures) +
         apShapeHtml(d) +
         apBottomHtml(d, lp ? { from: lp.from, to: lp.to } : null) +

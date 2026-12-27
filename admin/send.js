@@ -152,7 +152,31 @@
     return 'ready';
   }
 
-  function kakaoOn() { return !!(window.Kakao && Kakao.ready()); }
+  function kakaoRaw() { return !!(window.Kakao && Kakao.ready()); }
+  /* 20261227m — 3 발송 「보내는 방법」(migration-236 · app_settings report_via)
+     기본 문자 · 알림톡은 원장이 「템플릿 승인됨」으로 표시한 뒤에만 고를 수 있다(report_via.kakao_ok) · 고른 값은 이 기기에만
+     문자를 고르면 알림톡 버튼(반 · 학생 줄 · 다시 보내기)은 안 보인다 · 알림톡 나에게 시험 발송은 그대로(템플릿 확인용) */
+  var VIA = { ok: undefined, pick: (function () { try { return localStorage.getItem('snd-via') === 'kakao' ? 'kakao' : 'sms'; } catch (e) { return 'sms'; } })(), busy: false };
+  function viaLoad() {
+    if (VIA.ok !== undefined || !window.DB || !DB.getSetting) return;
+    VIA.ok = null;
+    DB.getSetting('report_via').then(function (v) { VIA.ok = !!(v && v.kakao_ok === true); render(); }, function () { VIA.ok = false; render(); });
+  }
+  function viaKakao() { return VIA.ok === true && VIA.pick === 'kakao'; }
+  function kakaoOn() { return kakaoRaw() && viaKakao(); }
+  function viaHtml() {
+    var ok = VIA.ok === true, kk = ok && VIA.pick === 'kakao';
+    var why = VIA.ok === null || VIA.ok === undefined ? '확인 중…'
+      : !ok ? '알림톡은 카카오 템플릿(현강 주간 레포트 안내) 심사 승인 전이라 아직 고를 수 없어요. 승인되면 원장님이 아래 [템플릿 승인됨으로 표시]를 누릅니다.'
+      : !kakaoRaw() ? '알림톡 연결(솔라피 키 · 템플릿 코드)이 아직 안 돼 있어 고를 수 없어요 — 문자 발송 → 연결 상태에서 확인해 주세요.'
+      : kk ? '학부모에게 승인된 알림톡 템플릿으로 갑니다(카톡을 안 받으면 문자로).' : '지금처럼 문자로 보냅니다.';
+    return '<div class="snd-via" role="radiogroup" aria-label="보내는 방법"><span class="snd-via__t">보내는 방법</span>' +
+      '<label class="check-line"><input type="radio" name="sndVia" value="sms"' + (kk ? '' : ' checked') + '> <span>문자</span></label>' +
+      '<label class="check-line' + (ok && kakaoRaw() ? '' : ' is-off') + '"><input type="radio" name="sndVia" value="kakao"' + (kk ? ' checked' : '') + (ok && kakaoRaw() ? '' : ' disabled') + '> <span>알림톡</span></label>' +
+      '<p class="field__hint snd-via__why">' + esc(why) + '</p>' +
+      (VIA.ok === false ? '<button type="button" class="btn btn--sm btn--ghost snd-via__ok" data-via-ok' + (VIA.busy ? ' disabled' : '') + '>템플릿 승인됨으로 표시 (원장만)</button>' : '') + '</div>';
+  }
+  window.SendVia = { kakao: function () { return kakaoOn(); }, pick: function () { return VIA.pick; } };
   /* 학생용 알림톡을 보낼 수 있는 그 반 학생 (071) */
   function stuOf(g) { return kakaoOn() && Kakao.studentTpl && Kakao.studentTpl() ? Kakao.studentTargets(g.rows.map(function (s) { return s.id; })) : []; }
 
@@ -373,6 +397,8 @@
   }
 
   function render() {
+    viaLoad();
+    var vh = $('#sendVia'); if (vh) vh.innerHTML = state.week ? viaHtml() : '';
     appNotesLoad();                                  /* 반마다 앱 안내 문구 미리 (144) */
     var host = $('#sendList');
     if (!host) return;
@@ -514,7 +540,7 @@
   }
 
   function barMenu() {
-    var kk = kakaoOn();
+    var kk = kakaoRaw();   /* 시험 발송은 보내는 방법과 상관없이(템플릿 확인용 · 20261227m) */
     menu('발송', '', [
       { act: 'greeting', label: '인사말 고치기', hint: '문구 복사 · 카톡용 · 내 폰 문자에 들어가는 글' },
       { act: 'kktest', label: '알림톡 나에게 시험 발송', hint: kk ? '[설정]의 내 시험 번호로 한 건' : '알림톡을 쓸 수 없습니다', disabled: !kk || !state.week },
@@ -536,6 +562,25 @@
 
   function findStudent(sid) { return students().find(function (x) { return x.id === sid; }); }
 
+  var viaHost = $('#sendVia');
+  if (viaHost) {
+    viaHost.addEventListener('change', function (ev) {
+      var r = ev.target.closest('input[name="sndVia"]');
+      if (!r) return;
+      VIA.pick = r.value === 'kakao' && VIA.ok === true && kakaoRaw() ? 'kakao' : 'sms';
+      try { localStorage.setItem('snd-via', VIA.pick); } catch (e) { /* 기억 못 해도 됨 */ }
+      render();
+    });
+    viaHost.addEventListener('click', function (ev) {
+      if (!ev.target.closest('[data-via-ok]') || VIA.busy) return;
+      VIA.busy = true; render();
+      Promise.resolve(SB.client.rpc('report_via_set', { p_kakao_ok: true })).then(function (r) {
+        VIA.busy = false;
+        if (r && r.error) { toast(/Could not find the function|schema cache/i.test(r.error.message || '') ? 'migration-236 SQL 을 먼저 실행해 주세요' : (r.error.message || '저장하지 못했습니다'), 'bad'); render(); return; }
+        VIA.ok = true; toast('알림톡을 고를 수 있게 했습니다 (기본은 그대로 문자)', 'good'); render();
+      }, function () { VIA.busy = false; toast('저장하지 못했습니다', 'bad'); render(); });
+    });
+  }
   $('#sendList').addEventListener('click', function (ev) {
     /* 과제 칸 · 정렬 (「오늘」과 같은 동작 · today.js · applink.js) */
     /* 「+ 과제 링크 연결」 · 링크 칸은 applink.js 가 받는다 */

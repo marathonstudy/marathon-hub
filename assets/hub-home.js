@@ -166,11 +166,17 @@
     if (endOf()) return endOf().name;
     return NS() ? NS().className(st, m, H.ctx.today) : st.class_name || '';
   }
-  /* 루틴 「상위 N%」 꼬리표 (20261206b) — 온라인 홈 학생 카드 꼬리표 줄에 가장 좋은 항목 하나만 · 상위 30% 밖 · 받기 전 · 현강은 아무것도 없음 */
+  /* 루틴 「상위 N%」 꼬리표 (20261206b) — 온라인 홈 학생 카드 꼬리표 줄에 가장 좋은 항목 하나만 · 상위 30% 밖 · 받기 전이면 없음
+     20261227m (migration-236 · 원장 결정 23 「가」안) — 현강 홈(gm-home--hyeon)도 같은 꼬리표 · 온라인 학생과 한 집단(서버 _routine_pct_all)
+     · 상위 10% 안(서버가 그 항목 순위 r · 인원 n 을 보낼 때만)이면 「n명 중 n위」 · 밖이면 「상위 n%」 (정밀 분석 rankTxt 와 같은 규칙 · 루틴 항목만 · 성적 항목 없음) */
+  function tagOn() { return lite() || !(isOnline() && runOn()); }   /* 온라인 첫 화면 · 현강 홈(paint 의 else 갈래)만 — 예전 온라인 긴 화면은 그대로 없음 */
   function heroTag() {
     if (endOf()) return '';
-    var t = lite() && NS() && NS().routineBest ? NS().routineBest(H.rpct) : null;
-    return t ? '<span id="gmHeroTag" class="gm-hero__tag">' + esc(t.text) + '</span>' : '';
+    var t = tagOn() && NS() && NS().routineBest ? NS().routineBest(H.rpct) : null;
+    if (!t) return '';
+    var rk = H.rpct && H.rpct.rank && typeof H.rpct.rank === 'object' ? H.rpct.rank[t.key] : null, r = rk ? +rk.r : 0, n = rk ? +rk.n : 0;
+    var txt = r >= 1 && n >= 30 && r === Math.floor(r) && r <= Math.max(1, Math.round(n * 0.1)) ? t.label + ' ' + n.toLocaleString('ko-KR') + '명 중 ' + r + '위' : t.text;
+    return '<span id="gmHeroTag" class="gm-hero__tag">' + esc(txt) + '</span>';
   }
   function heroHtml() {
     var c = H.ctx, st = c.student || {}, g = H.g, lv = g ? g.level : G().levelOf(0), f = firstRec(), b = badgeN();

@@ -2201,7 +2201,7 @@
           (window.Notes && !endedNow ? Notes.cardHtml(c) : '') +          /* 수업 시각 [바꾸기] · 필기 미제출(끝나기 n분 전부터) (notes.js · 20261101f) */
           (window.HwStat && !endedNow ? HwStat.cardHtml(c) : '') +        /* 과제 현황 문자(운영진) 보냄 · [미리보기] [지금 운영진에게 보내기] (hwstat.js · 20261108a) */
           (window.Mogo && Mogo.classHtml && !endedNow && n && c.name !== '(반 없음)' ? Mogo.classHtml(c.name) : '') +   /* [모고 기록 지금 받기] 그 반 전체 (mogo.js · 20261109c) */
-          (window.Kings && !endedNow && n && c.name !== '(반 없음)' ? Kings.classHtml(c.name) : '') +   /* 👑 이번 주 오답정리왕 · 지문 장악왕 후보 (kings.js · 099 · 20261110i) */
+          /* 👑 예전 반 카드 후보 칸(kings.js classHtml · 099)은 20261227m(migration-236)부터 화면에서 내림 — 현강 정규반도 「🏆 이번 주 우수자 보고서」로 · 지난 기록 · 배지는 그대로 */
           (window.SubView && !endedNow && n && c.name !== '(반 없음)' ? '<div class="sv-clsbox">' + SubView.classBtnHtml(c.name) + (window.ClassGlance ? ClassGlance.btnHtml(c.name) : '') + '</div>' : '') +   /* 📊 반 한눈에 (class-glance.js · 138 · 스위치 glance · 20261203e) */   /* 오늘 제출물 보기 — 학생별로 넘겨 봄 (sub-view.js · 100 · 20261110j) */
           (c.name === '(반 없음)' || endedNow ? '' : '<div class="tdc-appbox" data-appcls="' + esc(c.name) + '">' + appClassHtml(c) + '</div>') +   /* 앱 클래스 · 핀번호 (20261101p) */
         '</div>' +
@@ -2385,7 +2385,8 @@
     classes = hyunCls;
     $('#tdBody').innerHTML = '<div class="td-pending-wrap" id="tdPending" hidden></div><div class="td-assign-wrap" id="tdAssign" hidden></div>' +   /* 반 배정 필요(assign.js · 222) ·  맨 위 — 운영진 모두에게 「새 조교 승인 대기 … [승인] [거절]」 (staff.js · migration-051) */
       (window.ClassUnset ? ClassUnset.html() : '') +   /* 설정이 빈 반 n개 [설정하기] (class-unset.js · 20261227c) */
-      head +   /* 이번 주 우수자 보고서는 온라인 탭에서만 — 현강 반 카드 안 👑 칸과 섞이지 않게 (20261219b) */
+      head +
+      (window.Kings && Kings.reportHtml ? Kings.reportHtml() : '') +   /* 🏆 이번 주 우수자 보고서 — 20261227m(migration-236)부터 현강 탭에도(현강 정규반이 같은 보고서 · 반 이름 옆 「현강」) · 예전 반 카드 👑 칸은 내림 */
       transitionHtml() +
       '<div class="td-rules" id="tdRules"' + (st.rulesOpen ? '' : ' hidden') + '><p class="panel__hint tdc-rule">반 이름 아래 칩 = 최근 3번 수업 레포트를 보낸 학생 비율 (초록 100% · 주황 일부 · 빨강 0% · 회색 수업 당일 작성 중). 칩을 누르면 그 수업 발송 화면으로 갑니다. ' +
         '학생 줄 「과제 n/5일」 = 지난 수업 레포트 기간(수업 전 일주일) 평일 중 과제를 낸 날 (토 · 일은 세지 않음). 회색 「과제 링크 연결 필요」 = 마라톤 앱 공유 링크가 없는 학생(누르면 링크 넣는 칸). ' +

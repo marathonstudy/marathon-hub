@@ -485,7 +485,7 @@
   }
   function viaKakao() { return !$('#smsViaSec').hidden && $('#smsViaKakao').checked; }
   function renderVia() {
-    var show = kakaoReady() && !!st.week && !st.notify && isReportBody();
+    var show = kakaoReady() && !!st.week && !st.notify && isReportBody() && (!window.SendVia || SendVia.kakao());   /* 3 발송 「보내는 방법」이 알림톡일 때만 (20261227m) */
     var sec = $('#smsViaSec');
     if (sec.hidden === show) {
       sec.hidden = !show;
