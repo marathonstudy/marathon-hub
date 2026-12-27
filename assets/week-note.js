@@ -1,5 +1,6 @@
 /* ============================================================
-   week-note.js — 「이번 주 알림장」 (20261227g · migration-231)
+   week-note.js — 「이번 주 알림장」 (20261227g · migration-231 · 20261227i 묶음 · 문의처 · 링크 · migration-233)
+   · 자료는 세 묶음 — 📚 수업(정규 교재) · ✏️ 과제(필수 과제 → 선택 과제) · 🎁 기타(gift · 모르는 꼬리표도 여기 — 절대 필수 과제로 보이지 않게)
 
    · 러닝노트(학생 · 학부모 개인 링크) 홈 맨 위 — 이번 주 받은 자료(필수 과제 · 선택 과제 · 정규 교재) · 요일별 스케줄 · 공지 · 문의처
        week_note_view(개인 링크 코드) — 그 반 · 이번 주 · 공개된 것만 · 표지는 개인 링크로만 받는다(공개 주소 없음)
@@ -14,8 +15,24 @@
     must: { t: '필수 과제', s: '꼭 해 주세요', p: '★' },
     opt:  { t: '선택 과제', s: '웬만하면 같이 해요', p: '☆' },
     book: { t: '정규 교재', s: '수업 시간에 쓰는 책', p: '▣' },
-    gift: { t: '개강 선물', s: '', p: '🎁' }   /* 20261227h — 「🎁 개강 선물」 묶음으로 따로 */
+    gift: { t: '기타', s: '', p: '🎁' }   /* 20261227h 개강 선물 → 20261227i 「기타」 */
   };
+  /* 묶음 순서 (20261227i) — 묶음 안에 자료가 없으면 제목도 숨김 */
+  var GROUPS = [
+    { k: 'class', t: '📚 수업', tags: ['book'] },
+    { k: 'hw', t: '✏️ 과제', tags: ['must', 'opt'] },
+    { k: 'gift', t: '🎁 기타', tags: ['gift'] }
+  ];
+  /* 꼬리표 읽기 — must · opt · book 만 그대로, 그 밖(gift · 모르는 값 · 빈 값)은 모두 기타 */
+  function tagOf(it) { var t = it && it.tag; return t === 'must' || t === 'opt' || t === 'book' ? t : 'gift'; }
+  function groups(v) {
+    var named = (v.items || []).filter(function (it) { return String(it.name || '').trim(); });
+    return GROUPS.map(function (g) {
+      var list = [];
+      g.tags.forEach(function (t) { named.forEach(function (it) { if (tagOf(it) === t) list.push(it); }); });
+      return { g: g, list: list };
+    }).filter(function (x) { return x.list.length; });
+  }
   var APP_URL = 'https://winter-kor-live-2027.netlify.app';
   /* 앱 입장 QR (위 주소 · 33칸 · 오류 고침 M) — 고정 주소라 그림만 담아 둔다 */
   var QR_N = 33;
@@ -29,10 +46,23 @@
   function dow(s) { return DOW[dt(s).getDay()]; }
   function okImg(u) { return /^data:image\/(jpeg|png|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(String(u || '')) ? String(u) : ''; }
   function brand() { return global.BRAND || {}; }
-  function contactHtml() {
+  /* 문의처 (20261227i) — 알림장마다 적는 칸(v.contact) · 비어 있으면 연구소 기본 문구 · 전화번호는 누르면 전화 */
+  var PHONE = /(0\d{1,2})-(\d{3,4})-(\d{4})/g;
+  function telify(t) { return esc(t).replace(PHONE, function (m, a, b, c) { return '<a href="tel:' + a + b + c + '">' + m + '</a>'; }); }
+  function contactHtml(v) {
+    var c = String(v && v.contact || '').trim();
+    if (c) return '<p class="wn-ask">궁금한 점은 <b>' + telify(c) + '</b> 로 물어봐 주세요</p>';
     var B = brand();
     if (!B.contactPhone) return '';
     return '<p class="wn-ask">궁금한 점은 <b>' + esc(B.contactName || '연구소') + '</b> <a href="tel:' + esc(B.contactTel || '') + '">' + esc(B.contactPhone) + '</a> 로 물어봐 주세요</p>';
+  }
+  function contactText(v) { var c = String(v && v.contact || '').trim(), B = brand(); return c || ((B.contactName || '연구소') + ' ' + (B.contactPhone || '')); }
+  /* 공지 링크 (20261227i) — https:// 주소만 · 새 창 · 끝의 문장부호는 링크에서 뺌 (인쇄본은 글자 그대로) */
+  function linkify(line) {
+    return esc(line).replace(/https:\/\/[^\s<>"]+/g, function (u) {
+      var tail = ''; var m = u.match(/[).,!?\]」』]+$/); if (m) { tail = m[0]; u = u.slice(0, -tail.length); }
+      return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>' + tail;
+    });
   }
   function qrSvg(px) {
     return '<svg class="wn-qr" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + QR_N + ' ' + QR_N + '" width="' + px + '" height="' + px + '" shape-rendering="crispEdges" role="img" aria-label="앱 입장 QR 코드"><rect width="' + QR_N + '" height="' + QR_N + '" fill="#fff"/><path d="' + QR_D + '" fill="#111"/></svg>';
@@ -47,8 +77,7 @@
   function html(v, opt) {
     opt = opt || {};
     if (!v || v.none || !v.week) return '';
-    var gifts = (v.items || []).filter(function (it) { return it.tag === 'gift' && String(it.name || '').trim(); });   /* 🎁 개강 선물 — 받은 자료와 따로 (20261227h) */
-    var items = (v.items || []).filter(function (it) { return it.tag !== 'gift' && String(it.name || '').trim(); });
+    var G = groups(v);
     var days = (v.days || []).slice().sort(function (a, b) { return String(a.d).localeCompare(String(b.d)); });
     var st = v.status || {};
     var nx = v.next && v.next.d ? '<b>' + esc(md(v.next.d)) + '(' + esc(dow(v.next.d)) + ')' + (v.next.start ? ' ' + esc(v.next.start) + (v.next.end ? ' ~ ' + esc(v.next.end) : '') : '') + '</b>' : '<b>반 일정대로</b>';
@@ -62,31 +91,33 @@
           '<div class="wn-m"><span>제출 마감</span><b>매일 밤 12시</b></div>' +
         '</div>' +
       '</header>';
-    if (items.length) {
-      h += '<div class="wn-sec"><h3 class="wn-s">이번 주 받은 자료</h3><ul class="wn-items">' + items.map(function (it, i) {
-        var T = TAG[it.tag] || TAG.must, cv = okImg(it.cover);
-        return '<li class="wn-it wn-it--' + esc(it.tag) + '">' +
+    G.forEach(function (x) {
+      if (x.g.k === 'gift') {
+        h += '<div class="wn-sec wn-sec--gift"><h3 class="wn-s">' + x.g.t + '</h3><ul class="wn-items">' + x.list.map(function (it) {
+          var cv = okImg(it.cover);
+          return '<li class="wn-it wn-it--gift">' +
+            (cv ? '<button type="button" class="wn-cover wn-cover--gift" data-wn-big="g" aria-label="' + esc(it.name + ' 사진 크게 보기') + '"><img src="' + esc(cv) + '" alt="" loading="lazy"></button>'
+                : '<span class="wn-cover wn-cover--gift wn-cover--none" aria-hidden="true">🎁</span>') +
+            '<div class="wn-ib"><span class="wn-tag wn-tag--gift">🎁 기타</span>' +
+              '<b class="wn-in">' + esc(it.name) + '</b>' +
+              (it.desc ? '<p class="wn-id">' + esc(it.desc) + '</p>' : '') +
+            '</div></li>';
+        }).join('') + '</ul></div>';
+        return;
+      }
+      /* 필수 · 선택 · 정규 자료 한 칸 — 글자 · 모양은 20261227g 그대로 */
+      h += '<div class="wn-sec wn-sec--' + x.g.k + '"><h3 class="wn-s">' + x.g.t + '</h3><ul class="wn-items">' + x.list.map(function (it, i) {
+        var T = TAG[tagOf(it)], cv = okImg(it.cover);
+        return '<li class="wn-it wn-it--' + tagOf(it) + '">' +
           (cv ? '<button type="button" class="wn-cover" data-wn-big="' + i + '" aria-label="' + esc(it.name + ' 표지 크게 보기') + '"><img src="' + esc(cv) + '" alt="" loading="lazy"></button>'
               : '<span class="wn-cover wn-cover--none" aria-hidden="true">' + T.p + '</span>') +
-          '<div class="wn-ib"><span class="wn-tag wn-tag--' + esc(it.tag) + '">' + T.p + ' ' + T.t + '</span><small class="wn-tsub">' + T.s + '</small>' +
+          '<div class="wn-ib"><span class="wn-tag wn-tag--' + tagOf(it) + '">' + T.p + ' ' + T.t + '</span><small class="wn-tsub">' + T.s + '</small>' +
             '<b class="wn-in">' + esc(it.name) + '</b>' +
             (it.desc ? '<p class="wn-id">' + esc(it.desc) + '</p>' : '') +
             (it.pages ? '<p class="wn-ip num">' + esc(it.pages) + '</p>' : '') +
           '</div></li>';
       }).join('') + '</ul></div>';
-    }
-    if (gifts.length) {
-      h += '<div class="wn-sec wn-sec--gift"><h3 class="wn-s">🎁 개강 선물</h3><ul class="wn-items">' + gifts.map(function (it) {
-        var cv = okImg(it.cover);
-        return '<li class="wn-it wn-it--gift">' +
-          (cv ? '<button type="button" class="wn-cover wn-cover--gift" data-wn-big="g" aria-label="' + esc(it.name + ' 사진 크게 보기') + '"><img src="' + esc(cv) + '" alt="" loading="lazy"></button>'
-              : '<span class="wn-cover wn-cover--gift wn-cover--none" aria-hidden="true">🎁</span>') +
-          '<div class="wn-ib"><span class="wn-tag wn-tag--gift">🎁 개강 선물</span>' +
-            '<b class="wn-in">' + esc(it.name) + '</b>' +
-            (it.desc ? '<p class="wn-id">' + esc(it.desc) + '</p>' : '') +
-          '</div></li>';
-      }).join('') + '</ul></div>';
-    }
+    });
     if (days.length) {
       h += '<div class="wn-sec"><h3 class="wn-s">요일별 스케줄</h3><ol class="wn-days">' + days.map(function (x) {
         var s = st[x.d] || '', now = isToday(x, v.today);
@@ -101,8 +132,8 @@
     }
     var nt = String(v.notice || '').trim();
     h += '<div class="wn-sec wn-sec--notice"><h3 class="wn-s">공지</h3>' +
-      (nt ? '<div class="wn-notice">' + nt.split(/\r?\n/).map(function (l) { return l.trim() ? '<p>' + esc(l) + '</p>' : ''; }).join('') + '</div>' : '<p class="wn-notice wn-notice--none">이번 주 공지는 따로 없어요.</p>') +
-      contactHtml() + '</div>';
+      (nt ? '<div class="wn-notice">' + nt.split(/\r?\n/).map(function (l) { return l.trim() ? '<p>' + linkify(l) + '</p>' : ''; }).join('') + '</div>' : '<p class="wn-notice wn-notice--none">이번 주 공지는 따로 없어요.</p>') +
+      contactHtml(v) + '</div>';
     return h + '</section>';
   }
 
@@ -148,8 +179,7 @@
   /* ---------- 인쇄본 — 반 공용 A4 한 장 (학생 정보 · 제출 기록 없음) ---------- */
   function printDoc(v, cls) {
     var B = brand();
-    var gifts = (v.items || []).filter(function (it) { return it.tag === 'gift' && String(it.name || '').trim(); });   /* 🎁 개강 선물 — 받은 자료와 따로 (20261227h) */
-    var items = (v.items || []).filter(function (it) { return it.tag !== 'gift' && String(it.name || '').trim(); });
+    var G = groups(v), hasGift = G.some(function (x) { return x.g.k === 'gift'; });
     var days = (v.days || []).slice().sort(function (a, b) { return String(a.d).localeCompare(String(b.d)); });
     var nt = String(v.notice || '').trim();
     var css =
@@ -163,14 +193,14 @@
       '.ph .c{font-size:14px;font-weight:800;margin:0}.ph .w{font-size:13px;margin:2px 0 0;font-weight:700;color:#4A34B8}' +
       '.hd{margin:8px 0 10px;padding:8px 12px;border-radius:10px;background:#F3EFFF;border-left:5px solid #5A3FD0;font-size:13.5px;font-weight:800}' +
       'h2{font-size:13px;margin:12px 0 6px;color:#2A1E73;display:flex;align-items:center;gap:6px}h2:before{content:"";width:6px;height:14px;border-radius:2px;background:#5A3FD0}' +
-      '.its{display:grid;grid-template-columns:repeat(' + Math.max(1, Math.min(3, items.length)) + ',1fr);gap:8px}' +
+      '.its{display:grid;gap:8px}' +
       '.it{display:flex;gap:8px;padding:8px;border:1px solid #DDD5FA;border-radius:10px;break-inside:avoid}' +
       '.it img,.it .nc{width:62px;height:86px;object-fit:cover;border-radius:4px;border:1px solid #ccc;flex:none;display:grid;place-items:center;font-size:24px;color:#5A3FD0}' +
       '.tg{display:inline-block;font-size:11px;font-weight:900;padding:2px 7px;margin-bottom:3px}' +
       '.tg--must{background:#5A3FD0;color:#fff;border:2px solid #2A1E73;border-radius:4px}' +
       '.tg--opt{background:#fff;color:#4A34B8;border:2px dashed #5A3FD0;border-radius:999px}' +
       '.tg--book{background:#EEF0F6;color:#1d1640;border:3px double #1d1640;border-radius:0}' +
-      (gifts.length ? '.its--gift{grid-template-columns:repeat(' + Math.max(1, Math.min(3, gifts.length)) + ',1fr)}.it--gift{border:2px dotted #C2416B;background:#FFF5F8}' +
+      (hasGift ? '.it--gift{border:2px dotted #C2416B;background:#FFF5F8}' +
         '.tg--gift{background:#FFE4EC;color:#8E1F47;border:2px dotted #C2416B;border-radius:8px}' : '') +
       '.it b{display:block;font-size:12px;word-break:keep-all;overflow-wrap:anywhere}.it p{margin:2px 0 0;font-size:10.5px;color:#4b4566}' +
       'table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #CFC6F2;padding:5px 6px;vertical-align:middle;text-align:left}' +
@@ -188,17 +218,20 @@
           '<div><p class="k">' + esc((B.brandName || '마라톤국어') + ' · ' + (B.tagline || '')) + '</p><h1>이번 주 알림장</h1></div>' +
           '<div class="r"><p class="c">' + esc(cls || v.class || '') + '</p><p class="w">' + esc(md(v.week)) + '(' + esc(dow(v.week)) + ') ~ ' + esc(md(v.to)) + '(' + esc(dow(v.to)) + ')</p></div></header>' +
         '<p class="hd">' + esc(v.head || '이번 주는 이렇게 달려요') + '</p>' +
-        (items.length ? '<h2>이번 주 받은 자료</h2><div class="its">' + items.map(function (it) {
-          var T = TAG[it.tag] || TAG.must, cv = okImg(it.cover);
-          return '<div class="it">' + (cv ? '<img src="' + esc(cv) + '" alt="">' : '<span class="nc">' + T.p + '</span>') +
-            '<div><span class="tg tg--' + esc(it.tag) + '">' + T.p + ' ' + T.t + '</span><b>' + esc(it.name) + '</b>' +
-            (it.desc ? '<p>' + esc(it.desc) + '</p>' : '') + (it.pages ? '<p>' + esc(it.pages) + '</p>' : '') + '<p><i>' + T.s + '</i></p></div></div>';
-        }).join('') + '</div>' : '') +
-        (gifts.length ? '<h2>🎁 개강 선물</h2><div class="its its--gift">' + gifts.map(function (it) {
-          var cv = okImg(it.cover);
-          return '<div class="it it--gift">' + (cv ? '<img src="' + esc(cv) + '" alt="">' : '<span class="nc">🎁</span>') +
-            '<div><span class="tg tg--gift">🎁 개강 선물</span><b>' + esc(it.name) + '</b>' + (it.desc ? '<p>' + esc(it.desc) + '</p>' : '') + '</div></div>';
-        }).join('') + '</div>' : '') +
+        G.map(function (x) {
+          var cols = ' style="grid-template-columns:repeat(' + Math.max(1, Math.min(3, x.list.length)) + ',1fr)"';
+          if (x.g.k === 'gift') return '<h2>' + x.g.t + '</h2><div class="its its--gift"' + cols + '>' + x.list.map(function (it) {
+            var cv = okImg(it.cover);
+            return '<div class="it it--gift">' + (cv ? '<img src="' + esc(cv) + '" alt="">' : '<span class="nc">🎁</span>') +
+              '<div><span class="tg tg--gift">🎁 기타</span><b>' + esc(it.name) + '</b>' + (it.desc ? '<p>' + esc(it.desc) + '</p>' : '') + '</div></div>';
+          }).join('') + '</div>';
+          return '<h2>' + x.g.t + '</h2><div class="its"' + cols + '>' + x.list.map(function (it) {
+            var T = TAG[tagOf(it)], cv = okImg(it.cover);
+            return '<div class="it">' + (cv ? '<img src="' + esc(cv) + '" alt="">' : '<span class="nc">' + T.p + '</span>') +
+              '<div><span class="tg tg--' + tagOf(it) + '">' + T.p + ' ' + T.t + '</span><b>' + esc(it.name) + '</b>' +
+              (it.desc ? '<p>' + esc(it.desc) + '</p>' : '') + (it.pages ? '<p>' + esc(it.pages) + '</p>' : '') + '<p><i>' + T.s + '</i></p></div></div>';
+          }).join('') + '</div>';
+        }).join('') +
         (days.length ? '<h2>요일별 스케줄 — 다 하면 ○ 에 체크해 주세요</h2><table><thead><tr><th>날짜</th><th>갈래</th><th>지문</th><th>출처</th><th>쪽수</th><th>할 일</th><th>체크</th></tr></thead><tbody>' +
           days.map(function (x) {
             return '<tr><td class="d">' + esc(dayLabel(x)) + '<small>' + esc(dowLabel(x)) + '</small></td><td class="g">' + esc(x.genre || '') + '</td><td><b>' + esc(x.title || '') + '</b></td><td>' + esc(x.source || '') + '</td><td class="g">' + esc(x.pages || '') + '</td><td>' + esc(x.todo || '') + '</td><td class="ck"><span class="o"></span></td></tr>';
@@ -206,7 +239,7 @@
         '<div class="bt"><div class="nb"><p class="dl">⏰ 제출 마감 — 매일 밤 12시까지 앱에 인증해 주세요</p>' +
           (nt ? nt.split(/\r?\n/).map(function (l) { return l.trim() ? '<p>' + esc(l) + '</p>' : ''; }).join('') : '<p>이번 주도 하루 한 지문, 끝까지 함께 달려 주세요.</p>') + '</div>' +
           '<div class="qr">' + qrSvg(86) + '앱 들어가기</div></div>' +
-        '<footer class="ft"><span>' + esc(B.brandName || '마라톤국어') + ' · ' + esc(B.mottoShort || '') + '</span><span>문의 ' + esc(B.contactName || '연구소') + ' ' + esc(B.contactPhone || '') + '</span></footer>' +
+        '<footer class="ft"><span>' + esc(B.brandName || '마라톤국어') + ' · ' + esc(B.mottoShort || '') + '</span><span>문의 ' + esc(contactText(v)) + '</span></footer>' +
       '</div>';
     /* A4 한 장에 꼭 — 넘치면 줄여서 맞춘다(글자 · 표지 함께) */
     var fit = '<script>(function(){function f(){var p=document.getElementById("pg");if(!p)return;p.style.zoom="";var max=' + Math.round((297 - 20) * 96 / 25.4) + ';' +
@@ -216,5 +249,5 @@
     return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + esc('이번 주 알림장 · ' + (cls || v.class || '') + ' · ' + md(v.week) + ' ~ ' + md(v.to)) + '</title><style>' + css + '</style></head><body>' + body + fit + '</body></html>';
   }
 
-  global.WeekNote = { html: html, top: top, printDoc: printDoc, bind: bindAll, TAG: TAG, APP_URL: APP_URL, _s: function () { return S; } };
+  global.WeekNote = { html: html, top: top, printDoc: printDoc, bind: bindAll, TAG: TAG, GROUPS: GROUPS, tagOf: tagOf, APP_URL: APP_URL, _s: function () { return S; } };
 })(typeof window !== 'undefined' ? window : globalThis);

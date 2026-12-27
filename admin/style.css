@@ -2999,6 +2999,15 @@ img.av[data-av-lazy] { background: #EFEBFD; }
 .wna-tag--opt:has(input:checked) { border-style: dashed; border-color: #5A3FD0; background: #F3EFFF; }
 .wna-tag--book:has(input:checked) { background: #EEF0F6; border-color: #2B2F45; }
 .wna-tag--gift:has(input:checked) { background: #FFE4EC; border-color: #C2416B; border-style: dotted; color: #8E1F47; }
+.wna-lib { border: 1px dashed #B9A9F2; border-radius: 12px; padding: 8px; background: #FBFAFF; display: grid; gap: 6px; }
+.wna-lib__h { margin: 0; font-weight: 800; font-size: 13px; }
+.wna-lib ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 320px; overflow: auto; }
+.wna-lib label { display: flex; align-items: center; gap: 8px; padding: 4px; border-radius: 8px; cursor: pointer; }
+.wna-lib label:hover { background: #F3EFFF; }
+.wna-lib img, .wna-lib__nc { width: 34px; height: 46px; object-fit: cover; border-radius: 4px; border: 1px solid #DDD; flex: none; display: grid; place-items: center; background: #fff; }
+.wna-lib__t { display: grid; min-width: 0; }
+.wna-lib__t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wna-lib__t small { color: #6A6390; }
 .wna-pick { margin: 4px 0; padding: 14px; border-radius: 12px; background: #F3EFFF; font-weight: 800; color: #2A1E73; text-align: center; }
 .wna-fill { margin: 0; font-weight: 800; color: #8A5A00; font-size: 13px; }
 .wna-dtools { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -60,3 +60,7 @@
 .wn-cover--gift { border-color: #F2B8CA; background: #FFE9F0; color: #C2416B; }
 .wn-tag--gift { background: #FFE4EC; color: #8E1F47; border: 2px dotted #C2416B; border-radius: 8px; }
 .wn-it--gift .wn-in { margin-top: 4px; }
+/* 20261227i — 묶음 제목 · 공지 링크 · 문의처 전화 */
+.wn-notice a { color: #4A34B8; font-weight: 800; text-decoration: underline; overflow-wrap: anywhere; word-break: break-all; }
+.wn-ask b a { color: #4A34B8; font-weight: 900; text-decoration: none; white-space: nowrap; }
+.wn-ask b { font-weight: 800; }
