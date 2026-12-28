@@ -11,6 +11,9 @@
      [현강 반만 고르기](여의도 공날 · 목동 PGA · 반포 송림 · 대전 온율) · [모두 끄기] · 반마다 「받을 n명 / 전체 n명」
      미리보기 맨 위 「보낼 반 n개 · n명 · 단문/장문」 · 237 이 들어가면 한 번 일시정지 — 원장 시험 발송 확인 뒤 [다시 시작]
      237 전(classes_on 없음)에는 예전 「끌 반」 화면 그대로 + 안내 한 줄
+   20261229a · migration-250b — 반마다 「과제집 +n일」(classes.dday_shift · 0 · 1 · 2) — 받는 사람 반 줄에서 고름
+     「내 문장」 날짜 = 오늘 − n일 (대전 온율 +1 · 화요일 시작) · 미리보기 · 보낸 기록은 문장이 같은 반끼리 묶어 「목동 · 여의도 · 반포 41명」처럼
+     250b 전(shift 없음)에는 고르기 칸이 안 보이고 예전과 같음
    ============================================================ */
 (function (global) {
   'use strict';
@@ -28,6 +31,17 @@
   var LMS_WARN = '장문(LMS)으로 나가요 · 비용이 더 들어요';
   var HY = ['여의도 공날', '목동 PGA', '반포 송림', '대전 온율'];   /* 현강 정규반 4개 (check-hyeongang-1226.sql 과 같은 이름) */
   function onMode() { var c = st.status && st.status.cfg; return !!(c && Array.isArray(c.classes_on)); }
+  var DOW_START = ['월요일', '화요일', '수요일'];
+  function shortCls(cl) { return String(cl || '').trim().split(/\s+/)[0] || String(cl || ''); }
+  function clsLabel(list) { return (list || []).map(shortCls).join(' · '); }
+  function shiftOf(cl) { var k = countOf(cl); return k && k.shift != null ? +k.shift : null; }
+  function shiftHtml(cl) {
+    var n = shiftOf(cl);
+    if (n == null) return '';
+    return '<span class="dd-shift"><select class="dd-shift__sel" data-dd-shift="' + esc(cl) + '" aria-label="' + esc(cl) + ' 과제집 날짜">' +
+      [0, 1, 2].map(function (v) { return '<option value="' + v + '"' + (v === n ? ' selected' : '') + '>과제집 +' + v + '일</option>'; }).join('') + '</select>' +
+      (n > 0 ? ' <small class="dd-shift__hint">' + esc(DOW_START[n] + ' 시작 · +' + n + '일') + '</small>' : '') + '</span>';
+  }
   function countOf(cl) { var k = ((st.status && st.status.class_counts) || []).filter(function (x) { return x['class'] === cl; })[0]; return k || null; }
   /* 보낼 반 n개 · n명 · 단문/장문 (237) */
   function sumHtml() {
@@ -133,13 +147,19 @@
       var gs = d.groups || [];
       return '<li class="dd-pv__d"><div class="dd-pv__h"><b class="num">' + esc(mdw(d.day)) + '</b>' + (d.nophone ? ' <small class="dd-tag">번호 없음 ' + d.nophone + '명 뺌</small>' : '') + '</div>' +
         (gs.length ? gs.map(function (g) {
-          return '<div class="dd-pv__g"><p class="dd-pv__m num">' + esc(g.dday) + ' · ' + (g.n === 0 ? 'D-DAY' : 'D-' + g.n) + ' · <b>' + g.count + '명</b>' + (g.mine ? ' · 내 문장' : '') + ' ' + kindTag(g.text) + '</p>' +
+          var who = (g.classes || []).length && gs.length > 1 ? '<b class="dd-pv__cls">' + esc(clsLabel(g.classes)) + '</b> · ' : '';
+          var mineTag = g.mine ? ' · 내 문장' + (g.shift && g.mine_day ? ' ' + esc(mdw(String(g.mine_day))) + ' 것(+' + g.shift + '일)' : '') : (g.shift ? ' · +' + g.shift + '일 — 내 문장 없음 · 명언' : '');
+          return '<div class="dd-pv__g"><p class="dd-pv__m num">' + who + esc(g.dday) + ' · ' + (g.n === 0 ? 'D-DAY' : 'D-' + g.n) + ' · <b>' + g.count + '명</b>' + mineTag + ' ' + kindTag(g.text) + '</p>' +
             '<p class="dd-pv__t">' + esc(g.text) + '</p>' + (g.kind === 'LMS' ? '<p class="dd-lmsw">' + esc(LMS_WARN) + '</p>' : '') + '</div>';
         }).join('') : '<p class="dd-pv__none">보낼 D-day 가 없어요 · 이날은 보내지 않아요</p>') + '</li>';
     }).join('') + '</ol>';
     var days = (st.status && st.status.days) || [];
     out += '<h3 class="dd-sub">보낸 기록</h3>' + (days.length ? '<ul class="dd-log" id="ddLog">' + days.map(function (d) {
-      return '<li><b class="num">' + esc(mdw(String(d.day))) + '</b> · 보냄 ' + d.sent + '명' + (d.failed ? ' · <span class="dd-bad">실패 ' + d.failed + '명</span>' : '') +
+      var lg = (d.groups || []).length > 1 ? '<ul class="dd-log__g">' + d.groups.map(function (g) {
+        return '<li><b>' + esc(clsLabel(g.classes)) + '</b> ' + g.sent + '명' + (g.failed ? ' · <span class="dd-bad">실패 ' + g.failed + '명</span>' : '') +
+          (g.line ? ' <span class="muted-note">— ' + esc(String(g.line).slice(0, 40)) + (String(g.line).length > 40 ? '…' : '') + '</span>' : '') + '</li>';
+      }).join('') + '</ul>' : '';
+      return '<li><b class="num">' + esc(mdw(String(d.day))) + '</b> · 보냄 ' + d.sent + '명' + (d.failed ? ' · <span class="dd-bad">실패 ' + d.failed + '명</span>' : '') + lg +
         ((d.fails || []).length ? '<ul class="dd-log__f">' + d.fails.map(function (f) { return '<li>' + esc((f.name || '') + ' — ' + (f.error || '이유 모름')) + '</li>'; }).join('') + '</ul>' : '') + '</li>';
     }).join('') + '</ul>' : '<p class="panel__hint">아직 보낸 기록이 없어요</p>');
     return out;
@@ -232,7 +252,7 @@
       '<ul class="dd-cls" id="ddWho">' + names.map(function (cl) {
         var yes = on.indexOf(cl) !== -1, k = countOf(cl), ss = all.filter(function (s) { return (s.className || '').trim() === cl; });
         var cnt = k ? '받을 ' + k.recv + '명 / 전체 ' + k.all + '명' : ss.length + '명';
-        return '<li class="dd-cls__i' + (yes ? ' is-on' : '') + '"><label class="dd-cls__h"><input type="checkbox" data-dd-clsin="' + esc(cl) + '"' + (yes ? ' checked' : '') + '> <b>' + esc(cl) + '</b> <small class="num" data-dd-cnt>' + esc(cnt) + '</small></label>' +
+        return '<li class="dd-cls__i' + (yes ? ' is-on' : '') + '"><label class="dd-cls__h"><input type="checkbox" data-dd-clsin="' + esc(cl) + '"' + (yes ? ' checked' : '') + '> <b>' + esc(cl) + '</b> <small class="num" data-dd-cnt>' + esc(cnt) + '</small></label>' + shiftHtml(cl) +
           (yes ? '<div class="dd-stu">' + ss.map(function (s) {
             var off = offS.indexOf(s.id) !== -1;
             return '<label class="dd-stu__i' + (off ? ' is-off' : '') + '"><input type="checkbox" data-dd-stuon="' + esc(s.id) + '"' + (off ? '' : ' checked') + '> ' + (window.Profile && Profile.nameHtml ? Profile.nameHtml(s, { narrow: true }) : esc(s.name)) +
@@ -359,6 +379,16 @@
     if (!t.closest || !t.closest('#ddayRoot')) return;
     var qo = t.closest('[data-dd-qon]');
     if (qo) { Promise.resolve(sb().from('dday_quotes').update({ on_: qo.checked }).eq('id', +qo.getAttribute('data-dd-qon'))).then(function () { var q = st.quotes.find(function (x) { return x.id === +qo.getAttribute('data-dd-qon'); }); if (q) q.on_ = qo.checked; paint(); }); return; }
+    var sh = t.closest('[data-dd-shift]');
+    if (sh) {
+      var cn = sh.getAttribute('data-dd-shift'), nv = +sh.value;
+      Promise.resolve(sb().rpc('dday_shift_set', { p_class: cn, p_shift: nv })).then(function (r) {
+        if (r.error || !r.data || !r.data.ok) { toast((r.error && (isMissing(r.error) ? 'migration-250b SQL 을 먼저 실행해 주세요' : r.error.message)) || (r.data && r.data.message) || '바꾸지 못했어요', 'bad'); return refresh(true); }
+        toast(cn + ' — 과제집 +' + nv + '일' + (nv ? ' (내 문장은 ' + nv + '일 전 것)' : ''), 'good');
+        return refresh(true);
+      });
+      return;
+    }
     var ci = t.closest('[data-dd-clsin]');
     if (ci) {
       var ons = (st.status.cfg.classes_on || []).filter(function (x) { return x !== ci.getAttribute('data-dd-clsin'); });
