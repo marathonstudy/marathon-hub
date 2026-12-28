@@ -12,6 +12,8 @@
 //    who: "student" (send) — 학생 본인에게 학생용 알림톡 (migration-071 · 20261108c)
 //                      템플릿 코드는 코드 파일이 아니라 설정(app_settings 'kakao_tpl' · 원장만 고침)에서 DB 함수 kakao_prepare_student 가 돌려준다
 //                      변수 #{날짜} #{이름} #{링크}(학생 링크 전체 주소) · 버튼 [레포트 보기](웹링크 #{링크}) · 코드가 비어 있으면 reason notpl
+//                      20261229b (migration-251) — 새 템플릿 「주간레포트안내_학생」은 학부모 v2 와 같은 변수라 #{수업일} · #{코드}(학생 링크 코드 · 학부모 코드 아님)도 넘김
+//                      버튼 = /me/?c=#{코드} · 251 전에는 줄의 link(…/me/#학생코드)에서 코드를 꺼냄 · 예전 변수 #{날짜} · #{링크}도 그대로
 //                      학부모(기본 who)는 그대로 기존 템플릿(SOLAPI_TEMPLATE_ID · #{이름} #{수업일} #{코드}) — 기존 템플릿은 건드리지 않는다
 //                      대체 문자는 학부모와 같다 (아래 084)
 //    대체 문자 (migration-084 · 20261108p) — 솔라피 자동 대체(disableSms false)는 쓰지 않는다 (버튼 링크가 빠진 템플릿 글만 가서)
@@ -80,6 +82,14 @@ async function rpcAs(auth: string, apikey: string, name: string, args: Record<st
   const body = await r.json().catch(() => null);
   if (!r.ok) throw new Error((body && body.message) || `rpc ${name} ${r.status}`);
   return body;
+}
+
+/* 학생 알림톡 #{코드} — 학생 링크 코드 (251 의 code · 그 전에는 link …/me/#코드 의 뒤) */
+function studentCode(r: Any): string {
+  const c = String(r?.code || "").trim();
+  if (c) return c;
+  const m = /\/me\/#([A-Za-z0-9_-]+)$/.exec(String(r?.link || ""));
+  return m ? m[1] : "";
 }
 
 /* 솔라피 인증 — HMAC-SHA256(시크릿, 날짜 + salt) */
@@ -200,7 +210,8 @@ async function handle(req: Request, cors: Record<string, string>) {
       pfId: env("SOLAPI_PFID"),
       templateId: tplId,
       variables: who === "student"
-        ? { "#{날짜}": String(r.date || ""), "#{이름}": String(r.name || ""), "#{링크}": String(r.link || "") }
+        ? { "#{날짜}": String(r.date || ""), "#{이름}": String(r.name || ""), "#{링크}": String(r.link || ""),
+            "#{수업일}": String(r.lesson || r.date || ""), "#{코드}": studentCode(r) }
         : { "#{이름}": String(r.name || ""), "#{수업일}": String(r.lesson || ""), "#{코드}": String(r.code || "") },
       disableSms: true,                                   /* 솔라피 자동 대체 끔 — 실패하면 코치룸이 링크 든 문자로 (084) */
     },
