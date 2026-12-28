@@ -80,8 +80,10 @@
   function calBy(data) {   /* YearSum.calBy 와 같음 — 지난 반 먼저 · 지금 반이 덮음 */
     var by = {}, o = data && data.old && typeof data.old === 'object' ? data.old : {};
     var put = function (c) { if (c && typeof c === 'object' && valid(c.date)) by[c.date] = String(c.status || ''); };
-    (Array.isArray(o.calendar) ? o.calendar : []).forEach(put);
-    (Array.isArray(data && data.calendar) ? data.calendar : []).forEach(put);
+    /* 쉬는 날(평일 수업 현강 반의 앱 달력 강 번호 0) — 연속을 끊지도 늘리지도 않게 빼 둠 · 규칙이 꺼져 있으면 예전 그대로 (AppWeek.restDay · 20261229d) */
+    var R = global.AppWeek && AppWeek.restDay, skip = function (src) { return function (c) { if (!(R && R(src, c))) put(c); }; };
+    (Array.isArray(o.calendar) ? o.calendar : []).forEach(skip(o));
+    (Array.isArray(data && data.calendar) ? data.calendar : []).forEach(skip(data));
     return by;
   }
   function yearSum(data, Y, today) {

@@ -1086,7 +1086,7 @@
   function spanW(d, from, to, t) {
     var out = null;
     for (var a = from; a <= to; a = plusDays(a, 31)) {
-      var b = plusDays(a, 30) < to ? plusDays(a, 30) : to, w = AppWeek.compute(d, a, b, t, { noRest: true });     /* 온라인 — 예전 셈 그대로 (20261229c) */
+      var b = plusDays(a, 30) < to ? plusDays(a, 30) : to, w = AppWeek.compute(d, a, b, t);
       if (!w) break;
       out = !out ? w : { from: out.from, to: w.to, days: out.days.concat(w.days), hwDone: out.hwDone + w.hwDone, hwOnTime: out.hwOnTime + w.hwOnTime, hwDays: out.hwDays + w.hwDays,
                          lecDone: out.lecDone + w.lecDone, lecDays: out.lecDays + w.lecDays, rate: null, wa: null, tc: null, allNew: out.allNew && w.allNew, any: out.any || w.any };
@@ -1132,7 +1132,7 @@
     if (!parts.length) parts.push([mon, sun]);
     var w = null;
     parts.forEach(function (p) {
-      var x = AppWeek.compute(d, p[0], p[1], t, { noRest: true });
+      var x = AppWeek.compute(d, p[0], p[1], t);
       if (!x) return;
       if (!w) w = { hwDone: 0, hwDays: 0, lecDone: 0, lecDays: 0 };
       w.hwDone += x.hwDone || 0; w.hwDays += x.hwDays || 0; w.lecDone += x.lecDone || 0; w.lecDays += x.lecDays || 0;
@@ -1194,7 +1194,7 @@
     var t = todayISO(), sp = OnlineRun.curSpan(d, t);
     var w = spanW(d, sp.open, sp.close, t);
     var mon = mondayOf(t), sun = plusDays(mon, 6), wf = mon < sp.open ? sp.open : mon, wt = sun > sp.close ? sp.close : sun;
-    var ww = wf <= wt && t >= sp.open && t <= sp.close ? AppWeek.compute(d, wf, wt, t, { noRest: true }) : null;
+    var ww = wf <= wt && t >= sp.open && t <= sp.close ? AppWeek.compute(d, wf, wt, t) : null;
     /* 「이번 주 정답률」 — 분석 탭 · 능력치와 같은 식(문제 수 무게 · NoteStats.rateIn · 20261205a) */
     if (ww && global.NoteStats) ww.rate = NoteStats.rateIn(d, wf, wt);
     var label = sp.m ? sp.m + '월' : sp.title ? OnlineRun.shortName(sp.title, null) : '';
@@ -1677,6 +1677,18 @@
       (String(n.title || '').trim() ? '<p class="nt-title">' + md(n.title) + '</p>' : '') + noticeBodyHtml(n) + '</div>';
   }
 
+  /* 쉬는 날 규칙 켜기 · 끄기 — 한 곳 (20261229d · AppWeek.restClass)
+     지금 현강 화면(온라인 화면 아님 · 현강 반이 있음)이고 그 현강 반 수업일이 평일일 때만 켠다(대전 월요일 수업 → 과제 화요일부터)
+     온라인 화면 · 온라인만 듣는 학생 · 토 · 일 수업 반 · 수업일을 모르면 꺼짐 → 공용 계산이 모두 예전 셈 그대로 */
+  function syncRest() {
+    if (!global.AppWeek || !AppWeek.restClass) return;
+    var L = '';
+    if (!MODE.online && !MODE.noHyun) {
+      L = latestLessonDate();
+      if (!L) { var nx = nextLessonAfter(plusDays(todayISO(), -1)); L = nx ? nx.date : ''; }
+    }
+    AppWeek.restClass(L ? { lesson: L } : null);
+  }
   /* date 보다 뒤의 첫 수업 (휴강 주는 건너뛴다 · 8주 안) — 과제 상세 탭의 진행 중 기간 */
   function nextLessonAfter(date) {
     if (!WEEKLY || !WEEKLY.schedule || !date) return null;
@@ -2099,6 +2111,7 @@
         if (save) { if (PV) MODE.mem = x; else try { localStorage.setItem(MKEY, x); } catch (e) { /* 그대로 */ } }
         if (on === MODE.online && MODE.pick) { drawModeBar(); return; }
         MODE.online = on; MODE.pick = x;
+        syncRest();                                                    /* 온라인 화면이면 쉬는 날 규칙 끔 · 현강이면 반 기준 (20261229d) */
         drawModeBar();
         if (on) { loadOnst(); applyOnline(); } else if (MODE.applied) unapplyOnline();
       }
@@ -2110,6 +2123,7 @@
         /* 20261215a — 현강 반이 하나도 없으면(온라인만 · 결산 전용 · 지금 듣는 반 없음) 온라인 화면 — 현강 탭(레포트 · 영상·필기 · 모의고사 · 이 수업 과제)은 숨김
            예전엔 반이 하나도 없으면(m.online = false) 현강 화면이 그대로 나왔다 · 현강 반이 있으면 그대로 */
         MODE.noHyun = !MODE.classes.some(function (c) { return c && c.kind !== 'online'; });
+        syncRest();
         /* 20261216c — 지금 듣는 반이 하나도 없고 끝난(보관한) 현강 반만 있으면 그 반 「완주 기록」(결산 ?y= 화면은 그대로) */
         yeKeep(h.code);
         var yeOn = !!(YE.y && YE.code === h.code && !PV && global.YearSum);
@@ -2199,6 +2213,7 @@
       if (!PV && !INAPP && global.A2HS) A2HS.band(bottomHost(), 'hub');          /* 20261202a — 맨 위가 아니라 맨 아래(기억하기 한 줄 위) */
 
       WEEKLY = d.weekly || null;
+      syncRest();                                                      /* 현강 반 수업일을 알게 되면 (20261229d) */
       APP.info = d.app || null;
       HUBD = d;
 
@@ -2522,7 +2537,7 @@
         homeDrawn = true;
         HubHome.render($('#panelHome'), {
           code: h.code, student: st, canWrite: canWrite, role: d.role || '', preview: !!PV, rpc: rpc, base: '../assets/chars/',
-          appData: function () { return appData(h.code); }, today: todayISO(), bounds: lessonBounds(), period: questPeriod, noRest: function () { return !!MODE.noHyun; },
+          appData: function () { return appData(h.code); }, today: todayISO(), bounds: lessonBounds(), period: questPeriod,
           /* D-day — 코치룸 「D-day 문자」 목록(그 학생 학년 · 오늘 이후 가장 먼저 · hub_dday · 094) · 094 전이면 예전 반 시험 */
           ddayP: rpc('hub_dday', { p_code: h.code }).catch(function () { return null; }),
           dday: function () {
@@ -2726,7 +2741,7 @@
         var wd = new Date(t + 'T00:00:00Z').getUTCDay();
         if (wd === 0 || wd === 6) return 0;
         try { if (global.AppWeek && AppWeek.normalize) dd = AppWeek.normalize(dd); } catch (e) { return 0; }
-        return (dd.calendar || []).filter(function (c) { return c && c.date === t && c.status === 'none' && !(!MODE.noHyun && AppWeek.restDay && AppWeek.restDay(dd, c)); }).length;   /* 쉬는 날 빼고 (20261229c) */
+        return (dd.calendar || []).filter(function (c) { return c && c.date === t && c.status === 'none' && !(AppWeek.restDay && AppWeek.restDay(dd, c)); }).length;   /* 쉬는 날 빼고 (규칙이 켜졌을 때만 · 20261229d) */
       }
       /* ---------- 새 소식 — 한 곳 (NewMarks · 20261228j) ----------
          판단은 여기서만: 반 공지(안 읽은 최근 공지) · 주간 레포트(안 연 최근 레포트) · 과제(오늘 낼 과제 · 학생 링크만) · 수업 영상(새 영상) · 배부 자료(새 회차) · 모의고사(새 레포트)

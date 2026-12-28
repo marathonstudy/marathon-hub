@@ -89,7 +89,7 @@
   function monday(iso) { return addDays(iso, -((dow(iso) + 6) % 7)); }
 
   /* 과제 있던 평일 — [{ date, done, late }] (오늘 마감 전 미제출 · 면제 · 토 · 일 · 수강 시작 전 · 앞으로 날은 뺀다) */
-  function hwDays(data, today, noRest) {
+  function hwDays(data, today) {
     if (!data) return [];
     if (global.AppWeek && AppWeek.normalize) data = AppWeek.normalize(data);
     var start = valid(data.startOn) ? data.startOn : '', seen = {}, out = [];
@@ -97,7 +97,7 @@
       if (!c || !valid(c.date) || seen[c.date]) return;
       seen[c.date] = 1;
       if (weekend(c.date) || c.status === 'exempt' || c.status === 'wait' || (start && c.date < start) || (today && c.date > today)) return;   /* 집계 중(sync-pend.js)은 세지 않음 */
-      if (!noRest && global.AppWeek && AppWeek.restDay && AppWeek.restDay(data, c)) return;                     /* 쉬는 날(앱 달력 강 번호 0) — 세지 않음 (20261229b) */
+      if (global.AppWeek && AppWeek.restDay && AppWeek.restDay(data, c)) return;                     /* 쉬는 날(앱 달력 강 번호 0) — 세지 않음 (20261229b) */
       var done = c.status === 'onTime' || c.status === 'late';
       if (today && c.date === today && !done) return;
       out.push({ date: c.date, done: done, late: c.status === 'late' });
@@ -120,7 +120,7 @@
   function compute(data, opt) {
     opt = opt || {};
     var today = opt.today || '', bounds = (opt.bounds || []).filter(valid).sort();
-    var days = hwDays(data, today, !!opt.noRest);
+    var days = hwDays(data, today);
     var total = 0, run = 0, best = 0, bonus = 0;
     days.forEach(function (d) {
       if (d.done) { total++; run++; if (run > best) best = run; if (run % RULES.streakEvery === 0) bonus += RULES.streakBonus; }
@@ -134,7 +134,7 @@
       var end = periodEnd(s, bounds), p = per[s];
       if (p.n > 0 && p.done === p.n && (!today || end < today)) { perfect++; perfectList.push(s); }
     });
-    var q = opt.period ? quest(data, opt.period, today, !!opt.noRest) : null;
+    var q = opt.period ? quest(data, opt.period, today) : null;
     if (q && q.perfect && perfectList.indexOf(opt.period.from) === -1) { perfect++; perfectList.push(opt.period.from); }
     var lateN = days.filter(function (d) { return d.done && d.late; }).length;
     var xp = (total - lateN) * RULES.hw + lateN * RULES.late + perfect * RULES.perfect + bonus;
@@ -151,7 +151,7 @@
 
   /* ---------- 이번 주 퀘스트 — 기간의 평일 칸 (낸 날 ✓ · 오늘 · 아직 · 예정 · 면제) ----------
      m = 과제가 있던 평일 + 앞으로 남은 평일(과제가 있을 날로 본다) · 퍼펙트 = m 개를 모두 냄 (남은 날 없음) */
-  function quest(data, period, today, noRest) {
+  function quest(data, period, today) {
     if (!period || !valid(period.from) || !valid(period.to) || period.to < period.from) return null;
     if (data && global.AppWeek && AppWeek.normalize) data = AppWeek.normalize(data);
     var cal = {}, start = data && valid(data.startOn) ? data.startOn : '';
@@ -161,7 +161,7 @@
       if (weekend(d)) continue;
       var c = cal[d], st;
       /* 쉬는 날 — 앱 달력 강 번호 0 · 기간 끝 평일 수업일(period.rest) — 칸 없음 (20261229b) */
-      if (!noRest && ((c && global.AppWeek && AppWeek.restDay && AppWeek.restDay(data, c)) || (d === period.rest && !(c && (+c.order > 0 || c.fixed))))) continue;
+      if ((c && global.AppWeek && AppWeek.restDay && AppWeek.restDay(data, c)) || (period.rest && d === period.rest && !(c && (+c.order > 0 || c.fixed)))) continue;
       if (start && d < start) st = 'off';
       else if (today && d > today) st = c && c.status === 'exempt' ? 'exempt' : 'future';
       else if (!c) st = d === today ? 'future' : 'off';
