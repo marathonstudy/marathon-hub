@@ -6094,3 +6094,10 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 .dd-shift__hint { font-size: 12.5px; color: #A0602B; }
 .dd-pv__cls { color: var(--ink-deep, #2B2840); }
 .dd-log__g { margin: 2px 0 0; padding-left: 18px; font-size: 12.5px; list-style: disc; }
+
+/* 학생 기간 표 월 ~ 일 7칸 (20261229f · DayCell) — 수업일 「수업」 + 출결 · 기간 밖 흐리게 · 보이는 모양만 */
+.hd-c--class { flex-direction: column; gap: 2px; font-size: 11px; font-weight: 700; color: #2F8F6E; background: #EFF6F3; border-color: #DCEDE6; cursor: default; }
+.hd-c--class b { font-size: 10.5px; }
+.hd-c--vocab { flex-direction: column; gap: 2px; font-size: 11px; font-weight: 700; color: #6E7389; background: #F3F4F8; border-color: #E4E6EE; cursor: default; }
+.hd-c--blank { background: transparent; border-style: dashed; cursor: default; }
+.hd-c--out, .hd-h--out { opacity: .45; }

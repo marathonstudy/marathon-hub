@@ -128,8 +128,9 @@
   function plusDay(iso, n) { var d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   /* 이번 주 칸 — 홈 「이번 주」 표(#ocw · online-run.js cellHtml)를 그대로 읽는다(같은 판정 · 같은 기호) · 지난주를 보는 중이면 앞서 읽은 것 */
-  var KIND = /\bocx--(ok|late|miss|today|we|off|future|golden|excused|pad)\b/, SYM = { ok: '●', late: '▲', miss: '✕', today: '오늘', golden: '●', excused: '●' };
-  var WD = ['월', '화', '수', '목', '금'], CELLS = null;   /* 평일만 5칸 (20261217e · 팀 피드백) — 토 · 일엔 「오늘」 칸이 없어 「오늘 과제 →」도 없음(접기 알약만 오른쪽) */
+  var KIND = /\bocx--(ok|late|miss|today|we|class|off|future|golden|excused|pad)\b/, SYM = { ok: '●', late: '▲', miss: '✕', today: '오늘', golden: '●', excused: '●', we: '어휘', class: '수업' };
+  /* 월 ~ 일 7칸 (20261229f · DayCell) — 토 · 일 「어휘」 · 현강 수업일 「수업」 · 표시만 */
+  var WD = ['월', '화', '수', '목', '금', '토', '일'], CELLS = null;   /* 평일만 5칸 (20261217e · 팀 피드백) — 토 · 일엔 「오늘」 칸이 없어 「오늘 과제 →」도 없음(접기 알약만 오른쪽) */
   /* 20261217d — 현강 학생(홈에 「이번 주」 표 없음)도 같은 칸: 앱 과제 기록(calendar)으로 · 온라인 표와 같은 기호
      주말 · · 안 온 날 빈칸 · 정시 ● · 늦게 ▲ · 오늘(아직) 「오늘」 · 지난 날 안 냄 ✕ · 그날 숙제 없음 빈칸 */
   function weekCellsData() {
@@ -141,7 +142,11 @@
     var mon = global.AppWeek && AppWeek.weekNow ? AppWeek.weekNow(today).mon : plusDay(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7));   /* 20261227b — 한 주 기준 하나 */
     return WD.map(function (w, j) {
       var d = plusDay(mon, j), c = by[d], st = c ? c.status : '';
-      var k = j >= 5 ? 'we' : d > today ? 'future' : st === 'onTime' ? 'ok' : st === 'late' ? 'late' : d === today ? 'today' : c ? 'miss' : 'off';
+      var AW = global.AppWeek;
+      if (c && AW && AW.restDay && AW.restDay(H.data, c)) c = null, st = '';                 /* 쉬는 날(강 번호 0) — 빈칸 */
+      var wkd = AW && AW.isWeekend ? AW.isWeekend(d) : j >= 5;
+      var les = (!c || wkd) && global.DayCell && DayCell.lessonAt ? DayCell.lessonAt(d) : null;   /* 과제일이면 과제 칸 그대로 */
+      var k = les ? 'class' : wkd ? 'we' : d > today ? 'future' : st === 'onTime' ? 'ok' : st === 'late' ? 'late' : d === today ? 'today' : c ? 'miss' : 'off';
       return { date: d, k: k };
     });
   }
@@ -149,7 +154,7 @@
     var t = global.document.querySelector('#ocw .ocw-t'), g = global.document.querySelector('#ocw .ocx-grid--wk');
     if (!global.document.getElementById('ocw')) return weekCellsData();
     if (!t || !g || !/이번 주/.test(t.textContent || '')) return CELLS;
-    var els = [].slice.call(g.querySelectorAll('.ocx')).slice(0, 5), mon = '';
+    var els = [].slice.call(g.querySelectorAll('.ocx')).slice(0, 7), mon = '';
     els.forEach(function (el, j) { var d = el.getAttribute('data-ocw-day'); if (!mon && d) mon = plusDay(d, -j); });
     if (!mon) return CELLS;
     CELLS = els.map(function (el, j) { var m = KIND.exec(el.className || ''); return { date: plusDay(mon, j), k: m ? m[1] : 'off' }; });
@@ -163,7 +168,7 @@
     /* 빈 기록 문구(hub.js emptyKind · 20261217a) — 홈에 그려진 것을 그대로 읽는다(같은 문구) */
     var em = global.document.querySelector('#panelHome [data-empty]'), emT = em ? (em.textContent || '').trim() : '';
     var cell = function (c, j) {
-      var sym = SYM[c.k] || (c.k === 'we' ? '·' : ''), tap = c.k === 'today' || c.k === 'miss';
+      var sym = SYM[c.k] || '', tap = c.k === 'today' || c.k === 'miss';
       var lab = WD[j] + ' ' + (+c.date.slice(5, 7)) + '/' + (+c.date.slice(8)) + (c.k === 'today' ? ' 오늘 과제 하러 가기' : c.k === 'miss' ? ' 아직 안 냄 · 과제 하러 가기' : '');
       var inner = '<i>' + WD[j] + '</i><b>' + sym + '</b>';
       return tap ? '<button type="button" class="ah-c ah-c--' + c.k + '" data-ah-go="' + c.date + '" aria-label="' + esc(lab) + '">' + inner + '</button>'

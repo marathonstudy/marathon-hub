@@ -352,6 +352,8 @@ html.dp-lock,html.dp-lock body{overflow:hidden!important}
 .dp .wkband+.news{margin-top:10px}
 .dp .wkband .wbh{font-size:13px;font-weight:800}
 .dp .wkband .wbc{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:8px 0 6px}
+.dp .wkband .wbc--7{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dp .wkband .wc.we{opacity:.75}.dp .wkband .wc.we b{font-size:10.5px;letter-spacing:-.04em}
 .dp .wkband .wc{display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 0;border-radius:10px;background:var(--bg);min-width:0}
 .dp .wkband .wc small{font-size:11px;font-weight:700}
 .dp .wkband .wc b{font-size:15px;line-height:1.2;font-weight:800}

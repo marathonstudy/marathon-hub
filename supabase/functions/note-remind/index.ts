@@ -243,10 +243,10 @@ const isWeekend = (iso: string) => { const w = dowOf(iso); return w === 0 || w =
 export function restOf(day: string, data: Any = null): number | null {
   const w = isoOk(day) ? dowOf(day) : -1;
   if (!(w >= 1 && w <= 5)) return null;
-  /* 앱 달력이 수업일(이번 · 지난 수업)을 강 번호 0(과제 없는 날)으로 줄 때만 켬 — 수업일에 강 번호가 있거나 달력에 없으면 예전 그대로 (AppWeek.restDay 와 같은 기준) */
+  /* 앱 달력이 수업일(이번 · 지난 수업) 중 하나라도 강 번호 0(과제 없는 날)으로 줄 때만 켬(온라인 같이 듣는 학생 · 20261229f) — 수업일에 강 번호가 있거나 달력에 없으면 예전 그대로 (AppWeek.restDay 와 같은 기준) */
   const cal: Any[] = (data && Array.isArray(data.calendar)) ? data.calendar : [];
   const on = cal.filter((c: Any) => c && (c.date === day || c.date === addDays(day, -7)));
-  return on.length && on.every((c: Any) => !(+c.order > 0)) && cal.some((c: Any) => c && +c.order > 0) ? w : null;
+  return on.length && on.some((c: Any) => !(+c.order > 0)) && cal.some((c: Any) => c && +c.order > 0) ? w : null;
 }
 export const wkOf = (rest: number | null) => (iso: string) => rest == null ? isWeekend(iso) : dowOf(iso) === (rest + 6) % 7;
 /* 수업일 day 의 레포트 과제 기간(어제까지) — 예전 D-7 ~ D-1 · 켜지면 지난 수업 다음 날 D-6 ~ D-1 (back = 몇 주 전) */

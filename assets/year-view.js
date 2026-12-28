@@ -24,7 +24,8 @@
   function kstDay(v) { var t = Date.parse(String(v || '')); if (isNaN(t)) return valid(String(v || '').slice(0, 10)) ? String(v).slice(0, 10) : ''; return new Date(t + 9 * 3600000).toISOString().slice(0, 10); }
   function wd(d) { return new Date(d + 'T00:00:00Z').getUTCDay(); }
   /* 평일(월~금) 5칸 달력 — 1일이 월~금이면 그 앞 빈칸 · 토 · 일이면 빈칸 없음 (20261217e) */
-  function wdOff(d) { var w = wd(d); return w >= 1 && w <= 5 ? w - 1 : 0; }
+  /* 월 ~ 일 7칸 (20261229f · DayCell) — 1일 앞 빈칸 = (요일 + 6) % 7 · 셈은 그대로 평일만(weekday) */
+  function wdOff(d) { return (wd(d) + 6) % 7; }
   function weekday(d) { var w = wd(d); return w !== 0 && w !== 6; }
   function mdK(d) { return (+d.slice(5, 7)) + '월 ' + (+d.slice(8, 10)) + '일'; }
   function md(d) { return (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)); }
@@ -212,8 +213,8 @@
     for (var i = 0; i < off; i++) cells += '<i class="yc-c yc-c--pad"></i>';
     for (var dd = 1; dd <= n; dd++) {
       var d = y + '-' + pad(m) + '-' + pad(dd), st = M.cal[d];
-      if (!weekday(d)) continue;                                             /* 20261217e — 평일 칸만(숫자 그대로 · 원래 평일만 셈) */
       if (st && weekday(d)) { cnt++; if (st === 'late') late++; }
+      if (!weekday(d)) { cells += '<i class="yc-c yc-c--we' + (st ? ' is-wkdone' : '') + '"></i>'; continue; }   /* 토 · 일 칸 — 연하게(세지 않음) */
       cells += '<i class="yc-c' + (st ? ' is-on' + (st === 'late' ? ' is-late' : '') : '') + (inRun(M, d) ? ' is-best' : '') + '"></i>';
     }
     return '<button type="button" class="yc-m' + (cnt ? '' : ' is-zero') + (open ? ' is-open' : '') + '" data-ye-m="' + m + '" aria-expanded="' + !!open + '" aria-label="' + m + '월 달력 보기">' +
@@ -223,14 +224,19 @@
     var y = M.year, n = daysIn(y, m), off = wdOff(y + '-' + pad(m) + '-01'), cnt = 0, late = 0, cells = '';
     for (var i = 0; i < off; i++) cells += '<span class="yc-d yc-d--pad"></span>';
     for (var dd = 1; dd <= n; dd++) {
-      if (!weekday(y + '-' + pad(m) + '-' + pad(dd))) continue;              /* 20261217e — 평일 칸만 */
-      var d = y + '-' + pad(m) + '-' + pad(dd), st = M.cal[d], cls = 'yc-d' + (st ? ' is-on' + (st === 'late' ? ' is-late' : '') : '') + (inRun(M, d) ? ' is-best' : '') + (d === day ? ' is-pick' : '') + (wd(d) === 0 || wd(d) === 6 ? ' is-we' : '');
+      var d = y + '-' + pad(m) + '-' + pad(dd), st = M.cal[d];
+      if (!weekday(d)) {                                                    /* 토 · 일 「어휘」(냈으면 ✓ · 세지 않음 · 20261229f) */
+        cells += (st ? '<button type="button" class="yc-d is-we yc-d--we' + (d === day ? ' is-pick' : '') + '" data-ye-d="' + d + '" aria-label="' + esc(mdK(d)) + ' 어휘 · 낸 과제 보기">' : '<span class="yc-d is-we yc-d--we">') +
+          '<span class="num">' + dd + '</span><small>어휘' + (st ? ' ✓' : '') + '</small>' + (st ? '</button>' : '</span>');
+        continue;
+      }
+      var cls = 'yc-d' + (st ? ' is-on' + (st === 'late' ? ' is-late' : '') : '') + (inRun(M, d) ? ' is-best' : '') + (d === day ? ' is-pick' : '') + (wd(d) === 0 || wd(d) === 6 ? ' is-we' : '');
       if (st && weekday(d)) { cnt++; if (st === 'late') late++; }
       cells += st ? '<button type="button" class="' + cls + '" data-ye-d="' + d + '" aria-label="' + esc(mdK(d)) + ' 낸 과제 보기"><span class="num">' + dd + '</span>' + (st === 'late' ? '<i aria-hidden="true">▲</i>' : '') + '</button>'
         : '<span class="' + cls + '"><span class="num">' + dd + '</span></span>';
     }
     return '<div class="yc-big" id="yeMonth" data-m="' + m + '"><p class="yc-big__t num"><b>' + m + '월</b> · 낸 날 ' + cnt + '일' + (late ? ' · 늦게 낸 날 ' + late + '일' : '') + '<small>날짜를 누르면 그날 낸 과제</small></p>' +
-      '<div class="yc-dow">' + DOW.slice(1, 6).map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div><div class="yc-days">' + cells + '</div>' +
+      '<div class="yc-dow">' + DOW.slice(1).concat(DOW[0]).map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div><div class="yc-days">' + cells + '</div>' +
       '<div class="yc-day" id="yeDay"' + (day ? '' : ' hidden') + '></div></div>';
   }
   function calHtml(M, st) {

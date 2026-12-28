@@ -407,6 +407,7 @@
   /* 학부모 링크 — 「예진 학생의 이번 주」 */
   function questTitle() { return isParent() ? ((H.ctx.student || {}).name || '') + ' 학생의 이번 주' : '이번 주 퀘스트'; }
   var Q_TEXT = { done: '✓', todo: '아직', today: '오늘', future: '예정', exempt: '면제', off: '—' };
+  function questRow(q) { return (global.DayCell && q.cells.length && DayCell.fit(q.cells)) || q.cells; }
   function questHtml() {
     var q = H.q;
     if (!q) return '<section class="gm-card gm-quest" id="gmQuest"><h2 class="gm-h" id="gmQuestT">' + esc(questTitle()) + '</h2><p class="gm-hint">' + (H.loading ? '과제 기록을 불러오는 중…' : '이번 주 과제가 나오면 여기에 보여요') + '</p></section>';
@@ -415,7 +416,12 @@
       '<div class="gm-quest__h"><h2 class="gm-h" id="gmQuestT">' + esc(questTitle()) + '</h2><span class="gm-quest__p num">' + esc(md(q.from) + '~' + md(q.to)) + '</span></div>' +
       '<div class="gm-quest__sum num"><b>' + q.done + '/' + q.m + ' 완료</b><span>' + (q.perfect ? '주간 배지 달성! +' + G().RULES.perfect + 'XP' : '주간 배지까지 ' + q.toPerfect + '개') + '</span></div>' +
       '<div class="gm-bar"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="gm-days" style="grid-template-columns:repeat(' + q.cells.length + ', minmax(0, 1fr))">' + q.cells.map(function (x) {
+      /* 월 ~ 일 7칸 (20261229f · DayCell.fit) — 퀘스트 칸(q.cells · 셈)은 그대로 · 빈 요일은 「수업」 · 「어휘」 · 빈칸 표시 칸(누르지 않음) */
+      '<div class="gm-days" style="grid-template-columns:repeat(' + questRow(q).length + ', minmax(0, 1fr))">' + questRow(q).map(function (x) {
+        if (x.out) {
+          var DC = global.DayCell, les = DC.lessonAt ? DC.lessonAt(x.date) : null, o = DC.off({ lesson: les, weekend: !!(global.AppWeek && AppWeek.isWeekend(x.date)) });
+          return '<span class="gm-day gm-day--x gm-day--' + o.k + '" title="' + esc(mdw(x.date) + ' ' + o.tip) + '"><small>' + DOWK[new Date(x.date + 'T00:00:00Z').getUTCDay()] + '</small><b class="num">' + (+x.date.slice(8)) + '</b><span class="gm-day__m">' + esc(o.t + (o.sub ? ' ' + o.sub : '')) + '</span></span>';
+        }
         return '<button type="button" class="gm-day gm-day--' + x.state + (x.today ? ' is-today' : '') + (H.open === x.date ? ' is-open' : '') + '" data-gm-day="' + x.date + '" aria-label="' + esc(mdw(x.date) + ' ' + (x.state === 'done' ? '냈어요' : x.state === 'todo' ? '아직 안 냈어요' : x.state === 'today' ? '오늘 과제' : x.state === 'future' ? '예정' : x.state === 'exempt' ? '면제' : '과제 없음')) + '">' +
           '<small>' + DOWK[new Date(x.date + 'T00:00:00Z').getUTCDay()] + '</small><b class="num">' + (+x.date.slice(8)) + '</b>' +
           '<span class="gm-day__m">' + Q_TEXT[x.state] + '</span>' + (x.state === 'done' ? '<span class="gm-day__xp num">+' + G().RULES.hw + 'XP</span>' : '') + '</button>';

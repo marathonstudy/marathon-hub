@@ -984,12 +984,17 @@
       else { c = { k: 'x', s: WK_SYM.none, t: '안 냄' }; m++; }
       c.d = d; c.w = WK_DAY[i]; c.today = d === today; cells.push(c);
     }
+    /* 토 · 일 칸 (20261229f · 월 ~ 일 7칸) — 「어휘」(냈으면 ✓) · 표시만 · n · m 에 넣지 않음 · 「오늘」 · 집계 중 없음 */
+    for (var j = 5; j < 7; j++) {
+      var dw = addDays(mon, j), sw = by[dw], wk = dw <= today && (sw === 'onTime' || sw === 'late');
+      cells.push({ k: 'we', s: '어휘' + (wk ? ' ✓' : ''), t: '어휘 · 주말 자율 과제(세지 않음)' + (wk ? ' · 냄 ✓' : ''), d: dw, w: j === 5 ? '토' : '일', today: false });
+    }
     var txt = wkEnd ? (m ? n + '/' + m + '일 제출 · ' : '') + WK_END
       : !m && !tDone ? '이번 주 시작 · 월요일부터 집계' : n + '/' + m + '일 제출' + (tDone || tEx ? '' : ' · 오늘 집계 중');
     return { mon: mon, range: rngTxt(mon), cells: cells, n: n, m: m, txt: txt, weekend: wkEnd };
   }
   function bandHtml(W) {
-    return '<div class="wkband" id="dpWeekBand"><div class="wbh">⏳ 이번 주 집계 중 · ' + esc(W.range) + '</div><div class="wbc">' +
+    return '<div class="wkband" id="dpWeekBand"><div class="wbh">⏳ 이번 주 집계 중 · ' + esc(W.range) + '</div><div class="wbc wbc--7">' +
       W.cells.map(function (c) { return '<span class="wc ' + c.k + (c.today ? ' td' : '') + '" title="' + esc(md(c.d) + ' ' + c.t) + '"><small>' + c.w + '</small><b>' + esc(c.s) + '</b>' + (c.k === 'wt' && c.today ? '<i>집계 중</i>' : '') + '</span>'; }).join('') +
       '</div><div class="wbn">' + esc(W.txt) + '</div></div>';
   }

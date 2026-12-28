@@ -640,7 +640,13 @@
   var HW_SYM = { ok: '●', late: '▲', miss: '✕', golden: '🎫', excused: '📋' };
   function cellParts(x, today) {
     if (!x) return { k: 'pad', hw: '', v: '' };
-    if (isWeekend(x.date) && !x.counted) return { k: 'we', hw: '', v: '', done: !!x.wkDone };
+    /* 과제 없는 날 칸(DayCell.off · 20261229f) — 현강 수업일 「수업」 + 출결 · 주말 「어휘」(냈으면 ✓) · 셈 그대로(counted) */
+    var DC = global.DayCell, les = DC && DC.lessonAt && !x.counted ? DC.lessonAt(x.date) : null;
+    if (les) { var lo = DC.off({ lesson: les }); return { k: 'class', hw: '', v: '', t: lo.t, sub: lo.sub, tip: lo.tip }; }
+    if (isWeekend(x.date) && !x.counted) {
+      var wo = DC ? DC.off({ weekend: true, done: !!x.wkDone, online: !DC.lessonAt }) : { t: '어휘', sub: x.wkDone ? '✓' : '', tip: '주말 자율 과제' };
+      return { k: 'we', hw: '', v: '', done: !!x.wkDone, t: wo.t, sub: wo.sub, tip: wo.tip };
+    }
     var k = x.counted ? x.kind : 'off', hw = HW_SYM[k] || (k === 'today' ? '오늘' : k === 'wait' ? '집계 중' : '');
     return { k: k, hw: hw, tw: k === 'today' && !!x.tw, v: x.counted && vidState(x, today) === 'done' ? '✓' : '' };
   }
@@ -648,11 +654,12 @@
   function cellHtml(x, today, o) {
     o = o || {};
     var p = cellParts(x, today), d = +x.date.slice(8), tap = x.kind !== 'future' || !!x.wkDone;   /* 예전 달력처럼 아직 안 온 날 빼고 모두 누름(토 · 일 · 합류 전도 그날 안내) */
-    var lab = mdw(x.date) + ' · ' + (p.k === 'we' ? '주중 복습' + (p.done ? ' · 냄 ✓' : '') : (CELL_TIP[p.k] || '') + (p.tw ? ' · 집계 중' : '') + (p.v ? ' · 영상 시청 ✓' : '')) + (x.seg ? ' · ' + x.seg + '구간' : '');
-    var body = p.k === 'we'
-      ? '<span class="ocx__b ocx__b--we">주중<br>복습' + (p.done ? '<b> ✓</b>' : '') + '</span>'
+    var nohw = p.k === 'we' || p.k === 'class';
+    var lab = mdw(x.date) + ' · ' + (nohw ? p.t + ' · ' + p.tip : (CELL_TIP[p.k] || '') + (p.tw ? ' · 집계 중' : '') + (p.v ? ' · 영상 시청 ✓' : '')) + (x.seg ? ' · ' + x.seg + '구간' : '');
+    var body = nohw
+      ? '<span class="ocx__b ocx__b--' + p.k + '">' + esc(p.t) + (p.sub ? '<b> ' + esc(p.sub) + '</b>' : '') + '</span>'
       : '<span class="ocx__b"><span class="ocx__h ocx__h--' + p.k + (p.hw === '오늘' || p.k === 'wait' ? ' ocx__h--txt' : '') + '">' + p.hw + (p.tw && global.SyncPend ? SyncPend.todaySub() : '') + '</span><span class="ocx__v">' + p.v + '</span></span>';
-    var cls = 'ocx ocx--' + p.k + (x.date === today && !o.noToday ? ' is-today' : '') + (o.open === x.date ? ' is-open' : '') + (x.pre ? ' is-pre' : '') + (x.segStart && o.seg ? ' is-segstart' : '');
+    var cls = 'ocx ocx--' + p.k + (x.date === today && !o.noToday && !nohw ? ' is-today' : '') + (o.open === x.date ? ' is-open' : '') + (x.pre ? ' is-pre' : '') + (x.segStart && o.seg ? ' is-segstart' : '');
     var inner = (x.segStart && o.seg ? '<span class="ocx__sg">' + x.segStart + '구간</span>' : '') + '<b class="ocx__d num">' + d + '</b>' + body;
     return tap && o.attr
       ? '<button type="button" class="' + cls + '" ' + o.attr + '="' + x.date + '" aria-label="' + esc(lab) + '"' + (o.open === x.date ? ' aria-pressed="true"' : '') + '>' + inner + '</button>'
@@ -664,13 +671,13 @@
   function cellLegendHtml() {
     return '<p class="ocx-legend"><span class="ocx-legend__k">과제</span> <i class="ocx-s ocx-s--ok">●</i> 정시 · <i class="ocx-s ocx-s--late">▲</i> 늦게 · <i class="ocx-s ocx-s--miss">✕</i> 미제출' +
       ' <span class="ocx-legend__sep">/</span> <span class="ocx-legend__k">영상</span> <i class="ocx-s ocx-s--v">✓</i> 시청 · 빈칸 안 봄' +
-      '<small>토 · 일은 주중 복습(점선) · 오늘은 밤 12시 마감 전이라 「오늘」 · 날짜를 누르면 그날 활동</small></p>';
+      '<small>과제 없는 주말은 「어휘」(세지 않음) · 오늘은 밤 12시 마감 전이라 「오늘」 · 날짜를 누르면 그날 활동</small></p>';
   }
   /* 한 주(월 ~ 일) 칸 — run(ym) 은 그 달 compute 결과(화면과 같은 값) · 두 달에 걸친 주도 날짜마다 그 달 결과에서 */
-  /* 20261217e (팀 피드백 · 평일만) — 월 ~ 금 5칸 · 토 · 일 칸 없음(셈은 원래 주중만 · 147) */
+  /* 월 ~ 일 7칸 (20261229f · DayCell) — 토 · 일은 「어휘」 칸(셈은 원래 주중만 · 147 · counted 그대로) */
   function weekDays(run, mon) {
     var by = {}, out = [];
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 7; i++) {
       var d = plus(mon, i), ym = ymOf(d);
       if (!by[ym]) by[ym] = run(ym) || { days: [] };
       out.push(by[ym].days.filter(function (x) { return x.date === d; })[0] || { date: d, dow: dowOf(d), counted: false, kind: isWeekend(d) ? 'weekend' : 'off' });
@@ -684,25 +691,27 @@
       '<h2 class="ocw-t">' + esc(o.title) + cellTip('이번 주') + '</h2>' +
       (o.next ? '<button type="button" class="ocw-step" data-ocw-step="-1" aria-label="다음 주">▶</button>' : '<span class="ocw-step ocw-step--none" aria-hidden="true"></span>') + '</div>';
     return '<section class="card ocw" id="ocw" aria-label="' + esc(o.title) + '">' + head +
-      '<div class="ocx-grid ocx-grid--wk ocx-grid--wd" role="group" aria-label="날짜별 과제 · 영상">' + WK_MON.slice(0, 5).map(function (w) { return '<span class="ocx-w">' + w + '</span>'; }).join('') +
-        o.days.filter(function (x) { return !isWeekend(x.date); }).map(function (x) { return cellHtml(x, o.today, { attr: 'data-ocw-day', open: o.open }); }).join('') + '</div>' +
+      '<div class="ocx-grid ocx-grid--wk" role="group" aria-label="날짜별 과제 · 영상">' + headW() +
+        o.days.map(function (x) { return cellHtml(x, o.today, { attr: 'data-ocw-day', open: o.open }); }).join('') + '</div>' +
       (o.sum ? '<p class="ocw-sum num">' + o.sum + '</p>' : '') +
       (o.box ? '<div class="ocw-box">' + o.box + '</div>' : '') + '</section>';
   }
 
   /* 완주 달력 (학생 · 학부모 — 골든패스 · 사정 인정 없음) */
+  function headW() { return global.DayCell ? DayCell.head('ocx-w') : WK_MON.map(function (w) { return '<span class="ocx-w">' + w + '</span>'; }).join(''); }
   function legend(staff) { return (staff ? ['ok', 'golden', 'excused', 'late', 'miss', 'today', 'weekend', 'future'] : ['ok', 'late', 'miss', 'today', 'weekend', 'future']); }
   function calHtml(r, o) {
     o = o || {};
     var mlist = o.months || [r.ym], i = mlist.indexOf(r.ym);
     var prev = i >= 0 && i < mlist.length - 1 ? mlist[i + 1] : '', next = i > 0 ? mlist[i - 1] : '';
     /* 20261210b — 한 달 칸도 홈 「이번 주」처럼 월요일부터(월 ~ 일) · 첫 줄 빈칸 = (요일 + 6) % 7 */
-    /* 20261217e (평일만) — 월 ~ 금 5칸 · 첫 줄 빈칸 = 첫 평일의 (요일 - 1) · 1일이 토 · 일이면 첫 월요일부터 */
-    var wd = r.days.filter(function (x) { return !isWeekend(x.date); });
+    /* 월 ~ 일 7칸 (20261229f · DayCell) — 첫 줄 빈칸 = 첫날의 (요일 + 6) % 7 · 마지막 줄 뒤 빈칸 · 토 · 일 「어휘」 */
+    var wd = r.days;
     var first = wd[0] ? (dowOf(wd[0].date) + 6) % 7 : 0, cells = [];
     for (var k = 0; k < first; k++) cells.push('<span class="ocx ocx--pad" aria-hidden="true"></span>');
     /* 20261210a — 날짜 칸 모양 하나(cellHtml · 홈 「이번 주」와 같음) · 누르면 그날 활동은 예전 그대로(data-orn-day) */
     wd.forEach(function (x) { cells.push(cellHtml(x, r.today, { attr: 'data-orn-day', open: o.open, seg: true, noToday: !!r.ended })); });
+    for (var tl = (7 - (first + wd.length) % 7) % 7; tl > 0; tl--) cells.push('<span class="ocx ocx--pad" aria-hidden="true"></span>');
     var open = o.open ? r.days.filter(function (x) { return x.date === o.open; })[0] : null;
     /* o.head — 달력 탭 맨 위 「N월 과제 요약」(◀ ▶ 달 넘기기를 그 제목에 하나로 · 20261210a) · 없으면 예전처럼 달력 위 ◀ ▶ */
     var nav = o.head ? '' : '<div class="orn-mnav"><button type="button" class="orn-mnav__b" data-orn-m="' + esc(prev) + '"' + (prev ? '' : ' disabled') + ' aria-label="지난 달">◀</button>' +
@@ -710,7 +719,7 @@
         '<button type="button" class="orn-mnav__b" data-orn-m="' + esc(next) + '"' + (next ? '' : ' disabled') + ' aria-label="다음 달">▶</button></div>';
     return (o.head || '') + '<section class="card orn-calbox" id="ornCal">' + nav +
       (o.head ? '<h2 class="card-title orn-calbox__t">' + esc(monthName(r.ym)) + ' 날짜별 과제 · 영상' + cellTip('날짜별 과제') + '</h2>' : '') +
-      '<div class="ocx-grid ocx-grid--wd orn-cal" role="group" aria-label="날짜별 과제 · 영상">' + WK_MON.slice(0, 5).map(function (d) { return '<span class="ocx-w">' + d + '</span>'; }).join('') + cells.join('') + '</div>' +
+      '<div class="ocx-grid orn-cal" role="group" aria-label="날짜별 과제 · 영상">' + headW() + cells.join('') + '</div>' +
       (open ? dayHtml(open, o.data, o.more) : '') +
       (r.ended ? '' : '<div class="orn-calbox__segs">' + appSegsHtml(r.app) + '</div>') +   /* 끝난 반 완주 기록 — 구간 없음 (20261216c) */
     '</section>' + (o.mid || '') + listHtml(r, { staff: o.staff, hideStale: !o.staff && o.hideStale === true, tap: !!(o.data && global.HwCard) });

@@ -1432,3 +1432,20 @@ html.mgv-open, html.mgv-open body { overflow: hidden; }
   background: #fff; font: inherit; font-size: 14.5px; font-weight: 700; color: #3C3858; cursor: pointer; margin-bottom: 6px;
 }
 .rv-allok.is-on { background: #E7F6EE; border-color: #2F9C7C; color: #1E7A4F; }
+
+/* 과제 달력 월 ~ 일 7칸 (20261229f · DayCell) — 수업일 「수업」 + 출결 · 과제 없는 주말 「어휘」 · 기간 밖 칸 흐리게 · 보이는 모양만 */
+.cal-cell--class { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; padding: 0 1px;
+  background: #EFF6F3; color: #3C7F68; font-weight: 600; text-align: center; }
+.cal-cell--class b { font-size: 11px; line-height: 1.1; font-weight: 600; }
+.cal-cell--class small { font-size: 11px; line-height: 1; letter-spacing: -0.06em; word-break: keep-all; color: #2F8F6E; font-weight: 700; }
+@media (max-width: 420px) { .cal-cell--class small { font-size: 9.5px; } }
+.apg-c--class { background: #EFF6F3; } .apg-c--class i { font-size: 10.5px; font-weight: 700; color: #2F8F6E; }
+.apg-c--vocab { background: #F5F3FC; } .apg-c--vocab i { font-size: 10.5px; font-weight: 700; color: #9A95BA; }
+.apg-c--blank { background: transparent; box-shadow: inset 0 0 0 1px #EEF0F5; }
+.apg-c--out { opacity: .45; }
+.apg-c i { white-space: nowrap; overflow: hidden; max-width: 100%; }
+.aw-cell.aw-wk--class { color: #2F8F6E; background: #EFF6F3; box-shadow: inset 0 0 0 1px #DCEDE6; }
+.aw-cell.aw-wk--class b { color: #2F8F6E; }
+.aw-cell.aw-wk--blank { background: transparent; }
+.aw-cell.aw-wk--out, .aw-day--out { opacity: .45; }
+.ocw-none { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-light, #7A7F99); text-align: center; }

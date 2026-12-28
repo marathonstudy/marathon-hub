@@ -150,10 +150,27 @@
   var BIND = typeof WeakMap === 'function' ? new WeakMap() : null;
   function bind(data, info) { if (BIND && data && typeof data === 'object') BIND.set(data, typeof info === 'function' ? info : ruleOf(info)); return data; }
   function bound(data) { return !!(BIND && data && typeof data === 'object' && BIND.has(data)); }
+  /* 그 기록이 규칙에 맞는 반인가 (20261229f · 서버 note-remind restOf 와 같은 조건) — 앱 달력이 최근 수업 요일(오늘까지 마지막 두 번 중 하나라도)을
+     강 번호 0(과제 없는 날)으로 줄 때만 · 수업 요일에도 강 번호가 있으면(수업일에도 과제가 있는 반) 규칙을 쓰지 않음 · 기록이 없으면 그대로 */
+  var FIT = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function fits(data, R) {
+    R = R === undefined ? RULE : R;
+    if (!R || !data || typeof data !== 'object' || !Array.isArray(data.calendar)) return true;
+    var memo = FIT && FIT.get(data);
+    if (memo && (R.dow in memo)) return memo[R.dow];
+    var t = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    var ls = data.calendar.filter(function (c) { return c && valid(c.date) && dowOf(c.date) === R.dow && !c.fixed && !c.fromHistory; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var past = ls.filter(function (c) { return c.date <= t; }), pick = (past.length ? past : ls).slice(past.length ? -2 : 0, past.length ? undefined : 2);
+    var v = !pick.length ? true : pick.some(function (c) { return !(+c.order > 0); });   /* 둘 중 하나라도 강 번호 0 (온라인 같이 듣는 학생 — 지난 월요일은 온라인 과제일 수 있음) */
+    if (FIT) { memo = memo || {}; memo[R.dow] = v; FIT.set(data, memo); }
+    return v;
+  }
   function under(data, fn) {
-    if (!bound(data)) return fn();
-    var keep = RULE, b = BIND.get(data);
-    RULE = typeof b === 'function' ? ruleOf(b()) : b;
+    var keep = RULE;
+    if (bound(data)) { var b = BIND.get(data); RULE = typeof b === 'function' ? ruleOf(b()) : b; }
+    if (RULE && !fits(data, RULE)) RULE = null;
+    if (RULE === keep) return fn();
     try { return fn(); } finally { RULE = keep; }
   }
   function copyBind(from, to) { if (bound(from) && to && to !== from && typeof to === 'object') BIND.set(to, BIND.get(from)); return to; }
@@ -432,11 +449,20 @@
   function corner(w, opt) { return '<span class="aw-head aw-corner">' + (opt && opt.noTip || !global.InfoTip ? '' : global.InfoTip.btn(tipText(w), '과제 · 영상 표')) + '</span>'; }
   function tableHtml(w, opt) {
     if (!w) return '';
-    var pending = !!(opt && opt.pending), noSum = !!(opt && opt.noSum), days = wdays(w);
+    /* 월 ~ 일 7칸 (20261229f · DayCell.fit) — 과제 없는 날(주말 · 쉬는 날 · 기간 밖)은 「수업」 · 「어휘」 · 빈칸 한 칸(두 줄 차지) · 숫자는 w 그대로
+       과제일이 한 주를 넘는 기간(DayCell.fit null)은 예전처럼 과제일만 */
+    var DC = global.DayCell, lessonAt = (opt && opt.lesson) || (DC && DC.lessonAt);
+    var pending = !!(opt && opt.pending), noSum = !!(opt && opt.noSum), days = (DC && DC.fit(w.days, function (d) { return !d.weekend && !d.rest; })) || wdays(w);
     var rl = (opt && opt.rateLabel) || '정답률';        /* 온라인 첫 화면 「이번 주 정답률」 (이름에 기간 · 20261205a) */
     var cols = 'grid-template-columns: 30px repeat(' + days.length + ', minmax(0, 1fr))' + (noSum ? '' : ' auto');
     function cells(kind) {
       return days.map(function (d) {
+        if (d.out || d.weekend || d.rest) {
+          if (kind !== 'hw') return '';
+          var les = lessonAt ? lessonAt(d.date) : null, o = DC.off({ lesson: les, weekend: !d.out && d.weekend, done: d.hw === 'wkDone' });
+          return '<span class="aw-cell aw-wk aw-wk--' + o.k + (d.out ? ' aw-wk--out' : '') + '" title="' + esc(md(d.date) + ' ' + (d.out ? '이 기간 밖' + (o.t ? ' · ' + o.tip : '') : o.tip)) + '">' +
+                 (o.t ? esc(o.t) + (o.sub ? '<b>' + esc(o.sub) + '</b>' : '') : '<span class="aw-blank" aria-hidden="true"></span>') + '<span class="sr-only">' + esc(o.tip) + '</span></span>';
+        }
         if (d.hw === 'new') {
           return kind === 'hw' ? '<span class="aw-cell aw-new" title="' + esc(md(d.date) + ' 신입생 — 수강 시작 전 (세지 않음)') + '">신입생</span>'
             : '<span class="aw-cell aw-lec aw-lec--new"><span class="aw-blank" aria-hidden="true"></span><span class="sr-only">신입생</span></span>';
@@ -450,7 +476,7 @@
                '<span class="sr-only">' + esc(tip + (kind === 'hw' && v === 'today' && d.tw ? ' · ' + WAIT_TIP : '')) + '</span></span>';
       }).join('');
     }
-    var head = corner(w, opt) + days.map(function (d) { return '<span class="aw-head aw-day"><b class="num">' + md(d.date).split('/')[1] + '</b>' + d.dow + '</span>'; }).join('') + (noSum ? '' : '<span class="aw-head"></span>');
+    var head = corner(w, opt) + days.map(function (d) { return '<span class="aw-head aw-day' + (d.out ? ' aw-day--out' : '') + '"><b class="num">' + md(d.date).split('/')[1] + '</b>' + (d.dow || DOW[new Date(d.date + 'T00:00:00Z').getUTCDay()]) + '</span>'; }).join('') + (noSum ? '' : '<span class="aw-head"></span>');
     if (vid2()) {
       try { return twoRowHtml(w, pending, cols, cells, opt, head); } catch (e) { if (global.MH_FLAGS && typeof global.MH_FLAGS.err === 'function') global.MH_FLAGS.err('ui_vid2'); }
     }
@@ -492,7 +518,7 @@
   global.AppWeek = { monOf: monOf, weekNow: weekNow, compute: byData(compute, 0), tableHtml: tableHtml, vidLineHtml: vidLineHtml, VID_NOTE: VID_NOTE, vid2: vid2, sumText: sumText, LEGEND2: LEGEND2, TIP: TIP, legendHtml: legendHtml, hwRate: hwRate, tone: tone, LEGEND: LEGEND, HW_MARK: HW_MARK, HW_TIP: HW_TIP,
                      lastWeek: byData(lastWeek, 1), startOf: startOf, cumulative: byData(cumulative, 0), forLesson: byData(forLesson, 0),
                      isWeekend: isWeekend, subDaysOf: subDaysOf, withFix: withFix, restDay: byData(restDay, 0), shiftOf: byData(shiftOf, 1), nextSpan: byData(nextSpan, 2), restClass: restClass, restOn: restOn, withClass: withClass, calWeekend: calWeekend, wkName: wkName,
-                     bind: bind, under: under, copyBind: copyBind,
+                     bind: bind, under: under, copyBind: copyBind, fits: fits,
                      normalize: byData(normalize, 0), hwDateOf: hwDateOf, orderDays: orderDays, lateOf: lateOf, cleanTitle: cleanTitle, partOf: partOf, genreOf: genreOf, kstDay: kstDay, titleDate: titleDate };
 
 })(window);

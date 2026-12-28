@@ -295,3 +295,8 @@ button.ocx { cursor: pointer; }
 /* 오늘 칸 밑 작은 「집계 중」 — 위아래 두 줄로 (20261222h) */
 .ocx__h:has(.sync-wait-sm) { display: flex; flex-direction: column; align-items: center; justify-content: center; white-space: normal; line-height: 1.05; }
 .ocx__h .sync-wait-sm { font-size: 8px; margin-top: 0; }
+
+/* 월 ~ 일 7칸 (20261229f · DayCell) — 현강 수업일 「수업」 + 출결 · 토 · 일 머리 연하게 */
+.ocx__b--class { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: #EFF6F3; border-color: #CFE6DC; color: #2F8F6E; font-size: 9.5px; font-weight: 700; line-height: 1.15; letter-spacing: -0.04em; }
+.ocx__b--class b { font-weight: 700; }
+.ocx-w--we { color: #B0B3C8; }

@@ -351,3 +351,8 @@ body.hub-ye-only, body.hub-ye-only.hub-lite { padding-bottom: env(safe-area-inse
 .ye-band__s { grid-column: 1; font-size: 12px; opacity: .9; }
 .ye-band__b { grid-column: 2; grid-row: 1 / span 2; background: #fff; color: #2F6FED; font-weight: 800; font-size: 13px; padding: 7px 10px; border-radius: 999px; white-space: nowrap; }
 @media (max-width: 400px) { .ye-n b { font-size: 21px; } .ye-band__t { font-size: 14px; } }
+
+/* 퀘스트 월 ~ 일 7칸 (20261229f · DayCell) — 과제 없는 요일 표시 칸(누르지 않음 · 셈 없음) */
+.gm-day--x { display: flex; flex-direction: column; align-items: center; cursor: default; border-style: dashed; background: #FAFAFD; }
+.gm-day--x .gm-day__m { font-size: 10px; letter-spacing: -0.04em; color: #9A95BA; }
+.gm-day--class { background: #EFF6F3; border-color: #CFE6DC; } .gm-day--class .gm-day__m { color: #2F8F6E; font-weight: 700; }

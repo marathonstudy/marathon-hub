@@ -50,17 +50,22 @@
     if (!m) return '';
     var y = +m[1], mo = +m[2], first = new Date(Date.UTC(y, mo - 1, 1)), days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
     var cal = v.cal || {}, h = '';
-    /* 20261217e — 평일(월~금) 5칸만 · 토 · 일 칸 없음(배지 셈은 원래 평일만) */
-    ['월', '화', '수', '목', '금'].forEach(function (d) { h += '<span class="awd-cal__h">' + d + '</span>'; });
-    var f0 = first.getUTCDay();
-    for (var k = 0; k < (f0 >= 1 && f0 <= 5 ? f0 - 1 : 0); k++) h += '<span class="awd-cal__c is-pad"></span>';
+    /* 월 ~ 일 7칸 (20261229f · DayCell) — 토 · 일 「어휘」(냈으면 ✓ · 배지 셈은 원래 평일만 · 그대로) */
+    ['월', '화', '수', '목', '금', '토', '일'].forEach(function (d) { h += '<span class="awd-cal__h">' + d + '</span>'; });
+    var f0 = first.getUTCDay(), lead = (f0 + 6) % 7;
+    for (var k = 0; k < lead; k++) h += '<span class="awd-cal__c is-pad"></span>';
     for (var d = 1; d <= days; d++) {
       var iso = y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0'), st = cal[iso], mk = MARK[st];
       var wd = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
-      if (wd === 0 || wd === 6) continue;
+      if (wd === 0 || wd === 6) {
+        var wk = st === 'onTime' || st === 'late';
+        h += '<span class="awd-cal__c is-wk" title="' + mo + '/' + d + ' 어휘 · 주말 자율 과제(세지 않음)' + (wk ? ' · 냄 ✓' : '') + '"><i class="num">' + d + '</i><b class="awd-cal__we">어휘' + (wk ? ' ✓' : '') + '</b></span>';
+        continue;
+      }
       h += '<span class="awd-cal__c' + (wd === 0 || wd === 6 ? ' is-wk' : '') + (st ? ' is-' + st : '') + '"' + (mk ? ' title="' + mo + '/' + d + ' ' + mk[1] + '"' : '') + '><i class="num">' + d + '</i><b>' + (mk ? mk[0] : '') + '</b></span>';
     }
-    var lg = '○ 냄 · △ 늦게 냄 · ✕ 안 냄 · 면 면제 · 빈칸은 과제 없는 날';           /* 기호 설명 — 제목 옆 ⓘ (20261217e) */
+    for (var tl = (7 - (lead + days) % 7) % 7; tl > 0; tl--) h += '<span class="awd-cal__c is-pad"></span>';
+    var lg = '○ 냄 · △ 늦게 냄 · ✕ 안 냄 · 면 면제 · 빈칸은 과제 없는 날 · 토 · 일 「어휘」는 세지 않아요';           /* 기호 설명 — 제목 옆 ⓘ (20261217e) */
     return '<div class="awd-box"><h3 class="awd-h">한 달 과제 달력' + (global.InfoTip ? ' ' + global.InfoTip.btn(lg, '한 달 과제 달력 기호 설명') : '') + '</h3><div class="awd-cal">' + h + '</div>' +
       (global.InfoTip ? '' : '<p class="awd-legend">' + lg + '</p>') + '</div>';
   }
