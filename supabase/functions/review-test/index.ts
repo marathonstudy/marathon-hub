@@ -16,6 +16,8 @@
 //    이 파일에는 어떤 키도 적지 않는다. Supabase 가 함수에 자동으로 넣어 주는
 //    SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY 를 쓴다. 이 키는 함수 안에서만 쓰이고 화면으로 나가지 않는다.
 //
+//  20261228p (migration-249): 시험마다 틀린 번호(nums · 1 ~ 문항 수 · 겹침 없음)도 받아 넘긴다 · 복습테스트 시험지 QR(/me/score/)의 사진 제출
+//    (multipart: skey · kind · scode · items [{test, wrong:[번호…]}] · file 여러 개 — 점수 열쇠가 맞을 때만 그 학생 폴더에 올림 · 사진은 선택)
 //  배포: 대시보드 → Edge Functions → Deploy a new function → Via Editor
 //        이름 review-test, 이 파일 전체 붙여넣기 → Deploy, Verify JWT 끄기 (README 참고)
 // ============================================================
@@ -133,8 +135,15 @@ async function submit2(form: FormData, cors: Record<string, string>) {
   try {
     items = JSON.parse(String(form.get("items") ?? "[]"));
     if (!Array.isArray(items) || !items.length || items.length > 6) throw new Error("items");
-    items = items.map((x) => ({ test: String(x?.test ?? ""), q: Number(x?.q), wrong: Number(x?.wrong) }));
+    items = items.map((x) => {
+      const o: Any = { test: String(x?.test ?? ""), q: Number(x?.q), wrong: Number(x?.wrong) };
+      if (Array.isArray(x?.nums)) o.nums = x.nums.map(Number);
+      return o;
+    });
     if (items.some((x) => !validId(x.test) || !Number.isInteger(x.q) || !Number.isInteger(x.wrong) || x.q < 1 || x.q > 200 || x.wrong < 0 || x.wrong > x.q)) throw new Error("count");
+    /* 틀린 번호 — 1 ~ 문항 수 · 겹침 없음 · 개수 = 틀린 개수 (DB 가 한 번 더 본다) */
+    if (items.some((x) => x.nums && (x.nums.length !== x.wrong || new Set(x.nums).size !== x.nums.length
+        || x.nums.some((n: number) => !Number.isInteger(n) || n < 1 || n > x.q)))) throw new Error("count");
   } catch (_) {
     return json({ ok: false, reason: "count", message: REASON.count }, 400, cors);
   }
@@ -186,9 +195,60 @@ async function submit2(form: FormData, cors: Record<string, string>) {
   return json({ ok: true, submissions: saved.submissions }, 200, cors);
 }
 
+/* ---------- 복습테스트 시험지 QR 제출 (multipart: skey, kind, scode, items [{test, wrong:[번호…]}], file 여러 개 · 사진은 선택) ---------- */
+async function scoreSubmit(form: FormData, cors: Record<string, string>) {
+  const kind = String(form.get("kind") ?? ""), scode = String(form.get("scode") ?? ""), skey = String(form.get("skey") ?? "");
+  if (!/^[gc]$/.test(kind) || !/^[0-9a-f]{12}$/.test(scode) || !/^[0-9a-f]{40}$/.test(skey)) {
+    return json({ ok: false, reason: "key", message: "QR 을 다시 찍어 주세요." }, 400, cors);
+  }
+  let items: Any[] = [];
+  try {
+    items = JSON.parse(String(form.get("items") ?? "[]"));
+    if (!Array.isArray(items) || !items.length || items.length > 6) throw new Error("items");
+    items = items.map((x) => ({ test: String(x?.test ?? ""), wrong: Array.isArray(x?.wrong) ? x.wrong.map(Number) : null }));
+    if (items.some((x) => !validId(x.test) || !x.wrong || x.wrong.length > 200 || new Set(x.wrong).size !== x.wrong.length
+        || x.wrong.some((n: number) => !Number.isInteger(n) || n < 1))) throw new Error("wrong");
+  } catch (_) {
+    return json({ ok: false, reason: "wrong", message: REASON.wrong }, 400, cors);
+  }
+  const files = form.getAll("file").filter((f) => f instanceof File && f.size > 0) as File[];
+  if (files.length > MAX_FILES) return json({ ok: false, reason: "photo_max", message: REASON.photo_max }, 400, cors);
+  const blobs: Uint8Array[] = [];
+  for (const f of files) {
+    if (f.size > MAX_BYTES) return json({ ok: false, reason: "size", message: REASON.size }, 400, cors);
+    const b = new Uint8Array(await f.arrayBuffer());
+    if (!(b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF)) return json({ ok: false, reason: "type", message: REASON.type }, 400, cors);
+    blobs.push(b);
+  }
+  const tg = await rpc("score_photo_target", { p_kind: kind, p_code: scode, p_key: skey });
+  if (!tg?.ok) return json({ ok: false, reason: "key", message: "QR 을 다시 찍어 주세요." }, 403, cors);
+  const uploaded: { path: string; bytes: number }[] = [];
+  for (const b of blobs) {
+    const path = `${tg.student_id}/${tg.today}/${crypto.randomUUID()}.jpg`;
+    const up = await fetch(`${URL_}/storage/v1/object/${BUCKET}/${path}`, {
+      method: "POST",
+      headers: adminHeaders({ "Content-Type": "image/jpeg", "x-upsert": "false" }),
+      body: b,
+    });
+    if (!up.ok) {
+      await removePaths(uploaded.map((x) => x.path));
+      return json({ ok: false, reason: "storage", message: "사진을 올리지 못했습니다. 잠시 뒤 다시 해 주세요." }, 502, cors);
+    }
+    uploaded.push({ path, bytes: b.length });
+  }
+  const saved = await rpc("score_submit", { p_kind: kind, p_code: scode, p_key: skey, p_items: items, p_photos: uploaded.length ? uploaded : null });
+  if (!saved?.ok) {
+    await removePaths(uploaded.map((x) => x.path));
+    return json({ ok: false, reason: saved?.reason, message: REASON[saved?.reason] ?? REASON.closed_test }, 400, cors);
+  }
+  if (saved.old_paths?.length) await removePaths(saved.old_paths);
+  return json({ ok: true, saved: saved.saved }, 200, cors);
+}
+
 /* ---------- 제출 (예전 방식 · multipart: code, test_id, wrong(JSON 배열), file?) ---------- */
 async function submit(req: Request, cors: Record<string, string>) {
   const form = await req.formData();
+  if (form.get("skey") != null) return await scoreSubmit(form, cors);
   if (form.get("items") != null) return await submit2(form, cors);
   const code = form.get("code");
   const testId = form.get("test_id");

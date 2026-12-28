@@ -1416,3 +1416,18 @@ html.mgv-open, html.mgv-open body { overflow: hidden; }
 
 /* 20261228a — 수업 영상 [크게 보기] 맨 앞 큰 버튼 · [닫기]는 그대로 */
 .yt-actions .yt-big { order: -1; flex: 1 1 60%; min-height: 48px; font-size: 15px; }
+
+/* 복습테스트 — 틀린 번호 동그라미 (review-card.js · migration-249 · 20261228p) · 러닝노트 · 시험지 QR 같은 모양 */
+.rv-nums { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 8px; margin: 10px 0 8px; }
+.rv-num {
+  width: 100%; aspect-ratio: 1 / 1; min-height: 40px; border-radius: 50%; border: 1.5px solid #D8D5EA; background: #fff;
+  font: inherit; font-size: 16px; font-weight: 700; color: #3C3858; cursor: pointer; padding: 0;
+  -webkit-tap-highlight-color: transparent; font-variant-numeric: tabular-nums;
+}
+.rv-num.is-wrong { background: #E5484D; border-color: #E5484D; color: #fff; }
+.rv-num:focus-visible { outline: 2px solid #6C4FE0; outline-offset: 2px; }
+.rv-allok {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid #D8D5EA;
+  background: #fff; font: inherit; font-size: 14.5px; font-weight: 700; color: #3C3858; cursor: pointer; margin-bottom: 6px;
+}
+.rv-allok.is-on { background: #E7F6EE; border-color: #2F9C7C; color: #1E7A4F; }

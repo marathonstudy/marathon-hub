@@ -9,6 +9,9 @@
      · 선생님이 미응시로 둔 시험은 입력 칸 없이 「미응시 · 결석」만 (사유 이름만 · migration-028 · 20261029h)
      · 레포트 탭 「누적 추이」: 낸 점수 그래프 · 최근 기록
    서버: Edge Function(review-test) — 링크 코드 · 오늘 날짜 · 마감을 서버가 확인한다.
+   20261228p (migration-249) — 입력은 시험마다 번호 동그라미(1 ~ 그 주 문항 수 · 코치룸에서 매주 정함) → 틀린 번호만 누름 · [다 맞았어요]
+     → 맞은 개수 · 점수 저절로 · 틀린 번호도 저장 (코치룸에 「틀린 번호 3, 5」) · 문항 수가 없는 예전 시험만 「전체 문항 · 틀린 개수」 두 칸
+     같은 부품을 복습테스트 시험지 QR(/me/score/ · score.js)도 그대로 쓴다 — mount(host, code, onChange, { api, photoRequired:false, … })
    ============================================================ */
 
 (function (global) {
@@ -62,12 +65,18 @@
      ============================================================ */
 
   var MAX_PHOTOS = 10;
-  var st = { code: '', data: null, val: {}, blobs: [], previews: [], editing: false, busy: false, host: null, onChange: null };
+  var st = { code: '', data: null, val: {}, blobs: [], previews: [], editing: false, busy: false, host: null, onChange: null, opts: {} };
 
-  function mount(host, code, onChange) {
-    st.host = host; st.code = code; st.onChange = onChange || null;
+  /* opts (QR 화면) — api { status() → 같은 모양 data, submit(items, blobs) → { ok, message, reason } } · photoRequired(기본 true)
+     · note(day) 마감 글 · editNote 고치기 안내 · onSubmitted() 낸 뒤 */
+  function mount(host, code, onChange, opts) {
+    st.host = host; st.code = code; st.onChange = onChange || null; st.opts = opts || {};
     return refresh();
   }
+  function photoReq() { return st.opts.photoRequired !== false; }
+  function apiStatus() { return st.opts.api ? st.opts.api.status() : status(st.code); }
+  /* 번호 동그라미 — 그 주 시험의 문항 수(코치룸에서 정함)가 있을 때 */
+  function numMode(t) { return Number(t.q_count) >= 1 && Number(t.q_count) <= 200; }
 
   function tests() { return (st.data && st.data.tests) || []; }
   function locked(t) { return !!(t.submission && t.submission.status === 'confirmed'); }
@@ -81,7 +90,7 @@
   function pendingOf(d) { return ((d && d.tests) || []).filter(function (t) { return !t.submission && !t.absent; }); }
 
   function refresh() {
-    return status(st.code).then(function (d) {
+    return apiStatus().then(function (d) {
       st.data = d && d.ok ? d : null;
       /* 예전 함수(시험 하나)만 있을 때도 같은 모양으로 */
       if (st.data && !st.data.tests && st.data.test) {
@@ -99,6 +108,13 @@
     st.val = {};
     tests().forEach(function (t) {
       var s = t.submission;
+      if (numMode(t)) {
+        /* 낸 시험 — 틀린 번호가 남아 있고 문항 수가 같으면 눌린 채로 · 아니면 다시 누름 */
+        var ws = s && Array.isArray(s.wrong) ? s.wrong.map(Number) : [];
+        var same = s && Number(s.q_count) === Number(t.q_count) && ws.length === Number(s.wrong_n != null ? s.wrong_n : ws.length);
+        st.val[t.id] = { nums: same ? ws.slice() : [], touched: !!same };
+        return;
+      }
       st.val[t.id] = s ? { q: String(s.q_count), w: String(s.wrong_n != null ? s.wrong_n : (s.wrong || []).length) } : { q: '', w: '' };
     });
     st.previews.forEach(function (u) { URL.revokeObjectURL(u); });
@@ -107,6 +123,12 @@
 
   /* 한 시험의 입력 — { ok, empty, q, w, score, msg } */
   function check(t) {
+    if (numMode(t)) {
+      var nv = st.val[t.id] || { nums: [], touched: false };
+      if (!nv.touched) return { empty: true };
+      var qq = Number(t.q_count), ww = nv.nums.length;
+      return { ok: true, q: qq, w: ww, nums: nv.nums.slice().sort(function (a, b) { return a - b; }), correct: qq - ww, score: Math.round((qq - ww) / qq * 100) };
+    }
     var v = st.val[t.id] || { q: '', w: '' };
     var qs = String(v.q).trim(), ws = String(v.w).trim();
     if (!qs && !ws) return { empty: true };
@@ -119,7 +141,7 @@
   }
 
   function hasPhotos() {
-    if (st.blobs.length) return true;
+    if (st.blobs.length || !photoReq()) return true;
     return tests().some(function (t) { return t.submission && t.submission.has_photo; });
   }
   function oldPhotoUrls() {
@@ -140,8 +162,11 @@
       if (c.empty) return;
       if (!c.ok) { bad = bad || (t.test_name + ' — ' + c.msg); return; }
       var s = t.submission;
-      if (s && !st.blobs.length && Number(s.q_count) === c.q && Number(s.wrong_n) === c.w) return;   /* 바뀌지 않은 시험은 다시 안 보낸다 */
-      items.push({ test: t.id, q: c.q, wrong: c.w });
+      if (s && !st.blobs.length && Number(s.q_count) === c.q && Number(s.wrong_n) === c.w &&
+          (!c.nums || (s.wrong || []).map(Number).sort(function (a, b) { return a - b; }).join(',') === c.nums.join(','))) return;   /* 바뀌지 않은 시험은 다시 안 보낸다 */
+      var it = { test: t.id, q: c.q, wrong: c.w };
+      if (c.nums) it.nums = c.nums;
+      items.push(it);
     });
     return { items: items, bad: bad };
   }
@@ -152,8 +177,21 @@
     }).join('');
   }
 
-  function scoreLine(c) {
-    return c.ok ? esc(scoreText(c.correct, c.q, c.score)) : c.msg ? esc(c.msg) : '<span class="rv-muted">두 숫자를 적으면 점수가 보여요</span>';
+  function scoreLine(c, t) {
+    if (c.ok) return esc(scoreText(c.correct, c.q, c.score)) + (c.nums && c.nums.length ? ' <span class="rv-muted">· 틀린 번호 ' + esc(c.nums.join(', ')) + '</span>' : '');
+    if (c.msg) return esc(c.msg);
+    return '<span class="rv-muted">' + (t && numMode(t) ? '틀린 번호를 누르거나 「다 맞았어요」를 누르세요' : '두 숫자를 적으면 점수가 보여요') + '</span>';
+  }
+  /* 번호 동그라미 칸 */
+  function numsHtml(t) {
+    var v = st.val[t.id] || { nums: [], touched: false }, q = Number(t.q_count), h = '';
+    for (var i = 1; i <= q; i++) {
+      var on = v.nums.indexOf(i) >= 0;
+      h += '<button type="button" class="rv-num' + (on ? ' is-wrong' : '') + '" data-rv-num="' + esc(t.id) + '" data-n="' + i + '" aria-pressed="' + on + '" aria-label="' + i + '번' + (on ? ' 틀림' : '') + '">' + i + '</button>';
+    }
+    var all = v.touched && !v.nums.length;
+    return '<div class="rv-nums" role="group" aria-label="' + esc(t.label) + ' 틀린 번호">' + h + '</div>' +
+      '<button type="button" class="rv-allok' + (all ? ' is-on' : '') + '" data-rv-allok="' + esc(t.id) + '" aria-pressed="' + all + '">' + (all ? '✓ 다 맞았어요' : '다 맞았어요') + '</button>';
   }
 
   function render() {
@@ -180,13 +218,14 @@
             return '<div class="rv-done">' +
               '<div class="rv-done__mark" aria-hidden="true">✓</div>' +
               '<div><div class="rv-done__title">' + esc(t.label) + ' ' + badge(s) + '</div>' +
-              '<div class="rv-done__score num">' + esc(scoreText(s.correct, s.q_count, s.score)) + '</div></div>' +
+              '<div class="rv-done__score num">' + esc(scoreText(s.correct, s.q_count, s.score)) +
+              ((s.wrong || []).length ? ' <span class="rv-muted">· 틀린 번호 ' + esc(s.wrong.join(', ')) + '</span>' : '') + '</div></div>' +
             '</div>';
           }).join('') +
           '<div class="rv-thumbs">' + thumbs(oldPhotoUrls()) + '</div>' +
           (canEdit
             ? '<button type="button" class="hub-btn hub-btn--ghost rv-edit">고치기</button>' +
-              '<p class="rv-note">오늘 밤 12시까지 고칠 수 있어요. 낸 점수가 그대로 레포트에 들어갑니다.</p>'
+              '<p class="rv-note">' + esc(st.opts.editNote || '오늘 밤 12시까지 고칠 수 있어요. 낸 점수가 그대로 레포트에 들어갑니다.') + '</p>'
             : '<p class="rv-note">낸 점수가 그대로 레포트에 들어갑니다.</p>') +
         '</div>';
       return;
@@ -205,22 +244,29 @@
       }
       var v = st.val[t.id] || { q: '', w: '' };
       var c = check(t);
+      if (numMode(t)) {
+        return '<div class="rv-test rv-test--nums" data-rv-test="' + esc(t.id) + '">' +
+          '<div class="rv-test__name">' + esc(t.label) + ' <span class="rv-muted">· ' + Number(t.q_count) + '문항</span>' + (s ? ' ' + badge(s) : '') + '</div>' +
+          numsHtml(t) +
+          '<div class="rv-test__score num" data-rv-score="' + esc(t.id) + '" aria-live="polite">' + scoreLine(c, t) + '</div>' +
+        '</div>';
+      }
       return '<div class="rv-test" data-rv-test="' + esc(t.id) + '">' +
         '<div class="rv-test__name">' + esc(t.label) + (s ? ' ' + badge(s) : '') + '</div>' +
         '<div class="rv-test__inputs">' +
           '<label class="rv-in"><span>전체 문항</span><input type="number" inputmode="numeric" min="1" max="200" data-rv-q="' + esc(t.id) + '" value="' + esc(v.q) + '" placeholder="20"></label>' +
           '<label class="rv-in"><span>틀린 개수</span><input type="number" inputmode="numeric" min="0" max="200" data-rv-w="' + esc(t.id) + '" value="' + esc(v.w) + '" placeholder="0"></label>' +
         '</div>' +
-        '<div class="rv-test__score num' + (c.msg ? ' is-bad' : '') + '" data-rv-score="' + esc(t.id) + '" aria-live="polite">' + scoreLine(c) + '</div>' +
+        '<div class="rv-test__score num' + (c.msg ? ' is-bad' : '') + '" data-rv-score="' + esc(t.id) + '" aria-live="polite">' + scoreLine(c, t) + '</div>' +
       '</div>';
     }).join('');
     var urls = st.previews.length ? st.previews : oldPhotoUrls();
     var anySub = list.some(function (t) { return t.submission; });
     host.innerHTML =
       '<div class="card rv-card">' + head +
-        '<p class="rv-step"><b>1</b> 시험마다 전체 문항 수와 틀린 개수 <span class="rv-muted">(하나만 먼저 내도 돼요)</span></p>' +
+        '<p class="rv-step"><b>1</b> ' + (list.some(numMode) ? '시험마다 틀린 번호만 누르세요' : '시험마다 전체 문항 수와 틀린 개수') + ' <span class="rv-muted">(하나만 먼저 내도 돼요)</span></p>' +
         rows +
-        '<p class="rv-step"><b>2</b> 시험지 사진 <span class="rv-muted">(필수 · 여러 장 · 두 시험을 한 장에 찍어도 돼요)</span></p>' +
+        '<p class="rv-step"><b>2</b> 시험지 사진 <span class="rv-muted">(' + (photoReq() ? '필수' : '선택') + ' · 여러 장 · 두 시험을 한 장에 찍어도 돼요)</span></p>' +
         '<div class="rv-thumbs">' + thumbs(urls) + '</div>' +
         '<label class="hub-btn hub-btn--ghost rv-photo">📷 ' + (st.blobs.length ? '사진 더 찍기 (' + st.blobs.length + '장)' : (urls.length ? '사진 새로 찍기' : '시험지 사진 찍기')) +
           '<input type="file" accept="image/*" multiple class="rv-file" hidden></label>' +
@@ -228,7 +274,7 @@
         '<button type="button" class="hub-btn rv-submit"' + (photoOk && p.items.length && !p.bad && !st.busy ? '' : ' disabled') + '>' +
           (st.busy ? '올리는 중…' : p.items.length > 1 ? p.items.length + '개 한 번에 제출하기' : (anySub ? '제출하기 (고친 것 · 남은 것)' : '제출하기')) + '</button>' +
         '<p class="rv-note rv-note--warn"' + (p.bad || !photoOk ? '' : ' hidden') + '>' + esc(p.bad || (!photoOk ? '사진을 찍어야 제출 버튼이 눌려요.' : '')) + '</p>' +
-        '<p class="rv-note">마감 오늘 ' + esc(day) + ' 밤 12시 · 그 전까지 고칠 수 있어요.</p>' +
+        '<p class="rv-note">' + esc(st.opts.note ? st.opts.note(day) : '마감 오늘 ' + day + ' 밤 12시 · 그 전까지 고칠 수 있어요.') + '</p>' +
         (st.editing ? '<button type="button" class="rv-cancel">고치지 않고 닫기</button>' : '') +
       '</div>';
   }
@@ -255,6 +301,18 @@
   }
 
   function onClick(e) {
+    var nb = e.target.closest('[data-rv-num]'), ab = e.target.closest('[data-rv-allok]');
+    if ((nb || ab) && !st.busy) {
+      var id = (nb || ab).getAttribute(nb ? 'data-rv-num' : 'data-rv-allok');
+      var v = st.val[id] = st.val[id] || { nums: [], touched: false };
+      if (nb) {
+        var k = +nb.getAttribute('data-n'), at = v.nums.indexOf(k);
+        if (at >= 0) v.nums.splice(at, 1); else v.nums.push(k);
+      } else v.nums = [];
+      v.touched = true;
+      render();
+      return;
+    }
     var ph = e.target.closest('[data-rv-photo]');
     if (ph) { lightbox(ph.dataset.rvPhoto); return; }
     if (e.target.closest('.rv-edit')) { st.editing = true; resetInput(); render(); return; }
@@ -292,6 +350,19 @@
     var p = plan();
     if (p.bad || !p.items.length || !hasPhotos()) return;
     st.busy = true; render();
+    if (st.opts.api) {
+      return st.opts.api.submit(p.items, st.blobs.slice()).then(function (res) {
+        st.busy = false;
+        if (!res || !res.ok) {
+          render();
+          alert((res && res.message) || '제출하지 못했습니다. 잠시 뒤 다시 해 주세요.');
+          if (res && /locked|closed_test/.test(res.reason || '')) refresh();
+          return;
+        }
+        if (st.opts.onSubmitted) st.opts.onSubmitted(res);
+        refresh();
+      }, function () { st.busy = false; render(); alert('제출하지 못했습니다. 인터넷 연결을 확인해 주세요.'); });
+    }
     var fd = new FormData();
     fd.append('code', st.code);
     fd.append('items', JSON.stringify(p.items));

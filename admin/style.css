@@ -6077,3 +6077,13 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 .rvqr__url { text-align: center; word-break: break-all; font-size: 12px; }
 .rvqr__btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 10px 0; }
 .rvqr__opt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: 14px; }
+
+/* 복습테스트 시험 설정 줄 · 4반 공통 / 이 반만 (review.js · migration-249 · 20261228p) */
+.rv-set { flex-basis: 100%; display: grid; gap: 6px; margin-top: 4px; }
+.rv-set__row { padding: 8px 10px; border: 1px solid #E6E3F3; border-radius: 10px; background: #fff; }
+.rv-set__main { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rv-set__hg { margin-top: 4px; font-size: 13px; color: #3C5A9A; }
+.rv-set__hg.is-local { color: #A0602B; }
+.rv-set__who { color: var(--ink-mid, #8A86A0); font-size: 12px; margin-left: 4px; }
+.rv-hgtag { font-size: 12px; color: #3C5A9A; font-weight: 600; }
+.rv-hgtag.is-local { color: #A0602B; }

@@ -27,6 +27,10 @@
        점수 안 넣은 학생은 「대체 · 점수 입력 전」(칸에서 바로 [점수 입력]) · 레포트에는 「대체 시험 응시 · 파이널 모의고사」
        적용 뒤 5초 「반 전체를 파이널 모의고사로 바꿨어요 · 되돌리기」 · 대체 시험 머리 메뉴 [원래 시험으로 되돌리기]
      학생 한 명만 대체는 그 학생 칸 [미응시] → 「대체 시험」(예전 이름 「다른 시험으로 대체」)
+   · 시험 설정 줄 (20261228p · migration-249) — 시험마다 「이름 · n문항」 [문항 수] [이름] — 그 주 시험만 바꿈(반 기본값은 반 관리)
+     이미 낸 학생이 있는 반은 문항 수를 안 바꿈 「이미 n명이 냈어요 — 이 반은 안 바뀝니다」
+     현강 묶음 반: 「🔗 4반 공통 — 여기서 바꾸면 4반 모두 바뀝니다」 [이 반만 따로] / 「✂ ○○만 따로 — 다른 반에서 바꿔도 그대로입니다」 [다시 4반 공통으로]
+       + 작은 회색 「12/28 목동 PGA에서 바꿈」 · 반 사이 맞추기는 서버(트리거 · 묶음 열쇠)가 한다 · 학생 화면에는 안 나감
    ============================================================ */
 
 (function () {
@@ -52,7 +56,7 @@
   var BUCKET = 'review-photos';
   var SHRINK = { maxSide: 1280, target: 150 * 1024 };
 
-  var st = { cls: '', week: '', mon: '', key: '', data: null, missing: false, role: '', edit: null, live: null, liveTimer: null, menu: '', alt: null, undo: null };
+  var st = { cls: '', week: '', mon: '', key: '', data: null, missing: false, role: '', edit: null, live: null, liveTimer: null, menu: '', alt: null, undo: null, hg: null };
 
   function monday(iso) {
     if (!iso) return '';
@@ -103,8 +107,86 @@
         d = null;
       }
       st.data = d;
+      st.hg = null;
       draw();
+      /* 현강 묶음 상태 (migration-249 · 없으면 그냥 안 보임) */
+      return Promise.resolve(sb().rpc('review_hg_info', { p_class: st.cls, p_week: st.mon })).then(function (h) {
+        if (key !== st.key || !h || h.error || !h.data || !h.data.group) return;
+        st.hg = h.data; draw();
+      }, function () {});
     });
+  }
+  /* ---------- 시험 설정 줄 · 4반 공통 / 이 반만 (migration-249) ---------- */
+  function hgOf(t) {
+    if (!st.hg) return null;
+    return (st.hg.tests || []).find(function (x) { return x.id === t.id; }) || null;
+  }
+  function hgVerb(a) {
+    a = String(a || '');
+    if (a === '이 반만') return '따로 쓰기 시작';
+    if (a === '공통으로') return '공통으로 돌림';
+    if (a === '올림') return '만듦';
+    return '바꿈';
+  }
+  /* 「12/28 목동 PGA에서 바꿈」 — 날짜는 한국 시간 월/일 */
+  function hgDay(at) {
+    var t = Date.parse(at);
+    if (isNaN(t)) return '';
+    var k = new Date(t + 9 * 3600 * 1000);
+    return (k.getUTCMonth() + 1) + '/' + k.getUTCDate();
+  }
+  function hgWho(h) { return h && h.from ? (h.at ? hgDay(h.at) + ' ' : '') + h.from + '에서 ' + hgVerb(h.act) : ''; }
+  function hgText(h) {
+    var n = (st.hg && st.hg.n) || 4;
+    return h.local ? '✂ ' + st.cls + '만 따로 — 다른 반에서 바꿔도 그대로입니다' : '🔗 ' + n + '반 공통 — 여기서 바꾸면 ' + n + '반 모두 바뀝니다';
+  }
+  function setHtml() {
+    var all = tests();
+    if (!all.length) return '';
+    return '<div class="rv-set" id="rvSet">' + all.map(function (t) {
+      var h = hgOf(t), n = (st.hg && st.hg.n) || 4;
+      return '<div class="rv-set__row" data-tid="' + esc(t.id) + '">' +
+        '<div class="rv-set__main"><b>' + esc(t.test_name) + '</b> · <span class="num">' + esc(t.q_count) + '</span>문항' + (t.off ? ' <span class="muted-note">· 이번 주 안 봄</span>' : '') +
+          ' <button type="button" class="btn btn--sm btn--ghost" data-rv="set-q" data-tid="' + esc(t.id) + '">문항 수</button>' +
+          '<button type="button" class="btn btn--sm btn--ghost" data-rv="set-name" data-tid="' + esc(t.id) + '">이름</button></div>' +
+        (h ? '<div class="rv-set__hg' + (h.local ? ' is-local' : '') + '">' + esc(hgText(h)) +
+            (h.local ? ' <button type="button" class="link-btn" data-rv="set-common" data-tid="' + esc(t.id) + '">다시 ' + n + '반 공통으로</button>'
+                     : ' <button type="button" class="link-btn" data-rv="set-local" data-tid="' + esc(t.id) + '">이 반만 따로</button>') +
+            (hgWho(h) ? ' <span class="rv-set__who">' + esc(hgWho(h)) + '</span>' : '') + '</div>' : '') +
+      '</div>';
+    }).join('') + '</div>';
+  }
+  function keptMsg(d) {
+    var out = [];
+    if (d && d.q_kept) out.push('이미 ' + d.here + '명이 냈어요 — 이 반은 문항 수가 안 바뀝니다');
+    ((d && d.kept) || []).forEach(function (k) { out.push(k.class + ' 이미 ' + k.n + '명이 냈어요 — 그 반은 안 바뀝니다'); });
+    return out.join(' · ');
+  }
+  function confCall(fn, args, okMsg) {
+    return Promise.resolve(sb().rpc(fn, args)).then(function (r) {
+      if (r.error) { toast(isMissing(r.error) ? 'migration-249 SQL 을 먼저 실행해 주세요' : r.error.message, 'bad'); return; }
+      var k = keptMsg(r.data);
+      toast(k || okMsg, k ? 'bad' : 'good');
+      window.dispatchEvent(new CustomEvent('jt:review-changed', { detail: { cls: st.cls, week: st.mon } }));
+      return load();
+    });
+  }
+  function setAct(act, t) {
+    if (act === 'set-q') {
+      var q = window.prompt('이번 주 「' + t.test_name + '」 문항 수 (1 ~ 100) — 학생 화면 번호 동그라미 수가 바뀝니다', String(t.q_count || ''));
+      if (q == null) return;
+      q = String(q).trim();
+      if (!/^\d+$/.test(q) || +q < 1 || +q > 100) { toast('문항 수는 1 ~ 100 으로 적어 주세요', 'bad'); return; }
+      confCall('review_test_conf', { p_test: t.id, p_q: +q }, '「' + t.test_name + '」 ' + q + '문항으로 바꿨습니다');
+    } else if (act === 'set-name') {
+      var nm = window.prompt('이번 주 시험 이름 (20자까지)', t.test_name || '');
+      if (nm == null || !nm.trim() || nm.trim() === t.test_name) return;
+      confCall('review_test_conf', { p_test: t.id, p_name: nm.trim() }, '시험 이름을 「' + nm.trim() + '」(으)로 바꿨습니다');
+    } else if (act === 'set-local') {
+      confCall('review_test_local', { p_test: t.id, p_local: true }, '「' + t.test_name + '」 — ' + st.cls + '만 따로 씁니다');
+    } else if (act === 'set-common') {
+      confCall('review_test_local', { p_test: t.id, p_local: false }, '「' + t.test_name + '」 — 다시 ' + ((st.hg && st.hg.n) || 4) + '반 공통입니다');
+    }
   }
 
   function tests() { return (st.data && st.data.tests) || []; }
@@ -133,7 +215,7 @@
     var day = all[0].lesson_date;
     /* 요약 줄 — 보는 시험은 굵게, 뺀 시험은 「복습 TEST 이번 주 안 봄 · 되돌리기」 (20261029g)
        시험마다 「복습 TEST 제출 9 · 미응시 1 / 11」 — 미응시는 제출과 따로 센다 (20261029h) */
-    line.innerHTML = '<b>' + esc(Lesson.md(String(day).slice(0, 10))) + '</b> · ' + (on.length ? on.map(function (t) { return '<b>' + esc(t.test_name) + '</b>'; }).join(' · ') : '시험 없음') +
+    line.innerHTML = '<b>' + esc(Lesson.md(String(day).slice(0, 10))) + '</b> · ' + (on.length ? on.map(function (t) { var h = hgOf(t); return '<b>' + esc(t.test_name) + '</b>' + (h ? ' <span class="rv-hgtag' + (h.local ? ' is-local' : '') + '">' + (h.local ? '✂ 이 반만' : '🔗 ' + ((st.hg && st.hg.n) || 4) + '반 공통') + '</span>' : ''); }).join(' · ') : '시험 없음') +
       (st.course ? ' · <span class="rv-course">과정 모든 반에 같은 시험 · 마감 ' + esc(st.course.members.map(function (m) { return Course.shortName(m.cls) + ' ' + Lesson.md(m.date); }).join(' · ')) + ' 밤 12시</span>'
         : ' · 마감 ' + esc(Lesson.md(String(day).slice(0, 10))) + ' 밤 12시') +
       (on.length ? ' <span class="muted-note rv-count">' + on.map(function (t) { return esc(countText(t, rows)); }).join(' · ') + '</span>' : '') +
@@ -142,7 +224,7 @@
       }).join('');
     tools.innerHTML = '<button class="btn btn--sm" type="button" data-rv="add">+ 시험 추가 (이번 주만)</button>' +
       '<button class="btn btn--sm btn--ghost" type="button" data-rv="skip"' + (on.length ? '' : ' disabled') + '>이번 주 시험 빼기</button>' +
-      (isTeacher() ? cleanBtn() : '');
+      (isTeacher() ? cleanBtn() : '') + setHtml();
 
     if (!on.length) { host.innerHTML = '<p class="panel__hint">이번 주 시험을 모두 껐습니다.</p>'; return; }
     if (!rows.length) { host.innerHTML = '<p class="panel__hint">이 반에 다니는 학생이 없습니다.</p>'; return; }
@@ -251,7 +333,7 @@
       : '<button class="btn btn--sm btn--ghost" type="button" data-rv="edit" data-tid="' + esc(t.id) + '">고치기</button>';    /* [고치기]는 바로 점수 고치기 (점수를 누르면 할 일) */
     return '<td class="rv-cell">' +
       (s ? '<button type="button" class="num rv-cell__score rv-cell__scoreb" data-rv="menu" data-tid="' + esc(t.id) + '" title="지금 상태 · 할 일">' + esc(scoreText(s)) + '</button>' +
-           (s.mode === 'numbers' && (s.wrong || []).length ? '<div class="muted-note">틀린 번호 ' + esc(s.wrong.join(', ')) + '</div>' : '') : '') +
+           ((s.wrong || []).length ? '<div class="muted-note">틀린 번호 ' + esc(s.wrong.join(', ')) + '</div>' : '') : '') +
       '<div>' + stateHtml(s) + '</div>' +
       '<div class="tb-acts">' + acts + '</div></td>';
   }
@@ -379,6 +461,7 @@
       skipAsk(t, 60);
       return;
     }
+    if (/^set-/.test(act) && t) { setAct(act, t); return; }
     if (act === 'on' && t) call('review_test_set', { p_test: t.id, p_off: false }, label(t) + '를 다시 넣었습니다');
     if (act === 'add') {
       var nm = window.prompt('이번 주(' + Lesson.md(String((tests()[0] || {}).lesson_date || st.mon).slice(0, 10)) + ')에만 더 넣을 시험 이름 (예: 어휘 TEST)', '');
