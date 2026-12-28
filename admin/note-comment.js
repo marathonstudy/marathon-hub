@@ -68,8 +68,12 @@
     var D = (L && L.lessonDate) || '';
     /* 앱 과제 — 그 레포트 기간(수업 전 일주일) 날마다 · 개강 기준일 앞 날은 뺌 */
     if (D && window.Today && Today.hwOn) {
-      var days = [];
-      for (var i = 7; i >= 1; i--) { var d = addDays(D, -i), w = new Date(d + 'T00:00:00Z').getUTCDay(); if (w !== 0 && w !== 6 && (!open || d >= open)) days.push(d); }
+      var days = [], ad0 = Today.appDataOf ? Today.appDataOf(s.id) : null;
+      var pick = function () {   /* 그 학생 반 기준(AppWeek · 평일 수업 현강 반 = 지난 수업 다음 날 ~ 수업일 · 토요일 과제 · 20261229e) — 다른 반은 D-7 ~ D-1 월 ~ 금 그대로 */
+        var p = window.AppWeek && AppWeek.lastWeek ? AppWeek.lastWeek(D, ad0) : null, f = p ? p.from : addDays(D, -7), t = p ? p.to : addDays(D, -1);
+        for (var d = f; d <= t; d = addDays(d, 1)) { var w = new Date(d + 'T00:00:00Z').getUTCDay(); if ((window.AppWeek && AppWeek.isWeekend ? !AppWeek.isWeekend(d) : w !== 0 && w !== 6) && !(p && p.rest === d) && (!open || d >= open)) days.push(d); }
+      };
+      if (window.AppWeek && AppWeek.under) AppWeek.under(ad0, pick); else pick();
       var on = days.length ? Today.hwOn(s.id, days) : null;
       if (on && typeof on === 'object') {
         var by = days.map(function (d) { var k = on[d]; return HW[k] ? (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) + '(' + DOWS[new Date(d + 'T00:00:00Z').getUTCDay()] + ') ' + HW[k] : ''; }).filter(Boolean);

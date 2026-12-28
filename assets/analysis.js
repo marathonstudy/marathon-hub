@@ -26,6 +26,8 @@
   function valid(d) { return /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')); }
   function addDays(d, n) { var x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
   function dow(d) { return new Date(d + 'T00:00:00Z').getUTCDay(); }
+  /* 주말(세지 않는 날) — AppWeek 스위치 (꺼져 있으면 토 · 일 · 20261229e) */
+  function wkd(d) { return global.AppWeek && AppWeek.isWeekend ? AppWeek.isWeekend(d) : dow(d) % 6 === 0; }
   function monday(d) { var w = dow(d); return addDays(d, w === 0 ? -6 : 1 - w); }
   function md(d) { return +d.slice(5, 7) + '/' + (+d.slice(8, 10)); }
   function kst(v) {
@@ -96,7 +98,7 @@
 
   function calendarOf(data) {
     var A = global.AppWeek, d = data && A && A.normalize ? A.normalize(data) : data;
-    return ((d && d.calendar) || []).filter(function (c) { return c && valid(c.date); });
+    return ((d && d.calendar) || []).filter(function (c) { return c && valid(c.date) && !(A && A.restDay && A.restDay(d, c)); });   /* 쉬는 날 빼고 (AppWeek 스위치 · 20261229e) */
   }
   function build(data, o) {
     o = o || {};
@@ -150,8 +152,8 @@
     /* 제출률 · 제때/늦게 */
     if (cal.length) {
       var due = function (xs) { var dn = 0, tot = 0; xs.forEach(function (c) { if (c.status === 'exempt' || c.status === 'wait') return; if (c.status === 'onTime' || c.status === 'late') { dn++; tot++; } else if (c.date < today) tot++; }); return tot ? Math.round(dn * 100 / tot) : null; };
-      var cc = cal.filter(function (c) { return inR(c.date, R) && dow(c.date) % 6 !== 0; }), cp = cal.filter(function (c) { return inR(c.date, R.prev) && dow(c.date) % 6 !== 0; });
-      var sp = weekly(cc, weeks, due), sAll = weekly(cal.filter(function (c) { return dow(c.date) % 6 !== 0; }), allWeeks, due);
+      var cc = cal.filter(function (c) { return inR(c.date, R) && !wkd(c.date); }), cp = cal.filter(function (c) { return inR(c.date, R.prev) && !wkd(c.date); });
+      var sp = weekly(cc, weeks, due), sAll = weekly(cal.filter(function (c) { return !wkd(c.date); }), allWeeks, due);
       var sv = due(cc), spv = due(cp);
       var onT = cc.filter(function (c) { return c.status === 'onTime'; }).length, lt = cc.filter(function (c) { return c.status === 'late'; }).length;
       if (sv != null) {
@@ -189,7 +191,7 @@
     /* 기록 — 누적 제출 · 연속 제출 최장 · 퍼펙트 위크 · 배지 */
     var best = 0, run = 0;
     cal.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (c) {
-      if (c.status === 'exempt' || c.status === 'wait' || dow(c.date) % 6 === 0) return;     /* 집계 중(sync-pend.js)은 끊지 않음 */
+      if (c.status === 'exempt' || c.status === 'wait' || wkd(c.date)) return;     /* 집계 중(sync-pend.js)은 끊지 않음 */
       if (c.status === 'onTime' || c.status === 'late') { run++; if (run > best) best = run; } else if (c.date < today) run = 0;
     });
     var nowRun = o.streak != null ? +o.streak || 0 : run;
@@ -238,7 +240,7 @@
   /* 지난주 리캡 — 데이터 있는 장만 (2장 이상일 때만) */
   function recap(data, o, a, its, cal, scores) {
     var today = o.today, w0 = addDays(monday(today), -7), w1 = addDays(w0, 6), slides = [];
-    var wk = cal.filter(function (c) { return c.date >= w0 && c.date <= w1 && dow(c.date) % 6 !== 0 && c.status !== 'exempt' && c.status !== 'wait'; });
+    var wk = cal.filter(function (c) { return c.date >= w0 && c.date <= w1 && !wkd(c.date) && c.status !== 'exempt' && c.status !== 'wait'; });
     if (wk.length) {
       var dn = wk.filter(function (c) { return c.status === 'onTime' || c.status === 'late'; }).length;
       slides.push({ k: 'quest', t: '지난주 퀘스트', big: dn + '/' + wk.length, sub: dn === wk.length ? '퍼펙트 위크!' : dn ? '한 주 동안 ' + dn + '번 달렸어요' : '이번 주에 다시 출발해요' });

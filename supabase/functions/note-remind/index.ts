@@ -238,6 +238,21 @@ const isoOk = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
 const dowOf = (iso: string) => new Date(iso + "T00:00:00Z").getUTCDay();
 const isWeekend = (iso: string) => { const w = dowOf(iso); return w === 0 || w === 6; };
+/* 평일 수업 현강 반 규칙 (20261229e · assets/app-week.js AppWeek.restClass 와 같은 조건) — rest = 그 반 수업 요일(1 ~ 5)이면 켬 · 그 밖(토 · 일 수업 · 모름)은 null = 예전 그대로
+   켜지면: 주말 = 수업 전날 하루(월요일 수업이면 일요일) · 토요일도 과제일 · 수업 요일의 강 번호 0 날 = 쉬는 날(세지 않음) */
+export function restOf(day: string, data: Any = null): number | null {
+  const w = isoOk(day) ? dowOf(day) : -1;
+  if (!(w >= 1 && w <= 5)) return null;
+  /* 앱 달력이 수업일(이번 · 지난 수업)을 강 번호 0(과제 없는 날)으로 줄 때만 켬 — 수업일에 강 번호가 있거나 달력에 없으면 예전 그대로 (AppWeek.restDay 와 같은 기준) */
+  const cal: Any[] = (data && Array.isArray(data.calendar)) ? data.calendar : [];
+  const on = cal.filter((c: Any) => c && (c.date === day || c.date === addDays(day, -7)));
+  return on.length && on.every((c: Any) => !(+c.order > 0)) && cal.some((c: Any) => c && +c.order > 0) ? w : null;
+}
+export const wkOf = (rest: number | null) => (iso: string) => rest == null ? isWeekend(iso) : dowOf(iso) === (rest + 6) % 7;
+/* 수업일 day 의 레포트 과제 기간(어제까지) — 예전 D-7 ~ D-1 · 켜지면 지난 수업 다음 날 D-6 ~ D-1 (back = 몇 주 전) */
+export function spanOf(day: string, rest: number | null, back = 0): [string, string] {
+  return rest == null ? [addDays(day, -7 - 7 * back), addDays(day, -1 - 7 * back)] : [addDays(day, -6 - 7 * back), addDays(day, -1 - 7 * back)];
+}
 function kstDay(v: unknown): string {
   const x = String(v || "");
   if (/T/.test(x) && /(Z|[+-]\d\d:?\d\d)$/i.test(x)) { const t = Date.parse(x); if (!isNaN(t)) return new Date(t + 9 * 3600000).toISOString().slice(0, 10); }
@@ -276,7 +291,8 @@ function appData(src: Any) {
    total = 과제가 있던 평일(면제 · 수강 시작 전 제외) · done = 낸 날(늦게 낸 것 포함) · miss = 안 낸 날(오래된 날 먼저)
    to 는 어제까지 — 오늘 과제는 마감 전이라 넣지 않는다 · 토 · 일(주중 복습)은 세지 않는다 */
 /* 날짜별 상태 { 날짜: onTime | late | none | exempt } — 과제 수정값을 덮고 과제 날짜를 맞춘 달력 (hwCount · 루틴 우수자가 같이 쓴다 · 20261108i) */
-export function dayMap(data: Any, fix: Record<string, string>): Record<string, string> {
+export function dayMap(data: Any, fix: Record<string, string>, rest: number | null = null): Record<string, string> {
+  const wk = wkOf(rest), ordered = (data?.calendar || []).some((c: Any) => c && +c.order > 0);
   const OK: Record<string, number> = { onTime: 1, late: 1, none: 1, exempt: 1 };
   const cal: Any[] = (data?.calendar || []).map((c: Any) => fix && OK[fix[c.date]] ? { ...c, status: fix[c.date], fixed: 1 } : c);
   Object.keys(fix || {}).forEach((k) => { if (isoOk(k) && OK[fix[k]] && !cal.some((c) => c.date === k)) cal.push({ date: k, order: 0, status: fix[k], fixed: 1 }); });
@@ -294,20 +310,21 @@ export function dayMap(data: Any, fix: Record<string, string>): Record<string, s
   cal.forEach((c) => {
     const g = groups[c.date];
     let st = c.status;
-    if (g && !c.fixed && !isWeekend(c.date) && (c.status === "none" || c.status === "onTime")) {
+    if (rest != null && ordered && !c.fixed && isoOk(c.date) && !wk(c.date) && !(+c.order > 0)) { by[c.date] = "rest"; return; }   /* 쉬는 날 — 셈에서 빠짐 */
+    if (g && !c.fixed && !wk(c.date) && (c.status === "none" || c.status === "onTime")) {
       const s2 = g.every((h) => lateOf(h, c.date)) ? "late" : "onTime";
       st = c.status === "onTime" && s2 === "onTime" ? "onTime" : s2;
     }
     by[c.date] = st;
   });
-  Object.keys(groups).forEach((d) => { if (!(d in by) && !isWeekend(d)) by[d] = "onTime"; });
+  Object.keys(groups).forEach((d) => { if (!(d in by) && !wk(d)) by[d] = "onTime"; });
   return by;
 }
-export function hwCount(data: Any, fix: Record<string, string>, startOn: string, from: string, to: string): { done: number; total: number; miss: string[] } {
-  const by = dayMap(data, fix);
+export function hwCount(data: Any, fix: Record<string, string>, startOn: string, from: string, to: string, rest: number | null = null): { done: number; total: number; miss: string[] } {
+  const by = dayMap(data, fix, rest), wk = wkOf(rest);
   const out = { done: 0, total: 0, miss: [] as string[] };
   for (let d = from, k = 0; d <= to && k < 31; d = addDays(d, 1), k++) {
-    if (isWeekend(d) || (startOn && d < startOn)) continue;
+    if (wk(d) || (startOn && d < startOn)) continue;
     const st = by[d];
     if (st === "none") { out.total++; out.miss.push(d); }
     else if (st === "onTime" || st === "late") { out.total++; out.done++; }
@@ -352,7 +369,8 @@ async function preRemind(now: string) {
       await Promise.all(list.slice(i, i + 3).map(async (s: Any) => {
         const data = s.share && /^[A-Za-z0-9_-]{8,128}$/.test(s.share) ? await fetchApp(s.share) : null;
         if (!data) { unknown++; return; }
-        const n = hwCount(data, s.fix || {}, s.startOn || "", addDays(day, -7), addDays(day, -1));
+        const rest = restOf(day, data), [f0, t0] = spanOf(day, rest);          /* 그 반 수업 요일 기준 (20261229e) */
+        const n = hwCount(data, s.fix || {}, s.startOn || "", f0, t0, rest);
         items.push({ id: s.id, done: n.done, total: n.total, miss: n.miss.map(mdw).join(" ") });
       }));
     }
@@ -384,9 +402,10 @@ export async function hwItems(due: Any, fetcher: (share: string) => Promise<Any>
         let data: Any = fresh ? (okShare ? await fetcher(s.share) : null) || saved : saved;
         if (!data && !fresh && okShare) data = await fetcher(s.share);
         if (!data) { items.push({ id: s.id, known: false, done: 0, total: 0 }); return; }
-        const n = hwCount(data, s.fix || {}, s.startOn || "", addDays(day, -7), addDays(day, -1));
+        const rest = restOf(day, data), [f0, t0] = spanOf(day, rest), [f1, t1] = spanOf(day, rest, 1);   /* 그 반 수업 요일 기준 (20261229e) */
+        const n = hwCount(data, s.fix || {}, s.startOn || "", f0, t0, rest);
         /* 지난주 — 바로 앞의 같은 길이 기간 (D-14 ~ D-8 · 081 · 수강 시작 전이면 0개 → 「지난주 없음」) */
-        const pv = hwCount(data, s.fix || {}, s.startOn || "", addDays(day, -14), addDays(day, -8));
+        const pv = hwCount(data, s.fix || {}, s.startOn || "", f1, t1, rest);
         items.push({ id: s.id, known: true, done: n.done, total: n.total, pdone: pv.done, ptotal: pv.total });
       }));
     }

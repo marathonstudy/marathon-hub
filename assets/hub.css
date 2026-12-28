@@ -360,6 +360,7 @@ button.nt-file {
   gap: 5px;
 }
 .cal-grid--wd { grid-template-columns: repeat(5, minmax(0, 1fr)); }   /* 평일만 월~금 (20261217e) */
+.cal-grid--wd6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }  /* 평일 수업 현강 반 — 월 ~ 토 (20261229e) */
 .aw-corner { display: flex; align-items: center; justify-content: center; }
 .aw-corner .tip-i { margin: 0; }
 .cal-dow {

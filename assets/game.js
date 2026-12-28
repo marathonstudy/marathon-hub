@@ -85,7 +85,7 @@
   function valid(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')); }
   function addDays(iso, n) { var d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   function dow(iso) { return new Date(iso + 'T00:00:00Z').getUTCDay(); }
-  function weekend(iso) { var w = dow(iso); return w === 0 || w === 6; }
+  function weekend(iso) { if (global.AppWeek && AppWeek.isWeekend) return AppWeek.isWeekend(iso); var w = dow(iso); return w === 0 || w === 6; }   /* AppWeek 스위치 (20261229e) */
   function monday(iso) { return addDays(iso, -((dow(iso) + 6) % 7)); }
 
   /* 과제 있던 평일 — [{ date, done, late }] (오늘 마감 전 미제출 · 면제 · 토 · 일 · 수강 시작 전 · 앞으로 날은 뺀다) */
@@ -207,10 +207,12 @@
     return ava;
   }
 
+  /* 기록에 붙은 반 기준으로 셈 (AppWeek.under · 코치룸 학생마다 · 20261229e) — 붙지 않은 기록은 그대로 */
+  function byData(fn) { return function () { var a = arguments, s = this; return global.AppWeek && AppWeek.under ? AppWeek.under(a[0], function () { return fn.apply(s, a); }) : fn.apply(s, a); }; }
   global.Game = {
     avatarHtml: avatarHtml, PROP_SVG: PROP_SVG,
     RULES: RULES, LEVELS: LEVELS, CHARS: CHARS, ITEMS: ITEMS, CHAR_FILES: CHAR_FILES,
-    compute: compute, quest: quest, levelOf: levelOf, levelIndex: levelIndex, hwDays: hwDays,
+    compute: byData(compute), quest: byData(quest), levelOf: levelOf, levelIndex: levelIndex, hwDays: byData(hwDays),
     charOf: charOf, item: item, isOpen: isOpen, lockText: lockText, newItemsAt: newItemsAt, clean: clean,
     charSrc: function (id, base) { var c = charOf(id); return (base || '../assets/chars/') + (CHAR_FILES[c.id] || c.id + '.svg'); }
   };

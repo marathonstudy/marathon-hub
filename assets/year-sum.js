@@ -20,7 +20,7 @@
   function valid(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); }
   function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function kst() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
-  function weekday(d) { var w = new Date(d + 'T00:00:00Z').getUTCDay(); return w !== 0 && w !== 6; }
+  function weekday(d) { var w = new Date(d + 'T00:00:00Z').getUTCDay(); return global.AppWeek && AppWeek.isWeekend ? !AppWeek.isWeekend(d) : w !== 0 && w !== 6; }   /* AppWeek 스위치 (20261229e) */
   function monthOf(name) { var m = /(?:^|[^0-9])([0-9]{1,2})\s*월/.exec(String(name || '')); var n = m ? +m[1] : 0; return n >= 1 && n <= 12 ? n : 0; }
 
   /* 결산할 해 — 11 · 12월은 올해 · 1 ~ 10월은 지난해 */
@@ -298,7 +298,9 @@
     return list.some(function (s) { return /^\d+$/.test(s) ? s === uid : !!nm && s === nm; });
   }
 
-  global.YearSum = { nowOrNext: nowOrNext, nowOrNextTitle: nowOrNextTitle, BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: compute, badWords: badWords, skipParse: skipParse, skipHit: skipHit,
+  /* 기록에 붙은 반 기준으로 셈 (AppWeek.under · 코치룸 학생마다 · 20261229e) — 붙지 않은 기록은 그대로 */
+  function byData(fn) { return function () { var a = arguments, s = this; return global.AppWeek && AppWeek.under ? AppWeek.under(a[0], function () { return fn.apply(s, a); }) : fn.apply(s, a); }; }
+  global.YearSum = { nowOrNext: nowOrNext, nowOrNextTitle: nowOrNextTitle, BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: byData(compute), badWords: badWords, skipParse: skipParse, skipHit: skipHit,
     ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, smsStrong: smsStrong, SMS_NO_STRONG: SMS_NO_STRONG, SMS_STRONG_MIN: SMS_STRONG_MIN, smsOk: smsOk, smsTplOf: smsTplOf, smsTplMix: smsTplMix, SMS_DEFAULT: SMS_DEFAULT, SMS_VARS: SMS_VARS, ya: ya, linkOf: linkOf,
     bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText, etcName: etcName, etcText: etcText, hasTalk: hasTalk };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -994,7 +994,10 @@
     /* 20261217e (팀 피드백 · 평일만) — 월~금 5칸만 · 토 · 일 칸 없음(계산은 원래 토 · 일을 세지 않음) · 1일이 토 · 일이면 첫 월요일부터 */
     var first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
     var cells = '', subs = AppWeek.subDaysOf(b.data), t = todayISO();
-    for (var i = 0; first >= 1 && first <= 5 && i < first - 1; i++) cells += '<span class="cal-cell cal-cell--blank"></span>';
+    /* 칸 요일 — 주말(AppWeek.isWeekend)이 아닌 요일만 월요일부터 (예전 월 ~ 금 5칸 · 평일 수업 현강 반은 월 ~ 토 6칸 · 20261229e) */
+    var cols = [0, 1, 2, 3, 4, 5, 6].map(function (k) { return plusDays('2026-12-28', k); }).filter(function (x) { return !AppWeek.isWeekend(x); });
+    var colDow = cols.map(function (x) { return new Date(x + 'T00:00:00Z').getUTCDay(); });
+    for (var i = 0, fi = colDow.indexOf(first); fi > 0 && i < fi; i++) cells += '<span class="cal-cell cal-cell--blank"></span>';
     for (var dd = 1; dd <= last; dd++) {
       var key = ym + '-' + String(dd).padStart(2, '0'), info = byDay[key];
       if (AppWeek.isWeekend(key)) continue;
@@ -1030,7 +1033,7 @@
         '<div class="cal-nav"><button type="button" class="cal-step" data-awb="' + id + '" data-cal-step="-1" aria-label="이전 달"' + (b.i > 0 ? '' : ' disabled') + '>◀</button>' +
           '<span class="cal-month">' + y + '년 ' + m + '월</span>' +
           '<button type="button" class="cal-step" data-awb="' + id + '" data-cal-step="1" aria-label="다음 달"' + (b.i < b.months.length - 1 ? '' : ' disabled') + '>▶</button></div>' +
-        '<div class="cal-grid cal-grid--wd">' + ['월', '화', '수', '목', '금'].map(function (w) { return '<span class="cal-dow">' + w + '</span>'; }).join('') + cells + '</div>' +
+        '<div class="cal-grid cal-grid--wd' + (cols.length === 5 ? '' : ' cal-grid--wd' + cols.length) + '">' + colDow.map(function (w) { return '<span class="cal-dow">' + '일월화수목금토'.charAt(w) + '</span>'; }).join('') + cells + '</div>' +
       '</div>';
       /* 설명 줄(● 정시 △ 늦게 ✕ 미제출 · □ 이 레포트 기간)은 「날짜별 제출」 제목 옆 ⓘ 로 (calTip · 20261217e) */
   }
@@ -1682,11 +1685,12 @@
      온라인 화면 · 온라인만 듣는 학생 · 토 · 일 수업 반 · 수업일을 모르면 꺼짐 → 공용 계산이 모두 예전 셈 그대로 */
   function syncRest() {
     if (!global.AppWeek || !AppWeek.restClass) return;
-    var L = '';
-    if (!MODE.online && !MODE.noHyun) {
-      L = latestLessonDate();
-      if (!L) { var nx = nextLessonAfter(plusDays(todayISO(), -1)); L = nx ? nx.date : ''; }
-    }
+    if (MODE.online || MODE.noHyun) { AppWeek.restClass(null); return; }
+    /* 반 정해 둔 수업 요일(schedule.dow) — 「이번 수업만 바꾸기」로 한 주만 옮겨도 규칙은 그대로 (20261229e) · 요일을 모르면 수업일로 */
+    var sc = WEEKLY && WEEKLY.schedule, dw = sc && (sc.dow != null ? sc.dow : sc.lesson_dow);
+    if (dw != null && dw !== '' && isFinite(+dw)) { AppWeek.restClass({ dow: +dw }); return; }
+    var L = latestLessonDate();
+    if (!L) { var nx = nextLessonAfter(plusDays(todayISO(), -1)); L = nx ? nx.date : ''; }
     AppWeek.restClass(L ? { lesson: L } : null);
   }
   /* date 보다 뒤의 첫 수업 (휴강 주는 건너뛴다 · 8주 안) — 과제 상세 탭의 진행 중 기간 */
@@ -2739,7 +2743,7 @@
         var S = global.HubHome && HubHome._state ? HubHome._state() : null, dd = S && S.data, t = S && S.ctx && S.ctx.today;
         if (!dd || !/^\d{4}-\d{2}-\d{2}$/.test(t || '')) return 0;
         var wd = new Date(t + 'T00:00:00Z').getUTCDay();
-        if (wd === 0 || wd === 6) return 0;
+        if (AppWeek.isWeekend ? AppWeek.isWeekend(t) : wd === 0 || wd === 6) return 0;
         try { if (global.AppWeek && AppWeek.normalize) dd = AppWeek.normalize(dd); } catch (e) { return 0; }
         return (dd.calendar || []).filter(function (c) { return c && c.date === t && c.status === 'none' && !(AppWeek.restDay && AppWeek.restDay(dd, c)); }).length;   /* 쉬는 날 빼고 (규칙이 켜졌을 때만 · 20261229d) */
       }

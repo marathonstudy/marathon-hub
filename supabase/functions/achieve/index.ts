@@ -49,11 +49,11 @@ function nth(cat: string, days: string[], lv: number[], hits: Record<string, str
 export const fromOf = (rules: Any) => (rules && valid(rules.from) ? String(rules.from) : CFG.FROM);
 
 /* 날짜 칸 — 기존 「연속 제출」(NoteStats.streakAll)과 같은 고르기: 옛 기록 다음 지금 기록 · 같은 날은 한 칸(뒤의 것) */
-export function dayCells(base: Any): { date: string; st: string }[] {
+export function dayCells(base: Any, rest: (src: Any, c: Any) => boolean = () => false): { date: string; st: string }[] {
   const by: Record<string, string> = {}, o = base && base.old && typeof base.old === "object" ? base.old : {};
-  const put = (c: Any) => { if (c && typeof c === "object" && valid(c.date)) by[c.date] = String(c.status || ""); };
-  (Array.isArray(o.calendar) ? o.calendar : []).forEach(put);
-  (Array.isArray(base && base.calendar) ? base.calendar : []).forEach(put);
+  const put = (src: Any) => (c: Any) => { if (c && typeof c === "object" && valid(c.date) && !rest(src, c)) by[c.date] = String(c.status || ""); };   /* 쉬는 날(평일 수업 현강 반) 빼고 · 20261229e */
+  (Array.isArray(o.calendar) ? o.calendar : []).forEach(put(o));
+  (Array.isArray(base && base.calendar) ? base.calendar : []).forEach(put(base));
   return Object.keys(by).sort().map((d) => ({ date: d, st: by[d] }));
 }
 
@@ -65,6 +65,11 @@ export function metricsOf(row: Any, rules: Any, today: string) {
   if (!base) return { v, hits };
   if (row.old && typeof row.old === "object" && Array.isArray(row.old.history)) base = Object.assign({}, base, { old: row.old });
   base = AW && AW.withFix ? AW.withFix(base, row.fix && typeof row.fix === "object" ? row.fix : {}) : base;
+  /* 그 학생 현강 반 수업 요일(ach_take dow · migration-253 _hy_rest_dow) — 평일이면 AppWeek 규칙(화면과 같은 조건) · 그 밖은 예전 그대로 (20261229e) */
+  const rd = Number(row && row.dow), rule = rd >= 1 && rd <= 5 ? { dow: rd } : null;
+  if (rule && AW && AW.bind) base = AW.bind(Object.assign({}, base), rule);
+  const isWd = (d: string) => rule ? AW.under(base, () => !AW.isWeekend(d)) : weekday(d);
+  const restOf = (src: Any, c: Any) => !!rule && AW.under(base, () => AW.restDay(src, c));
   const from = fromOf(rules), inP = (d: string) => valid(d) && d >= from && d <= today;
   const all: Any = A.withOld(base);
   /* 같은 과제 기록(Ability.withOld — 옛 기록 · 지금 기록 · 같은 과제는 하나) 중 제출 시각이 기간 안인 것 */
@@ -74,10 +79,10 @@ export function metricsOf(row: Any, rules: Any, today: string) {
   nth("sub", hist.map((h) => kst(h.submittedAt)).sort(), levels(rules, "sub"), hits);
   /* 정시 연속 — 날짜 칸(dayCells = 연속 제출과 같은 날) · 기간 안 · 토 · 일 · 면제 · 집계 중 건너뜀 · 정시만 · 오늘 아직(안 냄)은 건너뜀 */
   const lvO = levels(rules, "ontime");
-  const cal = dayCells(base).filter((c) => inP(c.date));
+  const cal = dayCells(base, restOf).filter((c) => inP(c.date));
   let run = 0, best = 0;
   for (const c of cal) {
-    if (!weekday(c.date) || c.st === "exempt" || c.st === "wait") continue;
+    if (!isWd(c.date) || c.st === "exempt" || c.st === "wait") continue;
     if (c.st === "onTime") {
       run++; if (run > best) best = run;
       for (const n of lvO) if (run === n && !hits["ontime_" + n]) hits["ontime_" + n] = c.date;
@@ -103,7 +108,7 @@ export function metricsOf(row: Any, rules: Any, today: string) {
   }
   v.rate_best = rb; v.rate_months = rn;
   /* 주말 복습 제출 — 토 · 일 칸(같은 날은 한 칸) 정시 · 늦게 */
-  const wk = cal.filter((c) => !weekday(c.date) && (c.st === "onTime" || c.st === "late")).map((c) => c.date);
+  const wk = cal.filter((c) => !isWd(c.date) && (c.st === "onTime" || c.st === "late")).map((c) => c.date);   /* 평일 수업 현강 반은 수업 전날(일요일)만 주말 */
   v.wkend = wk.length; nth("wkend", wk, levels(rules, "wkend"), hits);
   return { v, hits };
 }

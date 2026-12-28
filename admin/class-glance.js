@@ -62,7 +62,12 @@
   /* ---------- 계산 — AppWeek 그대로 ---------- */
   /* AppWeek.compute 는 한 번에 31일까지 — 길면 31일씩 나눠 이어 붙임(날짜 칸 · 제출 수만 · 값은 그대로) */
   /* 집계 중 (20261222h · sync-pend.js) — 받은 날(s.fetched) 뒤 · 오늘 앞 평일의 안 낸 칸은 「집계 중」(세지 않음) · 같은 data 는 한 번만 */
-  function dataOf(s) { var d = s.data || {}; return s.fetched && global.SyncPend ? SyncPend.mark(d, s.fetched, today()) : d; }
+  function dataOf(s) {
+    var d = s.data || {};
+    /* 그 반 기준 (평일 수업 현강 반 = 토요일 과제일 · 수업일 쉬는 날 — 판단은 AppWeek 한 곳 · 20261229e) · 학생마다 한 번만 붙임 */
+    if (global.AppWeek && AppWeek.bind && !s._bound) { s.data = d = AppWeek.bind(Object.assign({}, d), function () { var sc = global.Store && Store.schedOf ? Store.schedOf(G.cls) : null; return sc && sc.dow != null ? { dow: sc.dow } : null; }); s._bound = 1; }
+    return s.fetched && global.SyncPend ? SyncPend.mark(d, s.fetched, today()) : d;
+  }
   function stuW(s, from, to) {
     /* 온라인 반 — 반 기간 밖(12월 반의 11/30 처럼 미리 열린 날 · 끝난 뒤)은 세지 않음 · 기록은 그대로 (20261204f) */
     var P0 = G.d && G.d.kind === 'online' && G.d.meta && G.d.meta.open ? period() : null;
@@ -214,7 +219,7 @@
       var w = stuW(s, wk.mon, t);
       if (w && w.wa != null) wa.push(w.wa);
       if (w && w.tc != null) tc.push(w.tc);
-      if (global.Game && Game.compute && Game.levelOf) { try { var g = Game.compute(s.data || {}, { today: t }); var L = Game.levelOf(g.xp || 0); lv[L.name] = (lv[L.name] || 0) + 1; } catch (e) { /* 그 학생만 뺌 */ } }
+      if (global.Game && Game.compute && Game.levelOf) { try { var g = Game.compute((dataOf(s), s.data || {}), { today: t }); var L = Game.levelOf(g.xp || 0); lv[L.name] = (lv[L.name] || 0) + 1; } catch (e) { /* 그 학생만 뺌 */ } }
       if (s.stat && s.stat.streak) st.push({ s: s, n: s.stat.streak });
     });
     var avg = function (a) { return a.length ? Math.round(a.reduce(function (x, y) { return x + y; }, 0) / a.length) : null; };

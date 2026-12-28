@@ -15,6 +15,9 @@
 
   var WAIT = '…';
   function valid(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); }
+  /* 과제 평일 · 쉬는 날 — AppWeek 스위치 한 곳을 따른다(꺼져 있으면 토 · 일 · 예전 그대로 · 20261229e) */
+  function weekday(d) { var w = new Date(d + 'T00:00:00Z').getUTCDay(); return global.AppWeek && AppWeek.isWeekend ? !AppWeek.isWeekend(d) : w !== 0 && w !== 6; }
+  function putOf(by) { return function (src) { return function (c) { if (c && typeof c === 'object' && valid(c.date) && !(global.AppWeek && AppWeek.restDay && AppWeek.restDay(src, c))) by[c.date] = String(c.status || ''); }; }; }
   function todayKst() { return kstDay(new Date().toISOString()); }
   function kstDay(v) { var t = Date.parse(String(v || '')); return isFinite(t) ? new Date(t + 9 * 3600000).toISOString().slice(0, 10) : ''; }
   function dayN(from, to) { return Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000) + 1; }
@@ -122,13 +125,13 @@
   function streakAll(data, today) {
     if (!data || typeof data !== 'object' || !valid(today)) return null;
     var by = {}, o = data.old && typeof data.old === 'object' ? data.old : {};
-    var put = function (c) { if (c && typeof c === 'object' && valid(c.date)) by[c.date] = String(c.status || ''); };
-    (Array.isArray(o.calendar) ? o.calendar : []).forEach(put);
-    (Array.isArray(data.calendar) ? data.calendar : []).forEach(put);
+    var put = putOf(by);
+    (Array.isArray(o.calendar) ? o.calendar : []).forEach(put(o));
+    (Array.isArray(data.calendar) ? data.calendar : []).forEach(put(data));
     var ds = Object.keys(by).filter(function (d) { return d <= today; }).sort().reverse(), n = 0;
     for (var i = 0; i < ds.length; i++) {
-      var d = ds[i], w = new Date(d + 'T00:00:00Z').getUTCDay(), st = by[d];
-      if (w === 0 || w === 6 || st === 'exempt' || st === 'wait') continue;     /* 집계 중(앱 기록을 아직 못 받은 날 · sync-pend.js)은 끊지도 늘리지도 않음 */
+      var d = ds[i], st = by[d];
+      if (!weekday(d) || st === 'exempt' || st === 'wait') continue;     /* 집계 중(앱 기록을 아직 못 받은 날 · sync-pend.js)은 끊지도 늘리지도 않음 */
       if (st === 'onTime' || st === 'late') n++;
       else if (d === today) continue;
       else break;
@@ -184,13 +187,12 @@
   /* ---------- 그 달 낸 날 (20261206b) — 같은 날 · 같은 과제는 한 번(낸 날 기준) · 주중(월~금)만 ----------
      앱 기록 날짜 칸(지난 반 기록 + 지금 기록 · 같은 날은 지금 기록) — 정시 · 늦게 낸 날 / 그중 정시 · 면제 · 토 · 일 · 앞으로 날은 뺌
      「n월 활동 한눈에」 숙제 제출 · 정시 제출 · 달력 「이번 달 인증」 · 서버 요약표 month_done 과 같은 기준(토 · 일은 ✓ 만 · 세지 않음) */
-  function weekday(d) { var w = new Date(d + 'T00:00:00Z').getUTCDay(); return w !== 0 && w !== 6; }
   function monthDays(data, ym, today) {
     if (!data || typeof data !== 'object' || !/^\d{4}-\d{2}$/.test(String(ym || ''))) return { done: 0, on: 0 };
     var by = {}, o = data.old && typeof data.old === 'object' ? data.old : {};
-    var put = function (c) { if (c && typeof c === 'object' && valid(c.date)) by[c.date] = String(c.status || ''); };
-    (Array.isArray(o.calendar) ? o.calendar : []).forEach(put);
-    (Array.isArray(data.calendar) ? data.calendar : []).forEach(put);
+    var put = putOf(by);
+    (Array.isArray(o.calendar) ? o.calendar : []).forEach(put(o));
+    (Array.isArray(data.calendar) ? data.calendar : []).forEach(put(data));
     var done = 0, on = 0;
     Object.keys(by).forEach(function (d) {
       if (d.slice(0, 7) !== ym || (valid(today) && d > today) || !weekday(d)) return;
@@ -205,9 +207,9 @@
      rate4 — 오늘 기준 지난 28일(오늘 포함 · 오늘은 냈을 때만) 주중 과제 중 정시 비율 · 과제 10개 미만이면 rate null(비교에서 빠짐) */
   function calBy(data) {
     var by = {}, o = data && data.old && typeof data.old === 'object' ? data.old : {};
-    var put = function (c) { if (c && typeof c === 'object' && valid(c.date)) by[c.date] = String(c.status || ''); };
-    (Array.isArray(o.calendar) ? o.calendar : []).forEach(put);
-    (Array.isArray(data && data.calendar) ? data.calendar : []).forEach(put);
+    var put = putOf(by);
+    (Array.isArray(o.calendar) ? o.calendar : []).forEach(put(o));
+    (Array.isArray(data && data.calendar) ? data.calendar : []).forEach(put(data));
     return by;
   }
   function doneDays(data, today) {
@@ -390,7 +392,8 @@
     if (!data || typeof data !== 'object') return [];
     today = valid(today) ? today : todayKst();
     var memo = ITEMS && ITEMS.get(data);
-    if (memo && memo.t === today) return memo.v;
+    var rk = global.AppWeek && AppWeek.restOn && AppWeek.restOn() ? (AppWeek.wkName ? AppWeek.wkName() : 'r') : '-';   /* 스위치마다 따로 (20261229e) */
+    if (memo && memo.t === today && memo.r === rk) return memo.v;
     var AW = global.AppWeek || {}, old = data.old && typeof data.old === 'object' ? data.old : {};
     /* 20261208a — 반 하나 = 앱 반 id(없으면 이름) · 같은 반이 두 번 들어와도(지난 반 기록 이어붙이기 · 같은 반 두 번) 한 반 · 꼬리표는 실제로 다른 반이 둘 이상일 때만 */
     /* 20261208b — 실제 기록: 앱은 학생이 다닌 반을 모두 보낸다(지난 달 반 · 긴 과정 반까지 · 반마다 강 번호 +1000) → 「지금 반」 = 이번 달 숙제가 있는 반만 · 겸반 = 그런 반이 둘 이상 */
@@ -477,7 +480,7 @@
     out.forEach(function (x) { x.cls = many ? label[x.ck] || '' : ''; x.man = !!(x.ck && clsManaged(titleOf[x.ck])); });
     var clsInfo = function (k) { return { id: k.charAt(0) === 'i' ? k.slice(1) : '', title: titleOf[k] || '' }; };
     out.reg = { ok: okIds.map(clsInfo), bad: badIds.map(clsInfo), sus: Object.keys(sus).map(clsInfo) };     /* 점검(코치룸)용 — 화면에는 안 씀 · sus = 앱에서 정지된 반(점검에 안 잡음) */
-    if (ITEMS) ITEMS.set(data, { t: today, v: out });
+    if (ITEMS) ITEMS.set(data, { t: today, r: rk, v: out });
     return out;
   }
   /* 「n월 숙제」 카드 목록 — 그 달 낸 숙제 + 오늘 마감 전 · 날짜 내림차순(오늘이 맨 위) · 같은 날은 마감 전 먼저 · 낸 시각 내림차순 · 개수 = 카드 수 */
@@ -515,8 +518,10 @@
     return best;
   }
 
+  /* 기록에 붙은 반 기준으로 셈 (AppWeek.under · 코치룸 학생마다 · 20261229e) — 붙지 않은 기록은 그대로 */
+  function byData(fn) { return function () { var a = arguments, s = this; return global.AppWeek && AppWeek.under ? AppWeek.under(a[0], function () { return fn.apply(s, a); }) : fn.apply(s, a); }; }
   global.NoteStats = { WAIT: WAIT, LABEL: LABEL, className: className, clsShort: clsShort, pastList: pastList, gradeOf: gradeOf, monthOf: monthOf, sameCls: sameCls,
-    splitPast: splitPast, monthDays: monthDays, hwList: hwList, hwItems: hwItems, clsManaged: clsManaged, clsKind: clsKind, clsLive: clsLive, clsMonths: clsMonths, hubLive: hubLive, appLive: appLive, enrolled: enrolled, susList: susList, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
-    firstDay: firstDay, marathonDay: marathonDay, streak: streak, streakAll: streakAll, badges: badges, show: show,
-    periodName: periodName, rateLabel: rateLabel, wavg: wavg, rate: rate, rateIn: rateIn, totalAll: totalAll };
+    splitPast: splitPast, monthDays: byData(monthDays), hwList: byData(hwList), hwItems: byData(hwItems), clsManaged: clsManaged, clsKind: clsKind, clsLive: clsLive, clsMonths: clsMonths, hubLive: hubLive, appLive: appLive, enrolled: enrolled, susList: susList, regOf: function (data, today) { return (hwItems(data, today).reg) || { ok: [], bad: [] }; }, hwOn: hwOn, ST_TXT: ST_TXT, nameShort: nameShort, doneDays: doneDays, doneAll: doneAll, rate4: rate4, ROUTINE: ROUTINE, routineTag: routineTag, routineBest: routineBest,
+    firstDay: firstDay, marathonDay: marathonDay, streak: byData(streak), streakAll: byData(streakAll), badges: badges, show: show,
+    periodName: periodName, rateLabel: rateLabel, wavg: wavg, rate: byData(rate), rateIn: byData(rateIn), totalAll: totalAll };
 })(window);

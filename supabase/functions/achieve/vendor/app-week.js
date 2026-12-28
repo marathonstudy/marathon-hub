@@ -32,6 +32,14 @@
    신입생 (20261031q · migration-044) — data.startOn(수강 시작일)이 있으면 그 앞 날은 회색 「신입생」(hw · lec 'new')
      제출 수 · 과제 있던 날 · 누적 어디에도 세지 않는다. 기간 중간에 시작했으면 시작일부터만 (예: 2/2일) · 시작일 뒤 평일이 없으면 allNew
      그 수업 레포트 기간(D-7 ~ D-1)이 모두 시작 전이면 forLesson 의 newStudent — 「첫 수업입니다 · 다음 레포트부터 과제 기록이 보입니다」
+   쉬는 날 · 수업 요일 (20261229b ~ d) — 앱 달력(calendar)에 강 번호가 있는 반에서 강 번호 0(order 0)인 평일 = 과제 없는 날(쉬는 날)
+     ★ 20261229d — 규칙은 기본 꺼짐. 켤지 말지는 여기 한 곳(restClass)에서 반 기준으로만 정한다:
+       러닝노트가 「지금 현강 화면이고 그 학생 현강 반 수업일이 평일(과제가 다음 날부터)」일 때만 restClass({ lesson }) 로 켜고, 그 밖(온라인 화면 · 토 · 일 수업 반 · 코치룸)은 끔(null)
+       켜져 있지 않으면 restDay · shiftOf · compute · cumulative · 연속 제출 모두 8f7d6f2 이전과 같은 셈 — 화면마다 끄는 장치(noRest)는 없음
+     칸에서 빼고(hw 'off' · rest) ✕ · 미제출 · 제출 일수 · 누적 어디에도 세지 않는다 (조교가 고친 칸 · 과제 기록으로 생긴 칸은 그대로 센다)
+     평일 수업 반(예: 월요일 수업 · 과제는 화요일부터)은 수업일이 과제 없는 날 → 그 수업의 과제 기간 = 지난 수업 다음 날 ~ 수업일(D-6 ~ D)
+       진행 중 = 수업 다음 날 ~ 다음 수업일 · 기간 끝 수업일은 쉬는 날(칸 없음). 토 · 일 수업 반은 예전 그대로(D-7 ~ D-1 · 수업일 ~ 다음 수업 전날)
+       반 요일을 따로 적지 않는다 — 수업일(반 수업 요일 · classes)이 평일이면 밀고, 앱 달력이 그 수업일에 강 번호를 주면(수업날 과제) 밀지 않는다
    ============================================================ */
 
 (function (global) {
@@ -49,7 +57,22 @@
     return d.toISOString().slice(0, 10);
   }
   /* 토 · 일 — 주중 복습 날 */
-  function isWeekend(iso) { var w = new Date(String(iso).slice(0, 10) + 'T00:00:00Z').getUTCDay(); return w === 0 || w === 6; }
+  function dowOf(iso) { return new Date(String(iso).slice(0, 10) + 'T00:00:00Z').getUTCDay(); }
+  /* 달력의 토 · 일 (반과 상관없이) */
+  function calWeekend(iso) { var w = dowOf(iso); return w === 0 || w === 6; }
+  /* 주말(주중 복습 · 세지 않는 날) — 규칙(RULE)이 꺼져 있으면 토 · 일(예전 그대로)
+     켜진 반(평일 수업 현강 반 · 20261229e)은 수업 다음 날부터 5일이 과제일 · 그다음 하루(수업 전날)만 주말 — 월요일 수업이면 화 ~ 토 과제 · 일요일 주말
+     반 요일을 적지 않고 그 반 수업일(RULE.dow)로 정한다 */
+  function isWeekend(iso) { return RULE ? dowOf(iso) === (RULE.dow + 6) % 7 : calWeekend(iso); }
+  /* 20261227b — 「한 주」 기준 하나(정밀 분석 「이번 주 집계 중」 띠 · 「지난주 확정」 카드 · 홈 「이번 주」 · 사례 · 코치룸 미리보기 같이)
+     한 주 = 월 ~ 일 · 월요일 0시(한국 날짜)에 새 주 · 토 · 일은 방금 끝난 평일 주(월 ~ 금)가 그대로 「이번 주」(주말 어휘 테스트까지 모아 월요일 0시 확정)
+     mon = 이번 주(집계 중) 월요일 · last = 확정된 지난주 월요일 · weekend = 오늘이 토 · 일 */
+  function monOf(iso) { var s = String(iso).slice(0, 10); return addDays(s, -((new Date(s + 'T00:00:00Z').getUTCDay() + 6) % 7)); }
+  function weekNow(today) {
+    if (!valid(today)) return null;
+    var mon = monOf(today);
+    return { mon: mon, fri: addDays(mon, 4), sun: addDays(mon, 6), last: addDays(mon, -7), weekend: isWeekend(today) };
+  }
   /* 그날 앱에 제출한 기록이 있는지 (달력 정시 · 늦게 또는 그날 제출 시각) */
   function submittedOn(c, subDays, iso) { return !!(c && (c.status === 'onTime' || c.status === 'late')) || !!subDays[iso]; }
   function subDaysOf(data) {
@@ -97,6 +120,61 @@
     if (m && genreOf(m[1])) return { part: m[1], genre: genreOf(m[1]), rest: (m[2] || m[3] || '').trim() };
     return null;
   }
+  /* 앱 달력에 강 번호가 하나라도 있는지 (없는 예전 기록이면 강 번호 0 을 쉬는 날로 보지 않는다) */
+  var ORD = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function ordered(data) {
+    if (!data) return false;
+    if (ORD && ORD.has(data)) return ORD.get(data);
+    var v = ((data.calendar) || []).some(function (c) { return c && +c.order > 0; });
+    if (ORD) ORD.set(data, v);
+    return v;
+  }
+  /* 규칙 스위치 — 한 곳 (20261229d · e) · RULE = { lesson: 그 현강 반 수업일 하나(평일), dow: 그 요일 } 또는 null(기본 · 꺼짐)
+     켜지면: 수업 요일(강 번호 0) = 쉬는 날 · 수업 다음 날부터 5일 = 과제일(토요일 수업이 없는 반이면 토요일도 과제일) · 수업 전날 = 주말 */
+  var RULE = null;
+  function ruleOf(info) {
+    var L = info && String(info.lesson || '').slice(0, 10), w = info && info.dow != null && info.dow !== '' ? +info.dow : NaN;
+    if (L && valid(L)) w = dowOf(L);
+    return w >= 1 && w <= 5 ? { lesson: L && valid(L) ? L : '', dow: w } : null;            /* 토 · 일 수업 반 · 모르면 꺼짐 */
+  }
+  function restClass(info) { RULE = ruleOf(info); return !!RULE; }
+  function restOn() { return !!RULE; }
+  /* 한 학생만 그 학생 반 기준으로 셀 때(코치룸 — 한 화면에 여러 반) — 끝나면 원래 스위치로 되돌린다 */
+  function withClass(info, fn) {
+    var keep = RULE;
+    restClass(info);
+    try { return fn(); } finally { RULE = keep; }
+  }
+  /* 앱 기록에 그 학생 현강 반을 붙여 둠(코치룸 · 학생마다) — 붙은 기록은 어느 화면에서 세도 그 반 기준 · 안 붙은 기록은 지금 스위치 그대로
+     bind(data, { lesson | dow }) · bind(data, null) = 꺼짐으로 붙임 · bind(data, function) = 셀 때마다 물어봄(반 일정이 나중에 와도) · 붙인 적 없으면 그대로 */
+  var BIND = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function bind(data, info) { if (BIND && data && typeof data === 'object') BIND.set(data, typeof info === 'function' ? info : ruleOf(info)); return data; }
+  function bound(data) { return !!(BIND && data && typeof data === 'object' && BIND.has(data)); }
+  function under(data, fn) {
+    if (!bound(data)) return fn();
+    var keep = RULE, b = BIND.get(data);
+    RULE = typeof b === 'function' ? ruleOf(b()) : b;
+    try { return fn(); } finally { RULE = keep; }
+  }
+  function copyBind(from, to) { if (bound(from) && to && to !== from && typeof to === 'object') BIND.set(to, BIND.get(from)); return to; }
+  /* 기록을 받는 함수는 그 기록에 붙은 반 기준으로 (k = 기록 인자 자리) */
+  function byData(fn, k) { return function () { var a = arguments, self = this; return under(a[k], function () { return fn.apply(self, a); }); }; }
+  /* 지금 셈의 주말 이름 (ⓘ 글) */
+  function wkName() { return RULE ? DOW[(RULE.dow + 6) % 7] + '요일' : '토 · 일'; }
+  /* 쉬는 날 — 규칙이 켜졌을 때만 · 앱 달력 강 번호 0 평일 (조교가 고친 칸 · 과제 기록으로 생긴 칸은 아님) */
+  function restDay(data, c) { return !!RULE && !!c && valid(c.date) && !isWeekend(c.date) && !(+c.order > 0) && !c.fixed && !c.fromHistory && ordered(data); }
+  /* 수업일 D 가 과제 없는 평일인지 — 규칙이 켜졌고 · 평일 수업이고 · 앱 달력이 그날 강 번호를 주지 않음 (1 = 하루 밀기) */
+  function shiftOf(lessonDate, data) {
+    var d = String(lessonDate || '').slice(0, 10);
+    if (!RULE || !valid(d) || calWeekend(d)) return 0;
+    var c = ((data && data.calendar) || []).filter(function (x) { return x && x.date === d && +x.order > 0; })[0];
+    return c ? 0 : 1;
+  }
+  /* 진행 중 기간 — 수업일 L · 다음 수업일 next(모르면 '') → { from, to, next, rest } */
+  function nextSpan(L, next, data) {
+    var s = shiftOf(L, data), from = addDays(L, s);
+    return { from: from, to: next ? addDays(next, s - 1) : addDays(from, 6), next: next || '', rest: s && next ? next : '' };
+  }
   function orderDays(data) {
     var by = {};
     ((data && data.calendar) || []).forEach(function (c) { if (c && c.order && valid(c.date)) by[c.order] = c.date; });
@@ -119,7 +197,8 @@
   var NORM = typeof WeakMap === 'function' ? new WeakMap() : null;
   function normalize(data) {
     if (!data || data._norm || !(data.history || data.recent)) return data;
-    if (NORM && NORM.has(data)) return NORM.get(data);
+    var nk = RULE ? 'r' + RULE.dow : '-';                            /* 스위치마다 따로 기억 (주말 판단이 달라짐 · 20261229e) */
+    if (NORM && NORM.has(data) && NORM.get(data)[nk]) return NORM.get(data)[nk];
     var byOrder = orderDays(data), groups = {};
     (data.history || data.recent || []).forEach(function (h) {
       if (!h || !h.submittedAt) return;
@@ -149,8 +228,8 @@
     Object.keys(data).forEach(function (k) { out[k] = data[k]; });
     out.calendar = cal;
     out._norm = true;
-    if (NORM) NORM.set(data, out);
-    return out;
+    if (NORM) { var nm = NORM.get(data) || {}; nm[nk] = out; NORM.set(data, nm); }
+    return copyBind(data, out);
   }
 
   /* 수정값 덮기 — data 는 그대로 두고 calendar 만 새로 (그날 앱 칸이 없으면 새 칸) */
@@ -170,7 +249,7 @@
       return x;
     });
     keys.forEach(function (k) { if (!seen[k]) out.calendar.push({ date: k, order: 0, status: fix[k], fixed: 1 }); });
-    return out;
+    return copyBind(data, out);
   }
   /* 집계 중인 날인지 (sync-pend.js 가 없으면 늘 아님) */
   function pendOf(data, iso, today) { return !!(global.SyncPend && data && data.syncAt && SyncPend.isPend(iso, data.syncAt, today)); }
@@ -180,8 +259,9 @@
   }
 
   /* data = app-report 의 data · from ~ to = 과제 기간 · today = 오늘(한국 날짜) */
-  function compute(data, from, to, today) {
+  function compute(data, from, to, today, opt) {
     if (!data || !valid(from) || !valid(to) || to < from) return null;
+    var restAt = RULE && opt && valid(opt.rest) ? opt.rest : '';
     data = normalize(data);
     var cal = {}, lec = {}, dateOfOrder = {};
     (data.calendar || []).forEach(function (c) {
@@ -198,6 +278,11 @@
       if (start && d < start) {
         newDays++;
         days.push({ date: d, dow: DOW[new Date(d + 'T00:00:00Z').getUTCDay()], hw: 'new', lec: 'new', weekend: isWeekend(d) });
+        continue;
+      }
+      /* 쉬는 날 (20261229b) — 앱 달력 강 번호 0 · 기간 끝 평일 수업일 — 칸 없음 · 세지 않음 */
+      if (!isWeekend(d) && ((c && restDay(data, c)) || (d === restAt && !(c && (+c.order > 0 || c.fixed))))) {
+        days.push({ date: d, dow: DOW[new Date(d + 'T00:00:00Z').getUTCDay()], hw: 'off', lec: 'off', rest: true });
         continue;
       }
       if (isWeekend(d)) {
@@ -245,14 +330,15 @@
 
     return { from: from, to: to, days: days, hwDone: hwDone, hwOnTime: hwOnTime, hwDays: hwDays, lecDone: lecDone, lecDays: lecDays, rate: rate, wa: mean(was), tc: mean(tcs),
              wkDays: wkDays, wkDone: wkDone, newDays: newDays,
-             allNew: newDays > 0 && !days.some(function (x) { return x.hw !== 'new' && !x.weekend; }),
+             allNew: newDays > 0 && !days.some(function (x) { return x.hw !== 'new' && !x.weekend && !x.rest; }),
              any: hwDays > 0 || lecDays > 0 };
   }
 
   /* 그 수업 전 일주일 — 수업일 D → { from: D-7, to: D-1, lesson: D } */
-  function lastWeek(lessonDate) {
+  function lastWeek(lessonDate, data) {
     var d = String(lessonDate || '').slice(0, 10);
     if (!valid(d)) return null;
+    if (shiftOf(d, data)) return { from: addDays(d, -6), to: d, lesson: d, rest: d };       /* 평일 수업 반 — 지난 수업 다음 날 ~ 수업일 (20261229b) */
     return { from: addDays(d, -7), to: addDays(d, -1), lesson: d };
   }
 
@@ -273,6 +359,7 @@
     (data.calendar || []).forEach(function (c) {
       if (!c || !valid(c.date) || c.date > to || (today && c.date > today) || isWeekend(c.date) || c.status === 'exempt' || (start && c.date < start)) return;
       if (c.status === 'wait' || (c.status === 'none' && !c.fixed && pendOf(data, c.date, today))) return;      /* 집계 중 — 세지 않음 (20261222h) */
+      if (restDay(data, c)) return;                                                                          /* 쉬는 날 — 세지 않음 (20261229b) */
       var sub = c.status === 'onTime' || c.status === 'late', isToday = !!today && c.date === today;
       var L = c.order ? lec[c.order] : null, seen = !!L && L.videosTotal > 0 && L.videosDone >= L.videosTotal;
       /* 오늘 — 마감 전이라 아직이면 세지 않는다 (20261031v) */
@@ -289,12 +376,13 @@
 
   /* 레포트 한 편의 앱 과제 — 수업일 D 기준 D-7 ~ D-1 표(w) · 전체 누적(total, 시작일 ~ D-1) · 첫 주(first) */
   function forLesson(data, lessonDate, today) {
-    var p = lastWeek(lessonDate);
+    var p = lastWeek(lessonDate, data);
     if (!p || !data) return null;
     var start = startOf(data);
-    p.newStudent = valid(data.startOn) && data.startOn > p.to;          /* 수강 시작일 뒤 첫 레포트 (20261031q) */
-    p.first = p.newStudent || !start || start > p.to;
-    p.w = p.first ? null : compute(data, p.from, p.to, today);
+    var hwTo = p.rest ? addDays(p.to, -1) : p.to;                       /* 기간 끝 수업일(쉬는 날)은 빼고 본다 (20261229b) */
+    p.newStudent = valid(data.startOn) && data.startOn > hwTo;          /* 수강 시작일 뒤 첫 레포트 (20261031q) */
+    p.first = p.newStudent || !start || start > hwTo;
+    p.w = p.first ? null : compute(data, p.from, p.to, today, { rest: p.rest });
     p.total = p.first ? null : cumulative(data, p.to, today);
     return p;
   }
@@ -338,7 +426,7 @@
      20261217e (팀 피드백 · 평일만) — 칸은 월~금만(토 · 일 칸 없음 · 계산 w 는 그대로 · 토 · 일은 원래 세지 않음)
        기호 설명 문단 · 「과제 칸을 누르면 …」 문장 없앰 → 왼쪽 위 작은 ⓘ(tip.js · opt.noTip 이면 부르는 쪽 제목 옆) · 누르는 기능 그대로
        opt.noSum — 오른쪽 「n/n일 제출」 · 「n/n일 시청」 없이(위 원형과 같은 숫자 · 레포트 「지난주 과제」) */
-  function wdays(w) { return w.days.filter(function (d) { return !d.weekend; }); }
+  function wdays(w) { return w.days.filter(function (d) { return !d.weekend && !d.rest; }); }
   function tipText(w) { return TIP + (w.days.some(function (d) { return d.hw === 'exempt'; }) ? '\n「면제」인 날은 제출 수에 넣지 않아요' : '') +
     (w.days.some(function (d) { return d.hw === 'wait'; }) ? '\n「집계 중」은 앱 기록을 아직 받지 못한 날이라 제출 수에 넣지 않아요' : ''); }
   function corner(w, opt) { return '<span class="aw-head aw-corner">' + (opt && opt.noTip || !global.InfoTip ? '' : global.InfoTip.btn(tipText(w), '과제 · 영상 표')) + '</span>'; }
@@ -401,9 +489,10 @@
     '</div>';
   }
 
-  global.AppWeek = { compute: compute, tableHtml: tableHtml, vidLineHtml: vidLineHtml, VID_NOTE: VID_NOTE, vid2: vid2, sumText: sumText, LEGEND2: LEGEND2, TIP: TIP, legendHtml: legendHtml, hwRate: hwRate, tone: tone, LEGEND: LEGEND, HW_MARK: HW_MARK, HW_TIP: HW_TIP,
-                     lastWeek: lastWeek, startOf: startOf, cumulative: cumulative, forLesson: forLesson,
-                     isWeekend: isWeekend, subDaysOf: subDaysOf, withFix: withFix,
-                     normalize: normalize, hwDateOf: hwDateOf, orderDays: orderDays, lateOf: lateOf, cleanTitle: cleanTitle, partOf: partOf, genreOf: genreOf, kstDay: kstDay, titleDate: titleDate };
+  global.AppWeek = { monOf: monOf, weekNow: weekNow, compute: byData(compute, 0), tableHtml: tableHtml, vidLineHtml: vidLineHtml, VID_NOTE: VID_NOTE, vid2: vid2, sumText: sumText, LEGEND2: LEGEND2, TIP: TIP, legendHtml: legendHtml, hwRate: hwRate, tone: tone, LEGEND: LEGEND, HW_MARK: HW_MARK, HW_TIP: HW_TIP,
+                     lastWeek: byData(lastWeek, 1), startOf: startOf, cumulative: byData(cumulative, 0), forLesson: byData(forLesson, 0),
+                     isWeekend: isWeekend, subDaysOf: subDaysOf, withFix: withFix, restDay: byData(restDay, 0), shiftOf: byData(shiftOf, 1), nextSpan: byData(nextSpan, 2), restClass: restClass, restOn: restOn, withClass: withClass, calWeekend: calWeekend, wkName: wkName,
+                     bind: bind, under: under, copyBind: copyBind,
+                     normalize: byData(normalize, 0), hwDateOf: hwDateOf, orderDays: orderDays, lateOf: lateOf, cleanTitle: cleanTitle, partOf: partOf, genreOf: genreOf, kstDay: kstDay, titleDate: titleDate };
 
 })(window);

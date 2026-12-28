@@ -67,7 +67,7 @@
   /* ---------- 작은 도구 ---------- */
   function valid(d) { return /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')); }
   function kstDay(s) { var t = Date.parse(s); return isFinite(t) ? new Date(t + 9 * 3600e3).toISOString().slice(0, 10) : ''; }
-  function wd(d) { var x = new Date(d + 'T00:00:00Z').getUTCDay(); return x >= 1 && x <= 5; }
+  function wd(d) { var x = new Date(d + 'T00:00:00Z').getUTCDay(); return global.AppWeek && AppWeek.isWeekend ? !AppWeek.isWeekend(d) : x >= 1 && x <= 5; }   /* AppWeek 스위치 (20261229e) */
   /* 학생 글 — 공용 정리(utext.js · <br> → 줄바꿈 · 태그 지움) */
   function ut(v) { return global.UText ? global.UText.clean(v) : String(v == null ? '' : v).trim(); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -966,7 +966,7 @@
   function weekNow(today) {
     if (global.AppWeek && AppWeek.weekNow) return AppWeek.weekNow(today);
     var m = monOf(today), w = new Date(today + 'T00:00:00Z').getUTCDay();
-    return { mon: m, last: addDays(m, -7), weekend: w === 0 || w === 6 };
+    return { mon: m, last: addDays(m, -7), weekend: global.AppWeek && AppWeek.isWeekend ? AppWeek.isWeekend(today) : w === 0 || w === 6 };
   }
   var WK_END = '주말 어휘 테스트까지 모아 월요일에 확정돼요';
   function curWeek(M, today) {
@@ -2253,7 +2253,9 @@
   /* 20261219n — 주차(2026-W51)를 붙이면 그 주 「새로운 소식」이 펼쳐진 채 열림 */
   function link(code, week) { return ((global.YearSum && YearSum.SITE) || 'https://marathonstudy.github.io/marathon-hub') + '/me/?c=' + encodeURIComponent(code) + '&v=deep' + (weekMon(week) ? '&w=' + encodeURIComponent(week) : ''); }
 
-  global.Deep = { compute: compute, rank: rank, headline: headline, target: target, weeks: weeks, open: open, close: close, isOpen: isOpen, link: link, BAN: BAN, RX: RX,
+  /* 기록에 붙은 반 기준으로 셈 (AppWeek.under · 코치룸 학생마다 · 20261229e) — 붙지 않은 기록은 그대로 */
+  function byData(fn) { return function () { var a = arguments, s = this; return global.AppWeek && AppWeek.under ? AppWeek.under(a[0], function () { return fn.apply(s, a); }) : fn.apply(s, a); }; }
+  global.Deep = { compute: byData(compute), rank: rank, headline: headline, target: target, weeks: weeks, open: open, close: close, isOpen: isOpen, link: link, BAN: BAN, RX: RX,
                   qaCards: qaCards, diaryList: diaryList, pairs: pairs, topWords: topWords, pickScenes: pickScenes, greet: greet, cliche: cliche, keyOf: keyOf, LOCK_NOTE: LOCK_NOTE,
                   perOf: perOf, monOf: monOf, isoWeek: isoWeek, weekMon: weekMon, weekLabel: weekLabel, solveList: solveList, curWeek: curWeek, weekNow: weekNow, rngTxt: rngTxt, timeStats: timeStats, hourStats: hourStats, careStats: careStats, topPct: topPct,
                   diaryDays: diaryDays, bestDays: bestDays, bestQa: bestQa, bestPhotos: bestPhotos, byHand: byHand, tagsOf: tagsOf, newsCtx: newsCtx, newsOf: newsOf, candidates: candidates, discover: discover, rxFix: rxFix, rxPicks: rxPicks, rxTitle: rxTitle, selfStats: selfStats, selfHtml: selfHtml, rankTxt: rankTxt, mobFolds: mobFolds };

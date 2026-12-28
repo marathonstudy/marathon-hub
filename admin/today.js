@@ -202,8 +202,13 @@
   /* at = 앱 기록을 받은 시각 — 그 한국 날짜 뒤 · 오늘 앞 평일의 안 낸 칸은 「집계 중」(SyncPend · 세지 않음 · 20261222h) */
   function fixed(sid, raw, at) {
     var d = withStart(sid, raw && window.HwFix ? HwFix.apply(sid, raw) : raw);
+    if (d && window.AppWeek && AppWeek.bind) { var s0 = stu(sid); d = AppWeek.bind(d === raw ? Object.assign({}, d) : d, function () { return ruleOfCls(s0 && (s0.class_name || s0.className)); }); }   /* 그 학생 현강 반 기준 · 셀 때마다(반 일정이 나중에 와도 · 20261229e) */
     return d && at && window.SyncPend ? SyncPend.mark(d, at, DDay.today()) : d;
   }
+  /* 반 → 쉬는 날 규칙 { dow } (그 반 정해 둔 수업 요일 · 평일이면 AppWeek 가 켬 · 토 · 일 · 모름 = 꺼짐) — 판단은 AppWeek 한 곳 */
+  function ruleOfCls(cls) { var sc = cls && Store.schedOf ? Store.schedOf(cls) : null; return sc && sc.dow != null ? { dow: sc.dow } : null; }
+  /* 반 단위 계산(기간 · 칩)도 그 반 기준으로 */
+  function inCls(cls, fn) { return window.AppWeek && AppWeek.withClass ? AppWeek.withClass(ruleOfCls(cls), fn) : fn(); }
   /* 신입생 (20261031q · migration-044) — 앱 기록에 수강 시작일을 붙인다 · 그 앞 날은 AppWeek 가 「신입생」으로 (세지 않음) */
   function stu(sid) { return Store.getStudents().find(function (x) { return x.id === sid; }) || null; }
   function withStart(sid, d) {
@@ -610,7 +615,7 @@
   function zeroOf(c) {
     if (!c || c.name === '(반 없음)' || !c.rows || !c.rows.length) return null;
     var y = Lesson.addDays(DDay.today(), -1);
-    if (window.AppWeek && AppWeek.isWeekend(y)) return null;
+    if (window.AppWeek && inCls(c.name, function () { return AppWeek.isWeekend(y); })) return null;   /* 그 반 기준 주말 (20261229e) */
     if (window.Holidays && Holidays.is(y)) return null;
     if (Store.isArchivedClass(c.name) || (Store.isEnded && Store.isEnded(c.name, y))) return null;
     /* 앱 학생 id 로 받는 학생은 「링크 다시 연결」 띠 셈에서 뺀다 (20261110m) */
@@ -623,7 +628,7 @@
       if (!a) { loading++; return; }
       if (a.need || a.failed || !a.data) { unknown++; return; }
       var cal = (a.data.calendar || []).filter(function (x) { return x && x.date === y; })[0];
-      if (!cal) return;
+      if (!cal || (AppWeek.restDay && AppWeek.restDay(a.data, cal))) return;          /* 쉬는 날(평일 수업 현강 반의 수업일) = 과제 없는 날 */
       hw++;
       if (cal.status === 'onTime' || cal.status === 'late') sub++;
     });
@@ -897,7 +902,7 @@
   /* 과제 — 수업일 D 레포트와 같은 기간 D-7 ~ D-1 (D = 그 반 지난 수업일 L · 오늘이 수업일이면 오늘). 과제 있던 날이 없으면 null (20261029h) */
   function appWeekOf(s, cy, lessonDate) {
     var a = app[s.id];
-    var p = window.AppWeek && AppWeek.lastWeek ? AppWeek.lastWeek(lessonDate || (cy && cy.L)) : null;
+    var p = window.AppWeek && AppWeek.lastWeek ? AppWeek.lastWeek(lessonDate || (cy && cy.L), a && a.data) : null;
     if (!s.app || !a || !a.ok || !a.data || !p) return null;
     var w = AppWeek.compute(a.data, p.from, p.to, DDay.today());
     return w && w.hwDays ? w : null;
@@ -1061,7 +1066,7 @@
     if (x.k === 'nosched') return '<span class="tdc-app tdc-app--none" title="수업 요일을 정하면 그 수업 전 일주일 과제를 셉니다">과제 · 수업일 정하면 보임</span>';
     var w = x.w;
     if (!w) {
-      var lw = AppWeek.lastWeek(lessonDate || (cy && cy.L)), a0 = app[s.id];
+      var a0 = app[s.id], lw = AppWeek.lastWeek(lessonDate || (cy && cy.L), a0 && a0.data);
       var nw = lw && a0 && a0.data ? AppWeek.compute(a0.data, lw.from, lw.to, DDay.today()) : null;
       if (nw && nw.allNew) return '<span class="tdc-app tdc-app--none tdc-app--new" title="수강 시작 전 기간 — 세지 않습니다 · 다음 레포트부터 과제 기록이 보입니다">신입생</span>';
       return '<span class="tdc-app tdc-app--none" title="그 수업 전 일주일에 앱 과제가 하나도 없었습니다">과제 없음(이 기간)</span>';
@@ -1432,11 +1437,15 @@
     var L1 = past[past.length - 1] || '', L0 = past[past.length - 2] || '';
     var N = ds.filter(function (d) { return d > today; })[0] || '';
     if (!L1 && !N) return null;
-    var rep = function (L) { if (!L) return null; var x = AppWeek.lastWeek(L); return { from: x.from, to: x.to, lesson: L, live: false }; };
-    return {
-      prev: rep(L0), recent: rep(L1),
-      now: L1 && !Store.isEnded(cls) ? { from: L1, to: N ? Lesson.addDays(N, -1) : Lesson.addDays(L1, 6), lesson: N, live: true } : null
-    };
+    /* 그 반 기준(평일 수업 현강 반 = 수업 다음 날 ~ 수업일 · AppWeek 한 곳 · 20261229e) — 토 · 일 수업 반은 예전 그대로 */
+    return inCls(cls, function () {
+      var rep = function (L) { if (!L) return null; var x = AppWeek.lastWeek(L); return Object.assign({ from: x.from, to: x.to, lesson: L, live: false }, x.rest ? { rest: x.rest } : {}); };
+      var sp = L1 && AppWeek.restOn && AppWeek.restOn() && AppWeek.nextSpan ? AppWeek.nextSpan(L1, N) : null;
+      return {
+        prev: rep(L0), recent: rep(L1),
+        now: L1 && !Store.isEnded(cls) ? (sp ? { from: sp.from, to: sp.to, lesson: N, live: true } : { from: L1, to: N ? Lesson.addDays(N, -1) : Lesson.addDays(L1, 6), lesson: N, live: true }) : null
+      };
+    });
   }
   var PKEYS = ['prev', 'recent', 'now'];
   function dayOf(iso) { return +iso.slice(8, 10); }
@@ -1452,7 +1461,7 @@
     if (!p || !a || !a.ok || !a.data) return null;
     if (p.live) {
       var t0 = DDay.today(), to = p.to < t0 ? p.to : t0;
-      if (to < p.from || !weekdays(p.from, to)) return { k: 'pre' };
+      if (to < p.from || !weekdays(p.from, to, a.data)) return { k: 'pre' };
       var wl = AppWeek.compute(a.data, p.from, to, t0);
       if (wl && wl.hwDays) return { k: 'ok', done: wl.hwDone, days: wl.hwDays, from: p.from, to: to };
       /* 아직 센 날이 없고 오늘만 남았으면(마감 전) 「아직」 */
@@ -1518,7 +1527,7 @@
         out.total = out.done + out.miss.length;
       }
     }
-    out.m = out.total || weekdaysIn(P).length;
+    out.m = out.total || weekdaysIn(P, cls).length;
     return out;
   }
   /* 빠른 상담 기준 기간 (20261109c · quicknote.js) — 그 반의 가장 최근 수업 전 주(D-7 ~ D-1 · 레포트 기간 recent) 하나로 고정
@@ -1530,7 +1539,7 @@
     var cls = s && (s.class_name || s.className || '');
     var c = cls && (st.clsBy || {})[cls];
     if (!c || !c.per || !c.per.recent || !window.AppWeek) return null;
-    var r = c.per.recent, t0 = DDay.today(), a = app[sid], wd = weekdaysIn(r);
+    var r = c.per.recent, t0 = DDay.today(), a = app[sid], wd = weekdaysIn(r, cls);
     var out = { known: false, done: 0, total: 0, miss: [], cls: cls,
       period: { from: r.from, to: r.to, lesson: r.lesson, word: '지난주', label: wd.length ? md(wd[0]) + '~' + md(wd[wd.length - 1]) : md(r.from) + '~' + md(r.to) } };
     var ds = lessonDates(cls) || [], nx = ds.filter(function (d) { return d > r.lesson; })[0];
@@ -1563,7 +1572,7 @@
     var t0 = DDay.today(), sc = Store.schedOf(cls), first = (sc && sc.first) || '';
     var past = ds.filter(function (d) { return d <= t0 && (!first || d >= first); }).slice(-(n || 8));
     return past.map(function (L) {
-      var x = AppWeek.lastWeek(L), c = hwCount(sid, x.from, x.to);
+      var x = AppWeek.lastWeek(L, app[sid] && app[sid].data), c = hwCount(sid, x.from, x.to);
       return { from: x.from, to: x.to, lesson: L, done: c ? c.done : 0, total: c ? c.total : 0, known: !!c };
     });
   }
@@ -1582,7 +1591,7 @@
     var sc = Store.schedOf(cls), first = (sc && sc.first) || '';
     var L = ds.filter(function (d) { return d >= iso && (!first || d >= first); })[0];
     if (!L) return null;
-    var x = AppWeek.lastWeek(L);
+    var x = inCls(cls, function () { return AppWeek.lastWeek(L); });
     return { from: x.from, to: x.to, lesson: L };
   }
   /* 그 기간에 낸 과제 · 전체 (늦게 = 냄 · 면제 · 과제 없는 날 · 오늘 아직 안 낸 것은 뺌) — 숫자 약속 판정 */
@@ -1720,7 +1729,12 @@
     return { need: need, wait: wait, fail: fail, pre: pre, pct: rates.length ? Math.round(rates.reduce(function (a, b) { return a + b; }, 0) / rates.length * 100) : null };
   }
   function avgTone(p) { return p >= 80 ? 'ok' : p >= 50 ? 'mid' : 'low'; }
-  function weekdays(from, to) { var n = 0; for (var d = from; d <= to; d = Lesson.addDays(d, 1)) { var w = Lesson.dowOf(d); if (w !== 0 && w !== 6) n++; } return n; }
+  /* 과제일 수 — 그 학생 기록에 붙은 반 기준(AppWeek · 평일 수업 현강 반은 수업 전날만 주말 · 20261229e) */
+  function weekdays(from, to, data) { return weekdayList(from, to, data).length; }
+  function weekdayList(from, to, data) {
+    var f = function () { var a = []; for (var d = from; d <= to; d = Lesson.addDays(d, 1)) { var w = Lesson.dowOf(d); if (window.AppWeek && AppWeek.isWeekend ? !AppWeek.isWeekend(d) : w !== 0 && w !== 6) a.push(d); } return a; };
+    return window.AppWeek && AppWeek.under ? AppWeek.under(data, f) : f();
+  }
   function avgLineHtml(c) {
     if (c.name === '(반 없음)' || !c.rows.length || !c.per) return '';
     var ps = PKEYS.map(function (k) { return c.per[k]; }).filter(Boolean);
@@ -1767,7 +1781,7 @@
   function hwPeriod(c) {
     if (!c || !c.per || !window.AppWeek) return null;
     var t0 = DDay.today(), r = c.per.recent, n = c.per.now, m = (Store.metaOf && Store.metaOf(c.name)) || {};
-    var mk = function (p, lesson, word, extra) { return Object.assign({ from: p.from, to: p.to, lesson: lesson || '', word: word, upto: p.to < t0 ? p.to : t0, winFrom: Lesson.addDays(p.from, 1), winTo: lesson && lesson < t0 ? lesson : t0 }, extra || {}); };
+    var mk = function (p, lesson, word, extra) { return Object.assign({ from: p.from, to: p.to }, p.rest ? { rest: p.rest } : {}, { lesson: lesson || '', word: word, upto: p.to < t0 ? p.to : t0, winFrom: Lesson.addDays(p.from, 1), winTo: lesson && lesson < t0 ? lesson : t0 }, extra || {}); };
     if (r && r.lesson === t0) {
       var ended = !!(m.end && nowHM() >= m.end);
       return mk(r, r.lesson, ended ? '지난주' : '이번 주', { after: ended ? 'today' : '' });
@@ -1776,13 +1790,13 @@
     if (r) return mk(r, r.lesson, '지난주', { after: 'nonew' });
     return null;
   }
-  function weekdaysIn(p) { var a = []; for (var d = p.from; d <= p.to; d = Lesson.addDays(d, 1)) { var w = Lesson.dowOf(d); if (w !== 0 && w !== 6) a.push(d); } return a; }
+  function weekdaysIn(p, cls) { return inCls(cls, function () { return weekdayList(p.from, p.to).filter(function (d) { return d !== p.rest; }); }); }   /* 쉬는 날(수업일) 빼고 */
   function nudgeOf(c) {
     var P = hwPeriod(c);
     if (!P || P.upto < P.from) return null;
     var t0 = DDay.today();
     var ps = [{ from: P.from, to: P.upto }];
-    var wd = weekdaysIn(P);
+    var wd = weekdaysIn(P, c.name);
     var out = { ids: [], miss: {}, seen: {}, phone: 0, noPhone: 0, judged: 0, praise: [], total: {},
       period: { from: P.from, to: P.to, lesson: P.lesson, word: P.word, after: P.after || '', winFrom: P.winFrom, winTo: P.winTo, cls: c.name,
                 fromLabel: mdw(P.from), toLabel: mdw(P.to), lessonLabel: P.lesson ? mdw(P.lesson) : '', hwFrom: wd.length ? md(wd[0]) : md(P.from), hwTo: wd.length ? md(wd[wd.length - 1]) : md(P.to) } };

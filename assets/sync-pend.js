@@ -38,7 +38,7 @@
   function kstDay(ms) { return new Date(ms + 9 * 3600000).toISOString().slice(0, 10); }
   function todayKst() { return global.DDay && DDay.today ? DDay.today() : kstDay(Date.now()); }
   function dayOf(at) { var t = msOf(at); return isFinite(t) ? kstDay(t) : ''; }
-  function weekday(iso) { var w = new Date(iso + 'T00:00:00Z').getUTCDay(); return w !== 0 && w !== 6; }
+  function weekday(iso) { var w = new Date(iso + 'T00:00:00Z').getUTCDay(); return global.AppWeek && AppWeek.isWeekend ? !AppWeek.isWeekend(iso) : w !== 0 && w !== 6; }   /* AppWeek 스위치 (20261229e) */
   function addDays(iso, n) { var d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
   function isPend(iso, at, today) {
@@ -124,5 +124,7 @@
   function waitRowHtml(iso) {
     return '<p class="hwm-wait" title="' + esc(TIP) + '"><span class="num">' + iso.slice(5, 7) + '/' + iso.slice(8, 10) + '</span> · ' + MARK + '</p>';
   }
-  global.SyncPend = { WEEK: WEEK, weekWait: weekWait, monthWait: monthWait, waitRowHtml: waitRowHtml, MARK: MARK, TIP: TIP, dayOf: dayOf, isPend: isPend, of: of, days: days, mark: mark, agoText: agoText, agoHtml: agoHtml, cellHtml: cellHtml, todayWait: todayWait, todaySub: todaySub };
+  /* 기록에 붙은 반 기준으로 셈 (AppWeek.under · 코치룸 학생마다 · 20261229e) — 붙지 않은 기록은 그대로 */
+  function byData(fn) { return function () { var a = arguments, s = this; return global.AppWeek && AppWeek.under ? AppWeek.under(a[0], function () { return fn.apply(s, a); }) : fn.apply(s, a); }; }
+  global.SyncPend = { WEEK: WEEK, weekWait: weekWait, monthWait: monthWait, waitRowHtml: waitRowHtml, MARK: MARK, TIP: TIP, dayOf: dayOf, isPend: isPend, of: of, days: days, mark: function (d, at, t) { var r = byData(mark).call(this, d, at, t); return global.AppWeek && AppWeek.copyBind ? AppWeek.copyBind(d, r) : r; }, agoText: agoText, agoHtml: agoHtml, cellHtml: cellHtml, todayWait: todayWait, todaySub: todaySub };
 })(window);
