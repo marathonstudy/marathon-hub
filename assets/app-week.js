@@ -37,6 +37,7 @@
      평일 수업 반(예: 월요일 수업 · 과제는 화요일부터)은 수업일이 과제 없는 날 → 그 수업의 과제 기간 = 지난 수업 다음 날 ~ 수업일(D-6 ~ D)
        진행 중 = 수업 다음 날 ~ 다음 수업일 · 기간 끝 수업일은 쉬는 날(칸 없음). 토 · 일 수업 반은 예전 그대로(D-7 ~ D-1 · 수업일 ~ 다음 수업 전날)
        반 요일을 따로 적지 않는다 — 수업일(반 수업 요일 · classes)이 평일이면 밀고, 앱 달력이 그 수업일에 강 번호를 주면(수업날 과제) 밀지 않는다
+     온라인 반 화면(완주 · 온라인 이번 주 · 온라인만 듣는 학생의 홈)은 쉬는 날 규칙을 쓰지 않는다(opt.noRest · 예전 셈 그대로 · 20261229c)
    ============================================================ */
 
 (function (global) {
@@ -219,7 +220,7 @@
   /* data = app-report 의 data · from ~ to = 과제 기간 · today = 오늘(한국 날짜) */
   function compute(data, from, to, today, opt) {
     if (!data || !valid(from) || !valid(to) || to < from) return null;
-    var restAt = opt && valid(opt.rest) ? opt.rest : '';
+    var restAt = opt && valid(opt.rest) ? opt.rest : '', noRest = !!(opt && opt.noRest);       /* noRest — 온라인 화면은 예전 셈 그대로 (20261229c) */
     data = normalize(data);
     var cal = {}, lec = {}, dateOfOrder = {};
     (data.calendar || []).forEach(function (c) {
@@ -239,7 +240,7 @@
         continue;
       }
       /* 쉬는 날 (20261229b) — 앱 달력 강 번호 0 · 기간 끝 평일 수업일 — 칸 없음 · 세지 않음 */
-      if (!isWeekend(d) && ((c && restDay(data, c)) || (d === restAt && !(c && (+c.order > 0 || c.fixed))))) {
+      if (!noRest && !isWeekend(d) && ((c && restDay(data, c)) || (d === restAt && !(c && (+c.order > 0 || c.fixed))))) {
         days.push({ date: d, dow: DOW[new Date(d + 'T00:00:00Z').getUTCDay()], hw: 'off', lec: 'off', rest: true });
         continue;
       }

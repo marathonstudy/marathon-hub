@@ -1014,6 +1014,7 @@
                  esc(dd + '일 · 주중 복습' + (wkd ? ' · 냄' : '')) + '"><b>' + dd + '</b><small>주중 복습' + (wkd ? ' ✓' : '') + '</small></span>';
         continue;
       }
+      if (info && AppWeek.restDay && AppWeek.restDay(b.data, info)) info = null;      /* 쉬는 날(앱 달력 강 번호 0) — 빈칸 · ✕ 없음 (20261229c) */
       var stt = info ? (key === t && info.status === 'none' ? 'today' : info.status) : '';
       if (stt === 'wait') {
         /* 집계 중 — 앱 기록을 아직 받지 못한 날 · ✕ 대신 연회색 (20261222h) */
@@ -1085,7 +1086,7 @@
   function spanW(d, from, to, t) {
     var out = null;
     for (var a = from; a <= to; a = plusDays(a, 31)) {
-      var b = plusDays(a, 30) < to ? plusDays(a, 30) : to, w = AppWeek.compute(d, a, b, t);
+      var b = plusDays(a, 30) < to ? plusDays(a, 30) : to, w = AppWeek.compute(d, a, b, t, { noRest: true });     /* 온라인 — 예전 셈 그대로 (20261229c) */
       if (!w) break;
       out = !out ? w : { from: out.from, to: w.to, days: out.days.concat(w.days), hwDone: out.hwDone + w.hwDone, hwOnTime: out.hwOnTime + w.hwOnTime, hwDays: out.hwDays + w.hwDays,
                          lecDone: out.lecDone + w.lecDone, lecDays: out.lecDays + w.lecDays, rate: null, wa: null, tc: null, allNew: out.allNew && w.allNew, any: out.any || w.any };
@@ -1131,7 +1132,7 @@
     if (!parts.length) parts.push([mon, sun]);
     var w = null;
     parts.forEach(function (p) {
-      var x = AppWeek.compute(d, p[0], p[1], t);
+      var x = AppWeek.compute(d, p[0], p[1], t, { noRest: true });
       if (!x) return;
       if (!w) w = { hwDone: 0, hwDays: 0, lecDone: 0, lecDays: 0 };
       w.hwDone += x.hwDone || 0; w.hwDays += x.hwDays || 0; w.lecDone += x.lecDone || 0; w.lecDays += x.lecDays || 0;
@@ -1193,7 +1194,7 @@
     var t = todayISO(), sp = OnlineRun.curSpan(d, t);
     var w = spanW(d, sp.open, sp.close, t);
     var mon = mondayOf(t), sun = plusDays(mon, 6), wf = mon < sp.open ? sp.open : mon, wt = sun > sp.close ? sp.close : sun;
-    var ww = wf <= wt && t >= sp.open && t <= sp.close ? AppWeek.compute(d, wf, wt, t) : null;
+    var ww = wf <= wt && t >= sp.open && t <= sp.close ? AppWeek.compute(d, wf, wt, t, { noRest: true }) : null;
     /* 「이번 주 정답률」 — 분석 탭 · 능력치와 같은 식(문제 수 무게 · NoteStats.rateIn · 20261205a) */
     if (ww && global.NoteStats) ww.rate = NoteStats.rateIn(d, wf, wt);
     var label = sp.m ? sp.m + '월' : sp.title ? OnlineRun.shortName(sp.title, null) : '';
@@ -2521,7 +2522,7 @@
         homeDrawn = true;
         HubHome.render($('#panelHome'), {
           code: h.code, student: st, canWrite: canWrite, role: d.role || '', preview: !!PV, rpc: rpc, base: '../assets/chars/',
-          appData: function () { return appData(h.code); }, today: todayISO(), bounds: lessonBounds(), period: questPeriod,
+          appData: function () { return appData(h.code); }, today: todayISO(), bounds: lessonBounds(), period: questPeriod, noRest: function () { return !!MODE.noHyun; },
           /* D-day — 코치룸 「D-day 문자」 목록(그 학생 학년 · 오늘 이후 가장 먼저 · hub_dday · 094) · 094 전이면 예전 반 시험 */
           ddayP: rpc('hub_dday', { p_code: h.code }).catch(function () { return null; }),
           dday: function () {
@@ -2725,7 +2726,7 @@
         var wd = new Date(t + 'T00:00:00Z').getUTCDay();
         if (wd === 0 || wd === 6) return 0;
         try { if (global.AppWeek && AppWeek.normalize) dd = AppWeek.normalize(dd); } catch (e) { return 0; }
-        return (dd.calendar || []).filter(function (c) { return c && c.date === t && c.status === 'none'; }).length;
+        return (dd.calendar || []).filter(function (c) { return c && c.date === t && c.status === 'none' && !(!MODE.noHyun && AppWeek.restDay && AppWeek.restDay(dd, c)); }).length;   /* 쉬는 날 빼고 (20261229c) */
       }
       /* ---------- 새 소식 — 한 곳 (NewMarks · 20261228j) ----------
          판단은 여기서만: 반 공지(안 읽은 최근 공지) · 주간 레포트(안 연 최근 레포트) · 과제(오늘 낼 과제 · 학생 링크만) · 수업 영상(새 영상) · 배부 자료(새 회차) · 모의고사(새 레포트)

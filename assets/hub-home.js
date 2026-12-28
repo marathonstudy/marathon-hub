@@ -135,7 +135,7 @@
     if (global.AppWeek && AppWeek.normalize) d = AppWeek.normalize(d);
     var w = new Date(t + 'T00:00:00Z').getUTCDay();
     if (w === 0 || w === 6) return false;
-    return (d.calendar || []).some(function (c) { return c && c.date === t && c.status === 'none'; });
+    return (d.calendar || []).some(function (c) { return c && c.date === t && c.status === 'none' && !(!(H.ctx && H.ctx.noRest && H.ctx.noRest()) && global.AppWeek && AppWeek.restDay && AppWeek.restDay(d, c)); });   /* 쉬는 날 빼고 (20261229c) */
   }
   /* 지금까지 낸 날 — 한 곳(NoteStats.doneAll · 주중 · 지난 반 기록까지 · 20261206c) · 분석 탭 · 배지 탭 같은 값 */
   function doneV() {
@@ -801,7 +801,7 @@
       H.loading = false;
       H.data = data || null;
       var period = typeof ctx.period === 'function' ? ctx.period() : ctx.period;
-      H.g = data ? G().compute(data, { today: ctx.today, bounds: ctx.bounds || [], period: period }) : null;
+      H.g = data ? G().compute(data, { today: ctx.today, bounds: ctx.bounds || [], period: period, noRest: !!(ctx.noRest && ctx.noRest()) }) : null;   /* 온라인만 — 쉬는 날 규칙 없음 (20261229c) */
       H.q = H.g ? H.g.quest : null;
       H.empty = !H.g || !H.g.total;
       if (!H.g) H.g = G().compute({ calendar: [] }, { today: ctx.today });
