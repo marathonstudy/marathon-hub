@@ -1,0 +1,50 @@
+/* score.css — 복습테스트 시험지 QR 「내 점수 입력하기」 (migration-248 · 20261228o) · 휴대폰 360~390px 기준 */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: #F4F3FB; color: #1F1D2B;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  font-size: 16px; line-height: 1.5; -webkit-text-size-adjust: 100%;
+}
+.sc { max-width: 480px; margin: 0 auto; padding: 20px 16px calc(32px + env(safe-area-inset-bottom)); }
+.sc-head { margin-bottom: 16px; }
+.sc-title { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
+.sc-sub { margin: 4px 0 0; color: #6B6880; font-size: 14px; }
+.sc-body { background: #fff; border-radius: 16px; padding: 20px 16px; box-shadow: 0 1px 3px rgba(40, 30, 90, .08); }
+.sc-msg { margin: 8px 0; color: #4B4860; }
+.sc-msg--bad { color: #B3261E; font-weight: 600; }
+.sc-msg--ok { color: #1E7A4F; font-weight: 700; font-size: 18px; }
+.sc-q { font-size: 17px; font-weight: 700; margin: 0 0 12px; }
+.sc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sc-list--one { grid-template-columns: 1fr; }
+.sc-pick {
+  width: 100%; min-height: 48px; padding: 10px 12px; border: 1.5px solid #D8D5EA; border-radius: 12px; background: #fff;
+  font: inherit; font-size: 17px; color: inherit; text-align: center; cursor: pointer; word-break: keep-all;
+}
+.sc-pick:active, .sc-pick:focus-visible { border-color: #6C4FE0; outline: none; background: #F1EDFF; }
+.sc-btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 18px; border-radius: 12px;
+  border: 0; background: #6C4FE0; color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer;
+}
+.sc-btn[disabled] { background: #C9C3E8; cursor: default; }
+.sc-btn--ghost { background: #EFEDF8; color: #3C3858; }
+.sc-btn--wide { width: 100%; }
+.sc-row { display: flex; gap: 8px; margin-top: 14px; }
+.sc-row > .sc-btn { flex: 1; }
+.sc-back { background: none; border: 0; padding: 4px 0; margin: 0 0 10px; color: #6B6880; font: inherit; font-size: 14px; cursor: pointer; }
+.sc-pin {
+  width: 100%; height: 56px; border: 1.5px solid #D8D5EA; border-radius: 12px; text-align: center;
+  font-size: 26px; letter-spacing: .5em; padding-left: .5em; font-family: inherit;
+}
+.sc-pin:focus { border-color: #6C4FE0; outline: none; }
+.sc-hint { color: #6B6880; font-size: 13px; margin: 8px 0 0; }
+.sc-test { border: 1.5px solid #E6E3F3; border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+.sc-test__t { font-weight: 700; font-size: 17px; margin: 0; }
+.sc-test__d { color: #6B6880; font-size: 13px; margin: 2px 0 10px; }
+.sc-test__in { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+.sc-num { width: 96px; height: 48px; border: 1.5px solid #D8D5EA; border-radius: 12px; text-align: center; font-size: 22px; font-family: inherit; }
+.sc-num:focus { border-color: #6C4FE0; outline: none; }
+.sc-num--bad { border-color: #B3261E; }
+.sc-done { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #1E7A4F; font-weight: 700; }
+.sc-link { background: none; border: 0; color: #5A3FD0; font: inherit; font-size: 15px; text-decoration: underline; cursor: pointer; padding: 6px 0; }
+.sc-foot { margin-top: 18px; text-align: center; }

@@ -118,6 +118,7 @@
     var line = $('#rvLine'), tools = $('#rvTools'), host = $('#rvTable');
     if (!line) return;
     $('#btnRvLive').disabled = $('#btnRvStats').disabled = !st.cls;
+    if ($('#btnRvQr')) $('#btnRvQr').disabled = !st.cls;
     if (st.missing) { line.textContent = ''; tools.innerHTML = ''; host.innerHTML = '<p class="panel__hint">' + NEED_SQL + '</p>'; return; }
     var d = st.data;
     if (!d) { line.textContent = st.cls ? '불러오는 중…' : ''; tools.innerHTML = ''; host.innerHTML = ''; return; }
@@ -881,7 +882,7 @@
     setStatus(st.cls, st.week, sid, b.dataset.rvst, b.dataset.rvstTid || '');
   });
 
-  window.Review = { render: render, reload: load, openLive: openLive, lineOf: lineOf, focusStudent: focusStudent,
+  window.Review = { cls: function () { return st.cls; }, render: render, reload: load, openLive: openLive, lineOf: lineOf, focusStudent: focusStudent,
                     classFacts: classFacts, studentFacts: studentFacts, statusOf: statusOf, statusHtml: statusHtml, setStatus: setStatus };
 
 })();

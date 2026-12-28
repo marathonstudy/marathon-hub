@@ -6069,3 +6069,11 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 .wk-vsw__hint { margin: 4px 0 0; padding: 4px 8px; border-radius: 8px; background: #EFEAFF; color: #3D2A9E; font-size: 12.5px; }
 .wk-video__url[readonly] { background: var(--surface-2, #F6F6F8); color: var(--ink-2, #555); cursor: default; }
 #hgScopeV { margin: 0 0 8px; }
+
+/* 복습테스트 시험지 QR (score-qr.js · migration-248 · 20261228o) */
+.rvqr__img { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 14px 0 6px; }
+.rvqr__img svg { width: 220px; height: 220px; max-width: 70vw; max-height: 70vw; }
+.rvqr__cap { font-weight: 800; font-size: 18px; }
+.rvqr__url { text-align: center; word-break: break-all; font-size: 12px; }
+.rvqr__btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 10px 0; }
+.rvqr__opt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: 14px; }
