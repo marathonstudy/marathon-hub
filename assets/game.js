@@ -97,6 +97,7 @@
       if (!c || !valid(c.date) || seen[c.date]) return;
       seen[c.date] = 1;
       if (weekend(c.date) || c.status === 'exempt' || c.status === 'wait' || (start && c.date < start) || (today && c.date > today)) return;   /* 집계 중(sync-pend.js)은 세지 않음 */
+      if (global.AppWeek && AppWeek.restDay && AppWeek.restDay(data, c)) return;                     /* 쉬는 날(앱 달력 강 번호 0) — 세지 않음 (20261229b) */
       var done = c.status === 'onTime' || c.status === 'late';
       if (today && c.date === today && !done) return;
       out.push({ date: c.date, done: done, late: c.status === 'late' });
@@ -159,6 +160,8 @@
     for (var d = period.from, k = 0; d <= period.to && k < 15; d = addDays(d, 1), k++) {
       if (weekend(d)) continue;
       var c = cal[d], st;
+      /* 쉬는 날 — 앱 달력 강 번호 0 · 기간 끝 평일 수업일(period.rest) — 칸 없음 (20261229b) */
+      if ((c && global.AppWeek && AppWeek.restDay && AppWeek.restDay(data, c)) || (d === period.rest && !(c && (+c.order > 0 || c.fixed)))) continue;
       if (start && d < start) st = 'off';
       else if (today && d > today) st = c && c.status === 'exempt' ? 'exempt' : 'future';
       else if (!c) st = d === today ? 'future' : 'off';

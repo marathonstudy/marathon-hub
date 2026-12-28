@@ -855,7 +855,7 @@
   /* 첫 수업 레포트 — 그 레포트 과제 기간(수업 전 일주일)이 통째로 개강 기준일 앞 */
   function preOpen(ld) {
     var o = openDay(null), pw = ld && global.AppWeek ? AppWeek.lastWeek(ld) : null;
-    return !!(o && pw && pw.to < o);
+    return !!(o && pw && (pw.rest ? plusDays(pw.to, -1) : pw.to) < o);          /* 평일 수업 반 — 기간 끝 수업일은 과제 없는 날 (20261229b) */
   }
   /* 「첫 수업 레포트예요 · 과제는 12/28(월)부터 시작해요」 */
   function firstRepText() { return '첫 수업 레포트예요' + (OPEN.task ? ' · 과제는 ' + Lesson.md(OPEN.task) + '부터 시작해요' : ''); }
@@ -1272,15 +1272,17 @@
     var rep = (reports || []).filter(function (r) { return r && r.week_start && !r.draft; })[0];
     return rep ? lessonDateOf(rep, null) : '';
   }
-  function nextPeriod(L) {
+  /* 진행 중 기간 — 토 · 일 수업 반 = 수업일 ~ 다음 수업 전날 · 평일 수업 반(수업일이 과제 없는 날) = 수업 다음 날 ~ 다음 수업일 (AppWeek.nextSpan · 20261229b) */
+  function nextPeriod(L, data) {
     var nx = nextLessonAfter(L);
+    if (global.AppWeek && AppWeek.nextSpan) return AppWeek.nextSpan(L, nx ? nx.date : '', data || null);
     return { from: L, to: nx ? plusDays(nx.date, -1) : plusDays(L, 6), next: nx ? nx.date : '' };
   }
   /* 진행 중 덩어리 — 요일 칸 한 줄(과제) · 「지금까지 n/n일 제출」 · 아직 안 온 날은 비움 · 오늘은 「오늘」 */
   function progressHtml(w, p) {
     var t = todayISO(), live = p.from <= t && t <= p.to;
     var head = (live ? '진행 중 · 다음 수업까지' : '다음 수업까지') + ' (' + Lesson.md(p.from, false) + '~' + Lesson.md(p.to, false) + ')';
-    var cells = w ? w.days.filter(function (d) { return !d.weekend; }).map(function (d) {      /* 평일만 (20261217e) */
+    var cells = w ? w.days.filter(function (d) { return !d.weekend && !d.rest; }).map(function (d) {      /* 평일만 (20261217e) · 쉬는 날 칸 없음 (20261229b) */
       var v = d.weekend ? (d.hw === 'wkDone' ? 'wkDone' : 'wk') : d.hw;
       var mark = d.hw === 'new' ? '신입' : d.weekend ? (d.hw === 'wkDone' ? '✓' : '') : v === 'future' ? '' : (AppWeek.HW_MARK[v] || '');
       var tip = Lesson.md(d.date, false) + ' ' + (d.hw === 'new' ? '신입생' : AppWeek.HW_TIP[v] || '');
@@ -1289,7 +1291,7 @@
     var sum = !w ? '' : w.allNew ? '신입생' : w.hwDays ? '지금까지 ' + w.hwDone + '/' + w.hwDays + '일 제출' : '아직 센 날이 없어요';
     return '<div class="card apg" aria-label="' + esc(head) + '">' +
       '<div class="apg-h"><span class="apg-t">' + esc(head) + '</span></div>' +           /* 「다음 레포트에 반영돼요」 없앰 (20261217e) */
-      (cells ? '<div class="apg-row" style="grid-template-columns:repeat(' + w.days.filter(function (d) { return !d.weekend; }).length + ', minmax(0, 1fr))">' + cells + '</div>' : '') +
+      (cells ? '<div class="apg-row" style="grid-template-columns:repeat(' + w.days.filter(function (d) { return !d.weekend && !d.rest; }).length + ', minmax(0, 1fr))">' + cells + '</div>' : '') +
       (sum ? '<p class="apg-sum num">' + esc(sum) + '</p>' : '') +
     '</div>';
   }
@@ -1319,9 +1321,9 @@
     return weeks.map(function (w) {
       /* 그 레포트 수업 전 일주일 (D-7 ~ D-1 · 레포트 앱 과제 요약과 같은 기간 · 20261029h) */
       var L = lessonOf(w.week_start);
-      var p = AppWeek.lastWeek(/^\d{4}-\d{2}-\d{2}/.test(w.lesson_date || '') ? w.lesson_date : (L && !L.canceled ? L.date : ''));
+      var p = AppWeek.lastWeek(/^\d{4}-\d{2}-\d{2}/.test(w.lesson_date || '') ? w.lesson_date : (L && !L.canceled ? L.date : ''), data);
       if (!p) return w;
-      var r = AppWeek.hwRate(AppWeek.compute(data, p.from, p.to, todayISO()));
+      var r = AppWeek.hwRate(AppWeek.compute(data, p.from, p.to, todayISO(), { rest: p.rest }));
       var x = {}; Object.keys(w).forEach(function (k) { x[k] = w[k]; });
       x.hw = r;
       return x;
@@ -1715,7 +1717,7 @@
         return;
       }
       var pr = null;
-      if (ld) { box.innerHTML = reportAppHtml(dd, ld); pr = AppWeek.lastWeek(ld); }
+      if (ld) { box.innerHTML = reportAppHtml(dd, ld); pr = AppWeek.lastWeek(ld, dd); }
       else {
         var L = lessonOf(r.week_start) || {};
         var from = data.hwFrom || L.hwFrom, to = data.hwTo || L.hwTo;
@@ -1732,7 +1734,7 @@
       var cb = $('#rwCats');
       if (cb) cb.innerHTML = apCatsHtml(catsOf(dd), 'rpCats');
       /* ✍️ 이번 주 풀이 흔적 — 그 레포트 과제 기간(수업 전 일주일) · 그 학생 링크로만 · 화면에 들어올 때만 부른다 (코치룸 미리보기(PV)에는 없음 — 코치룸은 학생 카드에서) */
-      var sv = $('#rwSubs'), pw = ld && global.AppWeek ? AppWeek.lastWeek(ld) : null;
+      var sv = $('#rwSubs'), pw = ld && global.AppWeek ? AppWeek.lastWeek(ld, dd) : null;
       if (sv && pw && global.SubView && !PV) SubView.mountHub(sv, code, pw.from, pw.to, { note: Lesson.md(pw.from, false) + '~' + Lesson.md(pw.to, false) });
     });
   }
@@ -2510,7 +2512,7 @@
       }
       function questPeriod() {
         var L = latestLessonDate(), t = todayISO();
-        if (L) { var p = nextPeriod(L); if (p.to >= t) return { from: p.from, to: p.to }; }
+        if (L) { var p = nextPeriod(L); if (p.to >= t) return { from: p.from, to: p.to, rest: p.rest || '' }; }
         var mon = mondayOf(t);
         return { from: mon, to: plusDays(mon, 6) };
       }
@@ -3577,6 +3579,7 @@
     (d.lectures || []).forEach(function (l) { if (l && l.order) lec[l.order] = l; });
     (d.calendar || []).forEach(function (c) {
       if (!c || !isDay(c.date) || c.date < from || c.date > to || c.date > t) return;
+      if (AppWeek.restDay && AppWeek.restDay(d, c)) return;                 /* 쉬는 날(앱 달력 강 번호 0) — 날짜별 과제 · 기간 요약에서 뺌 (20261229b) */
       var we = AppWeek.isWeekend(c.date);
       days[c.date] = { date: c.date, status: we ? (c.status === 'onTime' || c.status === 'late' ? 'wkDone' : 'wk') : c.date === t && c.status === 'none' ? 'today' : c.status, weekend: we,
                        lecture: c.order ? lec[c.order] || null : null, items: [] };
@@ -3862,8 +3865,8 @@
       /* 레포트 수업일 L 기준 (20261031v) — 이 수업 과제 (L-7 ~ L-1) · 진행 중 (L ~ 다음 수업 전날) */
       var L = base || appBaseDate(reports), t = todayISO();
       var lp = L && global.AppWeek ? AppWeek.forLesson(d, L, t) : null;
-      var np = L ? nextPeriod(L) : null;
-      var nw = np ? AppWeek.compute(d, np.from, np.to, t) : null;
+      var np = L ? nextPeriod(L, d) : null;
+      var nw = np ? AppWeek.compute(d, np.from, np.to, t, { rest: np.rest }) : null;
       var top = !lp ? appBlockHtml(d, null, { title: '이 수업 과제', noTotal: true, noCal: true })
         /* 20261217g — 원형 3개만(숫자 줄 · 표 오른쪽 합계 · 「n/n 수업 레포트와 같은 기간」 없음 · 제목 옆 ⓘ) — opt.slim */
         : appBlockHtml(d, lp.w, { title: '이 수업 과제 (' + Lesson.md(lp.from, false) + '~' + Lesson.md(lp.to, false) + ')', slim: true,
