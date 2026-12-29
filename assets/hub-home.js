@@ -227,7 +227,7 @@
     var box = function (inner, alert) { return '<section class="gm-card gm-wk-wait" id="gmWkWait"' + (alert ? ' role="alert"' : '') + '><h2 class="gm-h">이번 주</h2>' + inner + '</section>'; };
     if (H.loading) return box('<p class="gm-hint">과제 기록을 불러오는 중…</p>');
     if (!H.data && H.ctx.appFail && H.ctx.appFail()) return box('<p class="gm-hint">잠시 후 다시 시도해 주세요</p><button type="button" class="gm-link" data-gm-retry>다시 시도</button>', true);
-    if (!H.data) return box(emptyNote(true) || '<p class="gm-hint">과제 기록이 연결되면 여기에 보여요</p>');
+    if (!H.data) return box(emptyNote(true) || '<p class="gm-hint">과제 기록이 연결되면 여기에 보여요</p>') + (H.ctx.spWait ? safe('spWait', function () { return H.ctx.spWait(); }) : '');   /* 앱 미연결 — 문법 영상 줄 자리 (20261229k) */
     var f = H.ctx.front ? safe('front', function () { return H.ctx.front(H.data); }) : '';
     return f ? '<div class="gm-sum" id="gmSum">' + f + '</div>' : box('<p class="gm-hint">이번 주 과제가 나오면 여기에 보여요</p>');
   }

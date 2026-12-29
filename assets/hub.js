@@ -1261,14 +1261,48 @@
   /* 「다음 수업까지 문법 영상」 한 줄 (20261229h · 현강 화면만 · 20261229i 기간 = 마감 기간 duePeriod — 달력 주(월 ~ 일)가 아님 · 월요일 수업 반의 월요일 마감도 들어옴)
      앱 「문법 특강」 반(AppCls · sp)에서 그 기간 안 마감인 강의 영상 열어 봄 n/m · 마감일
      L = 그 화면의 수업일(레포트 · 과제 탭) · 없으면 가장 최근 수업일(홈) · 문법 과제 0/1 은 표시 · 셈 안 함 · 1일 1지문 숫자에 섞지 않음 · 특강 반이 없으면 없음 */
+  /* 20261229k — 강의마다 칸 하나(「이번 주」 7칸과 같은 크기 · 모서리 · 글자) · 칸 수는 그 기간 마감 강의 수(AppCls.spIn items · 고정 아님 · 많으면 다음 줄)
+     안 열어 봄 = 빈칸(회색 테두리) · 다 열어 봄 = ✓ 연한 초록(7칸 제출 칸 색) · 일부만 = n/m 작게 · 마감 하루 전(지난 것 포함)인데 다 안 열어 봄 = 주황 테두리
+     칸을 누르면 그 강 제목 · 마감 · 열어 봄을 아래 한 줄로(앱 링크 없음 · 다시 누르면 닫힘) · 줄 제목 · 열어 봄 n/m · 마감일 · 안내 글은 그대로 */
+  function spCellHtml(x, i, t) {
+    var ok = x.total > 0 && x.done >= x.total, soon = !ok && x.due && t >= plusDays(x.due, -1);
+    var cls = 'sp-c' + (ok ? ' sp-c--ok' : '') + (soon ? ' sp-c--soon' : '') + (!ok && x.done > 0 ? ' sp-c--part' : '');
+    var st = !x.total ? '영상 없음' : ok ? '열어 봄 ✓' : x.done ? '열어 봄 ' + x.done + '/' + x.total : '안 열어 봄';
+    var tip = [x.no + '강', x.name, x.due ? Lesson.md(x.due, true) + '까지' : '', st].filter(Boolean).join(' · ');
+    return '<button type="button" class="' + cls + '" data-sp-c="' + i + '" data-sp-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '" aria-expanded="false">' +
+           '<span class="sp-c__n num">' + esc(String(x.no)) + '강</span>' + (ok ? '<span class="sp-c__v" aria-hidden="true">✓</span>' : x.done ? '<span class="sp-c__p num" aria-hidden="true">' + x.done + '/' + x.total + '</span>' : '') + '</button>';
+  }
   function spLineHtml(d, L) {
-    if (MODE.online || !d || !d.sp || !global.AppCls) return '';
+    if (MODE.online || !global.AppCls) return '';
+    if (!d || !d.sp) return spWaitHtml();                 /* 앱 미연결이면 「앱 연결 후 보여요」 · 연결됐는데 문법 반이 없으면 없음(예전 그대로) */
     var p = duePeriod(L), w = p ? AppCls.spIn(d, p.from, p.to, todayISO()) : AppCls.spWeek(d, todayISO());
     if (!w || !w.lecs) return '';
-    var head = p && p.next ? '다음 수업까지 문법 영상' : p ? '이번 수업 문법 영상' : '이번 주 문법 영상';
-    return '<p class="card sp-line" data-sp-from="' + esc(w.from) + '" data-sp-to="' + esc(w.to) + '" title="' + esc(Lesson.md(w.from, false) + '~' + Lesson.md(w.to, false) + ' 마감 강의') + '"><b>' + head + '</b> <span>' + (w.m ? '열어 봄 <b class="num">' + w.n + '/' + w.m + '</b>' : '영상 없음') + '</span>' +
-           (w.due ? ' <small>· ' + esc(Lesson.md(w.due, true)) + '까지</small>' : '') + ' <small class="sp-line__n">영상만 확인 · 과제 셈에는 안 넣어요</small></p>';
+    var head = p && p.next ? '다음 수업까지 문법 영상' : p ? '이번 수업 문법 영상' : '이번 주 문법 영상', t = todayISO();
+    return '<div class="card sp-line" data-sp-from="' + esc(w.from) + '" data-sp-to="' + esc(w.to) + '" title="' + esc(Lesson.md(w.from, false) + '~' + Lesson.md(w.to, false) + ' 마감 강의') + '">' +
+           '<p class="sp-line__h"><b>' + head + '</b> <span>' + (w.m ? '열어 봄 <b class="num">' + w.n + '/' + w.m + '</b>' : '영상 없음') + '</span>' +
+           (w.due ? ' <small>· ' + esc(Lesson.md(w.due, true)) + '까지</small>' : '') + '</p>' +
+           '<div class="sp-grid" role="group" aria-label="강의별 영상 열어 봄">' + (w.items || []).map(function (x, i) { return spCellHtml(x, i, t); }).join('') + '</div>' +
+           '<p class="sp-line__tip" role="status" hidden></p>' +
+           '<small class="sp-line__n">영상만 확인 · 과제 셈에는 안 넣어요</small></div>';
   }
+  /* 앱 미연결 현강 학생 — 같은 줄 자리에 「앱 연결 후 보여요」(20261229k · 홈 · 과제 탭) */
+  function appUnlinked() { return !(APP.info && APP.info.linked) && !(global.AppHome && global.AppHome.on); }
+  function spWaitHtml() {
+    if (MODE.online || !appUnlinked()) return '';
+    return '<div class="card sp-line sp-line--wait"><p class="sp-line__h"><b>다음 수업까지 문법 영상</b> <small>앱 연결 후 보여요</small></p></div>';
+  }
+  /* 칸 누르기 — 그 강 제목 한 줄 (페이지에 한 번만 걸어 둠 · 홈 · 과제 탭 · 레포트 · 코치룸 미리보기 같이) */
+  if (global.document && global.document.addEventListener) global.document.addEventListener('click', function (ev) {
+    var c = ev.target && ev.target.closest ? ev.target.closest('.sp-c') : null;
+    if (!c) return;
+    var box = c.closest('.sp-line'), tip = box && box.querySelector('.sp-line__tip');
+    if (!tip) return;
+    var was = c.classList.contains('is-open');
+    box.querySelectorAll('.sp-c.is-open').forEach(function (x) { x.classList.remove('is-open'); x.setAttribute('aria-expanded', 'false'); });
+    if (was) { tip.hidden = true; tip.textContent = ''; return; }
+    c.classList.add('is-open'); c.setAttribute('aria-expanded', 'true');
+    tip.textContent = c.getAttribute('data-sp-tip') || ''; tip.hidden = false;
+  });
   function animateRings(root) {
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
@@ -2631,6 +2665,7 @@
           routine: rpc('hub_routine_pct', { p_code: h.code }).catch(function () { return null; }),
           appFail: function () { return !!APP.fail; }, appRetry: function () { APP.p = null; APP.fail = false; },
           emptyKind: emptyKind, emptyText: function (k) { return EMPTY_TEXT[k] || ''; },   /* 빈 기록 문구 (20261217a) */
+          spWait: function () { return spWaitHtml(); },                             /* 앱 미연결 현강 — 「다음 수업까지 문법 영상 · 앱 연결 후 보여요」(20261229k) */
           run: function () { return global.OnlineRun && MODE.online ? { compute: function (data) { return runOf(data); }, parent: d.role !== 'student' } : null; },
           /* 온라인 첫 화면 (20261204f) — ① 원형 3개 ② 이번 주 ③ 날짜별 달력(현강 틀) → 겹치는 문장형 카드(접음) → ④ 앱 링크 카드 · 현강은 쓰지 않음 */
           front: function (data) { return END ? endFrontHtml(data) : weekFrontHtml(data, function (ym) { return runOf(data, ym); }); },   /* 끝난 반 — 「이번 주」 대신 기간 전체 요약 (20261216c) */   /* 20261210a — 홈은 「이번 주」 칸만(◀ 지난주) · 월 요약은 달력 탭으로 */
@@ -3973,7 +4008,7 @@
 
     appData(code).then(function (dd) {
       var res = dd ? { ok: true, data: dd } : { ok: false, reason: APP.why || '' };
-      if (!res.ok && !app.linked) { host.innerHTML = emptyHtml(emptyKind(null)) || appFailHtml('detail'); return; }
+      if (!res.ok && !app.linked) { host.innerHTML = (emptyHtml(emptyKind(null)) || appFailHtml('detail')) + spWaitHtml(); return; }   /* 앱 미연결 현강 — 「문법 영상 · 앱 연결 후 보여요」(20261229k) */
       if (!res || !res.ok) {
         /* Edge Function 이 아직 없거나 앱 서버가 응답하지 않을 때.
            맨 위 「앱에서 자세히 보기 ↗」로 원래 화면을 볼 수 있게 남겨 둔다. */

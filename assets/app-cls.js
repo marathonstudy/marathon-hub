@@ -93,7 +93,7 @@
 
   /* 특강 강의 한 줄 — 「다음 수업까지 문법 영상」: 마감 기간(AppWeek.dueSpan — 지난 수업 다음 날 ~ 다음 수업일 · 20261229i) 안에 마감인 특강 강 · 영상 열어 봄 n/m · 마감일
      (수업 일정을 모를 때만 그 주 월 ~ 일 · spWeek)
-     마감일 = 강 제목 · 과제 제목의 「n/n까지」(앱 제목) · 없으면 특강 달력에서 그 강 번호가 걸린 날 · 과제 0/1 은 쓰지 않음(표시 · 셈 없음) */
+     마감일 = 강 제목 · 과제 제목의 「n/n까지」(앱 제목) · 없으면 빠짐(20261229k · 예전엔 특강 달력 날짜) · 과제 0/1 은 쓰지 않음(표시 · 셈 없음) */
   function dueOf(l, sp, year) {
     var t = String((l && l.title) || '');
     (sp.history || []).forEach(function (h) { if (h && num(h.order) === num(l.order) && h.title) t += ' ' + h.title; });
@@ -107,8 +107,7 @@
         return c;
       }
     }
-    var cd = (sp.calendar || []).filter(function (c) { return c && num(c.order) === num(l.order); }).map(function (c) { return String(c.date); }).sort();
-    return cd.length ? cd[cd.length - 1] : '';
+    return '';                                        /* 20261229k — 제목에 「n/n까지」가 없는 강의는 빠짐(예전: 특강 달력 날짜로 대신) — 앱 제목 마감일만 */
   }
   function addD(d, n) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
   function monOf(d) { var w = new Date(d + 'T00:00:00Z').getUTCDay(); return addD(d, -((w + 6) % 7)); }
@@ -120,7 +119,19 @@
     if (!ls.length) return { from: from, to: to, n: 0, m: 0, due: '', lecs: 0, title: title };
     var n = 0, m = 0, due = '';
     ls.forEach(function (x) { m += num(x.l.videosTotal); n += Math.min(num(x.l.videosDone), num(x.l.videosTotal)); if (x.due > due) due = x.due; });
-    return { from: from, to: to, n: n, m: m, due: due, lecs: ls.length, title: title };
+    /* 강의마다 칸 하나(20261229k · 표시만 — n · m · due · lecs 숫자는 그대로) — no = 그 특강 반 안의 강 번호 · name = 제목(마감 글 뺌) · done/total = 영상 열어 봄 */
+    var offs = arr(sp.classes).map(function (c) { return num(c && c.off); });
+    var items = ls.map(function (x) {
+      var o = num(x.l.order), f = offOf(o, offs), tot = num(x.l.videosTotal), dn = Math.min(num(x.l.videosDone), tot);
+      return { no: f != null && o - f > 0 ? o - f : o, name: lecName(x.l.title), due: x.due, done: dn, total: tot };
+    }).sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : a.no - b.no; });
+    return { from: from, to: to, n: n, m: m, due: due, lecs: ls.length, title: title, items: items };
+  }
+  /* 강의 제목에서 「(1/4까지)」 · 「1/4(월)까지」 같은 마감 글과 앞의 「n강 · n회」를 빼고 짧게 */
+  function lecName(t) {
+    var s = String(t || '').replace(/[(\[]?\s*\d{1,2}\s*[\/.월]\s*\d{1,2}\s*일?\s*(?:\([^)]*\)\s*)?까지\s*[)\]]?/g, ' ')
+      .replace(/^\s*\d{1,3}\s*(?:강|회|차시?)\s*[.:·\-]?\s*/, '').replace(/\s+/g, ' ').trim();
+    return s.length > 40 ? s.slice(0, 39) + '…' : s;
   }
   function spWeek(data, today) {
     if (!today) return null;
