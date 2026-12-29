@@ -825,25 +825,28 @@
   }
   /* 수강 시작일 — 레포트(report_data.startOn · 코치룸이 공개할 때 담는다)에서 · 그 앞 날은 「신입생」 (20261031q) */
   var HUBSTART = '';
-  function withStart(d) { return d && HUBSTART && !(d.startOn && String(d.startOn).slice(0, 10) >= HUBSTART) ? Object.assign({}, d, { startOn: HUBSTART }) : d; }   /* 둘 중 늦은 날 (20261227m) */
+  /* 셈 시작일 (20261229n · migration-259 hub_open.count) — 개강 기준일 · 학생 시작일 중 늦은 날이 그 반 수업일이면서 과제일이면(화요일 밤 줌 수업 · 월 ~ 금 과제) 다음 날
+     그 밖의 반은 count 가 학생 시작일 그대로라 예전과 같다 · 259 전이면 count 없음(예전 그대로) */
+  function cntFrom() { var c = OPEN.count || ''; return c > HUBSTART ? c : HUBSTART; }
+  function withStart(d) { var s = cntFrom(); return d && s && !(d.startOn && String(d.startOn).slice(0, 10) >= s) ? Object.assign({}, d, { startOn: s }) : d; }   /* 둘 중 늦은 날 (20261227m) */
   /* 20261227m — 현강 학생 수강 시작일을 서버에서 늘 받는다(hub_start_on · migration-236 · 학생 시작일과 반 첫 수업일 중 늦은 날)
      예전에는 공개한 레포트에서만 받아 첫 레포트 전에는 앱 반 달력의 개강 전 날짜가 「✕ 미제출」로 보였다 · 레포트 값과 둘 중 늦은 날 · 236 전 · 실패면 예전 그대로 */
   /* 20261228k — 개강 기준일(한 곳 · migration-244 hub_open) { start: 반 첫 수업일 · 학생 수강 시작일 중 늦은 날, task: 그 반 첫 과제 시작일 }
      레포트 과제 기간 · 홈 「이번 주」 ◀ · 달력 · 과제 탭이 그 앞 주로 가지 않게 · 코치룸 미리보기도 같은 규칙(staff_hub_open) · 244 전이면 hub_start_on 만 */
-  var OPEN = { code: '', p: null, start: '', task: '' };
+  var OPEN = { code: '', p: null, start: '', task: '', count: '' };
   function isDay(x) { return /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')); }
   function openOf(code) {
     if (OPEN.code === code && OPEN.p) return OPEN.p;
-    OPEN.code = code; OPEN.start = ''; OPEN.task = '';
+    OPEN.code = code; OPEN.start = ''; OPEN.task = ''; OPEN.count = '';
     OPEN.p = Promise.resolve().then(function () { return rpc('hub_open', { p_code: code }); }).then(function (o) {
-      if (o && typeof o === 'object' && isDay(String(o.start || '').slice(0, 10))) return { start: String(o.start).slice(0, 10), task: isDay(String(o.task || '').slice(0, 10)) ? String(o.task).slice(0, 10) : '' };
+      if (o && typeof o === 'object' && isDay(String(o.start || '').slice(0, 10))) return { start: String(o.start).slice(0, 10), task: isDay(String(o.task || '').slice(0, 10)) ? String(o.task).slice(0, 10) : '', count: isDay(String(o.count || '').slice(0, 10)) ? String(o.count).slice(0, 10) : '' };
       throw new Error('none');
     }).catch(function () {
       if (PV) return { start: '', task: '' };
       return Promise.resolve().then(function () { return rpc('hub_start_on', { p_code: code }); })
         .then(function (v) { v = String(v || '').slice(0, 10); return { start: isDay(v) ? v : '', task: '' }; }, function () { return { start: '', task: '' }; });
     }).then(function (o) {
-      if (OPEN.code === code) { OPEN.start = o.start; OPEN.task = o.task; if (o.start && o.start > HUBSTART) HUBSTART = o.start; }
+      if (OPEN.code === code) { OPEN.start = o.start; OPEN.task = o.task; OPEN.count = o.count || ''; if (o.start && o.start > HUBSTART) HUBSTART = o.start; }
       return o;
     });
     return OPEN.p;
@@ -1164,6 +1167,7 @@
       var aw = AppWeek.compute(d, mon, sun, t);
       if (aw && aw.days && aw.days.length === 7) days = aw.days.map(awCellOf);
     }
+    if (!MODE.online) days = days.map(startCell);                         /* 셈 시작일 앞 칸 — 「시작 전」 · 첫 수업일 「수업」 (20261229n) */
     /* 20261222i — 칸이 모두 집계 중 · 오늘이면 「아직 과제 시작 전」 대신 「기록 집계 중」(SyncPend.weekWait) */
     var sum = !w ? '' : !w.hwDays ? (OCW.off ? '이 주는 과제가 없었어요' : global.SyncPend && SyncPend.weekWait(days) ? SyncPend.WEEK : '아직 과제 시작 전') :
       esc(name) + ' <b>' + w.hwDays + '일</b> 중 <b>' + w.hwDone + '일</b> 제출';
@@ -1174,6 +1178,15 @@
     if (!MODE.online) days = days.map(function (x) { return x && (x.seg || x.segStart) ? Object.assign({}, x, { seg: 0, segStart: 0 }) : x; });
     return OnlineRun.weekHtml({ title: name + ' (' + Lesson.md(mon, false) + '~' + Lesson.md(sun, false) + ')', days: days, today: t,   /* 월 ~ 일 7칸 (20261229f) */
                                 prev: OCW.off < maxOff, next: OCW.off > 0, sum: sum, open: OCW.open, box: box }) + (OCW.off ? '' : spLineHtml(d));
+  }
+  /* 셈 시작일이 든 주의 그 앞 날 (20261229n) — 현강 화면만 · 반 이름을 보지 않음(학생 시작일 · 첫 수업일 · 반 과제 요일 → cntFrom)
+     수업일 → 「수업」(출결 · 세지 않음) · 그 밖 → 「시작 전」 회색 칸(세지 않음) · 셈 시작일부터 · 그 앞 주는 그대로 */
+  function startCell(x) {
+    var s = MODE.online || END ? '' : cntFrom();
+    if (!x || !s || !x.date || x.date >= s || x.date < mondayOf(s)) return x;
+    var les = global.DayCell && DayCell.lessonAt ? DayCell.lessonAt(x.date) : null;
+    var wd = !/^(0|6)$/.test(String(new Date(x.date + 'T00:00:00Z').getUTCDay()));
+    return Object.assign({}, x, { counted: false, kind: 'off', pre: false, nw: false, wkDone: false, tw: false, preStart: !les }, les && wd ? { order: 0 } : {});   /* 평일 수업일 — 「수업」 + 출결(어휘 아님) */
   }
   /* AppWeek 하루 → OnlineRun 날짜 칸 모양 (cellHtml) — 표시만 */
   var AW_KIND = { onTime: 'ok', late: 'late', none: 'miss', today: 'today', wait: 'wait', exempt: 'excused', future: 'future' };
@@ -4024,7 +4037,7 @@
 
       var d = res.data || {};
       if (d.startOn && String(d.startOn).slice(0, 10) > HUBSTART) HUBSTART = String(d.startOn).slice(0, 10);
-      else if (HUBSTART && String(d.startOn || '').slice(0, 10) !== HUBSTART) { d = Object.assign({}, d, { startOn: HUBSTART }); }
+      d = withStart(d);                                                     /* 늦은 날 · 셈 시작일 (20261229n) */
       /* 레포트 수업일 L 기준 (20261031v) — 이 수업 과제 (L-7 ~ L-1) · 진행 중 (L ~ 다음 수업 전날) */
       var L = base || appBaseDate(reports), t = todayISO();
       var lp = L && global.AppWeek ? AppWeek.forLesson(d, L, t) : null;

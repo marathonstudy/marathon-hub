@@ -899,12 +899,17 @@
     if (ab) return ab.reason === 'absent' ? 'absent' : ab.reason === 'taken' || ab.reason === 'replaced' ? 'taken' : 'missing';
     return closed ? 'missing' : 'pending';
   }
+  /* 본 시험 — 반에서 한 명이라도 낸 시험 (20261229n · 서버 _rv_held(migration-259)와 같은 판단)
+     마감이 지났는데 아무도 안 낸 시험(줌 반 첫 수업처럼 아직 안 본 시험)은 「미응시」로 띄우지 않음 · 직접 넣은 미응시 사유는 그대로 */
+  function heldOf(t) { return ((st.data && st.data.rows) || []).some(function (r) { return r.subs && r.subs[t.id]; }); }
   function statusOf(cls, week, sid) {
     if (!ready(cls, week) || st.missing) return null;
     var on = onTests();
     if (!on.length) return null;
     var x = rowOf(sid), ld = String(st.data.lesson_date || on[0].lesson_date || '').slice(0, 10);
     var closed = !!ld && ld < DDay.today();
+    if (closed) on = on.filter(function (t) { return heldOf(t) || stateOf(x, t, closed) !== 'missing' || !!absentOf(x, t); });   /* 안 본 시험(기록 없는 미응시)만 빼고 (20261229n) */
+    if (!on.length) return null;
     var list = on.map(function (t) { var s = x && x.subs && x.subs[t.id]; return { id: t.id, name: t.test_name, state: stateOf(x, t, closed), score: s ? s.correct + '/' + s.q_count : '' }; });
     var open = list.filter(function (t) { return t.state !== 'sub'; });
     var kinds = {};

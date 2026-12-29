@@ -230,7 +230,10 @@
   /* 신입생 (20261031q · migration-044) — 앱 기록에 수강 시작일을 붙인다 · 그 앞 날은 AppWeek 가 「신입생」으로 (세지 않음) */
   function stu(sid) { return Store.getStudents().find(function (x) { return x.id === sid; }) || null; }
   function withStart(sid, d) {
-    var s0 = d ? Store.startOf(stu(sid)) : '';
+    var sv = d ? stu(sid) : null, s0 = sv ? Store.startOf(sv) : '';
+    /* 셈 시작일 (20261229n · AppWeek.countFrom = 서버 _cnt_start) — 첫 수업일이 수업일이면서 과제일인 반(화요일 밤 줌 수업)은 그 다음 날부터 · 다른 반은 그대로 */
+    var cn = sv && (sv.class_name || sv.className), sc = cn && Store.schedOf && !(window.OnlineClass && OnlineClass.isOnline && OnlineClass.isOnline(cn)) ? Store.schedOf(cn) : null;
+    if (sc && window.AppWeek && AppWeek.countFrom) s0 = AppWeek.countFrom(s0, { dow: sc.dow, hw: sc.hw || null, first: sc.first || '' }) || s0;
     return s0 && d && d.startOn !== s0 ? Object.assign({}, d, { startOn: s0 }) : d;
   }
   /* 그 수업 레포트에 드는 학생 — 수강 시작일 · 퇴원일 · 학생마다 건너뛰기(×) */

@@ -640,6 +640,8 @@
   var HW_SYM = { ok: '●', late: '▲', miss: '✕', golden: '🎫', excused: '📋' };
   function cellParts(x, today) {
     if (!x) return { k: 'pad', hw: '', v: '' };
+    /* 수강 시작 전 날 (20261229n · hub.js startCell — 셈 시작일이 든 주의 그 앞 날) — 회색 「시작 전」 · 세지 않음 */
+    if (x.preStart) return { k: 'pre', hw: '', v: '', t: '시작 전', sub: '', tip: '수강 시작 전 — 세지 않아요' };
     /* 과제 없는 날 칸(DayCell.off · 20261229f) — 현강 수업일 「수업」 + 출결 · 셈 그대로(counted)
        20261229g 앱 달력 따라 — 강 번호 있는 주말 「어휘」(냈으면 ✓) · 강 번호 0 · 달력에 없는 주말 · 평일 「복습」(✓ · ✕ 없음) · 합류 전 칸은 그대로 */
     var DC = global.DayCell, les0 = DC && DC.lessonAt ? DC.lessonAt(x.date) : null, les = les0 && !x.counted ? les0 : null;
@@ -663,7 +665,7 @@
   function cellHtml(x, today, o) {
     o = o || {};
     var p = cellParts(x, today), d = +x.date.slice(8), tap = x.kind !== 'future' || !!x.wkDone;   /* 예전 달력처럼 아직 안 온 날 빼고 모두 누름(토 · 일 · 합류 전도 그날 안내) */
-    var nohw = p.k === 'we' || p.k === 'class' || p.k === 'rv';
+    var nohw = p.k === 'we' || p.k === 'class' || p.k === 'rv' || p.k === 'pre';
     var lab = mdw(x.date) + ' · ' + (p.les ? p.les.t + ' · ' + p.les.tip : nohw ? p.t + ' · ' + p.tip : (CELL_TIP[p.k] || '') + (p.tw ? ' · 집계 중' : '') + (p.v ? ' · 영상 시청 ✓' : '')) + (x.seg ? ' · ' + x.seg + '구간' : '');
     var body = p.les
       ? '<span class="ocx__b ocx__b--class ocx__b--les">' + esc(p.les.t) + (p.les.sub ? '<b class="ocx__ls ocx__ls--' + p.k + '"> ' + esc(p.les.sub) + '</b>' : '') + '</span>'

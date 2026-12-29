@@ -303,6 +303,7 @@ button.ocx { cursor: pointer; }
 
 /* 20261229g 주말 칸 앱 달력 따라 — 어휘(강 번호 있음) 흰 칸 · 글자 늘 보임 / 복습(강 번호 0 · 달력에 없음 · 공휴일) 회색 칸 연한 글자 · ✓ ✕ 없음 */
 .ocx__b--we { background: #fff; border-style: solid; border-color: #E4E2EF; color: #7B6CC4; font-weight: 700; }
+.ocx__b--pre { display: flex; align-items: center; justify-content: center; text-align: center; background: #F1F2F5; border-color: #EBEDF2; color: #9A9EAB; font-size: 10px; font-weight: 500; white-space: nowrap; }   /* 시작 전 (20261229n) */
 .ocx__b--rv { display: flex; align-items: center; justify-content: center; text-align: center; background: #F1F2F5; border-color: #EBEDF2; color: #B4B7C3; font-weight: 500; }
 
 /* 20261229h — 수업일 「수업 · 어휘」 한 칸 — 줄바꿈 · 360px 안 넘침 */
