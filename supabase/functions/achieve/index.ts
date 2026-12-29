@@ -76,9 +76,12 @@ export function metricsOf(row: Any, rules: Any, today: string) {
   const all: Any = A.withOld(base);
   /* 같은 과제 기록(Ability.withOld — 옛 기록 · 지금 기록 · 같은 과제는 하나) 중 제출 시각이 기간 안인 것 */
   const hist: Any[] = ((all && (all.history || all.recent)) || []).filter((h: Any) => h && h.submittedAt && inP(kst(h.submittedAt)));
-  /* 과제 제출 — 화면 「누적 제출」(Ability.submitted)과 같은 기록을 기간 안만 */
-  v.sub = hist.length;
-  nth("sub", hist.map((h) => kst(h.submittedAt)).sort(), levels(rules, "sub"), hits);
+  /* 과제 제출 — 1일 1지문만(주말 어휘 제출 뺌 · AppCls.hw · 현강 · 온라인 모두 · 문법 특강은 view 에서 이미 빠짐 · 20261229j) · 기간 안만
+     주말 = 정시 연속과 같은 판정(isWd · 평일 수업 현강 반은 수업 전날만) · 이미 받은 달성(ach_done)은 그대로 — 앞으로의 셈만 */
+  const hwAll: Any = W.AppCls && W.AppCls.hw ? A.withOld(W.AppCls.hw(base, (d: string) => !isWd(d))) : all;
+  const subs: Any[] = ((hwAll && (hwAll.history || hwAll.recent)) || []).filter((h: Any) => h && h.submittedAt && inP(kst(h.submittedAt)));
+  v.sub = subs.length;
+  nth("sub", subs.map((h) => kst(h.submittedAt)).sort(), levels(rules, "sub"), hits);
   /* 정시 연속 — 날짜 칸(dayCells = 연속 제출과 같은 날) · 기간 안 · 토 · 일 · 면제 · 집계 중 건너뜀 · 정시만 · 오늘 아직(안 냄)은 건너뜀 */
   const lvO = levels(rules, "ontime");
   const cal = dayCells(base, restOf).filter((c) => inP(c.date));

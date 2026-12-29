@@ -9,7 +9,10 @@
    셈 함수(AppWeek · NoteStats · 코치룸 · achieve · note-remind)는 이 결과(view)만 받는다 · 서버 SQL 은 migration-254 _mh_cnt 가 같은 규칙
    원본(app_records)은 바꾸지 않는다 — 보여 주고 셀 때만 나눔
    20261229i — view(data, online): 온라인 반 학생(online 참)은 늘 기록 그대로(구간 · 환급 · 축하금 · 도전 과제 · 노트 알림 숫자 그대로) · 서버 SQL 은 _mh_cnt_s(학생, 기록)
-     keep(data, cut): 가벼운 기록(app-sync · app-report lite · 코치룸 「오늘」 저장본)에 반 정보(classes · susCls) · 반별 달력(cals · cut 날부터)을 같이 실어 거기서도 view 가 셈 반을 고름 */
+     keep(data, cut): 가벼운 기록(app-sync · app-report lite · 코치룸 「오늘」 저장본)에 반 정보(classes · susCls) · 반별 달력(cals · cut 날부터)을 같이 실어 거기서도 view 가 셈 반을 고름
+   20261229j — hw(data, isWknd): 과제 수는 1일 1지문만 — 주말 어휘 제출(앱 달력에서 그 강 번호 칸이 모두 주말인 과제)을 기록에서 뺀 사본
+     현강 · 온라인 모두(어휘는 의무 아님) · 주말 = 부르는 쪽 판정(AppWeek.isWeekend · 평일 수업 현강 반은 수업 전날만) · 안 주면 AppWeek(그 기록에 붙은 반 기준) · 없으면 토 · 일
+     보여 주기(7칸 「어휘 ✓」 · 「낸 날」)는 그대로 — 셀 때(도전 과제 「과제 제출」)만 · 강 번호를 모르는 기록은 그대로 셈 · 지난 반 기록(old)도 그 달력으로 같은 규칙 */
 (function (global) {
   'use strict';
   var SP = /특강/;                                   /* 셈에서 빼는 반 — 반 이름 낱말 하나(반 이름 자체는 적지 않음) */
@@ -140,5 +143,36 @@
     return out;
   }
 
-  global.AppCls = { SP: SP, split: split, offOf: offOf, view: view, dueOf: dueOf, spWeek: spWeek, spIn: spIn, isSp: isSp, keep: keep };
+  /* 주말 어휘 제출 빼기 — 1일 1지문만 (20261229j) */
+  function dowW(d) { var w = new Date(String(d).slice(0, 10) + 'T00:00:00Z').getUTCDay(); return w === 0 || w === 6; }
+  function vocabOrders(src, isW) {
+    var all = {}, wk = {}, out = {};
+    arr(src && src.calendar).forEach(function (c) {
+      if (!c || !(num(c.order) > 0) || !c.date) return;
+      var o = num(c.order); all[o] = 1;
+      if (isW(String(c.date).slice(0, 10))) { if (wk[o] !== false) wk[o] = true; } else wk[o] = false;
+    });
+    Object.keys(all).forEach(function (o) { if (wk[o] === true) out[o] = 1; });
+    return out;
+  }
+  function dropVocab(src, isW) {
+    if (!src || typeof src !== 'object') return src;
+    var vo = vocabOrders(src, isW), key = Array.isArray(src.history) ? 'history' : Array.isArray(src.recent) ? 'recent' : '';
+    if (!key || !Object.keys(vo).length) return src;
+    var o = Object.assign({}, src);
+    o[key] = src[key].filter(function (h) { return !(h && num(h.order) > 0 && vo[num(h.order)]); });
+    return o;
+  }
+  function hw(data, isWknd) {
+    if (!data || typeof data !== 'object') return data;
+    var AW = global.AppWeek;
+    var isW = typeof isWknd === 'function' ? isWknd
+      : AW && AW.under && AW.isWeekend ? function (d) { return AW.under(data, function () { return AW.isWeekend(d); }); } : dowW;
+    var out = dropVocab(data, isW);
+    if (data.old && typeof data.old === 'object') { var od = dropVocab(data.old, isW); if (od !== data.old) { if (out === data) out = Object.assign({}, data); out.old = od; } }
+    if (out !== data && AW && AW.copyBind) AW.copyBind(data, out);
+    return out;
+  }
+
+  global.AppCls = { SP: SP, split: split, offOf: offOf, view: view, dueOf: dueOf, spWeek: spWeek, spIn: spIn, isSp: isSp, keep: keep, hw: hw };
 })(typeof window !== 'undefined' ? window : globalThis);
