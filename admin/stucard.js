@@ -323,6 +323,9 @@
       AB.badges = x[1][0]; AB.scores = x[1][1];
       var row = (!r.error && r.data && r.data[0]) || null;
       AB.data = (row && row.data) || {};
+      /* 앱 반이 둘 이상(국어 마라톤 + 문법 특강)이면 셈 반 기록만 — 규칙 한 곳 AppCls (20261229h) · 온라인 반 학생은 그대로 */
+      var sv = stu(sid), onl = !!(sv && window.OnlineClass && OnlineClass.isOnline && OnlineClass.isOnline(sv.class_name || sv.className));
+      if (window.AppCls && !onl) AB.data = AppCls.view(AB.data);
       if (row && row.old && typeof row.old === 'object' && Array.isArray(row.old.history)) AB.data = Object.assign({}, AB.data, { old: row.old });   /* 능력치 · 학습 분석만 합침 */
       /* 집계 중 (20261222h · sync-pend.js) — 받은 날 뒤 · 오늘 앞 평일의 안 낸 칸은 ✕ 대신 「집계 중」(세지 않음) */
       if (row && row.fetched_at && window.SyncPend) AB.data = SyncPend.mark(AB.data, row.fetched_at, today());
