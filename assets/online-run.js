@@ -640,13 +640,16 @@
   var HW_SYM = { ok: '●', late: '▲', miss: '✕', golden: '🎫', excused: '📋' };
   function cellParts(x, today) {
     if (!x) return { k: 'pad', hw: '', v: '' };
-    /* 과제 없는 날 칸(DayCell.off · 20261229f) — 현강 수업일 「수업」 + 출결 · 주말 「어휘」(냈으면 ✓) · 셈 그대로(counted) */
+    /* 과제 없는 날 칸(DayCell.off · 20261229f) — 현강 수업일 「수업」 + 출결 · 셈 그대로(counted)
+       20261229g 앱 달력 따라 — 강 번호 있는 주말 「어휘」(냈으면 ✓) · 강 번호 0 · 달력에 없는 주말 · 평일 「복습」(✓ · ✕ 없음) · 합류 전 칸은 그대로 */
     var DC = global.DayCell, les = DC && DC.lessonAt && !x.counted ? DC.lessonAt(x.date) : null;
     if (les) { var lo = DC.off({ lesson: les }); return { k: 'class', hw: '', v: '', t: lo.t, sub: lo.sub, tip: lo.tip }; }
+    var ord = x.order != null ? +x.order > 0 : undefined;
     if (isWeekend(x.date) && !x.counted) {
-      var wo = DC ? DC.off({ weekend: true, done: !!x.wkDone, online: !DC.lessonAt }) : { t: '어휘', sub: x.wkDone ? '✓' : '', tip: '주말 자율 과제' };
-      return { k: 'we', hw: '', v: '', done: !!x.wkDone, t: wo.t, sub: wo.sub, tip: wo.tip };
+      var wo = DC ? DC.off({ date: x.date, weekend: true, ord: ord, done: !!x.wkDone, online: !DC.lessonAt }) : { k: 'vocab', t: '어휘', sub: x.wkDone ? '✓' : '', tip: '주말 어휘 과제' };
+      return wo.k === 'vocab' ? { k: 'we', hw: '', v: '', done: !!x.wkDone, t: wo.t, sub: wo.sub, tip: wo.tip } : { k: 'rv', hw: '', v: '', t: wo.t, sub: '', tip: wo.tip };
     }
+    if (DC && !x.counted && !x.pre && !x.nw && !ord && (x.kind === 'off' || x.kind === 'weekend')) { var ro = DC.off({ date: x.date, weekend: false, ord: false }); return { k: 'rv', hw: '', v: '', t: ro.t, sub: '', tip: ro.tip }; }
     var k = x.counted ? x.kind : 'off', hw = HW_SYM[k] || (k === 'today' ? '오늘' : k === 'wait' ? '집계 중' : '');
     return { k: k, hw: hw, tw: k === 'today' && !!x.tw, v: x.counted && vidState(x, today) === 'done' ? '✓' : '' };
   }
@@ -654,7 +657,7 @@
   function cellHtml(x, today, o) {
     o = o || {};
     var p = cellParts(x, today), d = +x.date.slice(8), tap = x.kind !== 'future' || !!x.wkDone;   /* 예전 달력처럼 아직 안 온 날 빼고 모두 누름(토 · 일 · 합류 전도 그날 안내) */
-    var nohw = p.k === 'we' || p.k === 'class';
+    var nohw = p.k === 'we' || p.k === 'class' || p.k === 'rv';
     var lab = mdw(x.date) + ' · ' + (nohw ? p.t + ' · ' + p.tip : (CELL_TIP[p.k] || '') + (p.tw ? ' · 집계 중' : '') + (p.v ? ' · 영상 시청 ✓' : '')) + (x.seg ? ' · ' + x.seg + '구간' : '');
     var body = nohw
       ? '<span class="ocx__b ocx__b--' + p.k + '">' + esc(p.t) + (p.sub ? '<b> ' + esc(p.sub) + '</b>' : '') + '</span>'
@@ -666,12 +669,12 @@
       : '<span class="' + cls + '" title="' + esc(lab) + '"><span class="sr-only">' + esc(lab) + '</span>' + inner + '</span>';
   }
   /* 기호 설명 — 문단 대신 제목 옆 ⓘ (20261217e · 팀 피드백 · tip.js) · cellLegendHtml 은 예전 부르는 곳 위해 남김 */
-  var CELL_TIP_TXT = '과제: ● 정시 · ▲ 늦게 · ✕ 미제출\n영상: ✓ 시청 · 빈칸은 안 봄\n「오늘」은 밤 12시 마감 전이라 아직 세지 않아요\n「집계 중」은 앱 기록을 아직 받지 못한 날이라 세지 않아요\n날짜를 누르면 그날 활동을 볼 수 있어요';
+  var CELL_TIP_TXT = '과제: ● 정시 · ▲ 늦게 · ✕ 미제출\n영상: ✓ 시청 · 빈칸은 안 봄\n수업 = 현강 수업일 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날\n「오늘」은 밤 12시 마감 전이라 아직 세지 않아요\n「집계 중」은 앱 기록을 아직 받지 못한 날이라 세지 않아요\n날짜를 누르면 그날 활동을 볼 수 있어요';
   function cellTip(name) { return global.InfoTip ? global.InfoTip.btn(CELL_TIP_TXT, name || '날짜 칸') : ''; }
   function cellLegendHtml() {
     return '<p class="ocx-legend"><span class="ocx-legend__k">과제</span> <i class="ocx-s ocx-s--ok">●</i> 정시 · <i class="ocx-s ocx-s--late">▲</i> 늦게 · <i class="ocx-s ocx-s--miss">✕</i> 미제출' +
       ' <span class="ocx-legend__sep">/</span> <span class="ocx-legend__k">영상</span> <i class="ocx-s ocx-s--v">✓</i> 시청 · 빈칸 안 봄' +
-      '<small>과제 없는 주말은 「어휘」(세지 않음) · 오늘은 밤 12시 마감 전이라 「오늘」 · 날짜를 누르면 그날 활동</small></p>';
+      '<small>어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날 · 오늘은 밤 12시 마감 전이라 「오늘」 · 날짜를 누르면 그날 활동</small></p>';
   }
   /* 한 주(월 ~ 일) 칸 — run(ym) 은 그 달 compute 결과(화면과 같은 값) · 두 달에 걸친 주도 날짜마다 그 달 결과에서 */
   /* 월 ~ 일 7칸 (20261229f · DayCell) — 토 · 일은 「어휘」 칸(셈은 원래 주중만 · 147 · counted 그대로) */

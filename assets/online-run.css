@@ -300,3 +300,7 @@ button.ocx { cursor: pointer; }
 .ocx__b--class { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: #EFF6F3; border-color: #CFE6DC; color: #2F8F6E; font-size: 9.5px; font-weight: 700; line-height: 1.15; letter-spacing: -0.04em; }
 .ocx__b--class b { font-weight: 700; }
 .ocx-w--we { color: #B0B3C8; }
+
+/* 20261229g 주말 칸 앱 달력 따라 — 어휘(강 번호 있음) 흰 칸 · 글자 늘 보임 / 복습(강 번호 0 · 달력에 없음 · 공휴일) 회색 칸 연한 글자 · ✓ ✕ 없음 */
+.ocx__b--we { background: #fff; border-style: solid; border-color: #E4E2EF; color: #7B6CC4; font-weight: 700; }
+.ocx__b--rv { display: flex; align-items: center; justify-content: center; text-align: center; background: #F1F2F5; border-color: #EBEDF2; color: #B4B7C3; font-weight: 500; }

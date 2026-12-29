@@ -163,7 +163,7 @@
     var sc = G.cls && Store.schedOf ? Store.schedOf(G.cls) : null;
     var W = {};
     rows.forEach(function (s) { W[s.id] = stuW(s, P.from, P.to); });
-    return '<section class="cg-sec"><h3 class="cg-h">학생 × 날짜 <small class="muted-note">📝 과제 ● 정시 △ 늦게 ✕ 미제출 · 대기 오늘 마감 전 · 집계 중 앱 기록 받기 전 · 🎬 영상 ✓ 시청 ✕ 미시청 · ' + esc(md(P.from) + '~' + md(P.to)) + '</small></h3>' +
+    return '<section class="cg-sec"><h3 class="cg-h">학생 × 날짜 <small class="muted-note">📝 과제 ● 정시 △ 늦게 ✕ 미제출 · 대기 오늘 마감 전 · 집계 중 앱 기록 받기 전 · 수업 = 현강 수업일 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날 · 🎬 영상 ✓ 시청 ✕ 미시청 · ' + esc(md(P.from) + '~' + md(P.to)) + '</small></h3>' +
       '<div class="cg-gridwrap"><table class="cg-grid"><thead><tr><th class="cg-nmcol">이름</th>' + days.map(function (d) { return '<th class="' + (d === t ? 'is-today' : '') + (dowOf(d) % 6 ? '' : ' cg-th--we') + '"><span class="num">' + (+d.slice(8)) + '</span><small>' + DOW[dowOf(d)] + '</small></th>'; }).join('') + '<th>제출</th></tr></thead><tbody>' +
       rows.map(function (s) {
         var w = W[s.id];
@@ -172,8 +172,9 @@
         return '<tr><th class="cg-nmcol"><button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + nmHtml(s) + '</button></th>' +
           w.days.map(function (x) {
             var les = (x.weekend || x.rest) && lessonAt ? lessonAt(x.date) : null;
-            if (les || x.weekend) {
-              var o = DayCell.off({ lesson: les, weekend: x.weekend, done: x.hw === 'wkDone' });
+            if (les || x.weekend || x.rest) {
+              /* 앱 달력 따라 (20261229g) — 강 번호 있는 주말 「어휘」(냈으면 ✓) · 강 번호 0 · 달력에 없는 날 「복습」 · 숫자 그대로 */
+              var o = DayCell.off({ lesson: les, date: x.date, weekend: !!x.weekend, ord: DayCell.ordOf(dataOf(s)), done: x.hw === 'wkDone' });
               return '<td class="cg-x cg-x--' + o.k + '" title="' + esc(o.tip) + '">' + esc(o.t) + (o.sub ? '<b>' + esc(o.sub) + '</b>' : '') + '</td>';
             }
             if (x.hw === 'new') return '<td class="cg-off"></td>';

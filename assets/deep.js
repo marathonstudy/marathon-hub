@@ -125,6 +125,7 @@
       base++; days.push(d);
     });
     M.base = base; M.days = days; M.by = by;
+    M.ord = global.DayCell && global.DayCell.ordOf ? global.DayCell.ordOf(data) : null;   /* 주말 칸 「어휘」 · 「복습」 = 앱 달력 강 번호 (표시만 · 20261229g) */
     M.rate = base ? Math.round(100 * M.total / base) : 0;
     var m0 = has.indexOf(true), m1 = +end.slice(5, 7) - 1;
     M.m0 = m0; M.m1 = m1; M.rest = [];
@@ -984,10 +985,12 @@
       else { c = { k: 'x', s: WK_SYM.none, t: '안 냄' }; m++; }
       c.d = d; c.w = WK_DAY[i]; c.today = d === today; cells.push(c);
     }
-    /* 토 · 일 칸 (20261229f · 월 ~ 일 7칸) — 「어휘」(냈으면 ✓) · 표시만 · n · m 에 넣지 않음 · 「오늘」 · 집계 중 없음 */
+    /* 토 · 일 칸 (20261229f · 월 ~ 일 7칸) — 표시만 · n · m 에 넣지 않음 · 「오늘」 · 집계 중 없음
+       20261229g 앱 달력 따라 — 강 번호 있는 주말 「어휘」(냈으면 ✓) · 강 번호 0 · 달력에 없는 주말 회색 「복습」(✓ 없음) */
     for (var j = 5; j < 7; j++) {
-      var dw = addDays(mon, j), sw = by[dw], wk = dw <= today && (sw === 'onTime' || sw === 'late');
-      cells.push({ k: 'we', s: '어휘' + (wk ? ' ✓' : ''), t: '어휘 · 주말 자율 과제(세지 않음)' + (wk ? ' · 냄 ✓' : ''), d: dw, w: j === 5 ? '토' : '일', today: false });
+      var dw = addDays(mon, j), sw = by[dw], wk = dw <= today && (sw === 'onTime' || sw === 'late'), voc = M.ord ? M.ord(dw) : wk;
+      cells.push(voc ? { k: 'we', s: '어휘' + (wk ? ' ✓' : ''), t: '어휘 · 주말 어휘 과제(세지 않음)' + (wk ? ' · 냄 ✓' : ''), d: dw, w: j === 5 ? '토' : '일', today: false }
+                     : { k: 'we rv', s: '복습', t: '복습 · 과제 없는 날(세지 않음)', d: dw, w: j === 5 ? '토' : '일', today: false });
     }
     var txt = wkEnd ? (m ? n + '/' + m + '일 제출 · ' : '') + WK_END
       : !m && !tDone ? '이번 주 시작 · 월요일부터 집계' : n + '/' + m + '일 제출' + (tDone || tEx ? '' : ' · 오늘 집계 중');

@@ -1449,3 +1449,13 @@ html.mgv-open, html.mgv-open body { overflow: hidden; }
 .aw-cell.aw-wk--blank { background: transparent; }
 .aw-cell.aw-wk--out, .aw-day--out { opacity: .45; }
 .ocw-none { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-light, #7A7F99); text-align: center; }
+
+/* 20261229g 주말 칸 앱 달력 따라 — 어휘(강 번호 있음) 흰 칸 · 글자 늘 보임 / 복습(강 번호 0 · 달력에 없음 · 공휴일) 회색 칸 연한 글자 · ✓ ✕ 없음 */
+.cal-cell--wk:not(.cal-cell--rv) { background: #fff; box-shadow: inset 0 0 0 1px #E4E2EF; }
+.cal-cell--wk:not(.cal-cell--rv) small { color: #7B6CC4; font-weight: 700; }
+.cal-cell--rv { background: #F1F2F5; box-shadow: none; }
+.cal-cell--rv small { color: #B4B7C3; font-weight: 500; }
+.apg-c--vocab { background: #fff; box-shadow: inset 0 0 0 1px #E4E2EF; } .apg-c--vocab i { color: #7B6CC4; }
+.apg-c--rest { background: #F1F2F5; } .apg-c--rest i { font-size: 10.5px; font-weight: 500; color: #B4B7C3; }
+.aw-cell.aw-wk--vocab { background: #fff; color: #7B6CC4; box-shadow: inset 0 0 0 1px #E4E2EF; }
+.aw-cell.aw-wk--rest { background: #F1F2F5; color: #B4B7C3; font-weight: 500; box-shadow: none; }

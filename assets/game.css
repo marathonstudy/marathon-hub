@@ -356,3 +356,7 @@ body.hub-ye-only, body.hub-ye-only.hub-lite { padding-bottom: env(safe-area-inse
 .gm-day--x { display: flex; flex-direction: column; align-items: center; cursor: default; border-style: dashed; background: #FAFAFD; }
 .gm-day--x .gm-day__m { font-size: 10px; letter-spacing: -0.04em; color: #9A95BA; }
 .gm-day--class { background: #EFF6F3; border-color: #CFE6DC; } .gm-day--class .gm-day__m { color: #2F8F6E; font-weight: 700; }
+
+/* 20261229g 주말 칸 앱 달력 따라 — 어휘(강 번호 있음) 흰 칸 · 글자 늘 보임 / 복습(강 번호 0 · 달력에 없음 · 공휴일) 회색 칸 연한 글자 · ✓ ✕ 없음 */
+.gm-day--x.gm-day--vocab { background: #fff; border-style: solid; border-color: #E4E2EF; } .gm-day--vocab .gm-day__m { color: #7B6CC4; font-weight: 700; }
+.gm-day--x.gm-day--rest { background: #F1F2F5; border-color: #EBEDF2; } .gm-day--rest .gm-day__m { color: #B4B7C3; }

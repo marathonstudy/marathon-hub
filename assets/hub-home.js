@@ -419,7 +419,7 @@
       /* 월 ~ 일 7칸 (20261229f · DayCell.fit) — 퀘스트 칸(q.cells · 셈)은 그대로 · 빈 요일은 「수업」 · 「어휘」 · 빈칸 표시 칸(누르지 않음) */
       '<div class="gm-days" style="grid-template-columns:repeat(' + questRow(q).length + ', minmax(0, 1fr))">' + questRow(q).map(function (x) {
         if (x.out) {
-          var DC = global.DayCell, les = DC.lessonAt ? DC.lessonAt(x.date) : null, o = DC.off({ lesson: les, weekend: !!(global.AppWeek && AppWeek.isWeekend(x.date)) });
+          var DC = global.DayCell, les = DC.lessonAt ? DC.lessonAt(x.date) : null, o = DC.off({ lesson: les, date: x.date, out: true, weekend: !!(global.AppWeek && AppWeek.isWeekend(x.date)) });   /* 어휘 · 복습 = 앱 달력 따라 (20261229g) */
           return '<span class="gm-day gm-day--x gm-day--' + o.k + '" title="' + esc(mdw(x.date) + ' ' + o.tip) + '"><small>' + DOWK[new Date(x.date + 'T00:00:00Z').getUTCDay()] + '</small><b class="num">' + (+x.date.slice(8)) + '</b><span class="gm-day__m">' + esc(o.t + (o.sub ? ' ' + o.sub : '')) + '</span></span>';
         }
         return '<button type="button" class="gm-day gm-day--' + x.state + (x.today ? ' is-today' : '') + (H.open === x.date ? ' is-open' : '') + '" data-gm-day="' + x.date + '" aria-label="' + esc(mdw(x.date) + ' ' + (x.state === 'done' ? '냈어요' : x.state === 'todo' ? '아직 안 냈어요' : x.state === 'today' ? '오늘 과제' : x.state === 'future' ? '예정' : x.state === 'exempt' ? '면제' : '과제 없음')) + '">' +

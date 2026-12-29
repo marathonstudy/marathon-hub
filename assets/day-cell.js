@@ -1,14 +1,33 @@
 /* 과제 달력 칸 — 월 화 수 목 금 토 일 7칸 (20261229f) · 보이는 모양만 · 셈 없음
    현강(AppWeek) · 온라인(OnlineRun) 화면이 같이 쓰는 한 곳 — 두 벌 없음
    - 머리글 · 한 주 날짜 · 한 달 앞 빈칸 · 뒤 빈칸 · 기간 칸을 월 ~ 일 한 줄에 놓기(fit)
-   - 과제 없는 날 칸 하나(off) — 현강 수업일 「수업」 + 출결(휴강) · 과제 없는 주말 「어휘」(냈으면 ✓) · 그 밖(공휴일 · 강 번호 0) 빈칸
+   - 과제 없는 날 칸 하나(off · 20261229g 앱 달력 따라) — 현강 수업일 「수업」 + 출결(휴강)
+       · 앱 달력에 강 번호가 있는 주말(주말 어휘 테스트) 「어휘」(냈으면 「어휘 ✓」 · 정시 / 늦게 구분 없음 · ✕ 없음)
+       · 강 번호 0 · 달력에 없는 날(공휴일 · 앱 기록 없는 학생 주말 포함) 회색 「복습」(✓ · ✕ 없음 · 낸 기록이 있어도 「복습」만)
+       · 이 기간 밖 평일은 빈칸(흐리게)
    무엇이 과제일인지 · 제출 일수 · 미제출 · 연속 같은 숫자는 여기서 정하지 않는다 (AppWeek · OnlineRun 그대로) */
 (function (global) {
   'use strict';
   var WK = ['월', '화', '수', '목', '금', '토', '일'];
   var ATT = { attend: '출석', late: '지각', absent: '결석', makeup: '보강' };
-  var VOCAB_TIP = '주말 자율 과제(어휘) · 제출 일수 · 연속에는 넣지 않아요';
-  var ONLINE_TIP = '주말 자율 과제 · 제출 수 · 구간 · 연속은 주중(월~금)만 세요';
+  var VOCAB_TIP = '주말 어휘 과제 · 냈으면 ✓ · 제출 일수 · 연속에는 넣지 않아요';
+  var ONLINE_TIP = '주말 어휘 과제 · 냈으면 ✓ · 제출 수 · 구간 · 연속은 주중(월~금)만 세요';
+  var REST_TIP = '과제 없는 날(복습) · 세지 않아요';
+  /* 기호 설명 한 줄 — 현강 · 온라인 같은 말 (20261229g) */
+  var LEGEND = '● 정시 · △ 늦게 · ✕ 미제출 · 수업 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날';
+
+  /* 앱 달력 강 번호 — data(앱 기록 · 옛 기록 old 포함) → function(date) → 그날 강 번호가 있으면 true · 표시만 */
+  var ORD = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function ordOf(data) {
+    if (!data || typeof data !== 'object') return function () { return false; };
+    var f = ORD && ORD.get(data);
+    if (f) return f;
+    var m = {}, old = data.old && typeof data.old === 'object' ? data.old : {};
+    [].concat(old.calendar || [], data.calendar || []).forEach(function (c) { if (c && c.date && +c.order > 0) m[String(c.date).slice(0, 10)] = 1; });
+    f = function (d) { return !!m[String(d || '').slice(0, 10)]; };
+    if (ORD) ORD.set(data, f);
+    return f;
+  }
 
   function plus(d, n) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
   function dowOf(d) { return new Date(String(d).slice(0, 10) + 'T00:00:00Z').getUTCDay(); }
@@ -35,7 +54,9 @@
     return week(mon).map(function (d) { return by[d] || { date: d, out: true }; });
   }
 
-  /* 과제 없는 날 칸 — o: { lesson: null | { canceled, att }, weekend, done, online } → { k: 'class' | 'vocab' | 'blank', t, sub, tip } */
+  /* 과제 없는 날 칸 — o: { lesson: null | { canceled, att }, date, ord, weekend, out, done, online } → { k: 'class' | 'vocab' | 'rest' | 'blank', t, sub, tip }
+     ord = 그날 앱 달력 강 번호가 있나(true · false) 또는 date → true · false 함수 · 안 주면 DayCell.ordAt(러닝노트가 넣는 그 학생 앱 달력)
+     weekend = 과제 없는 주말(부르는 쪽 AppWeek.isWeekend · 안 주면 date 의 토 · 일) · 「어휘」는 강 번호 있는 주말만 · 셈과 상관없음 */
   function off(o) {
     o = o || {};
     if (o.lesson) {
@@ -43,8 +64,12 @@
       var s = ATT[o.lesson.att] || '';
       return { k: 'class', t: '수업', sub: s, tip: '수업일' + (s ? ' · ' + s : '') };
     }
-    if (o.weekend) return { k: 'vocab', t: '어휘', sub: o.done ? '✓' : '', tip: (o.online ? ONLINE_TIP : VOCAB_TIP) + (o.done ? ' · 냄 ✓' : '') };
-    return { k: 'blank', t: '', sub: '', tip: '과제 없는 날' };
+    var we = o.weekend !== undefined ? !!o.weekend : !!o.date && (dowOf(o.date) === 0 || dowOf(o.date) === 6);
+    var ord = o.ord !== undefined ? o.ord : global.DayCell && global.DayCell.ordAt;
+    if (typeof ord === 'function') ord = o.date ? !!ord(o.date) : false;
+    if (ord && we) return { k: 'vocab', t: '어휘', sub: o.done ? '✓' : '', tip: (o.online ? ONLINE_TIP : VOCAB_TIP) + (o.done ? ' · 냄 ✓' : '') };
+    if (o.out && !we) return { k: 'blank', t: '', sub: '', tip: '과제 없는 날' };
+    return { k: 'rest', t: '복습', sub: '', tip: REST_TIP };
   }
 
   /* 현강 수업일 찾기 — sched(Lesson 일정) · att(week_start → 출결) · 「이번 수업만 바꾸기」 · 휴강 그대로(Lesson.of) */
@@ -65,9 +90,10 @@
   }
 
   global.DayCell = {
-    WK: WK, ATT: ATT, VOCAB_TIP: VOCAB_TIP, ONLINE_TIP: ONLINE_TIP,
+    WK: WK, ATT: ATT, VOCAB_TIP: VOCAB_TIP, ONLINE_TIP: ONLINE_TIP, REST_TIP: REST_TIP, LEGEND: LEGEND, ordOf: ordOf,
     plus: plus, dowOf: dowOf, monOf: monOf, week: week, lead: lead, tail: tail, monthDates: monthDates, head: head,
     fit: fit, off: off, lessonFn: lessonFn,
-    lessonAt: null          /* 러닝노트 현강 화면이 넣는 수업일 함수(hub.js) — 온라인 화면 · 현강 안 듣는 학생은 null */
+    lessonAt: null,         /* 러닝노트 현강 화면이 넣는 수업일 함수(hub.js) — 온라인 화면 · 현강 안 듣는 학생은 null */
+    ordAt: null             /* 러닝노트가 넣는 그 학생 앱 달력 강 번호 함수(ordOf · hub.js) — 없으면 주말도 「복습」 */
   };
 })(typeof window !== 'undefined' ? window : globalThis);

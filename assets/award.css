@@ -126,3 +126,7 @@
   .bdg-home__ms { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .bdg-home__ws { max-width: none; }
 }
+
+/* 20261229g 주말 칸 앱 달력 따라 — 어휘(강 번호 있음) 흰 칸 · 글자 늘 보임 / 복습(강 번호 0 · 달력에 없음 · 공휴일) 회색 칸 연한 글자 · ✓ ✕ 없음 */
+.awd-cal__c.is-wk:not(.is-rv) { background: #fff; }
+.awd-cal__c.is-rv { background: #F1F2F5; } .awd-cal__rv { color: #B4B7C3 !important; font-weight: 500; }

@@ -50,7 +50,10 @@
     if (!m) return '';
     var y = +m[1], mo = +m[2], first = new Date(Date.UTC(y, mo - 1, 1)), days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
     var cal = v.cal || {}, h = '';
-    /* 월 ~ 일 7칸 (20261229f · DayCell) — 토 · 일 「어휘」(냈으면 ✓ · 배지 셈은 원래 평일만 · 그대로) */
+    /* 월 ~ 일 7칸 (20261229f · DayCell) — 배지 셈은 원래 평일만 · 그대로
+       20261229g 토 · 일 = 앱 달력 따라 — 강 번호 있는 주말 「어휘」(냈으면 ✓) · 강 번호 0 · 달력에 없는 주말 「복습」(✓ 없음)
+       (이 화면 자료 cal 에는 강 번호가 없어 러닝노트가 넣은 DayCell.ordAt 으로 · 없으면 낸 기록이 있는 주말만 「어휘」) */
+    var DC = global.DayCell, ordAt = DC && DC.ordAt;
     ['월', '화', '수', '목', '금', '토', '일'].forEach(function (d) { h += '<span class="awd-cal__h">' + d + '</span>'; });
     var f0 = first.getUTCDay(), lead = (f0 + 6) % 7;
     for (var k = 0; k < lead; k++) h += '<span class="awd-cal__c is-pad"></span>';
@@ -58,14 +61,16 @@
       var iso = y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0'), st = cal[iso], mk = MARK[st];
       var wd = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
       if (wd === 0 || wd === 6) {
-        var wk = st === 'onTime' || st === 'late';
-        h += '<span class="awd-cal__c is-wk" title="' + mo + '/' + d + ' 어휘 · 주말 자율 과제(세지 않음)' + (wk ? ' · 냄 ✓' : '') + '"><i class="num">' + d + '</i><b class="awd-cal__we">어휘' + (wk ? ' ✓' : '') + '</b></span>';
+        var wk = st === 'onTime' || st === 'late', voc = ordAt ? !!ordAt(iso) : wk;
+        h += voc
+          ? '<span class="awd-cal__c is-wk" title="' + mo + '/' + d + ' 어휘 · 주말 어휘 과제(세지 않음)' + (wk ? ' · 냄 ✓' : '') + '"><i class="num">' + d + '</i><b class="awd-cal__we">어휘' + (wk ? ' ✓' : '') + '</b></span>'
+          : '<span class="awd-cal__c is-wk is-rv" title="' + mo + '/' + d + ' 복습 · 과제 없는 날(세지 않음)"><i class="num">' + d + '</i><b class="awd-cal__we awd-cal__rv">복습</b></span>';
         continue;
       }
       h += '<span class="awd-cal__c' + (wd === 0 || wd === 6 ? ' is-wk' : '') + (st ? ' is-' + st : '') + '"' + (mk ? ' title="' + mo + '/' + d + ' ' + mk[1] + '"' : '') + '><i class="num">' + d + '</i><b>' + (mk ? mk[0] : '') + '</b></span>';
     }
     for (var tl = (7 - (lead + days) % 7) % 7; tl > 0; tl--) h += '<span class="awd-cal__c is-pad"></span>';
-    var lg = '○ 냄 · △ 늦게 냄 · ✕ 안 냄 · 면 면제 · 빈칸은 과제 없는 날 · 토 · 일 「어휘」는 세지 않아요';           /* 기호 설명 — 제목 옆 ⓘ (20261217e) */
+    var lg = '○ 냄 · △ 늦게 냄 · ✕ 안 냄 · 면 면제 · 빈칸은 과제 없는 날 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날';           /* 기호 설명 — 제목 옆 ⓘ (20261217e) */
     return '<div class="awd-box"><h3 class="awd-h">한 달 과제 달력' + (global.InfoTip ? ' ' + global.InfoTip.btn(lg, '한 달 과제 달력 기호 설명') : '') + '</h3><div class="awd-cal">' + h + '</div>' +
       (global.InfoTip ? '' : '<p class="awd-legend">' + lg + '</p>') + '</div>';
   }

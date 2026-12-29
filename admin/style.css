@@ -6101,3 +6101,8 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 .hd-c--vocab { flex-direction: column; gap: 2px; font-size: 11px; font-weight: 700; color: #6E7389; background: #F3F4F8; border-color: #E4E6EE; cursor: default; }
 .hd-c--blank { background: transparent; border-style: dashed; cursor: default; }
 .hd-c--out, .hd-h--out { opacity: .45; }
+
+/* 20261229g 주말 칸 앱 달력 따라 — 어휘(강 번호 있음) 흰 칸 · 글자 늘 보임 / 복습(강 번호 0 · 달력에 없음 · 공휴일) 회색 칸 연한 글자 · ✓ ✕ 없음 */
+.hd-c--wk:not(.hd-c--rv), .hd-c--vocab { background: #fff; border-color: #E4E2EF; color: #6B5FB0; }
+.hd-c--rv, .hd-c--rest { flex-direction: column; gap: 2px; font-size: 11px; font-weight: 500; color: #B4B7C3; background: #F1F2F5; border-color: #EBEDF2; }
+.hd-c--rest { cursor: default; }

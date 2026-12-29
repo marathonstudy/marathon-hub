@@ -1095,7 +1095,7 @@
   /* ---------- 과제 칩 → 기간 · 날짜별 표 (20261031f) ----------
      칩을 누르면 그 학생 줄 바로 아래에 펼친다 (다시 누르면 접힘 · 한 번에 한 학생). 이미 불러온 과제 기록만 쓴다 (새로 부르지 않는다)
        맨 위 「10/15(목) ~ 10/21(수) · 10/22(목) 수업 레포트 기준」
-       7칸 — 날짜 · 요일 / 과제 ● 정시 △ 늦게 ✕ 미제출 (과제 없는 날 빈칸 · 20261101n) / 강의 ✓ 다 봄 – 안 봄 · 토 · 일은 두 줄을 합친 「주중 복습」
+       7칸 — 날짜 · 요일 / 과제 ● 정시 △ 늦게 ✕ 미제출 (과제 없는 날 빈칸 · 20261101n) / 강의 ✓ 다 봄 – 안 봄 · 토 · 일은 두 줄을 합친 「어휘」 · 「복습」(앱 달력 따라 · 20261229g)
        칸을 누르면 「10/19(월) 독서 1지문 · 23:40 제출(늦게)」 · 맨 아래 [과제 상세 보기 →] (러닝노트 과제 상세)
      「오늘」 · 레포트 발송 · 학생 명단이 같이 쓴다 — 줄을 다시 그린 뒤 paintDetail() 이 표를 다시 붙인다 */
   var DOWK = ['일', '월', '화', '수', '목', '금', '토'];
@@ -1368,7 +1368,9 @@
     /* 월 ~ 일 7칸 (20261229f · DayCell.fit) — 그 학생 반 과제 기간 · 기간 밖 칸 흐리게 · 수업일 「수업」 + 출결 · 과제 없는 주말 「어휘」 · 숫자는 그대로 */
     var hwOf = function (d) { return !d.weekend && !d.rest; };
     var wd = (window.DayCell && DayCell.fit(w.days, hwOf)) || w.days.filter(function (d) { return !d.weekend; });
-    var lessonAt = lessonAtOf(sid);
+    var lessonAt = lessonAtOf(sid), ordAt = DayCell.ordOf(a.data), s1 = stu(sid), cls1 = s1 && (s1.class_name || s1.className);
+    /* 기간 밖 칸의 주말 — 그 학생 반 기준(대전 = 일요일만 · AppWeek 규칙) · 어휘 · 복습 = 앱 달력 강 번호 (20261229g) */
+    var weOf = function (dt) { return inCls(cls1, function () { return AppWeek.isWeekend(dt); }); };
     var n = wd.length, cells = '<span class="hd-lab" style="grid-column:1;grid-row:2">과제</span><span class="hd-lab" style="grid-column:1;grid-row:3">강의</span>';
     var pick = null;
     wd.forEach(function (d, i) {
@@ -1377,13 +1379,18 @@
       if (on) pick = d;
       cells += '<span class="hd-h' + (d.weekend ? ' hd-h--wk' : '') + (d.out ? ' hd-h--out' : '') + '" style="' + col + 'grid-row:1"><b class="num">' + (+d.date.slice(8)) + '</b>' + (d.dow || '일월화수목금토'.charAt(DayCell.dowOf(d.date))) + '</span>';
       var les = (d.out || d.weekend || d.rest) && lessonAt ? lessonAt(d.date) : null;
-      if (d.out || les) {
-        var lo = DayCell.off({ lesson: les });
+      if (d.out || les || d.rest) {
+        var lo = DayCell.off({ lesson: les, date: d.date, out: !!d.out, weekend: d.out ? weOf(d.date) : !!d.weekend, ord: ordAt });
         cells += '<span class="hd-c hd-c--' + lo.k + (d.out ? ' hd-c--out' : '') + '" style="' + col + 'grid-row:2 / span 2" aria-label="' + esc(mdw(d.date) + ' ' + (d.out ? '이 기간 밖' + (lo.t ? ' · ' + lo.tip : '') : lo.tip)) + '">' + esc(lo.t) + (lo.sub ? '<b>' + esc(lo.sub) + '</b>' : '') + '</span>';
         return;
       }
       if (d.hw === 'new') {
         cells += '<span class="hd-c hd-c--new" style="' + col + 'grid-row:2 / span 2" aria-label="' + esc(mdw(d.date) + ' 신입생 — 수강 시작 전 (세지 않음)') + '">신입생</span>';
+        return;
+      }
+      if (d.weekend && !ordAt(d.date)) {
+        /* 강 번호 0 · 달력에 없는 주말 — 회색 「복습」 · ✓ · ✕ 없음 (20261229g) · 눌러서 그날 기록은 그대로 */
+        cells += '<button type="button" class="hd-c hd-c--wk hd-c--rv' + (on ? ' is-pick' : '') + '" style="' + col + 'grid-row:2 / span 2" data-hd-day="' + d.date + '" aria-label="' + esc(mdw(d.date) + ' 복습 · ' + DayCell.REST_TIP) + '">복습</button>';
         return;
       }
       if (d.weekend) {
@@ -1402,7 +1409,7 @@
       '<div class="hd-head num">' + esc(mdw(w.from) + ' ~ ' + mdw(w.to) + (live ? ' · 진행 중' + (lesson ? ' (' + mdw(lesson) + ' 수업 레포트 기간)' : '') : lesson ? ' · ' + mdw(lesson) + ' 수업 레포트 기준' : '')) + '</div>' +
       '<div class="hd-grid" style="--hd-n:' + n + ';grid-template-columns:2.4em repeat(' + n + ', minmax(0, 1fr))">' + cells + '</div>' +
       (pick ? menuHtml(sid, pick, a.data) : '') +
-      '<p class="hd-legend">● 정시 제출 △ 늦게 제출 ✕ 미제출 · 빈칸 그날 과제 없음 / ✓ 강의 다 봄 – 안 봄 · 「오늘」 = 밤 12시 마감 전(아직 세지 않음) · 「집계 중」 = 앱 기록을 아직 받지 못한 날(세지 않음) · 칸을 누르면 그날 과제 · 상태 바꾸기 · 「직접」 = 손으로 바꾼 칸</p>' +
+      '<p class="hd-legend">● 정시 제출 △ 늦게 제출 ✕ 미제출 · 수업 = 현강 수업일 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날 / ✓ 강의 다 봄 – 안 봄 · 「오늘」 = 밤 12시 마감 전(아직 세지 않음) · 「집계 중」 = 앱 기록을 아직 받지 못한 날(세지 않음) · 칸을 누르면 그날 과제 · 상태 바꾸기 · 「직접」 = 손으로 바꾼 칸</p>' +
       '<div class="hd-foot"><button type="button" class="hd-relink" data-app-relink="' + esc(sid) + '" aria-expanded="' + !!(window.AppLink && AppLink.current() === sid && AppLink.editing()) + '">링크 바꾸기</button>' +
         '<button type="button" class="hd-more" data-pv="parent" data-pv-view="app" data-sid="' + esc(sid) + '">과제 상세 보기 →</button>' +
         (window.AppLink && AppLink.openHtml ? AppLink.openHtml(sid, { noAdd: true, cls: 'hd-open' }) : '') + '</div>' +

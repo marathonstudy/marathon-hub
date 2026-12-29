@@ -14,8 +14,8 @@
      강의 줄  그날 강 번호의 강의 영상을 다 봤으면 ✓, 아니면 –   (강 번호는 화면에 보여 주지 않는다)
        → 20261130a 화면에서는 날짜 칸에서 빼고 표 아래 「🎬 영상 열어 봄 · 강의 n/m개」 한 줄로(vidLineHtml · 계산 lecDone/lecDays 그대로)
    오른쪽에 「n/5일 제출」 · 평균 정답률. 5 = 그 기간에 과제가 있었던 평일 수
-   토 · 일 = 「주중 복습」 (20261030d) — 앱 기록이 없어도 늘 「주중 복습」 칸(옅은 색 · 과제 · 강의 두 줄을 한 칸으로),
-     그날 앱에 제출한 기록이 있으면 「주중 복습 ✓」. 미제출로 치지 않고 제출률 · 정시율 · 강의 시청률의 분자 · 분모에서 모두 뺀다
+   토 · 일 = 세지 않는 날 (20261030d) — 미제출로 치지 않고 제출률 · 정시율 · 강의 시청률의 분자 · 분모에서 모두 뺀다
+     칸 모양은 앱 달력 따라(20261229g · DayCell.off) — 강 번호 있는 주말 「어휘」(냈으면 ✓) · 강 번호 0 · 달력에 없는 날 「복습」
      (compute · cumulative · 이것을 쓰는 「오늘」 앱 과제 알림 · AI 초안 수치 · 누적 추이가 모두 같이)
    과제 수정 (20261031j · migration-038) — 조교가 고친 값을 앱 기록 위에 덮는다 (withFix). 앱 기록은 바꾸지 않는다
      fix = { 'YYYY-MM-DD': onTime | late | none | exempt } — exempt(면제)는 셈에서 뺀다 (제출 수 · 과제 있던 날 모두)
@@ -47,7 +47,7 @@
 
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
   var LEGEND = '📝 날짜 칸은 과제(숙제 제출)만: ● 정시 제출 △ 늦게 제출 ✕ 미제출 / 오늘은 밤 12시 마감 전이라 아직 안 냈으면 「오늘」(세지 않음) / ' +
-               '토 · 일은 주중 복습 날이라 제출 수에 넣지 않아요(앱에 제출하면 ✓). ' +
+               '수업 = 현강 수업일 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날 — 수업 · 어휘 · 복습은 제출 수에 넣지 않아요. ' +
                '🎬 영상 열어 봄은 강(회차) 기준이에요 — 앱은 영상 화면을 열면 「열어 봄」으로 적고, 지난 강의를 나중에 열어도 늘어나요.';
 
   function valid(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')); }
@@ -56,7 +56,7 @@
     d.setUTCDate(d.getUTCDate() + n);
     return d.toISOString().slice(0, 10);
   }
-  /* 토 · 일 — 주중 복습 날 */
+  /* 토 · 일 — 세지 않는 날(칸은 앱 달력 따라 어휘 · 복습) */
   function dowOf(iso) { return new Date(String(iso).slice(0, 10) + 'T00:00:00Z').getUTCDay(); }
   /* 달력의 토 · 일 (반과 상관없이) */
   function calWeekend(iso) { var w = dowOf(iso); return w === 0 || w === 6; }
@@ -412,7 +412,7 @@
 
   var WAIT_TIP = '집계 중 — 앱 기록을 아직 받지 못한 날';
   var HW_MARK = { onTime: '●', late: '△', none: '✕', exempt: '면제', future: '·', off: '', today: '오늘', wait: '집계 중' };
-  var HW_TIP = { onTime: '정시 제출', late: '늦게 제출', none: '미제출', exempt: '면제(셈에서 뺌)', future: '아직', off: '과제 없음', wk: '주중 복습', wkDone: '주중 복습 · 제출함', today: '오늘 — 밤 12시 마감 전 (아직 세지 않음)', wait: WAIT_TIP };
+  var HW_TIP = { onTime: '정시 제출', late: '늦게 제출', none: '미제출', exempt: '면제(셈에서 뺌)', future: '아직', off: '과제 없음', wk: '과제 없는 주말(세지 않음)', wkDone: '주말 · 냄 ✓(세지 않음)', today: '오늘 — 밤 12시 마감 전 (아직 세지 않음)', wait: WAIT_TIP };
   var LEC_MARK = { done: '✓', todo: '–', future: '·', off: '', today: '오늘', wait: '' };
   var LEC_TIP = { done: '강의 영상을 다 봄', todo: '아직 안 봄', future: '아직', off: '강의 없음', today: '오늘 — 아직 세지 않음', wait: WAIT_TIP };
   /* 20261203c · 스위치 vid2(migration-136) — 날짜마다 두 줄: 📝 과제 + 🎬 영상(✓ 시청 · ✕ 미시청 · 강의 없는 날 빈칸 · 오늘은 「오늘」)
@@ -420,9 +420,9 @@
   var LEC2_MARK = { done: '✓', todo: '✕', future: '', off: '', today: '오늘', wait: '' };
   var LEC2_TIP = { done: '시청 (앱에서 영상을 연 기록)', todo: '미시청', future: '아직', off: '강의 없는 날', today: '오늘 — 아직 세지 않음', wait: WAIT_TIP };
   var LEGEND2 = '📝 과제: ● 정시 제출 △ 늦게 제출 ✕ 미제출 / 🎬 영상: ✓ 시청 ✕ 미시청 · 빈칸은 강의 없는 날 / 오늘은 밤 12시 마감 전이라 「오늘」(세지 않음) / ' +
-                '토 · 일은 주중 복습 날이라 셈에 넣지 않아요(앱에 제출하면 ✓). 시청 = 앱에서 영상을 연 기록 기준';
-  /* ⓘ 글 (20261217e · 평일만 — 토 · 일 칸이 없어 주중 복습 말은 뺌) */
-  var TIP = '과제: ● 정시 제출 · △ 늦게 제출 · ✕ 미제출\n영상: ✓ 시청 · ✕ 미시청 · 빈칸은 강의 없는 날\n「오늘」은 밤 12시 마감 전이라 아직 세지 않아요\n과제 칸을 누르면 그날 활동을 볼 수 있어요';
+                '수업 = 현강 수업일 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날 — 셈에 넣지 않아요. 시청 = 앱에서 영상을 연 기록 기준';
+  /* ⓘ 글 (20261217e) · 7칸(20261229g) — 수업 · 어휘 · 복습 한 줄 */
+  var TIP = '과제: ● 정시 제출 · △ 늦게 제출 · ✕ 미제출\n영상: ✓ 시청 · ✕ 미시청 · 빈칸은 강의 없는 날\n수업 = 현강 수업일 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날\n「오늘」은 밤 12시 마감 전이라 아직 세지 않아요\n과제 칸을 누르면 그날 활동을 볼 수 있어요';
   function vid2() { return true; }   /* 날짜별 영상 두 줄 — 늘 켜짐 (20261204a · 허브는 스위치 없음 · 되돌리기 git revert) */
   /* 「과제 n/n일 · 영상 n/n일 시청」 — 홈 · 구간 카드 · 알림톡 미리보기 숫자 · 코치룸 미리보기가 같이 */
   function sumText(w) { return w ? '과제 ' + w.hwDone + '/' + w.hwDays + '일 · 영상 ' + w.lecDone + '/' + w.lecDays + '일 시청' : ''; }
@@ -449,7 +449,8 @@
   function corner(w, opt) { return '<span class="aw-head aw-corner">' + (opt && opt.noTip || !global.InfoTip ? '' : global.InfoTip.btn(tipText(w), '과제 · 영상 표')) + '</span>'; }
   function tableHtml(w, opt) {
     if (!w) return '';
-    /* 월 ~ 일 7칸 (20261229f · DayCell.fit) — 과제 없는 날(주말 · 쉬는 날 · 기간 밖)은 「수업」 · 「어휘」 · 빈칸 한 칸(두 줄 차지) · 숫자는 w 그대로
+    /* 월 ~ 일 7칸 (20261229f · DayCell.fit) — 과제 없는 날(주말 · 쉬는 날 · 기간 밖)은 「수업」 · 「어휘」 · 「복습」 · 빈칸 한 칸(두 줄 차지) · 숫자는 w 그대로
+       어휘 · 복습은 앱 달력 따라(20261229g · opt.ord 또는 DayCell.ordAt)
        과제일이 한 주를 넘는 기간(DayCell.fit null)은 예전처럼 과제일만 */
     var DC = global.DayCell, lessonAt = (opt && opt.lesson) || (DC && DC.lessonAt);
     var pending = !!(opt && opt.pending), noSum = !!(opt && opt.noSum), days = (DC && DC.fit(w.days, function (d) { return !d.weekend && !d.rest; })) || wdays(w);
@@ -459,7 +460,7 @@
       return days.map(function (d) {
         if (d.out || d.weekend || d.rest) {
           if (kind !== 'hw') return '';
-          var les = lessonAt ? lessonAt(d.date) : null, o = DC.off({ lesson: les, weekend: !d.out && d.weekend, done: d.hw === 'wkDone' });
+          var les = lessonAt ? lessonAt(d.date) : null, o = DC.off({ lesson: les, date: d.date, out: !!d.out, weekend: d.out ? isWeekend(d.date) : !!d.weekend, ord: opt && opt.ord, done: d.hw === 'wkDone' });
           return '<span class="aw-cell aw-wk aw-wk--' + o.k + (d.out ? ' aw-wk--out' : '') + '" title="' + esc(md(d.date) + ' ' + (d.out ? '이 기간 밖' + (o.t ? ' · ' + o.tip : '') : o.tip)) + '">' +
                  (o.t ? esc(o.t) + (o.sub ? '<b>' + esc(o.sub) + '</b>' : '') : '<span class="aw-blank" aria-hidden="true"></span>') + '<span class="sr-only">' + esc(o.tip) + '</span></span>';
         }

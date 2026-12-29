@@ -182,7 +182,7 @@
     }
     return {
       year: year, today: today, end: end, name: String(o.name || ''), parent: !!o.parent, now: o.now === 'now' || o.now === 'gone' ? o.now : '',
-      sum: sum, any: !!sum.any, cal: cal, run: run, first: done[0] || '', last: done[done.length - 1] || '',
+      sum: sum, any: !!sum.any, cal: cal, run: run, ord: global.DayCell && global.DayCell.ordOf ? global.DayCell.ordOf(data) : null,   /* 주말 「어휘」 · 「복습」 = 앱 달력 강 번호 (표시만 · 20261229g) */ first: done[0] || '', last: done[done.length - 1] || '',
       passages: hs.length, questions: qn, onTimeRate: sum.total ? Math.round(sum.onTime * 100 / sum.total) : null,
       videos: videos(data, a, end), growth: g, topDay: topDay, bestMonth: bestM >= 0 ? { m: bestM + 1, n: sum.months[bestM] } : null,
       areas: areasOf(data, end), talks: talks(hist(data), a, end, data.fb),
@@ -214,7 +214,7 @@
     for (var dd = 1; dd <= n; dd++) {
       var d = y + '-' + pad(m) + '-' + pad(dd), st = M.cal[d];
       if (st && weekday(d)) { cnt++; if (st === 'late') late++; }
-      if (!weekday(d)) { cells += '<i class="yc-c yc-c--we' + (st ? ' is-wkdone' : '') + '"></i>'; continue; }   /* 토 · 일 칸 — 연하게(세지 않음) */
+      if (!weekday(d)) { cells += '<i class="yc-c yc-c--we' + (st && (!M.ord || M.ord(d)) ? ' is-wkdone' : '') + '"></i>'; continue; }   /* 토 · 일 칸 — 연하게(세지 않음) · 강 번호 0 주말은 냈어도 ✓ 없음(20261229g) */
       cells += '<i class="yc-c' + (st ? ' is-on' + (st === 'late' ? ' is-late' : '') : '') + (inRun(M, d) ? ' is-best' : '') + '"></i>';
     }
     return '<button type="button" class="yc-m' + (cnt ? '' : ' is-zero') + (open ? ' is-open' : '') + '" data-ye-m="' + m + '" aria-expanded="' + !!open + '" aria-label="' + m + '월 달력 보기">' +
@@ -225,7 +225,10 @@
     for (var i = 0; i < off; i++) cells += '<span class="yc-d yc-d--pad"></span>';
     for (var dd = 1; dd <= n; dd++) {
       var d = y + '-' + pad(m) + '-' + pad(dd), st = M.cal[d];
-      if (!weekday(d)) {                                                    /* 토 · 일 「어휘」(냈으면 ✓ · 세지 않음 · 20261229f) */
+      if (!weekday(d)) {
+        /* 토 · 일 (세지 않음) — 앱 달력 따라 20261229g: 강 번호 있는 주말 「어휘」(냈으면 ✓ · 누르면 낸 과제) · 강 번호 0 · 달력에 없는 주말 회색 「복습」(✓ 없음) */
+        var voc = M.ord ? M.ord(d) : !!st;
+        if (!voc) { cells += '<span class="yc-d is-we yc-d--we yc-d--rv"><span class="num">' + dd + '</span><small>복습</small></span>'; continue; }
         cells += (st ? '<button type="button" class="yc-d is-we yc-d--we' + (d === day ? ' is-pick' : '') + '" data-ye-d="' + d + '" aria-label="' + esc(mdK(d)) + ' 어휘 · 낸 과제 보기">' : '<span class="yc-d is-we yc-d--we">') +
           '<span class="num">' + dd + '</span><small>어휘' + (st ? ' ✓' : '') + '</small>' + (st ? '</button>' : '</span>');
         continue;
