@@ -64,6 +64,7 @@
   /* 집계 중 (20261222h · sync-pend.js) — 받은 날(s.fetched) 뒤 · 오늘 앞 평일의 안 낸 칸은 「집계 중」(세지 않음) · 같은 data 는 한 번만 */
   function dataOf(s) {
     var d = s.data || {};
+    if (global.AppCls && !s._bound && !(G.d && G.d.kind === 'online')) d = AppCls.view(d);   /* 셈 반(특강 아닌 반) 기록만 — AppCls 한 곳 (20261229h) · 온라인 반은 그대로 */
     /* 그 반 기준 (평일 수업 현강 반 = 토요일 과제일 · 수업일 쉬는 날 — 판단은 AppWeek 한 곳 · 20261229e) · 학생마다 한 번만 붙임 */
     if (global.AppWeek && AppWeek.bind && !s._bound) { s.data = d = AppWeek.bind(Object.assign({}, d), function () { var sc = global.Store && Store.schedOf ? Store.schedOf(G.cls) : null; return sc && sc.dow != null ? { dow: sc.dow } : null; }); s._bound = 1; }
     return s.fetched && global.SyncPend ? SyncPend.mark(d, s.fetched, today()) : d;
@@ -174,7 +175,7 @@
             var les = (x.weekend || x.rest) && lessonAt ? lessonAt(x.date) : null;
             if (les || x.weekend || x.rest) {
               /* 앱 달력 따라 (20261229g) — 강 번호 있는 주말 「어휘」(냈으면 ✓) · 강 번호 0 · 달력에 없는 날 「복습」 · 숫자 그대로 */
-              var o = DayCell.off({ lesson: les, date: x.date, weekend: !!x.weekend, ord: DayCell.ordOf(dataOf(s)), done: x.hw === 'wkDone' });
+              var o = DayCell.off({ lesson: les, date: x.date, weekend: !!x.weekend, ord: DayCell.ordOf(dataOf(s)), doneF: DayCell.doneOf(dataOf(s)), done: x.hw === 'wkDone' });
               return '<td class="cg-x cg-x--' + o.k + '" title="' + esc(o.tip) + '">' + esc(o.t) + (o.sub ? '<b>' + esc(o.sub) + '</b>' : '') + '</td>';
             }
             if (x.hw === 'new') return '<td class="cg-off"></td>';
@@ -250,7 +251,8 @@
       if (s.stat && (s.stat.streak || 0) >= 3 && s.stat.today === 'today' && s.stat.calc_day === t) brk.push(s);
     });
     var nm = function (a) { if (G.demo) return some(a); return a.length ? a.map(function (s) { return '<button type="button" class="ot-nm" data-cs-open="' + esc(s.id) + '">' + nmHtml(s) + '</button>'; }).join(' ') : '<span class="muted-note">없어요</span>'; };
-    return '<section class="cg-sec"><h3 class="cg-h">챙길 학생</h3><p><b>구간 환급 위험</b> ' + nm(risk) + '</p><p><b>연속 끊길 위기</b> <small class="muted-note">(3일 넘게 이어 왔는데 오늘 아직)</small> ' + nm(brk) + '</p></section>';
+    /* 구간 환급 위험은 인강(온라인 반)만 — 현강 반은 환급 · 구간 없음 (20261229h) */
+    return '<section class="cg-sec"><h3 class="cg-h">챙길 학생</h3>' + (G.d && G.d.kind === 'online' ? '<p><b>구간 환급 위험</b> ' + nm(risk) + '</p>' : '') + '<p><b>연속 끊길 위기</b> <small class="muted-note">(3일 넘게 이어 왔는데 오늘 아직)</small> ' + nm(brk) + '</p></section>';
   }
 
   /* ---------- 📈 제출률 일지 ---------- */

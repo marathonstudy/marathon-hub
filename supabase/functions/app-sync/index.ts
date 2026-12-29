@@ -146,7 +146,7 @@ function itemKeys(list: Any): string[] {
 }
 function shapeOf(src: Any) {
   return {
-    top: keysOf(src),
+    top: keysOf(src).filter((k: string) => k !== "__cals"),          /* 반마다 달력(20261229h · 서버가 붙인 칸)은 앱 응답 모양에 안 넣음 — 예전 그대로 */
     stats: keysOf(src?.stats),
     classInfo: keysOf(src?.classInfo),
     student: keysOf(src?.student ?? src?.studentInfo ?? src?.user ?? src?.profile),
@@ -284,6 +284,13 @@ function lecMore(l: Any): Any {
   if (typeof l?.noteOpenedAt === "string" || l?.noteOpenedAt === null) o.nk = 1;     /* 앱이 필기노트 칸을 보냄(안 열었으면 0회로 셈) */
   return o;
 }
+/* 앱 달력 칸 → 저장 모양 { date, order, status } (calendar · cals 같은 모양) */
+export function calOf(list: Any): Any[] {
+  return (Array.isArray(list) ? list : [])
+    .filter((c: Any) => /^\d{4}-\d{2}-\d{2}$/.test(String(c?.date ?? "")))
+    .map((c: Any) => ({ date: String(c.date), order: num(c.lectureOrder), status: ["onTime", "late", "none"].includes(c.status) ? c.status : "none" }))
+    .sort((a: Any, b: Any) => a.date.localeCompare(b.date));
+}
 export function pick(src: Any) {
   const st = src?.stats ?? {};
   const lectures = Array.isArray(src?.lectures) ? src.lectures : [];
@@ -338,6 +345,9 @@ export function pick(src: Any) {
       totalCompleted: num(st.totalCompleted),
       totalVideos: num(st.totalVideos),
     },
+    /* 20261229h — 반이 둘 이상이면 반마다 달력을 따로도 저장(cals · 강 번호는 합친 달력과 같은 띄움 값) — 합친 달력(calendar)은 날짜마다 한 칸뿐이라
+       셈 반(국어 마라톤) 달력과 특강 달력이 섞임 · 셈 반 고르기는 화면 AppCls.view · SQL _mh_cnt(migration-254) 한 규칙 · 특강 달력도 그대로 보관 */
+    ...(Array.isArray(src?.__cals) && src.__cals.length > 1 ? { cals: src.__cals.map((x: Any) => ({ off: num(x.off), cal: calOf(x.cal) })) } : {}),
     calendar: cal
       .filter((c: Any) => /^\d{4}-\d{2}-\d{2}$/.test(String(c?.date ?? "")))
       .map((c: Any) => ({
@@ -552,6 +562,19 @@ export function mergeRecent(old: Any, fresh: Any, from: string, light = false): 
   (Array.isArray(old.calendar) ? old.calendar : []).forEach((c: Any) => { if (c && c.date) cal.set(String(c.date), c); });
   const frCal: Any[] = Array.isArray(fresh.calendar) ? fresh.calendar : [];
   frCal.forEach((c: Any) => { if (c && c.date) cal.set(String(c.date), { ...c, order: mo(num(c.order)) }); });
+  /* 반마다 달력(cals · 20261229h) — 저장본 반은 그대로 · 새 반 칸은 맞춘 띄움 값으로 · 날짜로 새것이 덮음 · 이번에 안 온 반 · 날짜는 남김 */
+  const cm = new Map<number, Map<string, Any>>();
+  (Array.isArray(old.cals) ? old.cals : []).forEach((x: Any) => {
+    if (!x || !Array.isArray(x.cal)) return;
+    const m = cm.get(num(x.off)) || new Map<string, Any>(); x.cal.forEach((c: Any) => { if (c && c.date) m.set(String(c.date), c); }); cm.set(num(x.off), m);
+  });
+  (Array.isArray(fresh.cals) ? fresh.cals : []).forEach((x: Any) => {
+    if (!x || !Array.isArray(x.cal)) return;
+    const to = mo(num(x.off) + 1) - 1, m = cm.get(to) || new Map<string, Any>();
+    x.cal.forEach((c: Any) => { if (c && c.date) m.set(String(c.date), { ...c, order: num(c.order) > 0 ? mo(num(c.order)) : 0 }); });
+    cm.set(to, m);
+  });
+  const cals = Array.from(cm.entries()).sort((a, b) => a[0] - b[0]).map(([off, m]) => ({ off, cal: Array.from(m.values()).sort((a: Any, b: Any) => String(a.date).localeCompare(String(b.date))) }));
   /* 강의 — (반 + 회차) = 맞춘 강 번호로 */
   const lec = new Map<number, Any>();
   (Array.isArray(old.lectures) ? old.lectures : []).forEach((l: Any) => lec.set(num(l?.order), l));
@@ -588,6 +611,7 @@ export function mergeRecent(old: Any, fresh: Any, from: string, light = false): 
     recent: history.slice().reverse().slice(0, 10),
   };
   if (susCls.length) out.susCls = susCls; else delete out.susCls;
+  if (cals.length > 1) out.cals = cals; else delete out.cals;
   if (old.sk || fresh.sk) out.sk = 1;
   if (old.old !== undefined && fresh.old === undefined) out.old = old.old;
   return out;
@@ -932,7 +956,7 @@ export function mergeClasses(recs: Any[], stable = false): Any {
   const st = { totalSubmitted: 0, totalHomework: 0, totalOnTime: 0, totalCompleted: 0, totalVideos: 0 };
   const today = kstToday();
   let cur: Any = null;
-  const metas: Any[] = [];
+  const metas: Any[] = [], cals: Any[] = [];
   /* 20261209d — 정지된 반(앱 「클래스 정지」)은 날짜 칸 · 숙제 · 강 · 숫자 · 반 정보(classes)에 합치지 않고 이름만 __sus 로 · 지금 반으로 고르지 않는다
      (반을 잘못 넣었다가 정지한 반이 같은 날 「안 냄」 칸 · 숙제 수 · 겸반을 보태지 않게) · 모든 반이 정지면 예전처럼 다 합침 · 강 번호 띄움(off)은 그대로 */
   const keep = sorted.some((c: Any) => !susOf(c));
@@ -943,6 +967,7 @@ export function mergeClasses(recs: Any[], stable = false): Any {
     if (keep && susOf(c)) return;
     const sp = monthSpan(monthOfName(ci.title ?? ci.classTitle), ci.openDate ?? ci.open_date, ci.closeDate ?? ci.close_date);   /* 143 — 12월 반은 12/1 부터 「지금 반」 */
     if (!cur || (sp.open <= today && (!sp.close || sp.close >= today))) cur = c;
+    cals.push({ off, cal: (Array.isArray(c?.calendarData) ? c.calendarData : []).map((d: Any) => ({ ...d, lectureOrder: num(d?.lectureOrder) ? num(d.lectureOrder) + off : 0 })) });
     (Array.isArray(c?.calendarData) ? c.calendarData : []).forEach((d: Any) => {
       const k = String(d?.date ?? ""), x = { ...d, lectureOrder: num(d?.lectureOrder) ? num(d.lectureOrder) + off : 0 };
       const old = cal.get(k);
@@ -965,6 +990,7 @@ export function mergeClasses(recs: Any[], stable = false): Any {
     homeworkHistory: hist,
     lectures: lec,
     __classes: metas.filter((m: Any) => !keep || !m.sus),
+    __cals: cals,                                                         /* 반마다 달력(20261229h) — pick 이 cals 로 */
     __sus: keep ? metas.filter((m: Any) => m.sus).map((m: Any) => ({ id: m.id, title: m.title, off: m.off })) : [],
     categoryStats: Array.from(cats.values()).map((g: Any) => ({ category: g.category, correctRate: g.count ? Math.round(g.w / g.count) : 0, count: g.count })),
   };

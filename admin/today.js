@@ -201,6 +201,9 @@
   /* 과제 수정 (hwfix.js · migration-038 · 20261031j) — 앱 기록(raw)은 그대로 두고 고친 값을 덮은 것(data)으로 센다 */
   /* at = 앱 기록을 받은 시각 — 그 한국 날짜 뒤 · 오늘 앞 평일의 안 낸 칸은 「집계 중」(SyncPend · 세지 않음 · 20261222h) */
   function fixed(sid, raw, at) {
+    /* 앱 반이 둘 이상이면 셈 반(특강 아닌 반) 기록만 — 규칙 한 곳 AppCls (20261229h) · 온라인 반 학생은 예전 기록 그대로(구간 · 환급 셈 그대로) */
+    var sv = stu(sid), onl = !!(sv && window.OnlineClass && OnlineClass.isOnline && OnlineClass.isOnline(sv.class_name || sv.className));
+    raw = raw && window.AppCls && !onl ? AppCls.view(raw) : raw;
     var d = withStart(sid, raw && window.HwFix ? HwFix.apply(sid, raw) : raw);
     if (d && window.AppWeek && AppWeek.bind) { var s0 = stu(sid); d = AppWeek.bind(d === raw ? Object.assign({}, d) : d, function () { return ruleOfCls(s0 && (s0.class_name || s0.className)); }); }   /* 그 학생 현강 반 기준 · 셀 때마다(반 일정이 나중에 와도 · 20261229e) */
     return d && at && window.SyncPend ? SyncPend.mark(d, at, DDay.today()) : d;
@@ -1380,12 +1383,17 @@
       cells += '<span class="hd-h' + (d.weekend ? ' hd-h--wk' : '') + (d.out ? ' hd-h--out' : '') + '" style="' + col + 'grid-row:1"><b class="num">' + (+d.date.slice(8)) + '</b>' + (d.dow || '일월화수목금토'.charAt(DayCell.dowOf(d.date))) + '</span>';
       var les = (d.out || d.weekend || d.rest) && lessonAt ? lessonAt(d.date) : null;
       if (d.out || les || d.rest) {
-        var lo = DayCell.off({ lesson: les, date: d.date, out: !!d.out, weekend: d.out ? weOf(d.date) : !!d.weekend, ord: ordAt });
+        var lo = DayCell.off({ lesson: les, date: d.date, out: !!d.out, weekend: d.out ? weOf(d.date) : !!d.weekend, ord: ordAt, doneF: DayCell.doneOf(a.data) });
         cells += '<span class="hd-c hd-c--' + lo.k + (d.out ? ' hd-c--out' : '') + '" style="' + col + 'grid-row:2 / span 2" aria-label="' + esc(mdw(d.date) + ' ' + (d.out ? '이 기간 밖' + (lo.t ? ' · ' + lo.tip : '') : lo.tip)) + '">' + esc(lo.t) + (lo.sub ? '<b>' + esc(lo.sub) + '</b>' : '') + '</span>';
         return;
       }
       if (d.hw === 'new') {
         cells += '<span class="hd-c hd-c--new" style="' + col + 'grid-row:2 / span 2" aria-label="' + esc(mdw(d.date) + ' 신입생 — 수강 시작 전 (세지 않음)') + '">신입생</span>';
+        return;
+      }
+      if (d.weekend && ordAt.last && d.date > ordAt.last) {
+        /* 앱 달력 밖(아직 기록 없는 날) — 날짜만 (20261229h) */
+        cells += '<span class="hd-c hd-c--blank" style="' + col + 'grid-row:2 / span 2" aria-label="' + esc(mdw(d.date) + ' 아직 앱 기록 없는 날') + '"></span>';
         return;
       }
       if (d.weekend && !ordAt(d.date)) {

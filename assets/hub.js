@@ -861,8 +861,10 @@
   function firstRepText() { return '첫 수업 레포트예요' + (OPEN.task ? ' · 과제는 ' + Lesson.md(OPEN.task) + '부터 시작해요' : ''); }
   function firstRepHtml() { return '<div class="card awb aw-card rw-first" id="rwFirst"><h2 class="card-title">지난주 과제</h2><p class="awb-wait">' + esc(firstRepText()) + '</p></div>'; }
   function appData(code) {
-    if (APP.code !== code || !APP.p) {
+    /* 셈 반 나눔(AppCls)은 현강 화면만 — 온라인 화면은 예전 기록 그대로(구간 · 환급 셈 그대로) · 화면을 바꾸면 다시 만든다 (20261229h) */
+    if (APP.code !== code || !APP.p || (APP.split && APP.cv !== !!MODE.online)) {
       APP.code = code;
+      APP.cv = !!MODE.online;
       APP.syncAt = '';
       APP.p = Promise.all([appReport(code), hwFix(code), startOnOf(code)]).then(function (x) {
         if (x[2] && x[2] > HUBSTART) HUBSTART = x[2];
@@ -881,6 +883,8 @@
         }
         /* 앱 옛 기록(수강 시작일 앞 · 104) — data.old 로 붙여 두면 능력치 · 학습 분석 · 배지 칸만 합친다(경험치 · 퀘스트 · 과제 칸은 안 씀) */
         var base = r.data || {};
+        APP.split = !!(global.AppCls && AppCls.split(base));
+        if (global.AppCls && !MODE.online) base = AppCls.view(base);                     /* 앱 반이 둘 이상(국어 마라톤 + 문법 특강)이면 셈 반 기록만 · 특강은 base.sp (AppCls 한 곳 · 20261229h) */
         if (r.old && typeof r.old === 'object' && Array.isArray(r.old.history)) base = Object.assign({}, base, { old: r.old });
         base = global.AppWeek && AppWeek.withFix ? AppWeek.withFix(base, x[1]) : base;
         APP.raw = base; syncRest();                                   /* 규칙이 그 앱 달력에 맞는지(AppWeek.fits) 다시 (20261229f) */
@@ -1010,7 +1014,7 @@
       /* 현강 수업일 — 「수업」 + 출결 (휴강) · ✕ 없음 (DayCell.off) · 그날이 과제일(강 번호 있음)이면 과제 칸 그대로 */
       var les = lessonAt && (!info || AppWeek.isWeekend(key) || (AppWeek.restDay && AppWeek.restDay(b.data, info))) ? lessonAt(key) : null;
       if (les) {
-        var lo = DayCell.off({ lesson: les });
+        var lo = DayCell.off({ lesson: les, date: key, ord: DayCell.ordOf(b.data), doneF: DayCell.doneOf(b.data) });   /* 수업일 주말 어휘 「수업 · 어휘」 (20261229h) */
         cells += '<span class="cal-cell cal-cell--class' + rg + '" title="' + esc(dd + '일 · ' + lo.tip) + '"><b>' + dd + '</b><small>' + lo.t + (lo.sub ? ' ' + lo.sub : '') + '</small></span>';
         continue;
       }
@@ -1018,7 +1022,8 @@
       if (isWe || isRest) {
         /* 과제 없는 주말 · 쉬는 날 — 앱 달력 따라 「어휘」(냈으면 ✓) · 「복습」 · ✕ · 오늘 · 집계 중 없음 · 세지 않음 (20261229g) */
         var wkd = key <= t && ((info && (info.status === 'onTime' || info.status === 'late')) || !!subs[key]);
-        var vo = DayCell.off({ date: key, weekend: isWe, ord: DayCell.ordOf(b.data), done: wkd });
+        var vo = DayCell.off({ date: key, weekend: isWe, ord: DayCell.ordOf(b.data), doneF: DayCell.doneOf(b.data), done: wkd });
+        if (vo.k === 'blank') { cells += '<span class="cal-cell cal-cell--future' + rg + '"><b>' + dd + '</b></span>'; continue; }   /* 앱 달력 밖 — 날짜만 (20261229h) */
         cells += vo.k === 'vocab'
           ? '<span class="cal-cell cal-cell--wk' + (wkd ? ' cal-cell--wkdone' : '') + rg + '" title="' + esc(dd + '일 · ' + vo.tip) + '"><b>' + dd + '</b><small>' + vo.t + (vo.sub ? ' ' + vo.sub : '') + '</small></span>'
           : '<span class="cal-cell cal-cell--wk cal-cell--rv' + rg + '" title="' + esc(dd + '일 · ' + vo.tip) + '"><b>' + dd + '</b><small>' + vo.t + '</small></span>';
@@ -1163,8 +1168,10 @@
     if (OCW.open && !days.some(function (x) { return x.date === OCW.open; })) OCW.open = '';
     var box = OCW.open && global.HwCard ? HwCard.dayHtml(AppWeek.normalize ? AppWeek.normalize(d) : d, OCW.open) : '';
     if (OCW.open && !box) box = '<p class="ocw-none">' + esc(Lesson.md(OCW.open, true)) + ' · 과제 없는 날</p>';      /* 주말 · 수업일 칸을 눌러도 빈 상자 없이 (20261229f) */
+    /* 현강 화면 — 구간(n구간 · 구간 시작) 글 없음 · 구간 · 환급은 인강(온라인 화면)만 (20261229h) */
+    if (!MODE.online) days = days.map(function (x) { return x && (x.seg || x.segStart) ? Object.assign({}, x, { seg: 0, segStart: 0 }) : x; });
     return OnlineRun.weekHtml({ title: name + ' (' + Lesson.md(mon, false) + '~' + Lesson.md(sun, false) + ')', days: days, today: t,   /* 월 ~ 일 7칸 (20261229f) */
-                                prev: OCW.off < maxOff, next: OCW.off > 0, sum: sum, open: OCW.open, box: box });
+                                prev: OCW.off < maxOff, next: OCW.off > 0, sum: sum, open: OCW.open, box: box }) + (OCW.off ? '' : spLineHtml(d));
   }
   /* AppWeek 하루 → OnlineRun 날짜 칸 모양 (cellHtml) — 표시만 */
   var AW_KIND = { onTime: 'ok', late: 'late', none: 'miss', today: 'today', wait: 'wait', exempt: 'excused', future: 'future' };
@@ -1241,7 +1248,16 @@
     if (!p || (!p.first && !(p.w && p.w.any))) return '';      /* 그 일주일에 과제 · 강의가 하나도 없던 주는 그리지 않는다 (예전 그대로) */
     /* 20261217e (팀 피드백) — 제목 「지난주 과제」 · 원형 3개만(아래 n/n일 줄 · 표 오른쪽 숫자 · 전체 누적 줄 없음) · 표는 평일만 · 기호 설명은 제목 옆 ⓘ */
     return appBlockHtml(data, p.w, { title: '지난주 과제', slim: true,
-                                     month: p.to.slice(0, 7), total: p.total, range: { from: p.from, to: p.to }, first: p.first, newStudent: !!p.newStudent, card: card });
+                                     month: p.to.slice(0, 7), total: p.total, range: { from: p.from, to: p.to }, first: p.first, newStudent: !!p.newStudent, card: card }) + spLineHtml(data);
+  }
+  /* 「이번 주 문법 영상」 한 줄 (20261229h · 현강 화면만) — 앱 「문법 특강」 반(AppCls · sp)에서 이번 주(월 ~ 일) 마감인 강의 영상 열어 봄 n/m · 마감일
+     문법 과제 0/1 은 표시 · 셈 안 함 · 1일 1지문 숫자에 섞지 않음 · 특강 반이 없으면 없음 */
+  function spLineHtml(d) {
+    if (MODE.online || !d || !d.sp || !global.AppCls) return '';
+    var w = AppCls.spWeek(d, todayISO());
+    if (!w || !w.lecs) return '';
+    return '<p class="card sp-line"><b>이번 주 문법 영상</b> <span>' + (w.m ? '열어 봄 <b class="num">' + w.n + '/' + w.m + '</b>' : '영상 없음') + '</span>' +
+           (w.due ? ' <small>· ' + esc(Lesson.md(w.due, true)) + '까지</small>' : '') + ' <small class="sp-line__n">영상만 확인 · 과제 셈에는 안 넣어요</small></p>';
   }
   function animateRings(root) {
     requestAnimationFrame(function () {
@@ -1308,7 +1324,9 @@
   /* 진행 중 덩어리 — 요일 칸 한 줄(과제) · 「지금까지 n/n일 제출」 · 아직 안 온 날은 비움 · 오늘은 「오늘」 */
   function progressHtml(w, p) {
     var t = todayISO(), live = p.from <= t && t <= p.to;
-    var head = (live ? '진행 중 · 다음 수업까지' : '다음 수업까지') + ' (' + Lesson.md(p.from, false) + '~' + Lesson.md(p.to, false) + ')';
+    /* 제목 = 다음 수업일만(20261229h) — 칸은 월 ~ 일 7칸이라 기간 글(12/26~1/1)과 어긋나지 않게 · 과제 기간 밖 칸은 흐리게 */
+    var nx = p.next || plusDays(p.to, 1);
+    var head = (live ? '진행 중 · ' : '') + '다음 수업 ' + Lesson.md(nx, true) + '까지';
     /* 월 ~ 일 7칸 (20261229f · DayCell.fit) — 그 반 과제 기간 칸 · 기간 밖 칸은 흐리게 · 수업일 「수업」 · 과제 없는 주말 「어휘」 · 숫자는 w 그대로 */
     var hwOf = function (d) { return !d.weekend && !d.rest; };
     var row = w ? (global.DayCell && DayCell.fit(w.days, hwOf)) || w.days.filter(hwOf) : [];
@@ -1724,6 +1742,7 @@
       DayCell.lessonFn(WEEKLY.schedule, function (mon, d) { return HY_ATT[d] || HY_ATT['w' + mon] || ''; });
     /* 주말 칸 「어휘」 · 「복습」 — 그 학생 앱 달력 강 번호 (20261229g · 앱 기록이 없으면 모두 「복습」) */
     if (global.DayCell) DayCell.ordAt = APP.raw && DayCell.ordOf ? DayCell.ordOf(APP.raw) : null;
+    if (global.DayCell) DayCell.doneAt = APP.raw && DayCell.doneOf ? DayCell.doneOf(APP.raw) : null;   /* 주말 어휘 — 토 · 일 어느 날 냈어도 ✓ (20261229h) */
     if (!global.AppWeek || !AppWeek.restClass) return;
     if (MODE.online || MODE.noHyun) { AppWeek.restClass(null); return; }
     /* 반 정해 둔 수업 요일(schedule.dow) — 「이번 수업만 바꾸기」로 한 주만 옮겨도 규칙은 그대로 (20261229e) · 요일을 모르면 수업일로 */
@@ -3821,7 +3840,38 @@
   }
 
   /* 차시별 진도 — 차시 제목 · 강의 영상 n/n · 차시 과제 n/n (정시 n) */
-  function apLecturesHtml(list) {
+  /* 20261229h (현강 화면 · d 를 주면) — 이번 주(월 ~ 일) 마감 강이 위(마감 가까운 순) · 「1일 1지문」 · 「문법」 나눔 · 지난 · 다음 차시는 접기 · 문법은 영상 열어 봄만
+     마감 = 1일 1지문은 앱 달력에서 그 강 번호가 걸린 날 · 문법은 앱 제목의 「n/n까지」(AppCls.dueOf) · 표(ap-table)는 그대로 */
+  function apLecGroupHtml(name, rows, hw) {
+    if (!rows.length) return '';
+    var t = todayISO(), mon = mondayOf(t), sun = plusDays(mon, 6);
+    var cur = rows.filter(function (x) { return x.due && x.due >= mon && x.due <= sun; }).sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
+    var past = rows.filter(function (x) { return !x.due || x.due < mon; }).sort(function (a, b) { return (b.due || '') < (a.due || '') ? -1 : (b.due || '') > (a.due || '') ? 1 : (b.l.order || 0) - (a.l.order || 0); });
+    var next = rows.filter(function (x) { return x.due && x.due > sun; }).sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
+    var tb = function (xs) {
+      return '<table class="ap-table"><thead><tr><th>차시</th><th>영상 열어 봄</th>' + (hw ? '<th>과제</th>' : '') + '<th>마감</th></tr></thead><tbody>' + xs.map(function (x) {
+        var l = x.l;
+        return '<tr><td>' + esc(l.title || '') + '</td><td class="num">' + (l.videosTotal ? l.videosDone + '/' + l.videosTotal : '—') + '</td>' +
+          (hw ? '<td class="num">' + (l.hwTotal ? l.hwSubmitted + '/' + l.hwTotal + (l.hwOnTime < l.hwSubmitted ? ' <span class="ap-muted">(정시 ' + l.hwOnTime + ')</span>' : '') : '—') + '</td>' : '') +
+          '<td class="num">' + (x.due ? esc(Lesson.md(x.due, true)) : '—') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+    };
+    return '<div class="ap-lecs__g"><h3 class="ap-lecs__h">' + esc(name) + (hw ? '' : ' <small>영상 열어 봄만 · 과제 셈 안 함</small>') + '</h3>' +
+      (cur.length ? tb(cur) : '<p class="ap-muted">이번 주 마감인 차시가 없어요</p>') +
+      (next.length ? '<details class="ap-lecs__more"><summary>다음 차시 ' + next.length + '개</summary>' + tb(next) + '</details>' : '') +
+      (past.length ? '<details class="ap-lecs__more"><summary>지난 차시 ' + past.length + '개</summary>' + tb(past) + '</details>' : '') + '</div>';
+  }
+  function apLecturesHtml(list, d) {
+    if (d && !MODE.online) {
+      var byO = {};
+      (d.calendar || []).forEach(function (c) { if (c && +c.order > 0 && (!byO[c.order] || c.date > byO[c.order])) byO[c.order] = c.date; });
+      var ok = function (l) { return l && (l.title || l.order); };
+      var main = (list || []).filter(ok).map(function (l) { return { l: l, due: byO[l.order] || '' }; });
+      var sp = d.sp && global.AppCls ? (d.sp.lectures || []).filter(ok).map(function (l) { return { l: l, due: AppCls.dueOf(l, d.sp, todayISO()) }; }) : [];
+      if (!main.length && !sp.length) return '';
+      return '<details class="card ap-lecs" open><summary class="card-title">차시별 진도</summary>' +
+        apLecGroupHtml('1일 1지문', main, true) + apLecGroupHtml('문법', sp, false) + '</details>';
+    }
     list = (list || []).filter(function (l) { return l && (l.title || l.order); }).slice().sort(function (a, b) { return (b.order || 0) - (a.order || 0); });
     if (!list.length) return '';
     /* 20261217g — 「n차시 · 눌러서 펼치기」 안내 없음(펼치기 그대로) · 이모지 없이 글자 */
@@ -3933,13 +3983,13 @@
       var nw = np ? AppWeek.compute(d, np.from, np.to, t, { rest: np.rest }) : null;
       var top = !lp ? appBlockHtml(d, null, { title: '이 수업 과제', noTotal: true, noCal: true })
         /* 20261217g — 원형 3개만(숫자 줄 · 표 오른쪽 합계 · 「n/n 수업 레포트와 같은 기간」 없음 · 제목 옆 ⓘ) — opt.slim */
-        : appBlockHtml(d, lp.w, { title: '이 수업 과제 (' + Lesson.md(lp.from, false) + '~' + Lesson.md(lp.to, false) + ')', slim: true,
+        : appBlockHtml(d, lp.w, { title: '이 수업 과제 · ' + Lesson.md(L, true) + ' 수업까지', slim: true,      /* 칸(월 ~ 일)과 기간 글이 어긋나지 않게 수업일 기준 (20261229h) */
                                   first: lp.first, newStudent: !!lp.newStudent, range: { from: lp.from, to: lp.to }, noTotal: true, noCal: true });
       host.innerHTML = syncAgoHtml() + appMoreHtml(app) + emptyHtml(emptyKind(res.data)) + top +
-        (np ? progressHtml(nw, np) : '') +
+        (np ? progressHtml(nw, np) : '') + spLineHtml(d) +
         '<div id="apDetail">' + apDetailHtml(d) + '</div>' +
         apCatsHtml(catsOf(d)) +
-        apLecturesHtml(d.lectures) +
+        apLecturesHtml(d.lectures, MODE.online ? null : d) +
         apShapeHtml(d) +
         apBottomHtml(d, lp ? { from: lp.from, to: lp.to } : null) +
         hyeonMoreHtml(d, ro);

@@ -228,6 +228,7 @@
       if (!weekday(d)) {
         /* 토 · 일 (세지 않음) — 앱 달력 따라 20261229g: 강 번호 있는 주말 「어휘」(냈으면 ✓ · 누르면 낸 과제) · 강 번호 0 · 달력에 없는 주말 회색 「복습」(✓ 없음) */
         var voc = M.ord ? M.ord(d) : !!st;
+        if (M.ord && M.ord.last && d > M.ord.last) { cells += '<span class="yc-d is-we"><span class="num">' + dd + '</span></span>'; continue; }   /* 앱 달력 밖 — 날짜만 (20261229h) */
         if (!voc) { cells += '<span class="yc-d is-we yc-d--we yc-d--rv"><span class="num">' + dd + '</span><small>복습</small></span>'; continue; }
         cells += (st ? '<button type="button" class="yc-d is-we yc-d--we' + (d === day ? ' is-pick' : '') + '" data-ye-d="' + d + '" aria-label="' + esc(mdK(d)) + ' 어휘 · 낸 과제 보기">' : '<span class="yc-d is-we yc-d--we">') +
           '<span class="num">' + dd + '</span><small>어휘' + (st ? ' ✓' : '') + '</small>' + (st ? '</button>' : '</span>');

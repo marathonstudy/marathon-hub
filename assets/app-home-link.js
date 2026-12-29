@@ -148,8 +148,8 @@
       if (rest) c = null, st = '';                                                            /* 쉬는 날(강 번호 0) — 「복습」 */
       var wkd = AW && AW.isWeekend ? AW.isWeekend(d) : j >= 5;
       var les = (!c || wkd) && global.DayCell && DayCell.lessonAt ? DayCell.lessonAt(d) : null;   /* 과제일이면 과제 칸 그대로 */
-      var ord = global.DayCell && DayCell.ordOf ? DayCell.ordOf(H.data)(d) : false;
-      var k = les ? 'class' : wkd ? (ord ? 'we' : 'rv') : rest ? 'rv' : d > today ? 'future' : st === 'onTime' ? 'ok' : st === 'late' ? 'late' : d === today ? 'today' : c ? 'miss' : 'off';
+      var of = global.DayCell && DayCell.ordOf ? DayCell.ordOf(H.data) : null, ord = of ? of(d) : false, past = !!(of && of.last && d > of.last);   /* 앱 달력 밖 = 빈칸 (20261229h) */
+      var k = les ? 'class' : wkd ? (past ? 'off' : ord ? 'we' : 'rv') : rest ? 'rv' : d > today ? 'future' : st === 'onTime' ? 'ok' : st === 'late' ? 'late' : d === today ? 'today' : c ? 'miss' : 'off';
       return { date: d, k: k };
     });
   }

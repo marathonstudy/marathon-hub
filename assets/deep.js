@@ -989,6 +989,7 @@
        20261229g 앱 달력 따라 — 강 번호 있는 주말 「어휘」(냈으면 ✓) · 강 번호 0 · 달력에 없는 주말 회색 「복습」(✓ 없음) */
     for (var j = 5; j < 7; j++) {
       var dw = addDays(mon, j), sw = by[dw], wk = dw <= today && (sw === 'onTime' || sw === 'late'), voc = M.ord ? M.ord(dw) : wk;
+      if (M.ord && M.ord.last && dw > M.ord.last) { cells.push({ k: 'fut', s: '·', t: '아직 앱 기록 없는 날', d: dw, w: j === 5 ? '토' : '일', today: false }); continue; }   /* 앱 달력 밖 — 빈칸 (20261229h) */
       cells.push(voc ? { k: 'we', s: '어휘' + (wk ? ' ✓' : ''), t: '어휘 · 주말 어휘 과제(세지 않음)' + (wk ? ' · 냄 ✓' : ''), d: dw, w: j === 5 ? '토' : '일', today: false }
                      : { k: 'we rv', s: '복습', t: '복습 · 과제 없는 날(세지 않음)', d: dw, w: j === 5 ? '토' : '일', today: false });
     }

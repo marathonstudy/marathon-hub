@@ -38,6 +38,9 @@
 //        → Verify JWT 끄기 (자동 실행은 토큰 없이 x-cron-key 로 · 「지금 다시 보내기」는 이 함수가 DB 에 직접 확인)
 // ============================================================
 
+import "../achieve/vendor/app-cls.js";                                  /* 셈 반 고르기 규칙 — 화면 assets/app-cls.js 복사본(20261229h) */
+/* 앱 반이 둘 이상이면 셈 반(특강 아닌 반) 기록만 — 원본은 그대로 */
+function cntView(d: any): any { const A = (globalThis as any).AppCls; return d && typeof d === "object" && A ? A.view(d) : d; }
 const ALLOWED_ORIGINS = ["https://marathonstudy.github.io"];
 const SITE = "https://marathonstudy.github.io/marathon-hub";
 const SOLAPI = "https://api.solapi.com/messages/v4/send-many/detail";
@@ -397,7 +400,8 @@ export async function hwItems(due: Any, fetcher: (share: string) => Promise<Any>
     for (let i = 0; i < list.length; i += 3) {
       await Promise.all(list.slice(i, i + 3).map(async (s: Any) => {
         /* fresh — 앱에서 먼저(수업 전 예고와 같은 값) · 못 받으면 저장본 (퍼펙트 배지 · 075) */
-        const saved: Any = s.rec && Array.isArray(s.rec.calendar) ? { calendar: s.rec.calendar, history: Array.isArray(s.rec.history) ? s.rec.history : [] } : null;
+        const rv: Any = cntView(s.rec);                                     /* 셈 반(특강 아닌 반) 기록만 — AppCls (20261229h) */
+        const saved: Any = rv && Array.isArray(rv.calendar) ? { calendar: rv.calendar, history: Array.isArray(rv.history) ? rv.history : [] } : null;
         const okShare = !!s.share && /^[A-Za-z0-9_-]{8,128}$/.test(s.share);
         let data: Any = fresh ? (okShare ? await fetcher(s.share) : null) || saved : saved;
         if (!data && !fresh && okShare) data = await fetcher(s.share);
@@ -494,7 +498,8 @@ export async function awardCalc(now: string, month?: string, by?: string, fetche
   const items: Any[] = [];
   for (let i = 0; i < list.length; i += 3) {
     await Promise.all(list.slice(i, i + 3).map(async (s: Any) => {
-      let data: Any = s.rec && Array.isArray(s.rec.calendar) && s.rec.calendar.length ? s.rec : null;
+      const rv: Any = cntView(s.rec);                                       /* 셈 반(특강 아닌 반) 기록만 — AppCls (20261229h) */
+      let data: Any = rv && Array.isArray(rv.calendar) && rv.calendar.length ? rv : null;
       if (!data && s.share && /^[A-Za-z0-9_-]{8,128}$/.test(s.share)) data = await fetcher(s.share);
       if (!data) { items.push({ id: s.id, known: false }); return; }
       items.push({ id: s.id, known: true, ...monthStats(data, s.fix || {}, s.startOn || "", String(due.from), String(due.to), String(due.prev), addDays(String(due.from), -1)) });

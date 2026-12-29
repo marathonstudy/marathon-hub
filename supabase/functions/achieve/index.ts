@@ -11,6 +11,7 @@
 //    vendor/ 는 assets 의 같은 이름 파일 복사본 — assets 를 고치면 복사하고 이 함수를 다시 배포(시험 e2e237 이 같은지 확인)
 // deno-lint-ignore-file no-explicit-any
 import "./vendor/shim.js";
+import "./vendor/app-cls.js";
 import "./vendor/app-week.js";
 import "./vendor/ability.js";
 import "./vendor/note-stats.js";
@@ -63,6 +64,7 @@ export function metricsOf(row: Any, rules: Any, today: string) {
   const v: Record<string, number> = {}, hits: Record<string, string> = {};
   let base: Any = row && row.data && typeof row.data === "object" ? row.data : null;
   if (!base) return { v, hits };
+  if (W.AppCls) base = W.AppCls.view(base);                               /* 앱 반이 둘 이상이면 셈 반(특강 아닌 반) 기록만 — 화면과 같은 AppCls (20261229h) */
   if (row.old && typeof row.old === "object" && Array.isArray(row.old.history)) base = Object.assign({}, base, { old: row.old });
   base = AW && AW.withFix ? AW.withFix(base, row.fix && typeof row.fix === "object" ? row.fix : {}) : base;
   /* 그 학생 현강 반 수업 요일(ach_take dow · migration-253 _hy_rest_dow) — 평일이면 AppWeek 규칙(화면과 같은 조건) · 그 밖은 예전 그대로 (20261229e) */

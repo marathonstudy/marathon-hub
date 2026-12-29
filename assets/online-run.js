@@ -643,13 +643,14 @@
     /* 과제 없는 날 칸(DayCell.off · 20261229f) — 현강 수업일 「수업」 + 출결 · 셈 그대로(counted)
        20261229g 앱 달력 따라 — 강 번호 있는 주말 「어휘」(냈으면 ✓) · 강 번호 0 · 달력에 없는 주말 · 평일 「복습」(✓ · ✕ 없음) · 합류 전 칸은 그대로 */
     var DC = global.DayCell, les = DC && DC.lessonAt && !x.counted ? DC.lessonAt(x.date) : null;
-    if (les) { var lo = DC.off({ lesson: les }); return { k: 'class', hw: '', v: '', t: lo.t, sub: lo.sub, tip: lo.tip }; }
+    if (les) { var lo = DC.off({ lesson: les, date: x.date, ord: x.order != null ? +x.order > 0 : undefined }); return { k: 'class', hw: '', v: '', t: lo.t, sub: lo.sub, tip: lo.tip }; }   /* 수업일 주말 어휘 「수업 · 어휘」 (20261229h) */
     var ord = x.order != null ? +x.order > 0 : undefined;
     if (isWeekend(x.date) && !x.counted) {
       var wo = DC ? DC.off({ date: x.date, weekend: true, ord: ord, done: !!x.wkDone, online: !DC.lessonAt }) : { k: 'vocab', t: '어휘', sub: x.wkDone ? '✓' : '', tip: '주말 어휘 과제' };
+      if (wo.k === 'blank') return { k: 'off', hw: '', v: '' };                    /* 앱 달력 밖(아직 기록 없는 날) — 날짜만 (20261229h) */
       return wo.k === 'vocab' ? { k: 'we', hw: '', v: '', done: !!x.wkDone, t: wo.t, sub: wo.sub, tip: wo.tip } : { k: 'rv', hw: '', v: '', t: wo.t, sub: '', tip: wo.tip };
     }
-    if (DC && !x.counted && !x.pre && !x.nw && !ord && (x.kind === 'off' || x.kind === 'weekend')) { var ro = DC.off({ date: x.date, weekend: false, ord: false }); return { k: 'rv', hw: '', v: '', t: ro.t, sub: '', tip: ro.tip }; }
+    if (DC && !x.counted && !x.pre && !x.nw && !ord && (x.kind === 'off' || x.kind === 'weekend')) { var ro = DC.off({ date: x.date, weekend: false, ord: false }); if (ro.k === 'blank') return { k: 'off', hw: '', v: '' }; return { k: 'rv', hw: '', v: '', t: ro.t, sub: '', tip: ro.tip }; }
     var k = x.counted ? x.kind : 'off', hw = HW_SYM[k] || (k === 'today' ? '오늘' : k === 'wait' ? '집계 중' : '');
     return { k: k, hw: hw, tw: k === 'today' && !!x.tw, v: x.counted && vidState(x, today) === 'done' ? '✓' : '' };
   }

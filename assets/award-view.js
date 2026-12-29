@@ -62,6 +62,7 @@
       var wd = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
       if (wd === 0 || wd === 6) {
         var wk = st === 'onTime' || st === 'late', voc = ordAt ? !!ordAt(iso) : wk;
+        if (ordAt && ordAt.last && iso > ordAt.last) { h += '<span class="awd-cal__c is-wk"><i class="num">' + d + '</i><b></b></span>'; continue; }   /* 앱 달력 밖 — 날짜만 (20261229h) */
         h += voc
           ? '<span class="awd-cal__c is-wk" title="' + mo + '/' + d + ' 어휘 · 주말 어휘 과제(세지 않음)' + (wk ? ' · 냄 ✓' : '') + '"><i class="num">' + d + '</i><b class="awd-cal__we">어휘' + (wk ? ' ✓' : '') + '</b></span>'
           : '<span class="awd-cal__c is-wk is-rv" title="' + mo + '/' + d + ' 복습 · 과제 없는 날(세지 않음)"><i class="num">' + d + '</i><b class="awd-cal__we awd-cal__rv">복습</b></span>';

@@ -22,10 +22,35 @@
     if (!data || typeof data !== 'object') return function () { return false; };
     var f = ORD && ORD.get(data);
     if (f) return f;
-    var m = {}, old = data.old && typeof data.old === 'object' ? data.old : {};
-    [].concat(old.calendar || [], data.calendar || []).forEach(function (c) { if (c && c.date && +c.order > 0) m[String(c.date).slice(0, 10)] = 1; });
+    var m = {}, last = '', old = data.old && typeof data.old === 'object' ? data.old : {};
+    [].concat(old.calendar || [], data.calendar || []).forEach(function (c) {
+      if (!c || !c.date) return;
+      var k = String(c.date).slice(0, 10);
+      if (+c.order > 0) m[k] = 1;
+      if (!c.fixed && k > last) last = k;
+    });
     f = function (d) { return !!m[String(d || '').slice(0, 10)]; };
+    f.last = last;                                     /* 앱 달력 마지막 날 — 그 뒤(아직 기록 없는 날)는 빈칸 (20261229h) */
     if (ORD) ORD.set(data, f);
+    return f;
+  }
+  /* 주말 어휘 냈나 — 앱 기록 날짜 기준(20261229h) · 그날 강 번호의 과제를 냈거나 · 그날 칸이 냄이거나 · 같은 주말 다른 날(토 ↔ 일 · 강 번호 0)에 냈으면 ✓ */
+  var DONE = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function doneOf(data) {
+    if (!data || typeof data !== 'object') return function () { return false; };
+    var f = DONE && DONE.get(data);
+    if (f) return f;
+    var cal = {}, sub = {}, OK = { onTime: 1, late: 1 };
+    (data.calendar || []).forEach(function (c) { if (c && c.date) cal[String(c.date).slice(0, 10)] = c; });
+    (data.history || data.recent || []).forEach(function (h) { if (h && +h.order > 0 && h.submittedAt) sub[+h.order] = 1; });
+    f = function (d) {
+      var c = cal[d];
+      if (!c || !(+c.order > 0)) return false;
+      if (OK[c.status] || sub[+c.order]) return true;
+      var w = dowOf(d), o2 = w === 6 ? plus(d, 1) : w === 0 ? plus(d, -1) : '', c2 = o2 && cal[o2];
+      return !!(c2 && !(+c2.order > 0) && OK[c2.status]);
+    };
+    if (DONE) DONE.set(data, f);
     return f;
   }
 
@@ -59,15 +84,24 @@
      weekend = 과제 없는 주말(부르는 쪽 AppWeek.isWeekend · 안 주면 date 의 토 · 일) · 「어휘」는 강 번호 있는 주말만 · 셈과 상관없음 */
   function off(o) {
     o = o || {};
+    var DC = global.DayCell || {};
+    var ordF = o.ord !== undefined ? o.ord : DC.ordAt;
+    var ord = typeof ordF === 'function' ? (o.date ? !!ordF(o.date) : false) : !!ordF;
+    var last = o.last !== undefined ? o.last : (typeof ordF === 'function' && ordF.last) || (DC.ordAt && DC.ordAt.last) || '';
+    /* 냈나 — 현강은 앱 기록 날짜 기준(토 · 일 어느 날 냈어도 · doneOf) · 온라인은 부르는 쪽 값 그대로 */
+    var doneF = o.doneF !== undefined ? o.doneF : DC.doneAt;
+    var dn = !!o.done || (!o.online && ord && typeof doneF === 'function' && o.date ? !!doneF(o.date) : false);
     if (o.lesson) {
-      if (o.lesson.canceled) return { k: 'class', t: '휴강', sub: '', tip: '휴강' };
+      /* 수업일에 셈 안 하는 과제(주말 어휘)가 있으면 한 칸에 「수업 · 어휘」(냈으면 ✓ · 20261229h) */
+      var vv = ord ? ' · 어휘' : '', vt = ord ? ' · 어휘(주말 어휘 과제 · 숫자에 안 셈)' + (dn ? ' · 냄 ✓' : '') : '';
+      if (o.lesson.canceled) return { k: 'class', t: '휴강' + vv, sub: ord && dn ? '✓' : '', tip: '휴강' + vt };
       var s = ATT[o.lesson.att] || '';
-      return { k: 'class', t: '수업', sub: s, tip: '수업일' + (s ? ' · ' + s : '') };
+      return { k: 'class', t: '수업' + vv, sub: ord ? (dn ? '✓' : '') : s, tip: '수업일' + (s ? ' · ' + s : '') + vt };
     }
+    /* 앱 달력 범위 밖(아직 기록 없는 날) — 빈칸(날짜만 · 20261229h) */
+    if (o.date && last && o.date > last) return { k: 'blank', t: '', sub: '', tip: '아직 앱 기록 없는 날' };
     var we = o.weekend !== undefined ? !!o.weekend : !!o.date && (dowOf(o.date) === 0 || dowOf(o.date) === 6);
-    var ord = o.ord !== undefined ? o.ord : global.DayCell && global.DayCell.ordAt;
-    if (typeof ord === 'function') ord = o.date ? !!ord(o.date) : false;
-    if (ord && we) return { k: 'vocab', t: '어휘', sub: o.done ? '✓' : '', tip: (o.online ? ONLINE_TIP : VOCAB_TIP) + (o.done ? ' · 냄 ✓' : '') };
+    if (ord && we) return { k: 'vocab', t: '어휘', sub: dn ? '✓' : '', tip: (o.online ? ONLINE_TIP : VOCAB_TIP) + (dn ? ' · 냄 ✓' : '') };
     if (o.out && !we) return { k: 'blank', t: '', sub: '', tip: '과제 없는 날' };
     return { k: 'rest', t: '복습', sub: '', tip: REST_TIP };
   }
@@ -90,10 +124,11 @@
   }
 
   global.DayCell = {
-    WK: WK, ATT: ATT, VOCAB_TIP: VOCAB_TIP, ONLINE_TIP: ONLINE_TIP, REST_TIP: REST_TIP, LEGEND: LEGEND, ordOf: ordOf,
+    WK: WK, ATT: ATT, VOCAB_TIP: VOCAB_TIP, ONLINE_TIP: ONLINE_TIP, REST_TIP: REST_TIP, LEGEND: LEGEND, ordOf: ordOf, doneOf: doneOf,
     plus: plus, dowOf: dowOf, monOf: monOf, week: week, lead: lead, tail: tail, monthDates: monthDates, head: head,
     fit: fit, off: off, lessonFn: lessonFn,
     lessonAt: null,         /* 러닝노트 현강 화면이 넣는 수업일 함수(hub.js) — 온라인 화면 · 현강 안 듣는 학생은 null */
-    ordAt: null             /* 러닝노트가 넣는 그 학생 앱 달력 강 번호 함수(ordOf · hub.js) — 없으면 주말도 「복습」 */
+    ordAt: null,            /* 러닝노트가 넣는 그 학생 앱 달력 강 번호 함수(ordOf · hub.js) — 없으면 주말도 「복습」 */
+    doneAt: null            /* 러닝노트가 넣는 그 학생 주말 어휘 냈나 함수(doneOf · hub.js) */
   };
 })(typeof window !== 'undefined' ? window : globalThis);
