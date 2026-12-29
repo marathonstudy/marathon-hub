@@ -1312,7 +1312,7 @@
     if (!s) return null;
     var weeks = {};
     (read(KEYS.classWeeks, []) || []).forEach(function (w) { if (w.class_name === cls) weeks[w.week_start] = w; });
-    return { dow: s.dow, extra: s.extra || [], first: s.first || '', weeks: weeks };
+    return { dow: s.dow, extra: s.extra || [], first: s.first || '', hw: s.hw || null, weeks: weeks };   /* hw = 반 과제 요일(migration-257 · 비면 자동 · AppWeek.ruleOf) */
   }
 
   function lessonOf(cls, weekStart) {
@@ -1351,9 +1351,28 @@
         ? 'migration-011 SQL 을 먼저 실행해 주세요.' : r.error.message);
       var m = Object.assign({}, read(KEYS.classSched, {}) || {});
       if (dow === null || dow === undefined) delete m[cls];
-      else m[cls] = { dow: dow, extra: (r.data && r.data.extra_dows) || extra || [], first: first || '' };
+      else m[cls] = { dow: dow, extra: (r.data && r.data.extra_dows) || extra || [], first: first || '', hw: (m[cls] && m[cls].hw) || null };   /* 과제 요일은 그대로 */
       writeLocal(KEYS.classSched, m);
       emit('jt:schedule-changed', { cls: cls });
+    });
+  }
+
+  /* 반 과제 요일 (migration-257 · 20261229l) — mode: 'auto'(비움 · 예전 그대로) · 'week'(월 ~ 금) · 'after'(수업 다음 날부터 5일) · 판단은 AppWeek.ruleOf · 서버 _cls_hw_rule */
+  function hwMode(cls) {
+    var s = schedOf(cls), hw = s && Array.isArray(s.hw) ? s.hw.map(Number).sort().join('') : '';
+    if (!hw) return 'auto';
+    if (hw === '12345') return 'week';
+    var w = s && s.dow != null ? +s.dow : -1, a = [];
+    for (var i = 1; i <= 5; i++) a.push((w + i) % 7);
+    return w >= 1 && w <= 5 && a.sort().join('') === hw ? 'after' : 'other';
+  }
+  function setHw(cls, mode) {
+    return track('class-hw', global.SB.client.rpc('class_hw_set', { p_class: cls, p_mode: mode })).then(function (r) {
+      if (r.error) throw new Error(/Could not find the function|schema cache/i.test(r.error.message) ? 'migration-257 SQL 을 먼저 실행해 주세요.' : r.error.message);
+      var m = Object.assign({}, read(KEYS.classSched, {}) || {});
+      if (m[cls]) { m[cls] = Object.assign({}, m[cls], { hw: (r.data && Array.isArray(r.data.hw) && r.data.hw.length) ? r.data.hw : null }); writeLocal(KEYS.classSched, m); }
+      emit('jt:schedule-changed', { cls: cls });
+      return r.data;
     });
   }
 
@@ -1761,7 +1780,7 @@
     lessonOf: lessonOf,
     lessonLabel: lessonLabel,
     classWeekOf: classWeekOf,
-    setSchedule: setSchedule,
+    setSchedule: setSchedule, hwMode: hwMode, setHw: setHw,
     setClassWeek: setClassWeek,
     similarClasses: similarClasses,
     pickClasses: pickClasses, isPickable: isPickable, suggestClass: suggestClass,   /* 반은 고르기만 (20261227c) */

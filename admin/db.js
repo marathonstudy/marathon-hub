@@ -268,7 +268,7 @@
     var out = {};
     rows.forEach(function (r) {
       if (r.lesson_dow === null || r.lesson_dow === undefined) return;
-      out[r.name] = { dow: r.lesson_dow, extra: r.extra_dows || [], first: r.first_lesson || '' };
+      out[r.name] = { dow: r.lesson_dow, extra: r.extra_dows || [], first: r.first_lesson || '', hw: Array.isArray(r.hw_dows) && r.hw_dows.length ? r.hw_dows : null };   /* 반 과제 요일(migration-257 · 비면 자동) */
     });
     return out;
   }

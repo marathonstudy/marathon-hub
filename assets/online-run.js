@@ -642,7 +642,12 @@
     if (!x) return { k: 'pad', hw: '', v: '' };
     /* 과제 없는 날 칸(DayCell.off · 20261229f) — 현강 수업일 「수업」 + 출결 · 셈 그대로(counted)
        20261229g 앱 달력 따라 — 강 번호 있는 주말 「어휘」(냈으면 ✓) · 강 번호 0 · 달력에 없는 주말 · 평일 「복습」(✓ · ✕ 없음) · 합류 전 칸은 그대로 */
-    var DC = global.DayCell, les = DC && DC.lessonAt && !x.counted ? DC.lessonAt(x.date) : null;
+    var DC = global.DayCell, les0 = DC && DC.lessonAt ? DC.lessonAt(x.date) : null, les = les0 && !x.counted ? les0 : null;
+    /* 수업일이면서 셈하는 과제일(화요일 줌 수업 · 20261229l) — 「수업」 + 1일 1지문 제출 표시 한 칸 · 칸 종류(k)는 과제 판정 그대로(셈 · 오늘 버튼 그대로) */
+    if (les0 && x.counted && DC.lessonHw) {
+      var lk = x.kind, lh = DC.lessonHw(les0, lk);
+      return { k: lk, hw: HW_SYM[lk] || '', v: '', les: lh, tw: lk === 'today' && !!x.tw };
+    }
     if (les) { var lo = DC.off({ lesson: les, date: x.date, ord: x.order != null ? +x.order > 0 : undefined }); return { k: 'class', hw: '', v: '', t: lo.t, sub: lo.sub, tip: lo.tip }; }   /* 수업일 주말 어휘 「수업 · 어휘」 (20261229h) */
     var ord = x.order != null ? +x.order > 0 : undefined;
     if (isWeekend(x.date) && !x.counted) {
@@ -659,11 +664,13 @@
     o = o || {};
     var p = cellParts(x, today), d = +x.date.slice(8), tap = x.kind !== 'future' || !!x.wkDone;   /* 예전 달력처럼 아직 안 온 날 빼고 모두 누름(토 · 일 · 합류 전도 그날 안내) */
     var nohw = p.k === 'we' || p.k === 'class' || p.k === 'rv';
-    var lab = mdw(x.date) + ' · ' + (nohw ? p.t + ' · ' + p.tip : (CELL_TIP[p.k] || '') + (p.tw ? ' · 집계 중' : '') + (p.v ? ' · 영상 시청 ✓' : '')) + (x.seg ? ' · ' + x.seg + '구간' : '');
-    var body = nohw
+    var lab = mdw(x.date) + ' · ' + (p.les ? p.les.t + ' · ' + p.les.tip : nohw ? p.t + ' · ' + p.tip : (CELL_TIP[p.k] || '') + (p.tw ? ' · 집계 중' : '') + (p.v ? ' · 영상 시청 ✓' : '')) + (x.seg ? ' · ' + x.seg + '구간' : '');
+    var body = p.les
+      ? '<span class="ocx__b ocx__b--class ocx__b--les">' + esc(p.les.t) + (p.les.sub ? '<b class="ocx__ls ocx__ls--' + p.k + '"> ' + esc(p.les.sub) + '</b>' : '') + '</span>'
+      : nohw
       ? '<span class="ocx__b ocx__b--' + p.k + '">' + esc(p.t) + (p.sub ? '<b> ' + esc(p.sub) + '</b>' : '') + '</span>'
       : '<span class="ocx__b"><span class="ocx__h ocx__h--' + p.k + (p.hw === '오늘' || p.k === 'wait' ? ' ocx__h--txt' : '') + '">' + p.hw + (p.tw && global.SyncPend ? SyncPend.todaySub() : '') + '</span><span class="ocx__v">' + p.v + '</span></span>';
-    var cls = 'ocx ocx--' + p.k + (x.date === today && !o.noToday && !nohw ? ' is-today' : '') + (o.open === x.date ? ' is-open' : '') + (x.pre ? ' is-pre' : '') + (x.segStart && o.seg ? ' is-segstart' : '');
+    var cls = 'ocx ocx--' + p.k + (p.les ? ' ocx--les' : '') + (x.date === today && !o.noToday && !nohw ? ' is-today' : '') + (o.open === x.date ? ' is-open' : '') + (x.pre ? ' is-pre' : '') + (x.segStart && o.seg ? ' is-segstart' : '');
     var inner = (x.segStart && o.seg ? '<span class="ocx__sg">' + x.segStart + '구간</span>' : '') + '<b class="ocx__d num">' + d + '</b>' + body;
     return tap && o.attr
       ? '<button type="button" class="' + cls + '" ' + o.attr + '="' + x.date + '" aria-label="' + esc(lab) + '"' + (o.open === x.date ? ' aria-pressed="true"' : '') + '>' + inner + '</button>'

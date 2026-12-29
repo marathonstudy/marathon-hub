@@ -66,7 +66,7 @@
     var d = s.data || {};
     if (global.AppCls && !s._bound && !(G.d && G.d.kind === 'online')) d = AppCls.view(d);   /* 셈 반(특강 아닌 반) 기록만 — AppCls 한 곳 (20261229h) · 온라인 반은 그대로 */
     /* 그 반 기준 (평일 수업 현강 반 = 토요일 과제일 · 수업일 쉬는 날 — 판단은 AppWeek 한 곳 · 20261229e) · 학생마다 한 번만 붙임 */
-    if (global.AppWeek && AppWeek.bind && !s._bound) { s.data = d = AppWeek.bind(Object.assign({}, d), function () { var sc = global.Store && Store.schedOf ? Store.schedOf(G.cls) : null; return sc && sc.dow != null ? { dow: sc.dow } : null; }); s._bound = 1; }
+    if (global.AppWeek && AppWeek.bind && !s._bound) { s.data = d = AppWeek.bind(Object.assign({}, d), function () { var sc = global.Store && Store.schedOf ? Store.schedOf(G.cls) : null; return sc && sc.dow != null ? { dow: sc.dow, hw: sc.hw || null } : null; }); s._bound = 1; }
     return s.fetched && global.SyncPend ? SyncPend.mark(d, s.fetched, today()) : d;
   }
   function stuW(s, from, to) {

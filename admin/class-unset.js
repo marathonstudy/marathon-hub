@@ -59,7 +59,7 @@
       '<label class="field"><span class="field__label">수업 요일</span><select class="input" data-cu="dow"><option value="">요일 고르기</option>' +
       DOW.map(function (d, i) { return '<option value="' + i + '"' + (s.dow === i ? ' selected' : '') + '>' + d + '요일</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span class="field__label">시작 시각</span><input class="input" type="time" data-cu="start" value="' + esc(m.start || '') + '"></label>' +
-      '<label class="field"><span class="field__label">끝 시각</span><input class="input" type="time" data-cu="end" value="' + esc(m.end || '') + '"></label>' +
+      '<label class="field"><span class="field__label">끝 시각</span><input class="input" type="time" data-cu="end" value="' + esc((window.Lesson && Lesson.endIn ? Lesson.endIn(m.end) : (m.end || ''))) + '"></label>' +
       '<label class="field"><span class="field__label">개강일(첫 수업)</span><input class="input" type="date" data-cu="first" value="' + esc(s.first || '') + '"></label>' +
       '<label class="field"><span class="field__label">종강일</span><input class="input" type="date" data-cu="endOn" value="' + esc(m.endOn || '') + '"></label>' +
       '</div><p class="form-error cu-err" role="alert"></p><div class="cu-row__a"><button type="button" class="btn btn--sm btn--primary" data-cu-save>저장</button></div></div>';
@@ -78,6 +78,7 @@
     if (busy || !row) return;
     var n = row.getAttribute('data-cu-row'), v = function (k) { return row.querySelector('[data-cu="' + k + '"]').value; }, err = row.querySelector('.cu-err');
     var dow = v('dow'), st = v('start'), en = v('end'), first = v('first'), endOn = v('endOn');
+    if (window.Lesson && Lesson.endOut) en = Lesson.endOut(st, en);            /* 끝 00:00 = 자정 24:00 (20261229l) */
     var miss = [[dow === '', '수업 요일'], [!st, '시작 시각'], [!en, '끝 시각'], [!first, '개강일'], [!endOn, '종강일']].filter(function (x) { return x[0]; }).map(function (x) { return x[1]; });
     err.textContent = '';
     if (miss.length) { err.textContent = miss.join(' · ') + ' — 모두 넣어야 저장돼요.'; return; }

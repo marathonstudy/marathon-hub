@@ -132,9 +132,18 @@
     return { lessonDate: L.date, lessonDays: (L.days || []).slice(), hwFrom: L.hwFrom || '', hwTo: L.hwTo || '' };
   }
 
+  /* 자정에 끝나는 수업(22:00 ~ 24:00 · 20261229l) — 끝 시각은 그날 「24:00」으로 저장(날짜가 넘어가지 않음 · 수업일 · 출결 · 레포트 = 시작한 날)
+     시각 고르는 칸(<input type="time">)은 24:00 을 못 담으니 칸에는 00:00 으로 보이고, 저장할 때 끝 시각 00:00(시작보다 앞) → 24:00 */
+  function endIn(end) { var s = String(end || '').slice(0, 5); return s === '24:00' ? '00:00' : s; }
+  function endOut(start, end) {
+    var e = String(end || '').slice(0, 5), s = String(start || '').slice(0, 5);
+    return e === '00:00' && s && s > '00:00' ? '24:00' : e;
+  }
+  /* 화면 글 「22:00~24:00」 — 24:00 그대로(자정) */
+
   global.Lesson = {
     DOW: DOW, of: of, line: line, md: md, normalize: normalize,
-    reportFields: reportFields, addDays: addDays, dowOf: dowOf
+    reportFields: reportFields, addDays: addDays, dowOf: dowOf, endIn: endIn, endOut: endOut
   };
 
 })(window);

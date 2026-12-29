@@ -1076,7 +1076,7 @@
     Layer.show(dlg);
     paint();
     loadClasses().then(function () {
-      if (!S.cls) { var m = S.classes.filter(function (c) { return /목동/.test(c.name) && c.kind !== 'online'; })[0]; if (m) setClass(m.name); }
+      if (!S.cls) { var m = S.classes.filter(function (c) { return c.kind !== 'online' && !/체험/.test(c.name); })[0]; if (m) setClass(m.name); }   /* 첫 현강 반(반 이름을 적지 않음 · 20261229l) */
       if (S.cls) load(); else paint();
     }, function (e) { S.err = String((e && e.message) || e); paint(); });
   }

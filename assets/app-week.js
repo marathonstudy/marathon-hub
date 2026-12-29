@@ -132,9 +132,21 @@
   /* 규칙 스위치 — 한 곳 (20261229d · e) · RULE = { lesson: 그 현강 반 수업일 하나(평일), dow: 그 요일 } 또는 null(기본 · 꺼짐)
      켜지면: 수업 요일(강 번호 0) = 쉬는 날 · 수업 다음 날부터 5일 = 과제일(토요일 수업이 없는 반이면 토요일도 과제일) · 수업 전날 = 주말 */
   var RULE = null;
+  /* 반 과제 요일(classes.hw_dows · info.hw · 20261229l) — 서버 _cls_hw_rule(migration-257) 과 같은 판단 · 반 이름을 보지 않음
+     비어 있으면 자동(예전 그대로 — 평일 수업이면 켬) · 「수업 다음 날부터 5일」(대전 화 ~ 토)이면 켬 · 월 ~ 금(토 · 일 주말 = 기본 셈)이나 그 밖 모양이면 꺼짐
+     → 평일 수업이어도 수업일에 과제가 있는 반(화요일 줌 수업 · 월 ~ 금 과제)은 토요일이 과제일로 잡히지 않는다 */
+  function hwKey(hw) {
+    if (!Array.isArray(hw)) return '';
+    var o = [];
+    hw.forEach(function (x) { var n = +x; if (x !== null && x !== '' && n >= 0 && n <= 6 && n === Math.floor(n) && o.indexOf(n) < 0) o.push(n); });
+    return o.sort().join('');
+  }
+  function afterKey(w) { var o = []; for (var i = 1; i <= 5; i++) o.push((w + i) % 7); return o.sort().join(''); }
   function ruleOf(info) {
     var L = info && String(info.lesson || '').slice(0, 10), w = info && info.dow != null && info.dow !== '' ? +info.dow : NaN;
     if (L && valid(L)) w = dowOf(L);
+    var hk = info ? hwKey(info.hw) : '';
+    if (hk && hk !== afterKey(w)) return null;                                              /* 반이 정한 과제 요일이 「수업 다음 날부터 5일」이 아니면 기본 셈 */
     return w >= 1 && w <= 5 ? { lesson: L && valid(L) ? L : '', dow: w } : null;            /* 토 · 일 수업 반 · 모르면 꺼짐 */
   }
   function restClass(info) { RULE = ruleOf(info); return !!RULE; }
@@ -526,7 +538,7 @@
 
   global.AppWeek = { monOf: monOf, weekNow: weekNow, compute: byData(compute, 0), tableHtml: tableHtml, vidLineHtml: vidLineHtml, VID_NOTE: VID_NOTE, vid2: vid2, sumText: sumText, LEGEND2: LEGEND2, TIP: TIP, legendHtml: legendHtml, hwRate: hwRate, tone: tone, LEGEND: LEGEND, HW_MARK: HW_MARK, HW_TIP: HW_TIP,
                      lastWeek: byData(lastWeek, 1), startOf: startOf, cumulative: byData(cumulative, 0), forLesson: byData(forLesson, 0),
-                     isWeekend: isWeekend, subDaysOf: subDaysOf, withFix: withFix, restDay: byData(restDay, 0), shiftOf: byData(shiftOf, 1), nextSpan: byData(nextSpan, 2), dueSpan: dueSpan, restClass: restClass, restOn: restOn, withClass: withClass, calWeekend: calWeekend, wkName: wkName,
+                     isWeekend: isWeekend, subDaysOf: subDaysOf, withFix: withFix, restDay: byData(restDay, 0), shiftOf: byData(shiftOf, 1), nextSpan: byData(nextSpan, 2), dueSpan: dueSpan, restClass: restClass, restOn: restOn, ruleOf: ruleOf, withClass: withClass, calWeekend: calWeekend, wkName: wkName,
                      bind: bind, under: under, copyBind: copyBind, fits: fits,
                      normalize: byData(normalize, 0), hwDateOf: hwDateOf, orderDays: orderDays, lateOf: lateOf, cleanTitle: cleanTitle, partOf: partOf, genreOf: genreOf, kstDay: kstDay, titleDate: titleDate };
 

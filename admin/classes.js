@@ -88,8 +88,10 @@
     metaFor = c.name;
     var m = c.meta || { start: '', end: '', endOn: '', staff: [], remind: false, min: 5 };
     $('#cmTitle').textContent = c.name + ' · 수업 설정';
-    $('#cmtStart').value = m.start || ''; $('#cmtEnd').value = m.end || ''; $('#cmtEndOn').value = m.endOn || '';
+    $('#cmtStart').value = m.start || ''; $('#cmtEnd').value = window.Lesson && Lesson.endIn ? Lesson.endIn(m.end) : (m.end || ''); $('#cmtEndOn').value = m.endOn || '';
     $('#cmtRemind').checked = !!m.remind; $('#cmtMin').value = m.min || 5;
+    var hwSel = $('#cmtHw'), hm0 = Store.hwMode ? Store.hwMode(c.name) : 'auto';                 /* 과제 요일 (migration-257 · 20261229l) */
+    if (hwSel) { hwSel.value = hm0 === 'other' ? 'auto' : hm0; hwSel.dataset.was = hwSel.value; var sc0 = Store.schedOf(c.name); hwSel.querySelector('[value="after"]').disabled = !(sc0 && sc0.dow >= 1 && sc0.dow <= 5); }
     $('#cmtStaff').innerHTML = '<p class="muted-note">운영진 불러오는 중…</p>';
     $('#cmtError').textContent = '';
     Layer.show($('#classMetaModal'));
@@ -104,7 +106,7 @@
     var c = find(metaFor);
     if (!c) return;
     var staff = Array.prototype.map.call(document.querySelectorAll('#cmtStaff input:checked'), function (x) { return x.value; });
-    var args = { p_class: c.name, p_start: $('#cmtStart').value || '', p_end: $('#cmtEnd').value || '', p_end_on: $('#cmtEndOn').value || null,
+    var args = { p_class: c.name, p_start: $('#cmtStart').value || '', p_end: window.Lesson && Lesson.endOut ? Lesson.endOut($('#cmtStart').value, $('#cmtEnd').value) : ($('#cmtEnd').value || ''), p_end_on: $('#cmtEndOn').value || null,   /* 끝 00:00 = 자정 24:00 */
                  p_staff: staff, p_remind: $('#cmtRemind').checked, p_min: parseInt($('#cmtMin').value, 10) || 5 };
     if (args.p_remind && !args.p_end) { $('#cmtError').textContent = '필기 알림을 켜려면 수업 끝 시각을 넣어 주세요.'; return; }
     sb().rpc('class_meta_set', args).then(function (r) {
@@ -112,10 +114,13 @@
       var m = { start: args.p_start, end: args.p_end, endOn: args.p_end_on || '', staff: (r.data && r.data.staff) || staff, remind: args.p_remind, min: args.p_min };
       c.meta = m;
       Store.setMetaLocal(c.name, m);
-      $('#classMetaModal').close();
-      toast(c.name + ' 수업 설정을 저장했습니다', 'good');
-      render();
-      window.dispatchEvent(new CustomEvent('jt:roster-changed'));
+      var hwSel = $('#cmtHw'), hwP = hwSel && Store.setHw && hwSel.value !== hwSel.dataset.was ? Store.setHw(c.name, hwSel.value) : Promise.resolve(null);
+      hwP.then(function () {
+        $('#classMetaModal').close();
+        toast(c.name + ' 수업 설정을 저장했습니다', 'good');
+        render();
+        window.dispatchEvent(new CustomEvent('jt:roster-changed'));
+      }, function (e) { $('#cmtError').textContent = '과제 요일 — ' + ((e && e.message) || e); });
     });
   }
   $('#cmtSave').addEventListener('click', saveMeta);

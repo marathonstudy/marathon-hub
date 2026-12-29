@@ -29,7 +29,15 @@
   var TPL_DEF = '{짧은이름} D-{n} {명언}';
   var UNREG = '솔라피에 등록되지 않은 발신번호예요 · 등록 후 보낼 수 있어요';
   var LMS_WARN = '장문(LMS)으로 나가요 · 비용이 더 들어요';
-  var HY = ['여의도 공날', '목동 PGA', '반포 송림', '대전 온율'];   /* 현강 정규반 4개 (check-hyeongang-1226.sql 과 같은 이름) */
+  /* 현강 반 — 이름을 적지 않고 반 정보로 고른다(20261229l · 새 현강 반도 저절로): 학생이 있는 반 중 온라인 아님 · 수업 요일 있음 · 종강 안 함 · 체험 아님 */
+  function hyList() {
+    var today = global.DDay && DDay.today ? DDay.today() : new Date().toISOString().slice(0, 10);
+    return classes().filter(function (cl) {
+      var sc = global.Store && Store.schedOf ? Store.schedOf(cl) : null;
+      return !(global.OnlineClass && OnlineClass.isOnline && OnlineClass.isOnline(cl)) && !!sc && sc.dow != null && sc.dow !== ''
+        && !(global.Store && Store.isEnded && Store.isEnded(cl, today)) && !/체험/.test(cl);
+    });
+  }
   function onMode() { var c = st.status && st.status.cfg; return !!(c && Array.isArray(c.classes_on)); }
   var DOW_START = ['월요일', '화요일', '수요일'];
   function shortCls(cl) { return String(cl || '').trim().split(/\s+/)[0] || String(cl || ''); }
@@ -248,7 +256,7 @@
     return '<h3 class="dd-sub">받는 사람 <small class="muted-note">보낼 반만 체크 · 재원 중인 학생 본인만 (학부모 제외) · 번호 없는 학생은 빠져요 · 새 반은 저절로 켜지지 않아요</small></h3>' +
       '<div class="dd-row dd-pick"><button type="button" class="btn btn--sm btn--primary" data-dd-hy>현강 반만 고르기</button>' +
         '<button type="button" class="btn btn--sm btn--ghost" data-dd-none>모두 끄기</button>' +
-        '<small class="muted-note">' + esc(HY.join(' · ')) + '</small></div>' + sumHtml() +
+        '<small class="muted-note">' + esc(hyList().join(' · ')) + '</small></div>' + sumHtml() +
       '<ul class="dd-cls" id="ddWho">' + names.map(function (cl) {
         var yes = on.indexOf(cl) !== -1, k = countOf(cl), ss = all.filter(function (s) { return (s.className || '').trim() === cl; });
         var cnt = k ? '받을 ' + k.recv + '명 / 전체 ' + k.all + '명' : ss.length + '명';
@@ -310,7 +318,7 @@
     if (tb) { st.tab = tb.getAttribute('data-dd-tab'); if (st.tab === 'pv') { st.pv = null; paint(); loadPv().then(paint); } else paint(); return; }
     if (t.closest('[data-dd-pause]')) { cfgSave({ paused: !st.status.cfg.paused }, st.status.cfg.paused ? '다시 보내요' : '일시정지했어요'); return; }
     if (t.closest('[data-dd-test]')) { testSend(); return; }
-    if (t.closest('[data-dd-hy]')) { cfgSave({ classes_on: HY.slice() }, '현강 반 ' + HY.length + '개만 보내요'); return; }
+    if (t.closest('[data-dd-hy]')) { var hy = hyList(); cfgSave({ classes_on: hy }, '현강 반 ' + hy.length + '개만 보내요'); return; }
     if (t.closest('[data-dd-none]')) { cfgSave({ classes_on: [] }, '아무 반에도 보내지 않아요'); return; }
     if (t.closest('[data-dd-sender]')) { cfgSave({ sender: document.getElementById('ddSender').value }, '발신번호를 저장했어요 · 보내는 시각에 솔라피 등록을 확인해요'); return; }
     if (t.closest('[data-dd-check]')) { fn({ action: 'dday', op: 'check' }).then(function (r) { toast(r.ok ? (r.sender_state === 'ok' ? '솔라피 등록 확인됨' : r.sender_state === 'unregistered' ? UNREG : '솔라피가 답하지 않아 확인하지 못했어요') : (r.message || '확인하지 못했어요'), r.ok && r.sender_state === 'ok' ? 'good' : 'bad'); refresh(); }); return; }

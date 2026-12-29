@@ -210,7 +210,8 @@
   }
   /* 반 → 쉬는 날 규칙 { dow } (그 반 정해 둔 수업 요일 · 평일이면 AppWeek 가 켬 · 토 · 일 · 모름 = 꺼짐) — 판단은 AppWeek 한 곳 */
   function ruleOfCls(cls) {
-    var sc = cls && Store.schedOf ? Store.schedOf(cls) : null, R = sc && sc.dow != null ? { dow: sc.dow } : null;
+    var sc = cls && Store.schedOf ? Store.schedOf(cls) : null, R = sc && sc.dow != null ? { dow: sc.dow, hw: sc.hw || null } : null;   /* 반 과제 요일(hw · migration-257) — AppWeek.ruleOf 가 판단 */
+    if (R && window.AppWeek && AppWeek.ruleOf && !AppWeek.ruleOf(R)) R = null;
     /* 그 반 학생 앱 달력이 수업 요일을 강 번호 0 으로 주는 반만(과반 · AppWeek.fits · 서버 note-remind 와 같은 조건 · 20261229f) */
     if (R && window.AppWeek && AppWeek.fits) {
       var yes = 0, no = 0;

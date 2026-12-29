@@ -1791,10 +1791,11 @@
     if (MODE.online || MODE.noHyun) { AppWeek.restClass(null); return; }
     /* 반 정해 둔 수업 요일(schedule.dow) — 「이번 수업만 바꾸기」로 한 주만 옮겨도 규칙은 그대로 (20261229e) · 요일을 모르면 수업일로 */
     var sc = WEEKLY && WEEKLY.schedule, dw = sc && (sc.dow != null ? sc.dow : sc.lesson_dow);
-    if (dw != null && dw !== '' && isFinite(+dw)) { AppWeek.restClass({ dow: +dw }); fitRest(); return; }
+    var hw = sc && Array.isArray(sc.hw) ? sc.hw : null;                 /* 반 과제 요일(classes.hw_dows · migration-257 · 비면 자동) — 판단은 AppWeek.ruleOf 한 곳 (20261229l) */
+    if (dw != null && dw !== '' && isFinite(+dw)) { AppWeek.restClass({ dow: +dw, hw: hw }); fitRest(); return; }
     var L = latestLessonDate();
     if (!L) { var nx = nextLessonAfter(plusDays(todayISO(), -1)); L = nx ? nx.date : ''; }
-    AppWeek.restClass(L ? { lesson: L } : null);
+    AppWeek.restClass(L ? { lesson: L, hw: hw } : null);
     fitRest();
   }
   /* 수업일에도 강 번호가 있는 반(앱 달력)은 규칙 끔 — 서버 · 셈(AppWeek.under)과 같은 조건 (20261229f) */

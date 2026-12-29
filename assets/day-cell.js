@@ -106,6 +106,17 @@
     return { k: 'rest', t: '복습', sub: '', tip: REST_TIP };
   }
 
+  /* 수업일이면서 셈하는 과제일(수업일에도 앱 강 번호가 있는 반 — 화요일 줌 수업 · 월 ~ 금 1일 1지문 · 20261229l)
+     한 칸에 「수업」 + 그날 1일 1지문 제출(✓ 정시 · ▲ 늦게 · ✕ 미제출 · 오늘 · 아직은 빈칸) — 셈 · 숫자는 그 칸 판정(kind) 그대로 */
+  var LES_HW = { ok: '✓', late: '▲', miss: '✕', golden: '🎫', excused: '📋' };
+  var LES_TIP = { ok: '정시 제출', late: '늦게 제출', miss: '미제출', today: '오늘 밤 12시 마감 전', wait: '집계 중', golden: '골든 티켓', excused: '면제' };
+  function lessonHw(lesson, kind) {
+    if (!lesson) return null;
+    var s = ATT[lesson.att] || '';
+    return { k: 'class', t: lesson.canceled ? '휴강' : '수업', sub: LES_HW[kind] || '',
+             tip: (lesson.canceled ? '휴강' : '수업일' + (s ? ' · ' + s : '')) + ' · 1일 1지문 ' + (LES_TIP[kind] || '과제일') + '(과제 수에 셈)' };
+  }
+
   /* 현강 수업일 찾기 — sched(Lesson 일정) · att(week_start → 출결) · 「이번 수업만 바꾸기」 · 휴강 그대로(Lesson.of) */
   function lessonFn(sched, att) {
     var L = global.Lesson;
@@ -124,7 +135,7 @@
   }
 
   global.DayCell = {
-    WK: WK, ATT: ATT, VOCAB_TIP: VOCAB_TIP, ONLINE_TIP: ONLINE_TIP, REST_TIP: REST_TIP, LEGEND: LEGEND, ordOf: ordOf, doneOf: doneOf,
+    WK: WK, ATT: ATT, VOCAB_TIP: VOCAB_TIP, ONLINE_TIP: ONLINE_TIP, REST_TIP: REST_TIP, LEGEND: LEGEND, ordOf: ordOf, doneOf: doneOf, lessonHw: lessonHw,
     plus: plus, dowOf: dowOf, monOf: monOf, week: week, lead: lead, tail: tail, monthDates: monthDates, head: head,
     fit: fit, off: off, lessonFn: lessonFn,
     lessonAt: null,         /* 러닝노트 현강 화면이 넣는 수업일 함수(hub.js) — 온라인 화면 · 현강 안 듣는 학생은 null */

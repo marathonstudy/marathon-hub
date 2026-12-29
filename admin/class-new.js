@@ -143,7 +143,7 @@
         if (miss.length) { err.textContent = '현강 반은 ' + miss.join(' · ') + josaOf(miss[miss.length - 1]) + ' 넣어야 만들 수 있어요.'; return; }
       }
       if (dow !== '' && first && new Date(first + 'T00:00:00').getDay() !== +dow) { err.textContent = '개강일이 ' + DOW[+dow] + '요일이 아닙니다.'; return; }
-      p = c.rpc('class_create', { p_name: name, p_kind: q('cnKind').value, p_dow: dow === '' ? null : +dow, p_start: q('cnStart').value || '', p_end: q('cnEnd').value || '',
+      p = c.rpc('class_create', { p_name: name, p_kind: q('cnKind').value, p_dow: dow === '' ? null : +dow, p_start: q('cnStart').value || '', p_end: window.Lesson && Lesson.endOut ? Lesson.endOut(q('cnStart').value, q('cnEnd').value) : (q('cnEnd').value || ''),
         p_first: first, p_end_on: q('cnEndOn').value || null, p_app: app ? app.id : null, p_app_title: app ? app.title : '' });
     } else {
       if (!app) { err.textContent = '이어 붙일 앱 반을 골라 주세요.'; return; }

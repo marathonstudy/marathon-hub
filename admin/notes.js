@@ -124,7 +124,7 @@
     return '<div class="tdc-tedit" data-note-form="' + k + '">' +
       '<div class="tdc-tedit__row">' +
         '<label class="tdc-tedit__f"><span>시작</span><input type="time" class="input" data-tf="start" value="' + esc(m.start || '') + '" step="300"></label>' +
-        '<label class="tdc-tedit__f"><span>끝</span><input type="time" class="input" data-tf="end" value="' + esc(m.end || '') + '" step="300"></label>' +
+        '<label class="tdc-tedit__f"><span>끝</span><input type="time" class="input" data-tf="end" value="' + esc((window.Lesson && Lesson.endIn ? Lesson.endIn(m.end) : (m.end || ''))) + '" step="300"></label>' +
       '</div>' +
       '<div class="tdc-tedit__row">' +
         '<label class="tdc-tedit__chk"><input type="checkbox" data-tf="pre"' + (m.pre || !m.start ? ' checked' : '') + '> 수업 전 문자 켜기</label>' +
@@ -147,7 +147,7 @@
   function saveTime(cls, form) {
     var g = function (n) { return form.querySelector('[data-tf="' + n + '"]'); };
     var m0 = Store.metaOf(cls) || {};
-    var args = { p_class: cls, p_start: g('start').value || '', p_end: g('end').value || '', p_end_on: g('endOn').value || null,
+    var args = { p_class: cls, p_start: g('start').value || '', p_end: window.Lesson && Lesson.endOut ? Lesson.endOut(g('start').value, g('end').value) : (g('end').value || ''), p_end_on: g('endOn').value || null,   /* 끝 00:00 = 자정 24:00 (20261229l) */
                  p_staff: m0.staff || [], p_remind: g('remind').checked, p_min: parseInt(g('min').value, 10) || 5 };
     var err = g('err');
     if ((args.p_start && !args.p_end) || (!args.p_start && args.p_end)) { err.textContent = '시작 · 끝 시각을 둘 다 넣어 주세요.'; return Promise.resolve(false); }

@@ -244,9 +244,12 @@ const dowOf = (iso: string) => new Date(iso + "T00:00:00Z").getUTCDay();
 const isWeekend = (iso: string) => { const w = dowOf(iso); return w === 0 || w === 6; };
 /* 평일 수업 현강 반 규칙 (20261229e · assets/app-week.js AppWeek.restClass 와 같은 조건) — rest = 그 반 수업 요일(1 ~ 5)이면 켬 · 그 밖(토 · 일 수업 · 모름)은 null = 예전 그대로
    켜지면: 주말 = 수업 전날 하루(월요일 수업이면 일요일) · 토요일도 과제일 · 수업 요일의 강 번호 0 날 = 쉬는 날(세지 않음) */
-export function restOf(day: string, data: Any = null): number | null {
+export function restOf(day: string, data: Any = null, dow?: unknown): number | null {
   const w = isoOk(day) ? dowOf(day) : -1;
   if (!(w >= 1 && w <= 5)) return null;
+  /* 반 과제 요일(classes.hw_dows · migration-257) — SQL _hy_rest_dow 가 학생마다 준 값(dow)이 있으면 그것이 먼저: null = 그 반은 기본 셈(월 ~ 금 과제 · 토 · 일 주말)
+     값이 없으면(257 전) 예전 그대로 (20261229l) */
+  if (dow !== undefined && !(Number(dow) >= 1 && Number(dow) <= 5)) return null;
   /* 앱 달력이 수업일(이번 · 지난 수업) 중 하나라도 강 번호 0(과제 없는 날)으로 줄 때만 켬(온라인 같이 듣는 학생 · 20261229f) — 수업일에 강 번호가 있거나 달력에 없으면 예전 그대로 (AppWeek.restDay 와 같은 기준) */
   const cal: Any[] = (data && Array.isArray(data.calendar)) ? data.calendar : [];
   const on = cal.filter((c: Any) => c && (c.date === day || c.date === addDays(day, -7)));
@@ -373,7 +376,7 @@ async function preRemind(now: string) {
       await Promise.all(list.slice(i, i + 3).map(async (s: Any) => {
         const data = s.share && /^[A-Za-z0-9_-]{8,128}$/.test(s.share) ? await fetchApp(s.share) : null;
         if (!data) { unknown++; return; }
-        const rest = restOf(day, data), [f0, t0] = spanOf(day, rest);          /* 그 반 수업 요일 기준 (20261229e) */
+        const rest = restOf(day, data, s.dow), [f0, t0] = spanOf(day, rest);          /* 그 반 수업 요일 기준 (20261229e) · 반 과제 요일(s.dow · 257) */
         const n = hwCount(data, s.fix || {}, s.startOn || "", f0, t0, rest);
         items.push({ id: s.id, done: n.done, total: n.total, miss: n.miss.map(mdw).join(" ") });
       }));
@@ -407,7 +410,7 @@ export async function hwItems(due: Any, fetcher: (share: string) => Promise<Any>
         let data: Any = fresh ? (okShare ? await fetcher(s.share) : null) || saved : saved;
         if (!data && !fresh && okShare) data = await fetcher(s.share);
         if (!data) { items.push({ id: s.id, known: false, done: 0, total: 0 }); return; }
-        const rest = restOf(day, data), [f0, t0] = spanOf(day, rest), [f1, t1] = spanOf(day, rest, 1);   /* 그 반 수업 요일 기준 (20261229e) */
+        const rest = restOf(day, data, s.dow), [f0, t0] = spanOf(day, rest), [f1, t1] = spanOf(day, rest, 1);   /* 그 반 수업 요일 기준 (20261229e) · 반 과제 요일(s.dow · 257) */
         const n = hwCount(data, s.fix || {}, s.startOn || "", f0, t0, rest);
         /* 지난주 — 바로 앞의 같은 길이 기간 (D-14 ~ D-8 · 081 · 수강 시작 전이면 0개 → 「지난주 없음」) */
         const pv = hwCount(data, s.fix || {}, s.startOn || "", f1, t1, rest);
