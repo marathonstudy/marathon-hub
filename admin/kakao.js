@@ -13,7 +13,10 @@
    학생용 레포트 알림톡 (migration-071 · 20261108c)
      · 연결 상태 알림톡 칸 「학생용 레포트 알림톡 템플릿 코드」 — 원장만 고친다 (kakao_tpl_set · 조교는 「들어감 / 비어 있음」만)
        비어 있으면 학생은 지금처럼 문자 · 코드가 있으면 학생은 학생용 알림톡 (#{날짜} #{이름} #{링크} · 버튼 [레포트 보기])
-     · 3 발송 [알림톡 n명 보내기] 옆 「학생에게도 학생용 알림톡 n명」 (기본 켜짐 · 이 기기에 기억) — 학부모를 보낸 뒤 학생에게
+     · 3 발송 반 카드 「받는 사람 [학부모] [학생] [둘 다]」 (20261229i · 기본 학부모 · 이 기기에 기억) — 둘 다면 학부모를 보낸 뒤 학생에게
+       학생 = 학생 번호 · 학생 링크(학생 본인 코드) · 학부모 = 학부모 번호 · 학부모 링크 · 「이미 보냄」은 받는 쪽마다 따로(kakao_log target)
+       학생을 건너뛰면 까닭(학생 번호 없음 · 학부모와 같은 번호 · 학생 링크 없음 · 이미 보냄)을 확인 창 · 결과에 보여 줌
+       시험 발송도 받는 사람대로(학생 = 학생용 템플릿 · 내 시험 번호로만 · migration-255)
    학부모 레포트 알림톡 템플릿 코드 (migration-072 · 20261108d)
      · 같은 칸 「레포트 안내 알림톡 템플릿 코드(학부모)」 — 원장만 · 비어 있으면 지금 코드(Secrets 의 SOLAPI_TEMPLATE_ID) 그대로
        「주간레포트안내_v2」가 승인되면 새 코드만 넣고 [저장] → 바로 그 템플릿으로 · 칸 옆 [시험 발송] → 원장 내 시험 번호로 한 통 (저장 전 코드로도)
@@ -33,11 +36,29 @@
   var FN = 'kakao-send';
   var LMS_WON = 45;                     /* 문자로 대신 보낼 때 대략 (LMS) */
   var st = { week: '', data: null, missing: false, busy: false, run: 0 };
-  /* 3 발송 — 학생에게도 학생용 알림톡 (기본 켜짐 · 이 기기에 기억) */
-  var STU_KEY = 'mhub.kkStudent';
-  function withStu() { try { return localStorage.getItem(STU_KEY) !== '0'; } catch (e) { return true; } }
-  function setWithStu(on) { try { localStorage.setItem(STU_KEY, on ? '1' : '0'); } catch (e) {} }
+  /* 3 발송 — 받는 사람 parent | student | both (기본 학부모 · 이 기기에 기억 · 20261229i — 예전 「학생에게도」 켬 표시는 쓰지 않음) */
+  var TO_KEY = 'mhub.kkTo', TOS = ['parent', 'student', 'both'];
   function stuTpl() { return !!(st.data && st.data.cfg && st.data.cfg.studentTpl); }
+  function kkTo() { var v = 'parent'; try { v = localStorage.getItem(TO_KEY) || 'parent'; } catch (e) { /* 기본 */ } return TOS.indexOf(v) >= 0 && (v === 'parent' || stuTpl()) ? v : 'parent'; }
+  function setTo(v) { try { localStorage.setItem(TO_KEY, TOS.indexOf(v) >= 0 ? v : 'parent'); } catch (e) { /* 기억 못 해도 됨 */ } }
+  function withStu() { return kkTo() !== 'parent'; }
+  function setWithStu(on) { setTo(on ? 'both' : 'parent'); }
+  /* 학생 알림톡을 못 보내는 학생과 까닭 (공개 전은 학부모와 같이 빠지므로 적지 않음) */
+  var STU_WHY = { nolink: '학생 링크 없음', none: '학생 번호 없음', same: '학부모와 같은 번호(학부모 알림톡 한 통)', already: '이미 보냄' };
+  function stuSkips(ids, resend) {
+    return ids.map(byId).filter(function (s) { return s && s.published; }).map(function (s) {
+      var w = !s.slink ? 'nolink' : !s.sphone ? (s.sno === 'same' ? 'same' : 'none') : !resend && s.slast && s.slast.status === 'ok' ? 'already' : '';
+      return w ? { id: s.id, why: w } : null;
+    }).filter(Boolean);
+  }
+  function skipLine(sk) {
+    var by = {};
+    sk.forEach(function (x) { (by[x.why] = by[x.why] || []).push(x.id); });
+    return Object.keys(STU_WHY).filter(function (k) { return by[k]; }).map(function (k) {
+      var nm = by[k].map(function (id) { return (Store.getStudents().find(function (x) { return x.id === id; }) || {}).name || ''; }).filter(Boolean);
+      return STU_WHY[k] + ' ' + by[k].length + '명' + (nm.length ? ' (' + nm.slice(0, 6).join(', ') + (nm.length > 6 ? ' 외' : '') + ')' : '');
+    }).join(' · ');
+  }
   /* 학생 알림톡을 보낼 수 있는 학생 — 공개 · 학생 링크 · 학생 번호(학부모와 다름) · 아직 안 보냄 */
   function stuTargets(ids, resend) {
     return ids.map(byId).filter(function (s) {
@@ -105,10 +126,11 @@
       return;
     }
     var parts = [];
-    if (test) parts.push(res.sent ? '내 번호로 시험 알림톡을 보냈습니다' : '시험 발송이 실패했습니다' + (res.results && res.results[0] && res.results[0].error ? ' — ' + res.results[0].error : ''));
+    if (test) parts.push(res.sent ? '내 번호로 시험 알림톡' + (res.sent > 1 ? ' ' + res.sent + '통' : '') + '을 보냈습니다' + (res.who === 'student' ? ' (학생용)' : '') : '시험 발송이 실패했습니다' + (res.results && res.results[0] && res.results[0].error ? ' — ' + res.results[0].error : ''));
     else {
       parts.push('알림톡 ' + (res.stuSent != null ? '학부모 ' + res.sent + '건 · 학생 ' + res.stuSent + '건' : res.sent + '건') + ' 접수');
       if (res.stuError) parts.push('학생: ' + res.stuError);
+      if (res.stuSkip) parts.push('학생 건너뜀 — ' + res.stuSkip);
       if (res.failed) parts.push('실패 ' + res.failed + '건');
       var sk = (res.skipped || []).length;
       if (sk) parts.push('건너뜀 ' + sk + '명');
@@ -123,11 +145,14 @@
   }
 
   /* ids — 학생 id 목록 (알림톡 상태 자료에 있는 학생만) */
-  /* stuIds — 학생용 알림톡을 보낼 학생 (3 발송 반 카드가 넘긴다 · 없으면 ids 에서 고른다) */
+  /* stuIds — 학생용 알림톡 후보 (3 발송 반 카드가 그 반 학생 모두를 넘긴다 · 없으면 ids) · 받는 사람(kkTo)대로 학부모 · 학생 · 둘 다 */
   function send(ids, resend, stuIds) {
-    var list = ids.map(byId).filter(Boolean);
-    var sids = stuTpl() && withStu() ? stuTargets(stuIds || ids, resend) : [];
-    if (!list.length && !sids.length) { toast('알림톡을 보낼 학생이 없습니다', 'bad'); return Promise.resolve(); }
+    var to = stuTpl() ? kkTo() : 'parent';
+    var list = to === 'student' ? [] : ids.map(byId).filter(Boolean);
+    var cand = stuIds || ids;
+    var sids = to !== 'parent' ? stuTargets(cand, resend) : [];
+    var skipS = to !== 'parent' ? skipLine(stuSkips(cand, resend)) : '';
+    if (!list.length && !sids.length) { toast('알림톡을 보낼 ' + (to === 'student' ? '학생' : '사람') + '이 없습니다' + (skipS ? ' — 학생 ' + skipS : ''), 'bad'); return Promise.resolve(); }
     var cfg = (st.data && st.data.cfg) || {};
     var n = list.length;
     var msgs = list.reduce(function (a, s) { return a + Math.max(1, (s.phones || []).length); }, 0);
@@ -139,13 +164,14 @@
     var desc = (sids.length ? (n ? '학부모 ' + n + '명 · ' : '') + '학생 ' + sids.length + '명(학생용 알림톡)' : n + '명') + '에게 알림톡을 보냅니다' + (copy ? ' + 내 번호 1통 (맨 위 ' + nm0 + ' 학생 내용 그대로 · ' + Sms.myPhone() + ' · 보냄 표시에는 세지 않음)' : '') + '. 예상 비용 약 ' + won.toLocaleString() + '원' +
       (msgs !== n ? ' (번호 ' + msgs + '개)' : '') + '.' +
       (cfg.smsFallback ? ' 알림톡이 실패하면 문자로 대신 보내며, 그때는 건당 약 ' + LMS_WON + '원까지 더 들 수 있습니다.' : '') +
-      (resend ? ' 이미 보낸 학생에게 한 번 더 보냅니다.' : '');
+      (resend ? ' 이미 보낸 학생에게 한 번 더 보냅니다.' : '') +
+      (skipS ? ' 학생 알림톡 건너뜀 — ' + skipS + '.' : '');
     /* 받는 학생이 1명이면 제목 「1명에게만 보냅니다. 맞나요?」 · 이미 받은 학생이면 언제 · 누가 · 「안 받은 사람에게만」 · 「먼저 나에게 보내 보기」 (20261108q) */
     var people = list.map(function (s) { return s.id; }).concat(sids).filter(function (v, i, a) { return a.indexOf(v) === i; });
     var test = { kakao: true, phone: window.Sms && Sms.myPhone ? Sms.myPhone() || '' : '',
       run: function (ph) {
         if (!window.Sms || !Sms.testTo) return Promise.resolve({ ok: false, message: '문자 발송 화면을 불러오지 못했습니다' });
-        return Sms.testTo(ph, function () { return invoke({ action: 'test', week: st.week, students: [(list[0] || {}).id || sids[0]] }); });
+        return Sms.testTo(ph, function () { return testBy(to, list.length ? [list[0].id] : [], sids.length ? [sids[0]] : []); });
       } };
     var chk = window.Sms && Sms.dupCheck ? Sms.dupCheck(people, '', st.week, 'report') : Promise.resolve(null);
     return chk.then(function (d) {
@@ -174,7 +200,7 @@
         return p.then(function () {
           if (!total.ok) return;
           return invoke({ action: 'send', week: st.week, students: c, resend: !!resend }).then(function (r) {
-            if (!r || !r.ok) { total = r || { ok: false }; return; }
+            if (!r || !r.ok) { total = Object.assign(r || { ok: false }, { stuSkip: skipS }); return; }
             total.sent += r.sent || 0; total.failed += r.failed || 0;
             total.skipped = total.skipped.concat(r.skipped || []); total.results = total.results.concat(r.results || []);
           });
@@ -194,23 +220,40 @@
           });
         }, Promise.resolve());
       }).then(function () {
+        if (skipS) total.stuSkip = skipS;
         summarize(total, false);
         if (!copy || !total.ok) { after(); return; }
-        return invoke({ action: 'test', week: st.week, students: [list[0].id] }).then(function (r) {
+        return testBy(to, list.length ? [list[0].id] : [], sids.length ? [sids[0]] : []).then(function (r) {
           var ok = r && r.ok && r.sent;
-          toast(ok ? '내 번호로도 한 통 보냈습니다 (' + nm0 + ' 학생 알림톡)' : '내 번호 확인용 한 통은 보내지 못했습니다' + (r && r.message ? ' — ' + r.message : ''), ok ? 'good' : 'bad');
+          toast(ok ? '내 번호로도 ' + (r.sent > 1 ? r.sent + '통' : '한 통') + ' 보냈습니다 (' + (nm0 || '첫') + ' 학생 알림톡)' : '내 번호 확인용 한 통은 보내지 못했습니다' + (r && r.message ? ' — ' + r.message : ''), ok ? 'good' : 'bad');
           after();
         });
       });
     });
   }
 
+  /* 시험 한 통(둘 다면 두 통) — 받는 사람대로 · 학부모 = 학부모용 템플릿 · 학생 = 학생용 템플릿(학생 링크 코드) · 받는 번호는 둘 다 [설정]의 내 시험 번호만 (20261229i) */
+  function testBy(to, pids, sidsT) {
+    var one = function (who, ids) { return invoke(who === 'student' ? { action: 'test', who: 'student', week: st.week, students: ids } : { action: 'test', week: st.week, students: ids }); };
+    if (to === 'student') return one('student', sidsT.length ? sidsT : pids);
+    if (to !== 'both' || !sidsT.length) return one('parent', pids.length ? pids : sidsT);
+    return one('parent', pids.length ? pids : sidsT).then(function (a) {
+      return one('student', sidsT).then(function (b) {
+        if (!a || !a.ok) return a;
+        if (!b || !b.ok) return Object.assign({}, a, { stuError: (b && b.message) || '학생 시험 발송을 하지 못했습니다' });
+        return Object.assign({}, a, { sent: (a.sent || 0) + (b.sent || 0), failed: (a.failed || 0) + (b.failed || 0), results: (a.results || []).concat(b.results || []) });
+      });
+    });
+  }
   function testSend() {
-    var pub = ((st.data && st.data.students) || []).filter(function (s) { return s.published && s.link; });
-    if (!pub.length) { toast('이 주에 공개된 레포트가 있어야 시험 발송을 할 수 있습니다', 'bad'); return Promise.resolve(); }
+    var to = stuTpl() ? kkTo() : 'parent';
+    var pub = ((st.data && st.data.students) || []).filter(function (s) { return s.published && (to === 'student' ? s.slink : s.link); });
+    if (!pub.length) { toast('이 주에 공개된 레포트' + (to === 'student' ? '와 학생 링크' : '') + '가 있어야 시험 발송을 할 수 있습니다', 'bad'); return Promise.resolve(); }
     st.busy = true; changed();
-    return invoke({ action: 'test', week: st.week, students: pub.slice(0, 100).map(function (s) { return s.id; }) })
-      .then(function (r) { summarize(r, true); after(); });
+    var ids = pub.slice(0, 100).map(function (s) { return s.id; });
+    var sIds = to === 'parent' ? [] : ((st.data && st.data.students) || []).filter(function (s) { return s.published && s.slink; }).slice(0, 100).map(function (s) { return s.id; });
+    return testBy(to, to === 'student' ? [] : ids, sIds)
+      .then(function (r) { summarize(r, true); if (r && r.stuError) toast('학생: ' + r.stuError, 'bad'); after(); });
   }
 
   /* ---------- 「문자 발송」 → 연결 상태 — 알림톡 칸 ---------- */
@@ -244,11 +287,12 @@
       '<label class="field"><span class="field__label">학생용 레포트 알림톡 템플릿 코드 <span class="field__opt">「주간레포트안내_학생」 · 비우면 학생은 문자</span></span>' +
       (cfg.owner
         ? '<span class="kk-tpl__row"><input class="input" id="kkTplStudentIn" maxlength="80" autocomplete="off" spellcheck="false" placeholder="솔라피 템플릿 코드 (예: KA01TP…)" value="' + esc(v) + '">' +
-          '<button class="btn btn--sm" type="button" id="kkTplStudentSave">저장</button></span>'
+          '<button class="btn btn--sm" type="button" id="kkTplStudentSave">저장</button><button class="btn btn--sm" type="button" id="kkTplStudentTest">시험 발송</button></span>'
         : '<span class="kk-tpl__ro">' + (cfg.studentTpl ? '들어감' : '비어 있음') + ' <span class="muted-note">원장 계정만 바꿀 수 있습니다</span></span>') +
       '</label>' +
       '<p class="field__hint">' + (cfg.studentTpl ? '학생은 학생용 알림톡으로 받습니다 (카톡을 안 받으면 문자로).' : '비어 있어 학생은 지금처럼 문자로 받습니다.') +
-        ' 학부모는 그대로 「주간레포트안내」 알림톡입니다. 템플릿 변수는 #{날짜} #{이름} #{링크}, 버튼은 [레포트 보기](웹링크 #{링크}).</p></div>' +
+        ' 학부모는 그대로 「주간레포트안내」 알림톡입니다. 템플릿 변수는 #{이름} #{수업일} #{코드}(학생 본인 코드), 버튼은 [레포트 보기](…/me/?c=#{코드}). [시험 발송]은 칸에 넣은 코드로 원장 내 시험 번호에 한 통(가장 최근 공개 레포트 · 학생 링크 있는 학생 내용 · 학생 번호로는 안 감).</p>' +
+        '<p class="field__hint" id="kkTplStudentMsg" role="status"></p></div>' +
       '<div id="awdSettingsHost">' + (window.Award && Award.settingsHtml ? Award.settingsHtml() : '') + '</div>';     /* 월간 루틴 우수자 설정 (award.js · 083) */
   }
   /* 학부모 — 레포트 안내 알림톡 템플릿 코드 (072 전이면 칸 없음) */
@@ -284,6 +328,19 @@
       b.disabled = false;
       var ok = r && r.ok && r.sent;
       msg.textContent = ok ? '✓ 내 시험 번호로 한 통 보냈습니다 (' + (v ? '칸에 넣은 코드' : '지금 코드') + ' · 카톡에서 확인해 보세요)'
+        : '보내지 못했습니다 — ' + ((r && (r.message || (r.results && r.results[0] && r.results[0].error))) || '이유 모름');
+      toast(msg.textContent, ok ? 'good' : 'bad');
+    });
+  }
+  function testStudentTpl() {
+    var v = ($('#kkTplStudentIn').value || '').trim();
+    if (v && !/^[A-Za-z0-9_-]{4,80}$/.test(v)) { toast('템플릿 코드는 솔라피에 보이는 영문 · 숫자 코드를 그대로 넣어 주세요', 'bad'); return; }
+    var b = $('#kkTplStudentTest'), msg = $('#kkTplStudentMsg');
+    b.disabled = true; msg.textContent = '보내는 중…';
+    invoke({ action: 'test', who: 'student', latest: true, tpl: v }).then(function (r) {
+      b.disabled = false;
+      var ok = r && r.ok && r.sent;
+      msg.textContent = ok ? '✓ 내 시험 번호로 학생용 알림톡 한 통 보냈습니다 (' + (v ? '칸에 넣은 코드' : '저장된 코드') + ' · 카톡에서 확인해 보세요)'
         : '보내지 못했습니다 — ' + ((r && (r.message || (r.results && r.results[0] && r.results[0].error))) || '이유 모름');
       toast(msg.textContent, ok ? 'good' : 'bad');
     });
@@ -331,6 +388,7 @@
         if (e.target.id === 'kkTplStudentSave') saveTpl();
         if (e.target.id === 'kkTplParentSave') saveParentTpl();
         if (e.target.id === 'kkTplParentTest') testParentTpl();
+        if (e.target.id === 'kkTplStudentTest') testStudentTpl();
       });
     }
   }
@@ -352,6 +410,9 @@
     studentTpl: stuTpl,
     withStudent: withStu,
     setWithStudent: setWithStu,
+    to: kkTo,
+    setTo: setTo,
+    studentSkips: stuSkips,
     studentTargets: stuTargets
   };
 })();

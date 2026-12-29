@@ -182,14 +182,14 @@
     var cal = (d.calendar || []).filter(function (c) { return c && c.date >= cutD; });
     var orders = {};
     cal.forEach(function (c) { if (c.order) orders[c.order] = 1; });
-    return {
+    return Object.assign({
       who: String(d.who || ''),
       classTitle: String(d.classTitle || '').slice(0, 120),
       calendar: cal,
       lectures: (d.lectures || []).filter(function (l) { return l && orders[l.order]; }).map(function (l) { return { order: l.order, title: l.title, videosDone: l.videosDone, videosTotal: l.videosTotal }; }),
       history: (d.history || d.recent || []).filter(function (h) { return h && (orders[h.order] || String(h.submittedAt || '').slice(0, 10) >= cutD); })
         .map(function (h) { return { title: h.title, order: h.order, submittedAt: h.submittedAt, late: h.late }; })
-    };
+    }, window.AppCls && AppCls.keep ? AppCls.keep(d, cutD) : {});   /* 반이 둘 이상이면 반 정보 · 반별 달력도(fixed 의 AppCls.view 가 셈 반을 고름 · 20261229i) */
   }
   /* app-report 답 → 학생 칸 상태 · 앱 링크가 없음(nolink) · 만료(expired) = 「+ 과제 링크 연결」 · 그 밖의 실패 = 「못 불러옴 · 다시 시도」 */
   function entryOf(res) {
@@ -203,7 +203,7 @@
   function fixed(sid, raw, at) {
     /* 앱 반이 둘 이상이면 셈 반(특강 아닌 반) 기록만 — 규칙 한 곳 AppCls (20261229h) · 온라인 반 학생은 예전 기록 그대로(구간 · 환급 셈 그대로) */
     var sv = stu(sid), onl = !!(sv && window.OnlineClass && OnlineClass.isOnline && OnlineClass.isOnline(sv.class_name || sv.className));
-    raw = raw && window.AppCls && !onl ? AppCls.view(raw) : raw;
+    raw = raw && window.AppCls ? AppCls.view(raw, onl) : raw;
     var d = withStart(sid, raw && window.HwFix ? HwFix.apply(sid, raw) : raw);
     if (d && window.AppWeek && AppWeek.bind) { var s0 = stu(sid); d = AppWeek.bind(d === raw ? Object.assign({}, d) : d, function () { return ruleOfCls(s0 && (s0.class_name || s0.className)); }); }   /* 그 학생 현강 반 기준 · 셀 때마다(반 일정이 나중에 와도 · 20261229e) */
     return d && at && window.SyncPend ? SyncPend.mark(d, at, DDay.today()) : d;

@@ -7,7 +7,9 @@
      · 저장된 반별 달력(cals · 20261229h 부터 app-sync 가 저장)이 있으면 그 셈 반 달력을 그대로 · 없으면 합친 달력에서 특강 강 번호 칸을 뺌(다음 동기화부터 cals)
      · 과제 · 강의 기록도 강 번호(off)로 나눔 · 특강 것은 sp 에 그대로 보관(문법 영상 한 줄 · 차시별 진도)
    셈 함수(AppWeek · NoteStats · 코치룸 · achieve · note-remind)는 이 결과(view)만 받는다 · 서버 SQL 은 migration-254 _mh_cnt 가 같은 규칙
-   원본(app_records)은 바꾸지 않는다 — 보여 주고 셀 때만 나눔 */
+   원본(app_records)은 바꾸지 않는다 — 보여 주고 셀 때만 나눔
+   20261229i — view(data, online): 온라인 반 학생(online 참)은 늘 기록 그대로(구간 · 환급 · 축하금 · 도전 과제 · 노트 알림 숫자 그대로) · 서버 SQL 은 _mh_cnt_s(학생, 기록)
+     keep(data, cut): 가벼운 기록(app-sync · app-report lite · 코치룸 「오늘」 저장본)에 반 정보(classes · susCls) · 반별 달력(cals · cut 날부터)을 같이 실어 거기서도 view 가 셈 반을 고름 */
 (function (global) {
   'use strict';
   var SP = /특강/;                                   /* 셈에서 빼는 반 — 반 이름 낱말 하나(반 이름 자체는 적지 않음) */
@@ -50,7 +52,8 @@
   }
 
   var MEMO = typeof WeakMap === 'function' ? new WeakMap() : null;
-  function view(data) {
+  function view(data, online) {
+    if (online) return data;
     var X = split(data);
     if (!X) return data;
     var hit = MEMO && MEMO.get(data);
@@ -85,7 +88,8 @@
     return out;
   }
 
-  /* 특강 강의 한 줄 — 「이번 주 문법 영상」: 그 주(월 ~ 일) 안에 마감인 특강 강 · 영상 열어 봄 n/m · 마감일
+  /* 특강 강의 한 줄 — 「다음 수업까지 문법 영상」: 마감 기간(AppWeek.dueSpan — 지난 수업 다음 날 ~ 다음 수업일 · 20261229i) 안에 마감인 특강 강 · 영상 열어 봄 n/m · 마감일
+     (수업 일정을 모를 때만 그 주 월 ~ 일 · spWeek)
      마감일 = 강 제목 · 과제 제목의 「n/n까지」(앱 제목) · 없으면 특강 달력에서 그 강 번호가 걸린 날 · 과제 0/1 은 쓰지 않음(표시 · 셈 없음) */
   function dueOf(l, sp, year) {
     var t = String((l && l.title) || '');
@@ -105,16 +109,36 @@
   }
   function addD(d, n) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
   function monOf(d) { var w = new Date(d + 'T00:00:00Z').getUTCDay(); return addD(d, -((w + 6) % 7)); }
-  function spWeek(data, today) {
+  function spIn(data, from, to, ref) {
     var sp = data && data.sp;
-    if (!sp || !today) return null;
-    var mon = monOf(today), sun = addD(mon, 6);
-    var ls = arr(sp.lectures).map(function (l) { return { l: l, due: dueOf(l, sp, today) }; }).filter(function (x) { return x.due && x.due >= mon && x.due <= sun; });
-    if (!ls.length) return { mon: mon, sun: sun, n: 0, m: 0, due: '', title: (sp.classes[0] && sp.classes[0].title) || '' };
+    if (!sp || !from || !to) return null;
+    var ls = arr(sp.lectures).map(function (l) { return { l: l, due: dueOf(l, sp, ref || to) }; }).filter(function (x) { return x.due && x.due >= from && x.due <= to; });
+    var title = (sp.classes[0] && sp.classes[0].title) || '';
+    if (!ls.length) return { from: from, to: to, n: 0, m: 0, due: '', lecs: 0, title: title };
     var n = 0, m = 0, due = '';
     ls.forEach(function (x) { m += num(x.l.videosTotal); n += Math.min(num(x.l.videosDone), num(x.l.videosTotal)); if (x.due > due) due = x.due; });
-    return { mon: mon, sun: sun, n: n, m: m, due: due, lecs: ls.length, title: (sp.classes[0] && sp.classes[0].title) || '' };
+    return { from: from, to: to, n: n, m: m, due: due, lecs: ls.length, title: title };
+  }
+  function spWeek(data, today) {
+    if (!today) return null;
+    var mon = monOf(today), w = spIn(data, mon, addD(mon, 6), today);
+    if (w) { w.mon = w.from; w.sun = w.to; }
+    return w;
   }
 
-  global.AppCls = { SP: SP, split: split, offOf: offOf, view: view, dueOf: dueOf, spWeek: spWeek, isSp: isSp };
+  /* 가벼운 기록에 같이 싣는 반 정보 — 반이 둘 이상일 때만(하나면 view 가 쓰지 않음) · cut(YYYY-MM-DD)이 있으면 그날부터 달력만 */
+  function keep(data, cut) {
+    var cl = arr(data && data.classes);
+    if (cl.length < 2) return {};
+    var meta = function (c) { var o = { title: String((c && (c.title || c.classTitle)) || '').slice(0, 120), off: c && c.off }; if (c && c.sus) o.sus = c.sus; return o; };
+    var out = { classes: cl.filter(Boolean).map(meta) };
+    var sus = arr(data.susCls).filter(Boolean).map(meta);
+    if (sus.length) out.susCls = sus;
+    var cals = arr(data.cals).filter(function (x) { return x && x.off != null && Array.isArray(x.cal); })
+      .map(function (x) { return { off: x.off, cal: x.cal.filter(function (c) { return c && (!cut || String(c.date) >= cut); }) }; });
+    if (cals.length) out.cals = cals;
+    return out;
+  }
+
+  global.AppCls = { SP: SP, split: split, offOf: offOf, view: view, dueOf: dueOf, spWeek: spWeek, spIn: spIn, isSp: isSp, keep: keep };
 })(typeof window !== 'undefined' ? window : globalThis);

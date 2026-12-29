@@ -9,7 +9,9 @@
 //                      한 번에 100명 · 하루 최대 건수). 보낸 결과는 kakao_record 로 기록(번호는 뒤 4자리만).
 //                      fallback: true — 「카톡으로 보내기(안 받는 사람은 문자로)」 · 설정의 「문자로 대신 보내기」가 꺼져 있어도 이번만 문자로 대신
 //    action "test"   — { week, students } 그 주 레포트가 공개된 첫 학생 내용으로, 설정에 넣은 내 번호에 한 건만.
-//    who: "student" (send) — 학생 본인에게 학생용 알림톡 (migration-071 · 20261108c)
+//    who: "student" (send · test) — 학생 본인에게 학생용 알림톡 (migration-071 · 20261108c)
+//                      test (20261229i · migration-255 kakao_prepare_student_test) — 학생 번호가 아니라 [설정]의 내 시험 번호로만 한 통 · 고른 학생 중 공개 · 학생 링크 있는 첫 학생 내용
+//                      { latest: true, tpl } — 설정 칸 옆 [시험 발송](원장만 · 칸의 코드로 · 가장 최근 공개 레포트)
 //                      템플릿 코드는 코드 파일이 아니라 설정(app_settings 'kakao_tpl' · 원장만 고침)에서 DB 함수 kakao_prepare_student 가 돌려준다
 //                      변수 #{날짜} #{이름} #{링크}(학생 링크 전체 주소) · 버튼 [레포트 보기](웹링크 #{링크}) · 코드가 비어 있으면 reason notpl
 //                      20261229b (migration-251) — 새 템플릿 「주간레포트안내_학생」은 학부모 v2 와 같은 변수라 #{수업일} · #{코드}(학생 링크 코드 · 학부모 코드 아님)도 넘김
@@ -151,11 +153,15 @@ async function handle(req: Request, cors: Record<string, string>) {
   if (body.kind === "yearend") return await yearEnd(auth, apikey, body, action, have, cors);
 
   /* 설정 칸 옆 [시험 발송] — 원장만 · 칸의 코드로 (저장 전에도) · 가장 최근 공개 레포트 */
+  const who = body.who === "student" ? "student" : "parent";
+  const latest = action === "test" && body.latest === true;
   let testTpl = "";
-  if (action === "test" && body.latest === true) {
+  if (latest) {
     if (!cfg?.owner) return json({ ok: false, reason: "auth", message: "템플릿 시험 발송은 원장 계정만 할 수 있습니다." }, cors, 403);
     testTpl = String(body.tpl ?? "").trim();
     if (testTpl && !TPL_RE.test(testTpl)) return json({ ok: false, reason: "input", message: "템플릿 코드는 솔라피에 보이는 영문 · 숫자 코드를 그대로 넣어 주세요." }, cors, 400);
+  }
+  if (latest && who === "parent") {
     let pick: Any;
     try { pick = await rpcAs(auth, apikey, "kakao_test_pick", {}); } catch (e) {
       return json({ ok: false, reason: "nosql", message: "migration-072 SQL 을 먼저 실행해 주세요 — " + String((e as Error).message || e).slice(0, 120) }, cors, 200);
@@ -163,14 +169,13 @@ async function handle(req: Request, cors: Record<string, string>) {
     if (!pick?.ok) return json({ ok: false, reason: "unpublished", message: pick?.message || "공개된 레포트가 있어야 시험 발송을 할 수 있습니다." }, cors, 200);
     body.week = pick.week; body.students = [pick.student];
   }
-  const who = body.who === "student" ? "student" : "parent";
-  if (who === "student" && action === "test") return json({ ok: false, reason: "input", message: "학생 알림톡 시험 발송은 아직 없습니다." }, cors, 400);
   if (action !== "send" && action !== "test") return json({ ok: false, reason: "input", message: "알 수 없는 요청입니다." }, cors, 400);
+  const stuTest = who === "student" && action === "test";                 /* 학생 시험 — 내 시험 번호로만 (255) */
 
   const week = String(body.week ?? "");
   const students: string[] = (Array.isArray(body.students) ? body.students : []).map((x: unknown) => String(x ?? "")).filter((x: string) => /^[0-9a-f-]{36}$/i.test(x));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return json({ ok: false, reason: "input", message: "주차를 골라 주세요." }, cors, 400);
-  if (!students.length) return json({ ok: false, reason: "input", message: "보낼 학생을 골라 주세요." }, cors, 400);
+  if (!(stuTest && latest) && !/^\d{4}-\d{2}-\d{2}$/.test(week)) return json({ ok: false, reason: "input", message: "주차를 골라 주세요." }, cors, 400);
+  if (!(stuTest && latest) && !students.length) return json({ ok: false, reason: "input", message: "보낼 학생을 골라 주세요." }, cors, 400);
   if (students.length > 100) return json({ ok: false, reason: "max", message: "한 번에 100명까지 보낼 수 있습니다." }, cors, 400);
   const missing = KEYS.filter((k) => !have[k]);
   if (missing.length) {
@@ -182,20 +187,22 @@ async function handle(req: Request, cors: Record<string, string>) {
   const qS = new Set<string>((quiet?.students || []).map(String));
   const quietSkip = students.filter((id) => qS.has(id)).map((id) => ({ id, name: "", reason: "online", label: "온라인 반 · 발송 꺼짐" }));
   const sendIds = students.filter((id) => !qS.has(id));
-  if (!sendIds.length) return json({ ok: true, sent: 0, failed: 0, skipped: quietSkip, results: [] }, cors);
+  if (!sendIds.length && !(stuTest && latest)) return json({ ok: true, sent: 0, failed: 0, skipped: quietSkip, results: [] }, cors);
 
   /* 1) 보낼 줄 — 기록 줄을 먼저 만든다 */
   let prep: Any;
   try {
-    prep = who === "student"
+    prep = stuTest
+      ? await rpcAs(auth, apikey, "kakao_prepare_student_test", { p_week: latest ? null : week, p_students: latest ? [] : sendIds, p_site: SITE })
+      : who === "student"
       ? await rpcAs(auth, apikey, "kakao_prepare_student", { p_week: week, p_students: sendIds, p_resend: !!body.resend, p_site: SITE })
       : await rpcAs(auth, apikey, "kakao_prepare", { p_week: week, p_students: sendIds, p_resend: !!body.resend, p_test: action === "test" });
   } catch (e) {
     const m = String((e as Error).message || e);
-    if (who === "student" && /Could not find the function|schema cache/i.test(m)) return json({ ok: false, reason: "nosql", message: "migration-071 SQL 을 먼저 실행해 주세요." }, cors, 200);
+    if (who === "student" && /Could not find the function|schema cache/i.test(m)) return json({ ok: false, reason: "nosql", message: stuTest ? "migration-255 SQL 을 먼저 실행해 주세요 (학생 알림톡 시험 발송)." : "migration-071 SQL 을 먼저 실행해 주세요." }, cors, 200);
     return json({ ok: false, reason: "prepare", message: m }, cors, 200);
   }
-  const tplId = who === "student" ? String(prep?.tpl || "") : (testTpl || parentTpl || env("SOLAPI_TEMPLATE_ID"));
+  const tplId = who === "student" ? (testTpl || String(prep?.tpl || "")) : (testTpl || parentTpl || env("SOLAPI_TEMPLATE_ID"));
   if (prep?.ok && !tplId) return json({ ok: false, reason: "notpl", message: "학생용 레포트 알림톡 템플릿 코드가 설정에 없습니다." }, cors, 200);
   const skipped = (prep?.skipped || []).map((s: Any) => ({ id: s.id, name: s.name, reason: s.reason, label: REASON[s.reason] || s.reason })).concat(quietSkip);
   if (!prep?.ok) return json({ ok: false, reason: prep?.reason || "prepare", message: prep?.message || "보낼 수 없습니다.", skipped }, cors, 200);
@@ -263,7 +270,7 @@ async function handle(req: Request, cors: Record<string, string>) {
   }
   const sent = results.filter((x) => x.ok).length;
   return json({
-    ok: true, test: action === "test", who, sent, failed: results.length - sent, skipped, tpl: who === "parent" ? (testTpl ? "input" : parentTpl ? "settings" : "secrets") : "student",
+    ok: true, test: action === "test", who, sent, failed: results.length - sent, skipped, tpl: who === "parent" ? (testTpl ? "input" : parentTpl ? "settings" : "secrets") : testTpl ? "input" : "student",
     results: results.map((x) => ({ student_id: x.student_id, ok: x.ok, error: x.error })),
   }, cors);
 }

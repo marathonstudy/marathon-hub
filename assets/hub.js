@@ -1248,15 +1248,25 @@
     if (!p || (!p.first && !(p.w && p.w.any))) return '';      /* 그 일주일에 과제 · 강의가 하나도 없던 주는 그리지 않는다 (예전 그대로) */
     /* 20261217e (팀 피드백) — 제목 「지난주 과제」 · 원형 3개만(아래 n/n일 줄 · 표 오른쪽 숫자 · 전체 누적 줄 없음) · 표는 평일만 · 기호 설명은 제목 옆 ⓘ */
     return appBlockHtml(data, p.w, { title: '지난주 과제', slim: true,
-                                     month: p.to.slice(0, 7), total: p.total, range: { from: p.from, to: p.to }, first: p.first, newStudent: !!p.newStudent, card: card }) + spLineHtml(data);
+                                     month: p.to.slice(0, 7), total: p.total, range: { from: p.from, to: p.to }, first: p.first, newStudent: !!p.newStudent, card: card }) + spLineHtml(data, lessonDate);
   }
-  /* 「이번 주 문법 영상」 한 줄 (20261229h · 현강 화면만) — 앱 「문법 특강」 반(AppCls · sp)에서 이번 주(월 ~ 일) 마감인 강의 영상 열어 봄 n/m · 마감일
-     문법 과제 0/1 은 표시 · 셈 안 함 · 1일 1지문 숫자에 섞지 않음 · 특강 반이 없으면 없음 */
-  function spLineHtml(d) {
+  /* 마감 기간 (20261229i) — 수업일 L(없으면 가장 최근 수업일 · 오늘 포함) 다음 날 ~ 다음 수업일 · 진행 중 카드 「다음 수업 X까지」와 같은 다음 수업(nextLessonAfter)
+     기간 계산은 AppWeek.dueSpan 한 곳 · 수업 일정을 모르면 null(그 주 월 ~ 일로) */
+  function duePeriod(L) {
+    L = L || latestLessonDate();
+    if (!L || !global.AppWeek || !AppWeek.dueSpan) return null;
+    var nx = nextLessonAfter(L);
+    return AppWeek.dueSpan(L, nx ? nx.date : '');
+  }
+  /* 「다음 수업까지 문법 영상」 한 줄 (20261229h · 현강 화면만 · 20261229i 기간 = 마감 기간 duePeriod — 달력 주(월 ~ 일)가 아님 · 월요일 수업 반의 월요일 마감도 들어옴)
+     앱 「문법 특강」 반(AppCls · sp)에서 그 기간 안 마감인 강의 영상 열어 봄 n/m · 마감일
+     L = 그 화면의 수업일(레포트 · 과제 탭) · 없으면 가장 최근 수업일(홈) · 문법 과제 0/1 은 표시 · 셈 안 함 · 1일 1지문 숫자에 섞지 않음 · 특강 반이 없으면 없음 */
+  function spLineHtml(d, L) {
     if (MODE.online || !d || !d.sp || !global.AppCls) return '';
-    var w = AppCls.spWeek(d, todayISO());
+    var p = duePeriod(L), w = p ? AppCls.spIn(d, p.from, p.to, todayISO()) : AppCls.spWeek(d, todayISO());
     if (!w || !w.lecs) return '';
-    return '<p class="card sp-line"><b>이번 주 문법 영상</b> <span>' + (w.m ? '열어 봄 <b class="num">' + w.n + '/' + w.m + '</b>' : '영상 없음') + '</span>' +
+    var head = p && p.next ? '다음 수업까지 문법 영상' : p ? '이번 수업 문법 영상' : '이번 주 문법 영상';
+    return '<p class="card sp-line" data-sp-from="' + esc(w.from) + '" data-sp-to="' + esc(w.to) + '" title="' + esc(Lesson.md(w.from, false) + '~' + Lesson.md(w.to, false) + ' 마감 강의') + '"><b>' + head + '</b> <span>' + (w.m ? '열어 봄 <b class="num">' + w.n + '/' + w.m + '</b>' : '영상 없음') + '</span>' +
            (w.due ? ' <small>· ' + esc(Lesson.md(w.due, true)) + '까지</small>' : '') + ' <small class="sp-line__n">영상만 확인 · 과제 셈에는 안 넣어요</small></p>';
   }
   function animateRings(root) {
@@ -3840,11 +3850,11 @@
   }
 
   /* 차시별 진도 — 차시 제목 · 강의 영상 n/n · 차시 과제 n/n (정시 n) */
-  /* 20261229h (현강 화면 · d 를 주면) — 이번 주(월 ~ 일) 마감 강이 위(마감 가까운 순) · 「1일 1지문」 · 「문법」 나눔 · 지난 · 다음 차시는 접기 · 문법은 영상 열어 봄만
+  /* 20261229h (현강 화면 · d 를 주면) — 이번 수업 마감 강이 위(마감 가까운 순 · 20261229i 기간 = 마감 기간 duePeriod · 문법 영상 한 줄과 같음 · 일정을 모르면 월 ~ 일) · 「1일 1지문」 · 「문법」 나눔 · 지난 · 다음 차시는 접기 · 문법은 영상 열어 봄만
      마감 = 1일 1지문은 앱 달력에서 그 강 번호가 걸린 날 · 문법은 앱 제목의 「n/n까지」(AppCls.dueOf) · 표(ap-table)는 그대로 */
-  function apLecGroupHtml(name, rows, hw) {
+  function apLecGroupHtml(name, rows, hw, p) {
     if (!rows.length) return '';
-    var t = todayISO(), mon = mondayOf(t), sun = plusDays(mon, 6);
+    var mon = p.from, sun = p.to;
     var cur = rows.filter(function (x) { return x.due && x.due >= mon && x.due <= sun; }).sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
     var past = rows.filter(function (x) { return !x.due || x.due < mon; }).sort(function (a, b) { return (b.due || '') < (a.due || '') ? -1 : (b.due || '') > (a.due || '') ? 1 : (b.l.order || 0) - (a.l.order || 0); });
     var next = rows.filter(function (x) { return x.due && x.due > sun; }).sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
@@ -3857,12 +3867,13 @@
       }).join('') + '</tbody></table>';
     };
     return '<div class="ap-lecs__g"><h3 class="ap-lecs__h">' + esc(name) + (hw ? '' : ' <small>영상 열어 봄만 · 과제 셈 안 함</small>') + '</h3>' +
-      (cur.length ? tb(cur) : '<p class="ap-muted">이번 주 마감인 차시가 없어요</p>') +
+      (cur.length ? tb(cur) : '<p class="ap-muted">' + (p.next ? '다음 수업까지' : '이번 주') + ' 마감인 차시가 없어요</p>') +
       (next.length ? '<details class="ap-lecs__more"><summary>다음 차시 ' + next.length + '개</summary>' + tb(next) + '</details>' : '') +
       (past.length ? '<details class="ap-lecs__more"><summary>지난 차시 ' + past.length + '개</summary>' + tb(past) + '</details>' : '') + '</div>';
   }
-  function apLecturesHtml(list, d) {
+  function apLecturesHtml(list, d, L) {
     if (d && !MODE.online) {
+      var t0 = todayISO(), m0 = mondayOf(t0), p = duePeriod(L) || { from: m0, to: plusDays(m0, 6), next: '' };
       var byO = {};
       (d.calendar || []).forEach(function (c) { if (c && +c.order > 0 && (!byO[c.order] || c.date > byO[c.order])) byO[c.order] = c.date; });
       var ok = function (l) { return l && (l.title || l.order); };
@@ -3870,7 +3881,7 @@
       var sp = d.sp && global.AppCls ? (d.sp.lectures || []).filter(ok).map(function (l) { return { l: l, due: AppCls.dueOf(l, d.sp, todayISO()) }; }) : [];
       if (!main.length && !sp.length) return '';
       return '<details class="card ap-lecs" open><summary class="card-title">차시별 진도</summary>' +
-        apLecGroupHtml('1일 1지문', main, true) + apLecGroupHtml('문법', sp, false) + '</details>';
+        apLecGroupHtml('1일 1지문', main, true, p) + apLecGroupHtml('문법', sp, false, p) + '</details>';
     }
     list = (list || []).filter(function (l) { return l && (l.title || l.order); }).slice().sort(function (a, b) { return (b.order || 0) - (a.order || 0); });
     if (!list.length) return '';
@@ -3986,10 +3997,10 @@
         : appBlockHtml(d, lp.w, { title: '이 수업 과제 · ' + Lesson.md(L, true) + ' 수업까지', slim: true,      /* 칸(월 ~ 일)과 기간 글이 어긋나지 않게 수업일 기준 (20261229h) */
                                   first: lp.first, newStudent: !!lp.newStudent, range: { from: lp.from, to: lp.to }, noTotal: true, noCal: true });
       host.innerHTML = syncAgoHtml() + appMoreHtml(app) + emptyHtml(emptyKind(res.data)) + top +
-        (np ? progressHtml(nw, np) : '') + spLineHtml(d) +
+        (np ? progressHtml(nw, np) : '') + spLineHtml(d, L) +
         '<div id="apDetail">' + apDetailHtml(d) + '</div>' +
         apCatsHtml(catsOf(d)) +
-        apLecturesHtml(d.lectures, MODE.online ? null : d) +
+        apLecturesHtml(d.lectures, MODE.online ? null : d, L) +
         apShapeHtml(d) +
         apBottomHtml(d, lp ? { from: lp.from, to: lp.to } : null) +
         hyeonMoreHtml(d, ro);

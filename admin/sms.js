@@ -1419,10 +1419,13 @@
       return { ok: !!(res && res.ok && (res.sent || 0) > 0), message: (res && res.message) || (r0 && r0.error) || '' };
     }, function (e) { return { ok: false, message: (e && e.message) || '보내지 못했습니다' }; });
   }
-  /* 시험 한 통 — 알림톡이면 같은 알림톡(첫 학부모 · 학생만이면 학생 글을 문자로) · 문자면 첫 사람 글 그대로 */
+  /* 시험 한 통 — 알림톡이면 같은 알림톡(첫 학부모 · 학생만이면 학생용 알림톡 · 학생용 템플릿이 없으면 학생 글을 문자로) · 문자면 첫 사람 글 그대로
+     받는 번호는 늘 내 시험 번호(kakao_test_phones) — 학생용 알림톡 시험도 학생 번호로 안 감 (20261229i · migration-255) */
   function testRun(p, kk) {
     var par = p.items.filter(function (x) { return x.t !== 'student'; })[0];
     if (kk && par && st.week) return invoke({ action: 'test', week: st.week, students: [par.s.id] }, KFN);
+    var stu0 = p.items.filter(function (x) { return x.t === 'student'; })[0];
+    if (kk && !par && stu0 && st.week && stuKk()) return invoke({ action: 'test', who: 'student', week: st.week, students: [stu0.s.id] }, KFN);
     if (splitOn() && !kk && !st.notify) {
       var tS = p.items.filter(function (y) { return y.t === 'student'; })[0], tP = p.items.filter(function (y) { return y.t !== 'student'; })[0];
       return sendSplit(payload([]), [tS, tP].filter(Boolean), 'test');

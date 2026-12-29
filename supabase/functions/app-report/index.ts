@@ -325,7 +325,19 @@ function lite(full: Any) {
     lectures: (full.lectures || []).filter((l: Any) => orders.has(l.order)).map((l: Any) => ({ order: l.order, title: l.title, videosDone: l.videosDone, videosTotal: l.videosTotal })),
     history: (full.history || []).filter((h: Any) => orders.has(h.order) || String(h.submittedAt).slice(0, 10) >= cut)
       .map((h: Any) => ({ title: h.title, order: h.order, submittedAt: h.submittedAt, late: h.late })),
+    ...liteCls(full, cut),
   };
+}
+/* 앱 반이 둘 이상(국어 마라톤 + 문법 특강)이면 반 정보(제목 · off) · 반별 달력(cals · 120일)도 — 코치룸 「오늘」 · 수업 전 과제 현황 · 주간 노트가 저장본에서도
+   셈 반만 고르게(AppCls.view · SQL _mh_cnt 가 읽음 · 20261229i) · 반이 하나면 아무것도 더하지 않음(예전 모양 그대로) · assets/app-cls.js AppCls.keep 과 같은 모양 */
+function liteCls(full: Any, cut: string): Any {
+  const cl: Any[] = Array.isArray(full?.classes) ? full.classes.filter(Boolean) : [];
+  if (cl.length < 2) return {};
+  const meta = (c: Any) => ({ title: String(c?.title ?? c?.classTitle ?? "").slice(0, 120), off: c?.off, ...(c?.sus ? { sus: c.sus } : {}) });
+  const sus: Any[] = Array.isArray(full?.susCls) ? full.susCls.filter(Boolean).map(meta) : [];
+  const cals: Any[] = (Array.isArray(full?.cals) ? full.cals : []).filter((x: Any) => x && x.off != null && Array.isArray(x.cal))
+    .map((x: Any) => ({ off: x.off, cal: x.cal.filter((c: Any) => c && String(c.date) >= cut) }));
+  return { classes: cl.map(meta), ...(sus.length ? { susCls: sus } : {}), ...(cals.length ? { cals } : {}) };
 }
 
 

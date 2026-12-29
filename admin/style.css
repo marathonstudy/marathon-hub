@@ -4487,6 +4487,11 @@ dialog.vl-modal[open] { display: flex; flex-direction: column; overflow: hidden;
 .kk-tpl__row .input { flex: 1 1 220px; min-width: 0; }
 .kk-tpl__ro { font-weight: 700; }
 .snd-kkstu { font-size: 13px; }
+/* 알림톡 받는 사람 — 학부모 · 학생 · 둘 다 (20261229i) · 학생 건너뜀 까닭 한 줄 */
+.snd-kkto { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 13px; }
+.snd-kkto__t { color: var(--muted, #6b7280); }
+.snd-kkto .check-line { margin: 0; }
+.snd-kkskip { flex-basis: 100%; margin: 2px 0 0; font-size: 12px; overflow-wrap: anywhere; }
 .sms-via__n { color: var(--ink-deep); }
 /* 레포트 업데이트 문자 — 맨 위 띠 (20261108e) */
 .rupd { margin: 0 0 12px; display: flex; flex-direction: column; gap: 6px; }

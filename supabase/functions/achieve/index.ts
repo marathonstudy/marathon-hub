@@ -64,7 +64,7 @@ export function metricsOf(row: Any, rules: Any, today: string) {
   const v: Record<string, number> = {}, hits: Record<string, string> = {};
   let base: Any = row && row.data && typeof row.data === "object" ? row.data : null;
   if (!base) return { v, hits };
-  if (W.AppCls) base = W.AppCls.view(base);                               /* 앱 반이 둘 이상이면 셈 반(특강 아닌 반) 기록만 — 화면과 같은 AppCls (20261229h) */
+  if (W.AppCls) base = W.AppCls.view(base, row.onl === true);             /* 앱 반이 둘 이상이면 셈 반(특강 아닌 반) 기록만 — 화면과 같은 AppCls (20261229h) · 온라인 반 학생은 그대로(ach_take onl · migration-256 · 20261229i) */
   if (row.old && typeof row.old === "object" && Array.isArray(row.old.history)) base = Object.assign({}, base, { old: row.old });
   base = AW && AW.withFix ? AW.withFix(base, row.fix && typeof row.fix === "object" ? row.fix : {}) : base;
   /* 그 학생 현강 반 수업 요일(ach_take dow · migration-253 _hy_rest_dow) — 평일이면 AppWeek 규칙(화면과 같은 조건) · 그 밖은 예전 그대로 (20261229e) */

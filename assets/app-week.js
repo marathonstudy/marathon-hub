@@ -192,6 +192,14 @@
     var s = shiftOf(L, data), from = addDays(L, s);
     return { from: from, to: next ? addDays(next, s - 1) : addDays(from, 6), next: next || '', rest: s && next ? next : '' };
   }
+  /* 마감 기간 — 지난 수업일 L 다음 날 ~ 다음 수업일 next (20261229i) · 진행 중 기간(nextSpan)과 같은 수업 사이 · 다음 수업 날 마감도 이 기간
+     평일 수업 반(대전 월요일)은 nextSpan 과 같은 날들 · 토 · 일 수업 반은 하루 밀림(수업일 마감 = 다음 수업 「까지」) · 반마다 따로 막지 않음
+     문법 영상 한 줄 · 차시별 진도 「이번 수업」 묶음이 같이 씀 · 다음 수업을 모르면 L+1 ~ L+7 */
+  function dueSpan(L, next) {
+    if (!valid(L)) return null;
+    var nx = valid(next) && next > L ? next : '';
+    return { from: addDays(L, 1), to: nx || addDays(L, 7), next: nx, last: L };
+  }
   function orderDays(data) {
     var by = {};
     ((data && data.calendar) || []).forEach(function (c) { if (c && c.order && valid(c.date)) by[c.order] = c.date; });
@@ -518,7 +526,7 @@
 
   global.AppWeek = { monOf: monOf, weekNow: weekNow, compute: byData(compute, 0), tableHtml: tableHtml, vidLineHtml: vidLineHtml, VID_NOTE: VID_NOTE, vid2: vid2, sumText: sumText, LEGEND2: LEGEND2, TIP: TIP, legendHtml: legendHtml, hwRate: hwRate, tone: tone, LEGEND: LEGEND, HW_MARK: HW_MARK, HW_TIP: HW_TIP,
                      lastWeek: byData(lastWeek, 1), startOf: startOf, cumulative: byData(cumulative, 0), forLesson: byData(forLesson, 0),
-                     isWeekend: isWeekend, subDaysOf: subDaysOf, withFix: withFix, restDay: byData(restDay, 0), shiftOf: byData(shiftOf, 1), nextSpan: byData(nextSpan, 2), restClass: restClass, restOn: restOn, withClass: withClass, calWeekend: calWeekend, wkName: wkName,
+                     isWeekend: isWeekend, subDaysOf: subDaysOf, withFix: withFix, restDay: byData(restDay, 0), shiftOf: byData(shiftOf, 1), nextSpan: byData(nextSpan, 2), dueSpan: dueSpan, restClass: restClass, restOn: restOn, withClass: withClass, calWeekend: calWeekend, wkName: wkName,
                      bind: bind, under: under, copyBind: copyBind, fits: fits,
                      normalize: byData(normalize, 0), hwDateOf: hwDateOf, orderDays: orderDays, lateOf: lateOf, cleanTitle: cleanTitle, partOf: partOf, genreOf: genreOf, kstDay: kstDay, titleDate: titleDate };
 

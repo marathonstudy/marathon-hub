@@ -285,6 +285,7 @@
       var to = add(S.week, 6), cnt = {};
       (r && !r.error && r.data || []).forEach(function (x) {
         var L = x.lite || {}, title = {};
+        if (global.AppCls) L = AppCls.view(L);           /* 앱 반이 둘 이상(국어 마라톤 + 문법 특강)이면 셈 반 달력 · 강만 — 특강 날짜 · 제목이 섞이지 않게 (lite 의 반 정보 · 20261229i) · 알림장은 현강 반만 */
         (L.lectures || []).forEach(function (l) { title[l.order] = l.title; });
         (L.calendar || []).forEach(function (c) {
           if (!c || c.date < S.week || c.date > to) return;

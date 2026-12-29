@@ -178,6 +178,19 @@
   }
   window.SendVia = { kakao: function () { return kakaoOn(); }, pick: function () { return VIA.pick; } };
   /* 학생용 알림톡을 보낼 수 있는 그 반 학생 (071) */
+  /* 받는 사람 고르기 (kakao.js Kakao.to · 기본 학부모) */
+  function toPickHtml(to) {
+    var L = [['parent', '학부모'], ['student', '학생'], ['both', '둘 다']];
+    return '<span class="snd-kkto" role="radiogroup" aria-label="알림톡 받는 사람"><span class="snd-kkto__t">받는 사람</span>' + L.map(function (x) {
+      return '<label class="check-line"><input type="radio" name="sndKkTo" data-kk-to="' + x[0] + '"' + (to === x[0] ? ' checked' : '') + '> <span>' + x[1] + '</span></label>';
+    }).join('') + '</span>';
+  }
+  /* 학생 알림톡 건너뛰는 까닭 — 이름은 화면에만 (Kakao.studentSkips) */
+  function skipText(sk) {
+    var W = { nolink: '학생 링크 없음', none: '학생 번호 없음', same: '학부모와 같은 번호', already: '이미 보냄' }, by = {};
+    sk.forEach(function (x) { var s = findStudent(x.id); (by[x.why] = by[x.why] || []).push(s && s.name ? s.name : ''); });
+    return Object.keys(W).filter(function (k) { return by[k]; }).map(function (k) { var nm = by[k].filter(Boolean); return W[k] + ' ' + by[k].length + '명' + (nm.length ? ' (' + nm.join(', ') + ')' : ''); }).join(' · ');
+  }
   function stuOf(g) { return kakaoOn() && Kakao.studentTpl && Kakao.studentTpl() ? Kakao.studentTargets(g.rows.map(function (s) { return s.id; })) : []; }
 
   function fmtSent(iso) {
@@ -362,14 +375,17 @@
           ? '<div class="snd-unpub snd-unpub--course">' + esc(Course.shortName(g.name)) + ' 공개 전 · 발송 불가 <button class="btn btn--sm" type="button" data-gopub>공개하러 가기</button></div>'
           : '<div class="snd-unpub">아직 공개 전입니다 <button class="btn btn--sm" type="button" data-gopub>공개하러 가기</button></div>';
       } else {
-        var targets = kakaoOn() ? g.rows.filter(function (s) { var k = rowState(s); return k === 'ready' || k === 'failed'; }) : [];
-        var stuIds = stuOf(g);
+        var to = kakaoOn() && Kakao.studentTpl && Kakao.studentTpl() && Kakao.to ? Kakao.to() : 'parent';
+        var targets = kakaoOn() && to !== 'student' ? g.rows.filter(function (s) { var k = rowState(s); return k === 'ready' || k === 'failed'; }) : [];
+        var stuIds = to !== 'parent' ? stuOf(g) : [];
+        var stuSk = to !== 'parent' && Kakao.studentSkips ? Kakao.studentSkips(g.rows.map(function (s) { return s.id; }), false) : [];
+        var kkN = to === 'student' ? '학생 알림톡 ' + stuIds.length + '명' : to === 'both' ? '알림톡 학부모 ' + targets.length + ' · 학생 ' + stuIds.length + '명' : '알림톡 ' + targets.length + '명';
         var need = window.Today && Today.appNeed ? g.rows.filter(function (s) { return Today.appNeed(s.id); }).map(function (s) { return s.id; }) : [];
         body = '<div class="snd-acts">' +
-            (kakaoOn() ? '<button class="btn btn--sm btn--primary" type="button" data-kk-class' + ((targets.length || (stuIds.length && Kakao.withStudent())) && !Kakao.busy() ? '' : ' disabled') + '>알림톡 ' + targets.length + '명 보내기</button>' : '') +
-            /* 학생에게도 학생용 알림톡 (설정에 학생용 템플릿 코드가 있을 때 · 기본 켜짐 · 071) — 학부모 번호가 없는 학생도 */
-            (stuIds.length
-              ? '<label class="check-line snd-kkstu"><input type="checkbox" data-kk-stu' + (Kakao.withStudent() ? ' checked' : '') + '> <span>학생에게도 학생용 알림톡 ' + stuIds.length + '명</span></label>' : '') +
+            (kakaoOn() ? '<button class="btn btn--sm btn--primary" type="button" data-kk-class' + ((targets.length || stuIds.length) && !Kakao.busy() ? '' : ' disabled') + '>' + esc(kkN) + ' 보내기</button>' : '') +
+            /* 받는 사람 — 학부모(기본) · 학생 · 둘 다 (설정에 학생용 템플릿 코드가 있을 때 · 이 기기에 기억 · 20261229i) · 학생 = 학생 번호 · 학생 링크 */
+            (kakaoOn() && Kakao.studentTpl && Kakao.studentTpl() ? toPickHtml(to) : '') +
+            (stuSk.length ? '<p class="snd-kkskip field__hint">' + esc('학생 알림톡 건너뜀 — ' + skipText(stuSk)) + '</p>' : '') +
             /* 여러 명에게 알림톡 — 「내 번호로도 한 통 받기(맨 위 학생 기준)」 (sms.js · 20261031r) */
             (kakaoOn() && targets.length > 1 && window.Sms && Sms.copyHtml ? Sms.copyHtml() : '') +
             (g.name === NOCLS ? '' : '<button class="btn btn--sm" type="button" data-sms-cls="' + esc(g.name) + '" data-sms-week="' + esc(state.week) + '" title="문자 창 — 보낼 표 · 이 수업 레포트를 누구에게 언제 보냈는지도 표에 나옵니다">반 전체 문자 · 보낸 표</button>') +
@@ -600,8 +616,8 @@
 
     if (ev.target.closest('[data-gopub]')) { goPublish(); return; }
 
-    var ks = ev.target.closest('[data-kk-stu]');
-    if (ks) { Kakao.setWithStudent(ks.checked); render(); return; }
+    var kt = ev.target.closest('[data-kk-to]');
+    if (kt) { if (Kakao.setTo) Kakao.setTo(kt.getAttribute('data-kk-to')); render(); return; }
 
     var sm = ev.target.closest('[data-send-miss]');
     if (sm) {
@@ -614,7 +630,7 @@
     if (kc && !kc.disabled) {
       var g = groups().find(function (x) { return x.name === cls; });
       var ids = g ? g.rows.filter(function (s) { var k = rowState(s); return k === 'ready' || k === 'failed'; }).map(function (s) { return s.id; }) : [];
-      Kakao.send(ids, false, g ? stuOf(g) : []);
+      Kakao.send(ids, false, g ? g.rows.map(function (s) { return s.id; }) : []);
       return;
     }
 
