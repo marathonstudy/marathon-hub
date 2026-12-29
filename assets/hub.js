@@ -129,8 +129,10 @@
           '<span class="nt-video__play" aria-hidden="true">▶</span></span>'
       : '<span class="nt-video__thumb nt-video__thumb--none"><span class="nt-video__play" aria-hidden="true">▶</span></span>';
     if (!id) {
-      return '<a class="nt-video" href="' + esc(u) + '" target="_blank" rel="noopener">' + thumb +
-               '<span class="nt-video__title">' + titleHtml + '</span></a>';
+      /* 줌 녹화 공유 링크(20261229m) — 안에 넣어 재생할 수 없으니 새 창으로 열기 · 「줌 녹화 · 새 창」 표시 */
+      var zm = /^https:\/\/([a-z0-9-]+\.)*zoom\.us\/rec\//i.test(u);
+      return '<a class="nt-video' + (zm ? ' nt-video--zoom' : '') + '" href="' + esc(u) + '" target="_blank" rel="noopener">' + thumb +
+               '<span class="nt-video__title">' + titleHtml + (zm ? '<small class="nt-video__zoom">줌 녹화 · 새 창으로 열려요</small>' : '') + '</span></a>';
     }
     return '<div class="nt-video nt-video--yt" data-yt="' + id + '" data-url="' + esc(u) + '">' +
              '<button type="button" class="nt-video__btn" data-yt-play>' + thumb +

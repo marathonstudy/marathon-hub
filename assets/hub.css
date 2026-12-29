@@ -609,6 +609,11 @@ button.nt-file {
 .is-busy .ph-btn { opacity: .5; pointer-events: none; }
 .ph-msg { margin-top: 10px; font-size: 14px; font-weight: 700; color: #35806A; min-height: 1em; }
 .ph-msg.is-bad { color: #97364E; }
+.nt-video__zoom { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: #6B7280; }
+/* 수업 없는 날 고름 (20261229m) — 가까운 수업일로 바꾸기 */
+.ph-nolesson { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #FFF4E5; color: #8A4B08; font-size: 13.5px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+.ph-nolesson b { color: #6B3A06; }
+.ph-nolesson .ph-use { margin-left: 4px; padding: 3px 10px; font-size: 13px; font-weight: 800; border-radius: 999px; border: 1px solid #E3A25B; background: #fff; color: #8A4B08; cursor: pointer; white-space: nowrap; }
 .ph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .ph-cell { position: relative; }
 .ph-thumb {

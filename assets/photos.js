@@ -5,7 +5,11 @@
    · 올리기: 휴대폰 카메라로 찍거나 앨범에서 여러 장 고르기.
      올리기 전에 이 화면에서 긴 변 1600px · JPEG · 장당 0.3MB 안팎으로 줄이고,
      목록에 쓸 작은 그림(긴 변 480px 안팎)도 같이 만들어 보낸다 (note-photo 함수가 「…_s.jpg」로 둔다).
-     수업 날짜는 기본 오늘, 지난 날짜로 바꿀 수 있다.
+     수업 날짜 처음 값 = 그 학생 반의 가장 최근 수업일(오늘 포함 · 20261229m · migration-258) — 서버(photo_list 의 lesson)가
+       반 수업일 규칙 한 곳(_cls_lesson_days: 수업 요일 · 첫 수업 · 종강일 · 휴강 · 바꾼 날)으로 정해 준다.
+       토요일 수업을 일요일에 · 월요일 수업을 화요일에 · 자정 넘어 올려도 그 수업일로 저장된다.
+       수업이 없는 날을 고르면 「이 날은 수업이 없어요」 + 가장 가까운 수업일로 바꾸기 단추(올리기도 막음 · 서버도 한 번 더 막음).
+       수업 요일이 없는 반(온라인 반 등)은 예전처럼 처음 값 오늘 · 지난 날짜 아무 날.
    · 보기: 날짜별 앨범. 학생 본인은 언제든 지울 수 있다(파일까지). 학부모 링크는 보기만.
    · 레포트: 그 수업일에 올라온 필기를 「오늘 수업 필기」 칸으로 (lessonCard — 첫 장 크게 · 나머지 2열 · 4장 넘으면 펼치기)
    · 크게 보기: 화면 가득 · 손가락으로 넘기기 · 두 손가락으로 확대 · 두 번 눌러 확대 (gallery).
@@ -346,7 +350,8 @@
         /* 20261217e (팀 피드백) — 제목 「수업 필기 올리기」 · 노란 안내 상자 대신 버튼 위 회색 한 줄 · 버튼 이모지 없음 */
         '<h2 class="card-title">수업 필기 올리기<span class="card-note" id="phToday"></span></h2>' +
         '<p class="ph-stat" id="phStat">불러오는 중…</p>' +
-        '<label class="ph-date">수업 날짜 <input type="date" id="phDate" value="' + today() + '" max="' + today() + '"></label>' +
+        '<label class="ph-date">수업 날짜 <input type="date" id="phDate" value="' + today() + '" max="' + today() + '" data-auto="1"></label>' +
+        '<p class="ph-nolesson" id="phNo" role="status" hidden></p>' +
         '<p class="ph-guide ph-guide--line">필기만 찍어 주세요 · 얼굴 X</p>' +
         '<div class="ph-buttons">' +
           '<label class="hub-btn ph-btn">카메라로 찍기<input type="file" accept="image/*" capture="environment" id="phCam" hidden></label>' +
@@ -357,6 +362,27 @@
       '<div id="phAlbum"></div>';
 
     var focus = opts.focus || '';
+    var LES = null;           /* 서버가 준 반 수업일 { sched, last, days } — 없으면(온라인 반 · 불러오기 전) 예전 그대로 */
+    /* 수업일이 아니면 가장 가까운 수업일(서버가 준 목록 안 · 같으면 앞날) · 수업일이면 '' */
+    function lessonDays() { return LES && LES.sched && Array.isArray(LES.days) ? LES.days.map(function (x) { return String(x).slice(0, 10); }) : null; }
+    function nearOf(date) {
+      var ds = lessonDays();
+      if (!ds || !ds.length || !date || ds.indexOf(date) !== -1) return '';
+      var oldest = ds[ds.length - 1];
+      if (date < oldest && date < addDays(today(), -120)) return '';            /* 목록보다 오래된 날 — 서버가 판단 */
+      var t = Date.parse(date + 'T00:00:00Z'), best = '', bd = 1e15;
+      ds.forEach(function (x) { var dd = Math.abs(Date.parse(x + 'T00:00:00Z') - t); if (dd < bd || (dd === bd && x < best)) { bd = dd; best = x; } });
+      return best;
+    }
+    function noLesson(date, near) {
+      var p = $('#phNo', host);
+      if (!date || !near) { p.hidden = true; p.innerHTML = ''; return false; }
+      p.hidden = false;
+      p.innerHTML = '이 날은 수업이 없어요 · 가장 가까운 수업일은 <b>' + esc(mdDow(near)) + '</b>' +
+        ' <button type="button" class="btn-ghost ph-use" data-ph-use="' + esc(near) + '">' + esc(mdDow(near)) + '로 바꾸기</button>';
+      return true;
+    }
+    function checkDate() { var v = $('#phDate', host).value; return noLesson(v, nearOf(v)); }
     /* 20261217e (팀 피드백) — 올린 필기가 없으면 「아직 올린 필기가 없어요」(오류처럼 보이지 않게) · 진짜 불러오기 실패(연결 · 서버 응답 없음)일 때만 「다시 시도」 */
     function failed() { $('#phStat', host).hidden = false; $('#phStat', host).innerHTML = '불러오지 못했어요 <button type="button" class="btn-ghost ph-retry" data-ph-retry>다시 시도</button>'; $('#phAlbum', host).innerHTML = ''; }
     function refresh() {
@@ -371,6 +397,10 @@
         $('#phStat', host).textContent = res.total ? '지금까지 ' + res.total + '장 · ' + res.days + '회 수업' : '';
         $('#phStat', host).hidden = !res.total;
         $('#phToday', host).textContent = '오늘 ' + (res.today_count || 0) + ' / ' + (res.limit || 10) + '장';
+        LES = res.lesson || null;
+        var di = $('#phDate', host);
+        if (LES && LES.sched && LES.last && di.dataset.auto === '1') di.value = String(LES.last).slice(0, 10);   /* 처음 값 — 가장 최근 수업일 */
+        if (lessonDays()) checkDate();            /* 수업일을 모르면(서버가 막아 보여 준 알림) 그대로 둠 */
         var groups = groupByDate(res.photos || []);
         $('#phAlbum', host).innerHTML = groups.length ? groups.map(function (g) { return dayCard(g, true); }).join('') : '';
         if (focus) { focusDay(host, focus); focus = ''; }
@@ -389,6 +419,7 @@
       if (!files.length) return;
       var date = $('#phDate', host).value || today();
       if (date > today()) { msg('수업 날짜는 오늘이나 지난 날짜만 고를 수 있어요.', true); return; }
+      if (checkDate()) { msg('', false); return; }                              /* 수업 없는 날 — 올리지 않고 가까운 수업일을 권함 */
       var done = 0, i = 0;
       host.classList.add('is-busy');
       function next() {
@@ -402,6 +433,7 @@
           if (r && r.ok) { try { global.dispatchEvent(new CustomEvent('mhub:photo', { detail: { date: date } })); } catch (e) { /* 표시만 늦음 */ } }   /* 홈 필기 칸 「오늘 올려 주세요」 지우기 (20261228k) */
           if (r && r.ok) { done++; return next(); }
           host.classList.remove('is-busy');
+          if (r && r.reason === 'not_lesson') { noLesson(date, r.suggest ? String(r.suggest).slice(0, 10) : ''); msg(done ? done + '장을 올렸습니다.' : '', false); if (!r.suggest) msg(r.message || '이 날은 수업이 없어요.', true); return refresh(); }
           msg((done ? done + '장을 올렸습니다. ' : '') + ((r && r.message) || '올리지 못했습니다.'), true);
           return refresh();
         }, function (e) {
@@ -413,10 +445,13 @@
       next();
     }
 
+    $('#phDate', host).addEventListener('change', function (e) { e.target.dataset.auto = '0'; msg('', false); checkDate(); });
     $('#phCam', host).addEventListener('change', function (e) { onFiles(e.target); });
     $('#phPick', host).addEventListener('change', function (e) { onFiles(e.target); });
     host.addEventListener('click', function (e) {
       if (e.target.closest('[data-ph-retry]')) { $('#phStat', host).textContent = '불러오는 중…'; refresh(); return; }
+      var use = e.target.closest('[data-ph-use]');
+      if (use) { var di = $('#phDate', host); di.value = use.dataset.phUse; di.dataset.auto = '0'; noLesson('', ''); msg(mdDow(use.dataset.phUse) + ' 수업 필기로 올려요.', false); return; }
       var d = e.target.closest('[data-del]');
       if (d) {
         if (!global.confirm('이 사진을 지울까요? 지우면 되살릴 수 없습니다.')) return;

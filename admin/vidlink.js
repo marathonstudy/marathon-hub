@@ -162,8 +162,8 @@
     d.innerHTML =
       '<div class="modal__head"><h2 class="modal__title" id="vlTitle">영상 연결하기</h2><p class="modal__desc" id="vlDesc"></p></div>' +
       '<div class="vl-body" id="vlBody">' +
-        '<div class="vl-paste"><label class="field__label" for="vlUrl">유튜브 링크 직접 붙여 넣기</label>' +
-          '<div class="vl-paste__row"><input class="input" id="vlUrl" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…">' +
+        '<div class="vl-paste"><label class="field__label" for="vlUrl">유튜브 · 줌 녹화 링크 직접 붙여 넣기</label>' +
+          '<div class="vl-paste__row"><input class="input" id="vlUrl" inputmode="url" autocomplete="off" placeholder="https://youtu.be/… 또는 https://zoom.us/rec/share/…">' +
           '<button class="btn btn--sm btn--primary" type="button" id="vlUrlAdd">넣기</button></div></div>' +
         '<section class="vl-sec" id="vlSame" hidden><h3 class="vl-sec__t">같은 수업 같아요</h3><div class="vl-list" id="vlSameList"></div></section>' +
         '<section class="vl-sec" id="vlAllSec"><h3 class="vl-sec__t">다른 반에 넣은 영상 <span class="muted-note">최근 넣은 순</span></h3>' +
@@ -359,7 +359,10 @@
   function putUrl() {
     var inp = $('#vlUrl');
     var u = window.Weekly && Weekly.normalizeYoutube ? Weekly.normalizeYoutube(inp.value) : '';
-    if (!u || !ytId(u)) { toast('유튜브 링크(youtube.com · youtu.be)를 넣어 주세요', 'bad'); inp.focus(); return; }
+    /* 줌 녹화 공유 링크도 (20261229m) — 제목은 기본(수업 영상) */
+    var z = !u && window.Weekly && Weekly.normalizeZoom ? Weekly.normalizeZoom(inp.value) : '';
+    if (z) { put(z, ''); return; }
+    if (!u || !ytId(u)) { toast('유튜브 링크(youtube.com · youtu.be) 또는 줌 녹화 공유 링크(zoom.us/rec/share/…)를 넣어 주세요', 'bad'); inp.focus(); return; }
     put(u, titles[ytId(u)] || '');
   }
   function put(url, title) {

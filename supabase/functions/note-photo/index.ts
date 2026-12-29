@@ -15,6 +15,9 @@
 //    · JPEG 가 아닌 파일, 장당 600KB 넘는 파일 (화면에서 0.3MB 안팎으로 줄여 보낸다)
 //    · 하루 10장 넘게 (올린 날 · 한국 날짜 기준 — DB 함수 photo_add 가 한 번 더 확인)
 //    · 미래 날짜 · 400일보다 오래된 수업 날짜
+//    · 그 반 수업일이 아닌 날 (migration-258 · 20261229m) — 파일을 올리기 전에 photo_lesson 으로 묻고, 아니면
+//      { reason: "not_lesson", suggest: 가장 가까운 수업일 } (화면이 「이 날은 수업이 없어요」 + 그 날로 바꾸기). 수업 요일 없는 반은 예전 그대로.
+//      258 전이면(함수 없음) 묻지 않고 예전처럼 올린다. 보기(list)는 lesson { sched, last, days } 를 같이 준다(수업 날짜 처음 값).
 //
 //  키
 //    이 파일에는 어떤 키도 적지 않는다. Supabase 가 함수에 자동으로 넣어 주는
@@ -98,6 +101,7 @@ const REASON: Record<string, string> = {
   type: "사진(JPEG)만 올릴 수 있습니다.",
   size: "사진이 너무 큽니다. 다시 골라 주세요.",
   parent: "학부모 링크에서는 보기만 할 수 있습니다. 사진은 학생 링크에서 올리거나 지울 수 있어요.",
+  not_lesson: "이 날은 수업이 없어요. 수업한 날을 골라 주세요.",
 };
 
 /* ---------- 올리기 (multipart: code, lesson_date, width, height, file) ---------- */
@@ -127,6 +131,11 @@ async function upload(req: Request, cors: Record<string, string>) {
   if (!gate?.ok) return json({ ok: false, reason: gate?.reason, message: REASON[gate?.reason] ?? REASON.notfound }, 403, cors);
   if (gate.can_write === false) return json({ ok: false, reason: "parent", message: REASON.parent }, 403, cors);
   if (gate.today_count >= gate.limit) return json({ ok: false, reason: "limit", message: REASON.limit }, 429, cors);
+  /* 258 — 그 반 수업일인지 먼저(파일을 올리기 전) · 함수가 없으면(258 전) 묻지 않음 */
+  const les = await rpc("photo_lesson", { p_code: code, p_date: lessonDate }).catch(() => null);
+  if (les && les.ok === false && (les.reason === "not_lesson" || les.reason === "date")) {
+    return json({ ok: false, reason: les.reason, message: REASON[les.reason], suggest: les.suggest ?? null }, 400, cors);
+  }
 
   const path = `${gate.student_id}/${lessonDate}/${crypto.randomUUID()}.jpg`;
   const up = await fetch(`${URL_}/storage/v1/object/${BUCKET}/${path}`, {
@@ -154,7 +163,7 @@ async function upload(req: Request, cors: Record<string, string>) {
       method: "DELETE", headers: adminHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ prefixes: [path, thumbOf(path)] }),
     });
-    return json({ ok: false, reason: added?.reason, message: REASON[added?.reason] ?? REASON.path }, 400, cors);
+    return json({ ok: false, reason: added?.reason, message: REASON[added?.reason] ?? REASON.path, suggest: added?.suggest ?? null }, 400, cors);
   }
   return json({ ok: true, id: added.id, today_count: added.today_count }, 200, cors);
 }
@@ -187,6 +196,7 @@ async function list(body: Any, cors: Record<string, string>) {
   }
   return json({
     ok: true, total: res.total, days: res.days, today_count: res.today_count, limit: res.limit,
+    lesson: res.lesson ?? null,                       /* 258 — 수업 날짜 처음 값(가장 최근 수업일) · 수업일 목록 */
     photos: photos.filter((p) => p.url),
   }, 200, cors);
 }

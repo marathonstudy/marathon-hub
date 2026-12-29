@@ -4,7 +4,7 @@
    반과 주차(시작일)마다
      · 수업일      반마다 한 번 「수업 요일 · 첫 수업일」을 정하면 주차마다 저절로 계산 (assets/lesson.js)
                    휴강 · 보강은 [이번 수업만 바꾸기] — 그 수업 그 반만, 다음 수업부터는 원래 요일
-     · 수업 영상    1차시 · 2차시 · 보강 (유튜브 링크만). 보강은 반 전체 또는 고른 학생만
+     · 수업 영상    1차시 · 2차시 · 보강 (유튜브 링크 · 줌 녹화 공유 링크 · 20261229m). 보강은 반 전체 또는 고른 학생만
      · 자료 파일    끌어다 놓기로 여러 개. 파일 이름으로 자동 꼬리표 (20261228g · classify) —
                     ① 「선택과제 · 선택 과제」 → ☆ 선택 과제 ② 「과제」가 들어 있으면 → ★ 필수 과제(예: 과제집)
                     ③ 「교재」 → 📚 수업 ④ 그 밖 → 🎁 기타.
@@ -85,12 +85,21 @@
     });
   }
 
-  /* 유튜브 주소만 받는다. http → https, 앞뒤 공백 정리 */
+  /* 유튜브 주소만 받는다. http → https, 앞뒤 공백 정리 (자막 가져오기 summary.js 도 이것 — 유튜브만) */
   function normalizeYoutube(u) {
     var v = String(u || '').trim().replace(/^http:\/\//i, 'https://');
     if (!/^https:\/\//i.test(v) && /^(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(v)) v = 'https://' + v;
     return /^https:\/\/([a-z0-9-]+\.)?(youtube\.com|youtu\.be)\/[^\s<>"']+$/i.test(v) && v.length <= 300 ? v : '';
   }
+  /* 줌 녹화 공유 링크 (https://*.zoom.us/rec/share/… · rec/play/… · 20261229m · migration-258 _vid_url_ok 와 같은 규칙) */
+  function normalizeZoom(u) {
+    var v = String(u || '').trim().replace(/^http:\/\//i, 'https://');
+    if (!/^https:\/\//i.test(v) && /^([a-z0-9-]+\.)*zoom\.us\//i.test(v)) v = 'https://' + v;
+    return /^https:\/\/([a-z0-9-]+\.)*zoom\.us\/rec\/(share|play)\/[^\s<>"']+$/i.test(v) && v.length <= 600 ? v : '';
+  }
+  /* 수업 영상 칸 — 유튜브 또는 줌 녹화 링크 */
+  function normalizeVideo(u) { return normalizeYoutube(u) || normalizeZoom(u); }
+  var VID_BAD = '유튜브 링크(youtube.com · youtu.be) 또는 줌 녹화 공유 링크(zoom.us/rec/share/…)만 넣을 수 있습니다';
 
   function classStudents(cls) {
     return Store.activeStudents().filter(function (s) { return (s.className || '') === cls; })
@@ -303,7 +312,7 @@
     }
     if (st.missing) { host.innerHTML = '<p class="panel__hint">' + NEED_SQL + '</p>'; return; }
     if (!st.videos.length) {
-      host.innerHTML = '<p class="panel__hint wk-novid">아직 없습니다. [+ 영상 추가]로 유튜브 링크를 넣으면 러닝노트 · 반 공지에 버튼으로 나갑니다.' +
+      host.innerHTML = '<p class="panel__hint wk-novid">아직 없습니다. [+ 영상 추가]로 유튜브 링크나 줌 녹화 공유 링크를 넣으면 러닝노트 · 반 공지에 버튼으로 나갑니다.' +
         (st.cls && st.week && window.VidLink ? ' <button type="button" class="tdc-novid wk-novid__btn" data-vidlink-cls="' + esc(st.cls) + '" data-vidlink-week="' + esc(st.week) + '">영상 없음 · 연결하기</button>' : '') + '</p>';
       return;
     }
@@ -324,13 +333,13 @@
             return '<option value="' + p[0] + '"' + (v.part === p[0] ? ' selected' : '') + '>' + p[1] + '</option>';
           }).join('') + '</select>' +
           '<input class="input wk-video__title" data-wk="title" maxlength="100" placeholder="제목 (비우면 \'' + defaultTitle(v.part) + '\')" value="' + esc(v.title || '') + '">' +
-          '<input class="input wk-video__url" data-wk="url" inputmode="url" placeholder="https://youtu.be/…" value="' + esc(v.url || '') + '"' + (v.id && !st.vswap[key] ? ' readonly title="링크를 바꾸려면 [바꾸기]"' : '') + '>' +
+          '<input class="input wk-video__url" data-wk="url" inputmode="url" placeholder="유튜브 · 줌 녹화 링크" value="' + esc(v.url || '') + '"' + (v.id && !st.vswap[key] ? ' readonly title="링크를 바꾸려면 [바꾸기]"' : '') + '>' +
           (v.part === 'makeup' ? '<button class="btn btn--sm" type="button" data-wk-act="who">' + whoText + '</button>'
             : v.id ? swapBtn(key) : '<span></span>') +
           '<button class="btn btn--sm btn--ghost" type="button" data-wk-act="vdel" aria-label="영상 지우기">×</button>' +
         '</div>' +
         (v.id && v.part === 'makeup' ? '<div class="wk-vsw">' + swapBtn(key) + '</div>' : '') +
-        (v.id && st.vswap[key] ? '<p class="wk-vsw__hint" role="note">새 유튜브 링크를 넣으면 — ' + esc(swapWhere(v)) + '</p>' : '') +
+        (v.id && st.vswap[key] ? '<p class="wk-vsw__hint" role="note">새 유튜브 · 줌 녹화 링크를 넣으면 — ' + esc(swapWhere(v)) + '</p>' : '') +
         (window.Hg && v.id ? Hg.videoLine(v) : '') +
         (v.part === 'makeup' && st.openWho[key]
           ? '<div class="wk-who"><span class="panel__hint">아무도 안 고르면 반 전체에 보입니다. 고르면 그 학생 개인 링크에만 보입니다.</span><div class="wk-who__list">' +
@@ -389,9 +398,9 @@
     /* 저장 중에 또 고치면 끝난 뒤 한 번 더 (새 줄이 두 번 들어가지 않게) */
     if (v._saving) { v._again = true; return Promise.resolve(); }
     var oldKey = v.id || v.tmp;
-    var url = normalizeYoutube(v.url);
+    var url = normalizeVideo(v.url);
     if (!url) {
-      v._err = v.url ? '유튜브 링크(youtube.com · youtu.be)만 넣을 수 있습니다' : '';
+      v._err = v.url ? VID_BAD : '';
       refreshRow(oldKey, v);
       return Promise.resolve();
     }
@@ -1238,7 +1247,7 @@
 
   /* 「오늘」 [수업일 미정 · 수업 요일 정하기] — 닫혀 있으면 연다 (20261030e) */
   function openSchedNow() { if ($('#wkSchedEdit').hidden) openSched(); }
-  window.Weekly = { render: render, classify: classify, normalizeYoutube: normalizeYoutube, reload: load,
+  window.Weekly = { render: render, classify: classify, normalizeYoutube: normalizeYoutube, normalizeVideo: normalizeVideo, normalizeZoom: normalizeZoom, reload: load,
                     openSched: openSchedNow,
                     videos: function () { return st.videos.slice(); }, addVideoUrl: addVideoUrl, videoNotify: videoNotify,
                     where: function () { return { cls: st.cls, week: st.week }; },
