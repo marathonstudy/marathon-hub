@@ -2618,6 +2618,7 @@ body.pv-open { overflow: hidden; }
 .rv-live__cell.is-done .rv-live__t { background: rgba(255, 255, 255, .22); color: #fff; }
 .rv-bar--avg { grid-template-columns: minmax(0, 170px) minmax(0, 1fr) 96px; }
 .ca-names { min-width: 190px; }
+.ca-none { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; color: var(--muted, #667); white-space: nowrap; }
 
 /* ============================================================
    위쪽 탭 5개 · 주간 레포트 단계 · 학생 두 화면 · 더보기 (rtabs.js · 20261029a)

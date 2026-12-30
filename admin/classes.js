@@ -147,6 +147,13 @@
     return p.length ? p.join(' · ') : '<span class="muted-note">없음</span>';
   }
 
+  /* 복습테스트 칸 — 기본 시험 목록 + [복습테스트 없음] (20261231a · migration-260 · 0개) */
+  function namesCell(c) {
+    var none = !(c.review_names || []).length;
+    return '<input class="input ca-names" type="text" maxlength="110" data-ca-names value="' + esc((c.review_names || []).join(', ')) + '"' + (none ? ' disabled placeholder="복습테스트 없음"' : '') +
+      ' aria-label="복습테스트 기본 시험 목록 (쉼표로 나눠 순서대로)">' +
+      '<label class="ca-none"><input type="checkbox" data-ca-none' + (none ? ' checked' : '') + '> 복습테스트 없음</label>';
+  }
   function canDelete(c) { return +c.active === 0 && +c.records === 0; }
 
   function row(c, keys) {
@@ -175,7 +182,7 @@
       '<td class="num">' + (+c.left) + '</td>' +
       '<td>' + records(c) + '</td>' +
       '<td>' + (c.review_names == null ? '<span class="muted-note">—</span>'
-        : '<input class="input ca-names" type="text" maxlength="110" data-ca-names value="' + esc((c.review_names || []).join(', ')) + '" aria-label="복습테스트 기본 시험 목록 (쉼표로 나눠 순서대로)">') + '</td>' +
+        : namesCell(c)) + '</td>' +
       '<td>' + (c.app_code == null ? '<span class="muted-note">—</span>'
         : '<input class="input ca-code" type="text" maxlength="30" autocomplete="off" spellcheck="false" data-ca-code value="' + esc(c.app_code) + '" placeholder="예: 993677" aria-label="' + esc(c.name) + ' 앱 핀번호(입장코드)">') + '</td>' +
       '<td>' + aiCell(c) + '</td>' +
@@ -324,21 +331,41 @@
     if (act === 'delete') doDelete(c);
   });
 
-  /* 복습테스트 기본 시험 목록 (migration-025) — 쉼표로 나눠 순서대로 · 칸에서 나오면 저장. 이미 만들어진 주는 그대로, 앞으로 생기는 주부터 */
+  /* 복습테스트 기본 시험 목록 (migration-025) — 쉼표로 나눠 순서대로 · 칸에서 나오면 저장. 이미 만들어진 주는 그대로, 앞으로 생기는 주부터
+     20261231a(migration-260) — [복습테스트 없음] 고르면 0개: 수업일마다 시험이 안 생김 · 필기 알림에 「복습테스트 기록」 안 붙음 ·
+     오늘 이후 그 반 기본 시험(낸 학생 없음)은 지우지 않고 「이번 주 빼기」 · 다시 이름을 넣으면 그 줄만 되살림 */
+  function saveNames(c, names, inp) {
+    var back = function () { if (inp) { inp.value = (c.review_names || []).join(', '); inp.disabled = !(c.review_names || []).length; } var b = inp && inp.parentNode.querySelector('[data-ca-none]'); if (b) b.checked = !(c.review_names || []).length; };
+    sb().rpc('class_review_names_set', { p_name: c.name, p_names: names }).then(function (r) {
+      if (r.error) {
+        var m = r.error.message || '';
+        UI.toast(/Could not find the function|schema cache/i.test(m) ? 'migration-025 SQL 을 먼저 실행해 주세요' : /1 ~ 5개/.test(m) && !names.length ? '「복습테스트 없음」은 migration-260 SQL 을 먼저 실행해 주세요' : m, 'bad');
+        back(); return;
+      }
+      c.review_names = (r.data && r.data.review_names) || names;
+      back();
+      var k = r.data && +r.data.changed || 0;
+      UI.toast(c.review_names.length ? '‘' + c.name + '’ 복습테스트 — ' + c.review_names.join(' · ') + ' (앞으로 생기는 수업일부터' + (k ? ' · 꺼 둔 ' + k + '개 되살림' : '') + ')'
+        : '‘' + c.name + '’ 복습테스트 없음 — 수업일마다 시험이 생기지 않아요' + (k ? ' (이미 만든 ' + k + '개는 지우지 않고 「이번 주 빼기」)' : ''), 'good');
+    });
+  }
   $('#caBody').addEventListener('change', function (e) {
-    if (e.target.dataset.caNames == null) return;
+    var none = e.target.dataset.caNone != null;
+    if (e.target.dataset.caNames == null && !none) return;
     var c = find(e.target.closest('tr').dataset.name);
     if (!c) return;
+    var inp = e.target.closest('td').querySelector('[data-ca-names]');
+    if (none) {
+      if (e.target.checked) { saveNames(c, [], inp); return; }
+      inp.disabled = false; inp.focus();
+      UI.toast('시험 이름을 쉼표로 나눠 적고 칸에서 나오면 저장돼요', 'info');
+      return;
+    }
     var names = e.target.value.split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
     if (!names.length || names.length > 5 || names.some(function (n) { return n.length > 20; })) {
-      UI.toast('시험은 1 ~ 5개, 이름은 20자까지 — 쉼표로 나눠 적어 주세요', 'bad'); e.target.value = (c.review_names || []).join(', '); return;
+      UI.toast('시험은 1 ~ 5개, 이름은 20자까지 — 쉼표로 나눠 적어 주세요 (시험을 안 보면 「복습테스트 없음」)', 'bad'); e.target.value = (c.review_names || []).join(', '); return;
     }
-    sb().rpc('class_review_names_set', { p_name: c.name, p_names: names }).then(function (r) {
-      if (r.error) { UI.toast(/Could not find the function|schema cache/i.test(r.error.message) ? 'migration-025 SQL 을 먼저 실행해 주세요' : r.error.message, 'bad'); e.target.value = (c.review_names || []).join(', '); return; }
-      c.review_names = (r.data && r.data.review_names) || names;
-      e.target.value = c.review_names.join(', ');
-      UI.toast('‘' + c.name + '’ 복습테스트 — ' + c.review_names.join(' · ') + ' (앞으로 생기는 수업일부터)', 'good');
-    });
+    saveNames(c, names, inp);
   });
 
   /* 앱 입장코드 (migration-040) — 칸에서 나오면 저장 · 비우면 지움 */
