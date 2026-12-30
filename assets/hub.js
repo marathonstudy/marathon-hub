@@ -2057,19 +2057,27 @@
     var mo = /[?&]m=(\d{4}-\d{2})(?:&|$)/.exec(global.location.search || '');      /* 실시간 레포트 알림톡 ?c=코드&m=2026-12 → 달력 탭 그 달 (20261210a) */
     /* N년 결산 (20261210c · migration-153) — ?c=코드&y=2026&src=kt|sms → 홈 맨 위 「2026 결산」 · src 는 신청 띠에만(kt 는 띠 없음) · 새로고침해도 이 탭에서는 그대로 */
     var yy = /[?&]y=(20\d{2})(?:&|$)/.exec(global.location.search || ''), sr = /[?&]src=(kt|sms)(?:&|$)/.exec(global.location.search || '');
-    if (yy) { YE.y = +yy[1]; YE.src = sr ? sr[1] : ''; YE.code = m[1]; try { sessionStorage.setItem('hubYe', JSON.stringify({ y: YE.y, src: YE.src, c: m[1] })); } catch (e) { /* 저장 못 해도 이번 화면은 그대로 */ } }
     var dv = /[?&]v=deep(?:&|$)/.test(global.location.search || '');                /* 월간 알림톡 「📊 정밀 분석」 ?c=코드&v=deep (20261219k) */
     var dw = /[?&]w=(\d{4}-W\d{1,2})(?:&|$)/.exec(global.location.search || '');      /* 「새로운 소식」 주차 ?c=코드&v=deep&w=2026-W51 (20261219n) */
     var tv = /[?&]v=trial(?:&|$)/.test(global.location.search || '');                /* 체험 알림 「체험 레포트」 ?c=코드&v=trial (20261225i · migration-218) */
+    /* 20261231c — 결산(?y=)은 다른 보기(v=deep · v=trial · a= · m=)가 없을 때만 · 이 탭 기억(hubYe)도 그때만 남김
+       y= 없는 링크(정밀 분석 · 레포트 · 다른 학생)로 들어오면 기억을 지움 → 전에 연 결산에 끌려가지 않음 */
+    if (yy && !(aw || mo || dv || tv)) { YE.y = +yy[1]; YE.src = sr ? sr[1] : ''; YE.code = m[1]; try { sessionStorage.setItem('hubYe', JSON.stringify({ y: YE.y, src: YE.src, c: m[1] })); } catch (e) { /* 저장 못 해도 이번 화면은 그대로 */ } }
+    else { try { sessionStorage.removeItem('hubYe'); } catch (e) { /* 그대로 */ } }
     var to = m[1] + (aw ? '/award/' + aw[1] : mo ? '/run/' + mo[1] : dv ? '/deep' + (dw ? '/' + dw[1] : '') : tv ? '/trial' : '');
     try { history.replaceState(null, '', global.location.pathname + '#' + to); } catch (e) { global.location.hash = to; }
   }
 
   /* ---------- N년 결산 카드 (20261210c) — 앱 기록으로 YearSum.compute(코치룸 결산 알림톡과 같은 함수) · 홈 맨 위(hub-home topHtml) ----------
      신청 띠(「1월 마라톤으로 이어 달리기」) — src kt(알림톡)는 절대 없음 · sms(광고 문자)면 늘 · src 없이 열면 지금 수강 반이 없을 때만 · 신청 링크는 코치룸 설정(hub_yearend_info) */
-  var YE = { y: 0, src: '', code: '', html: '', p: null };
-  function yeKeep(code) {
-    if (YE.y || PV) return;
+  var YE = { y: 0, src: '', code: '', html: '', p: null, seen: false };
+  /* 새로고침해도 결산 — 이 탭에서 ?y= 링크로 연 그 학생 · 주소가 #코드(홈)일 때 한 번만 (20261231c)
+     #코드/deep · #코드/award … 처럼 다른 보기 주소면 지난 결산을 꺼내지 않음 */
+  function yeKeep(code, view) {
+    if (YE.y || PV || YE.seen) return;
+    YE.seen = true;
+    if (view == null) { try { view = parseHash().view; } catch (e) { view = ''; } }      /* 부르는 곳 순서와 상관없이 주소로 */
+    if (view && view !== 'home') return;
     try { var k = JSON.parse(sessionStorage.getItem('hubYe') || 'null'); if (k && k.c === code && +k.y >= 2020) { YE.y = +k.y; YE.src = k.src === 'kt' || k.src === 'sms' ? k.src : ''; YE.code = code; } } catch (e) { /* 없음 */ }
   }
   function yearTop(code) {
@@ -3058,7 +3066,7 @@
       if (/^(notice|week|this-week|thisweek)$/.test(h.view)) { h.view = ''; h.arg = ''; if (nav.on) history.replaceState(null, '', navHash('week')); }
       if (h.view === 'report' && !h.arg) h.view = '';
       /* 결산 링크(?y=)는 홈(결산 카드)부터 — 현강 학생도 레포트 탭이 아니라 (20261211f) */
-      yeKeep(h.code);
+      yeKeep(h.code, h.view);
       if (!h.view && homeOn && YE.y && YE.code === h.code) h.view = 'home';
       /* 20261215a — 결산 링크(?y=)는 아래 탭 줄 · 현강 · 온라인 고르기 줄 없이 홈(결산 카드 · 이름 카드 · 안내 한 줄)만 · 다른 화면 주소로 와도 홈 · 미리보기는 그대로 */
       if (homeOn && !PV && YE.y && YE.code === h.code) { yeView = true; h.view = 'home'; h.arg = ''; document.body.classList.add('hub-ye-only'); tabs.hidden = true; var mb = $('#hubMode'); if (mb) mb.hidden = true; }
