@@ -961,7 +961,7 @@
   function weekOfDate(d) { return Lesson.addDays(d, -((Lesson.dowOf(d) + 6) % 7)); }
   /* 칩 하나 — { date, week, n, sent, pct, kind: ok | part | none | wip } */
   function chipOf(c, date) {
-    var week = weekOfDate(date), m = st.recent[week] || {};
+    var week = Store.lessonWeekOf ? Store.lessonWeekOf(c.name, date) : weekOfDate(date), m = st.recent[week] || {};   /* 옮긴 수업은 원래 주 (20261230a) */
     /* 수강 시작일 앞 수업 · 퇴원일 뒤 수업 · 이 학생만 건너뛴 레포트는 세지 않는다 (20261031q) */
     var rows = c.rows.filter(function (s) { return !!m[s.id] || inLessonId(s.id, c.name, date); });
     var n = rows.length;
@@ -2959,7 +2959,7 @@
     },
     nextLesson: nextLesson,
     /* 그 반 가장 최근 수업(오늘 포함)의 주 시작일 — 문자 창 레포트 안내의 「공개 전 · 발송 불가」 (sms.js · 20261030e) */
-    lastLessonWeek: function (cls) { var r = recentLessons(cls, 1); return r.length ? weekOfDate(r[0]) : ''; },
+    lastLessonWeek: function (cls) { var r = recentLessons(cls, 1); return r.length ? (Store.lessonWeekOf ? Store.lessonWeekOf(cls, r[0]) : weekOfDate(r[0])) : ''; },
     openList: function () { return Object.keys(st.open).sort(); },
     setOpen: function (list) {
       st.open = {};

@@ -436,7 +436,12 @@
       host.innerHTML = '<div class="empty-state">아직 공개한 레포트가 없습니다.<br>레포트 발송 → 2 공개에서 먼저 공개해 주세요.</div>';
       return;
     }
-    if (!gs.length) { host.innerHTML = '<div class="empty-state">다니는 학생이 없습니다.</div>'; return; }
+    if (!gs.length) {
+      var cur0 = curClass(), zw = cur0 && !isCourse() && Store.zeroWhy ? Store.zeroWhy(cur0, state.week) : null;     /* 수강 시작 전 · 퇴원 · 종강 (20261230a) */
+      host.innerHTML = '<div class="empty-state">' + (zw && zw.kind === 'first' ? esc(cur0) + ' — 이 주 수업은 아직 수강 시작 전입니다 · 첫 수업 ' + esc(Store.dateWithDow(zw.date))
+        : zw ? esc(cur0) + (zw.kind === 'ended' ? ' — 종강한 반입니다.' : ' — 이 주 수업에는 퇴원한 학생만 있습니다.') : '다니는 학생이 없습니다.') + '</div>';
+      return;
+    }
     host.innerHTML = gs.map(cardHtml).join('');
     if (window.Today && Today.paintDetail) Today.paintDetail();       /* 펼친 과제 표 (today.js · 20261031f) */
     if (window.QuickNote) QuickNote.mount();                            /* 펼친 상담 칸 (quicknote.js · 20261031o) */

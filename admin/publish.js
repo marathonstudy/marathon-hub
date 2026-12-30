@@ -114,7 +114,12 @@
     $('#pubWeekHint').textContent = whenText() + (curClass() && !isCourse() ? ' · ' + curClass() : '');
 
     if (!state.rows.length) {
-      host.innerHTML = '<div class="empty-state">다니는 학생이 없습니다.</div>';
+      /* 고른 반이 이 주 수업에 0명 — 수강 시작 전 · 퇴원 · 종강이면 그 까닭 (20261230a · Store.zeroWhy) */
+      var cur = curClass(), zw = cur && !isCourse() && Store.zeroWhy ? Store.zeroWhy(cur, state.week) : null;
+      var msg = zw && zw.kind === 'first' ? cur + ' — 이 주 수업은 아직 수강 시작 전입니다 · 첫 수업 ' + Store.dateWithDow(zw.date) + ' (1 작성에서 반을 다시 누르면 그 수업으로)'
+        : zw ? cur + (zw.kind === 'ended' ? ' — 종강한 반입니다.' : ' — 이 주 수업에는 퇴원한 학생만 있습니다.') : '다니는 학생이 없습니다.';
+      host.innerHTML = '<div class="empty-state"></div>';
+      host.firstChild.textContent = msg;
       refreshButton();
       return;
     }

@@ -286,7 +286,7 @@
       renderCourse();
       return;
     }
-    if (e.target.closest('#wkvThisWeek')) { Writer.openWeek(thisWeekStart()); return; }
+    if (e.target.closest('#wkvThisWeek')) { Writer.openWeek(thisWeekStart(), true); return; }   /* 사람이 고른 주 — 반을 바꿔도 그대로 (20261230a) */
     var sk = e.target.closest('[data-wskip]');
     if (sk) { if (window.Skips) Skips.skip(st.cls, sk.dataset.wskip); return; }
     var us = e.target.closest('[data-wunskip]');
@@ -305,7 +305,7 @@
       return;
     }
     var row = e.target.closest('[data-wo]');
-    if (row) Writer.openWeek(row.dataset.wo);
+    if (row) Writer.openWeek(row.dataset.wo, true);
   }
 
   function init() {
@@ -315,7 +315,7 @@
     h.addEventListener('keydown', function (e) {
       if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-wo]')) {
         e.preventDefault();
-        Writer.openWeek(e.target.dataset.wo);
+        Writer.openWeek(e.target.dataset.wo, true);
       }
     });
     /* 레포트 발송 → 1 작성을 열 때 · 주차 현황으로 오거나 반을 바꾸면 새로 */

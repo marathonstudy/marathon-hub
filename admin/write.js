@@ -233,6 +233,7 @@
 
   /* 시작일을 고르면 종료일은 시작일 + 6일로 채워진다 (그 주차를 서버에 저장해 둔 종료일이 있으면 그것) */
   $('#weekStart').addEventListener('change', function (e) {
+    weekPinned = true;
     switchWeek(e.target.value, 0);
   });
 
@@ -250,6 +251,7 @@
   });
 
   $('#btnThisWeek').addEventListener('click', function () {
+    weekPinned = true;
     switchWeek(Store.thisWeek().start, 0);
   });
 
@@ -305,8 +307,11 @@
       b.type = 'button';
       b.className = 'chip' + (c.name === currentClass ? ' is-on' : '');
       b.dataset.cls = c.name;
+      /* 0명인데 수강 시작 전이면 「첫 수업 12/28」 (누르면 그 수업으로) · 다 퇴원했으면 「퇴원」 · 종강이면 「종강」 (20261230a) */
+      var zw = list.length ? null : zeroWhy(c.name);
+      if (zw && zw.kind === 'first') { b.dataset.go = zw.week; b.title = '이 주 수업에는 아직 수강 시작 전인 학생만 있습니다 — 누르면 ' + Store.dateWithDow(zw.date) + ' 첫 수업으로'; }
       b.innerHTML = '<span class="chip__name"></span>' +
-                    '<span class="chip__count num">' + list.length + '명</span>' + sendBadge([c.name]);
+                    '<span class="chip__count num' + (zw ? ' chip__count--why' : '') + '">' + (zw ? escapeHtml(zw.text) : list.length + '명') + '</span>' + sendBadge([c.name]);
       b.querySelector('.chip__name').textContent = c.name;
       frag.appendChild(b);
     });
@@ -340,11 +345,35 @@
     return x.done ? '<span class="chip__send chip__send--ok" title="최근 수업 레포트를 다 보냈습니다" aria-label="다 보냄">✓</span>' : '';
   }
 
+  /* 반 칩 숫자가 0명인 까닭 (20261230a · Store.zeroWhy) */
+  function zeroWhy(cls) { return !draft || !draft.weekStart || isCourse(cls) ? null : Store.zeroWhy(cls, draft.weekStart); }   /* 규칙은 store.js 한 곳 */
+  /* 반을 누르면 갈 주 (20261230a) — 반마다 수업 요일이 달라(토 · 일 반은 12/21 주 · 월 · 화 반은 12/28 주) 보던 주를 그대로 쓰면 「0명」으로 보인다
+       그 반 안 보낸 지난 수업(오래된 것부터 · 「오늘」 칩과 같은 기준 Today.sendState) → 없으면 그 반 가장 최근 수업(오늘 포함 · 휴강 · 옮긴 수업 반영)
+       ◀ ▶ · 이번 주 · 날짜 칸 · 주차 목록으로 사람이 주를 고른 뒤에는 그 주 그대로 (weekPinned) · 과정은 회차 고르기 그대로 */
+  var weekPinned = false;
+  function classWeek(cls) {
+    if (!cls || isCourse(cls)) return '';
+    if (window.Today && Today.ready && Today.ready()) {
+      var u = Today.sendState([cls]).unsent;
+      if (u.length) return u[0].week;
+    }
+    return (window.TodayView && TodayView.lastLessonWeek && TodayView.lastLessonWeek(cls)) || '';
+  }
   $('#classPicker').addEventListener('click', function (e) {
     var chip = e.target.closest('.chip');
     if (!chip) return;
     currentClass = chip.dataset.cls;
     selectedId = '';
+    var to = chip.dataset.go || (weekPinned ? '' : classWeek(currentClass));
+    if (to && draft && to !== draft.weekStart && !switching) {
+      if (chip.dataset.go) weekPinned = false;
+      var wasWeeks = mode === 'weeks';
+      switchWeek(to, 0).then(function () {
+        if (wasWeeks) setMode('weeks');
+        window.dispatchEvent(new CustomEvent('jt:write-nav'));
+      });
+      return;
+    }
     refreshAll();
     if (mode === 'weeks') setMode('weeks');                   /* 주차 현황이면 그 반 주차로 */
     window.dispatchEvent(new CustomEvent('jt:write-nav'));     /* 뒤로가기 기록 (nav.js) */
@@ -492,7 +521,8 @@
   $('#btnRePublish').addEventListener('click', function () { flushDraft(); UI.selectTab(2); });
 
   /* 그 주 작성 화면으로 (주차 현황의 줄 · [레포트 작성]) */
-  function openWeek(start) {
+  function openWeek(start, pin) {
+    weekPinned = !!pin;                               /* 주차 목록 · ◀ ▶ 로 사람이 고른 주만 반을 바꿔도 그대로 (20261230a) */
     setMode('edit');
     var p = (start && start !== draft.weekStart) ? switchWeek(start, 0) : Promise.resolve();
     return p.then(function () {
@@ -531,6 +561,10 @@
     var co = isCourse(currentClass) ? Course.byKey(currentClass) : null;
     if (co) when = Course.label(co, Course.roundOfWeek(co, start));
     if (window.Skips) Skips.paintNote();             /* 건너뛴 수업이면 위에 「건너뛴 수업입니다 · 되돌리기」 (skips.js) */
+    /* 반이나 수업이 바뀌면 잠깐 반짝 — 반을 누르면 그 반 수업일로 옮겨 가므로 어느 반 · 어느 수업인지 눈에 띄게 (20261230a) */
+    var barKey = currentClass + '|' + start;
+    if (now.dataset.key && now.dataset.key !== barKey) { now.classList.remove('is-moved'); void now.offsetWidth; now.classList.add('is-moved'); }
+    now.dataset.key = barKey;
     now.innerHTML = '<span class="wbar__cls">' + escapeHtml(co ? '📚 ' + co.name : (currentClass || '반 없음')) + ' · </span>' +
       '<b>' + escapeHtml(when) + '</b>' +
       (L && L.canceled ? ' <span class="wbar__off">휴강</span>' : '');
@@ -616,7 +650,7 @@
 
   function step(dir) {
     if (!draft || !draft.weekStart || !stepOk(draft.weekStart, dir)) return;
-    openWeek(Lesson.addDays(draft.weekStart, 7 * dir));     /* switchWeek 가 지금 주를 먼저 저장(flushDraft)한 뒤 넘어간다 */
+    openWeek(Lesson.addDays(draft.weekStart, 7 * dir), true);     /* switchWeek 가 지금 주를 먼저 저장(flushDraft)한 뒤 넘어간다 */
   }
   /* 내려도 위에 붙어 있게 — 넓은 화면은 칸(grid) 안이라 CSS sticky 가 칸을 못 벗어나므로 직접 붙인다 */
   function stickBar() {

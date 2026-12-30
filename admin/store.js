@@ -850,6 +850,37 @@
     if (st && date < st) return false;
     return !s.leftOn || date <= s.leftOn;
   }
+  /* 그 반 그 주 레포트가 0명인 까닭 (20261230a · 레포트 발송 반 칩 · 2 공개 · 3 발송 빈 화면 같은 기준) — 그 반 이 주 수업일 기준
+       { kind: 'first', date, text: '첫 수업 12/28' }  수강 시작일이 그 수업일 뒤인 학생만 있음 · date = 가장 이른 시작일 이후 그 반 첫 수업일
+       { kind: 'left' | 'ended', text: '퇴원' | '종강' }  모두 퇴원일이 그 수업일 앞 · 종강 반이면 「종강」
+       null  진짜 학생이 없거나 0명이 아님 */
+  /* 그 수업일이 든 그 반 레포트 주 (20261230a) — 「이번 수업만 바꾸기」로 수업일을 다른 주 날짜로 옮겨도 레포트는 원래 주(그 줄이 있는 주)에 쓴다
+     보통은 그 날짜의 월요일 · 옮긴 수업이면 앞뒤 2주 안에서 그 날을 수업일로 가진 주 */
+  function lessonWeekOf(cls, date) {
+    var Lz = global.Lesson;
+    if (!Lz || !date) return date || '';
+    var w0 = Lz.addDays(date, -((Lz.dowOf(date) + 6) % 7));
+    cls = String(cls || '').trim();
+    var hit = function (w) { var L = lessonOf(cls, w); return !!L && !L.canceled && (L.date === date || (L.days || []).indexOf(date) !== -1); };
+    if (hit(w0)) return w0;
+    var ks = [-7, 7, -14, 14];
+    for (var i = 0; i < ks.length; i++) { var w = Lz.addDays(w0, ks[i]); if (hit(w)) return w; }
+    return w0;
+  }
+  function zeroWhy(cls, week) {
+    cls = String(cls || '').trim();
+    if (!cls || !week) return null;
+    var day = lessonDayOf({ className: cls }, week);
+    var roster = getStudents().filter(function (s) { return !s.archived && !isYearendOnly(s) && String(s.className || '').trim() === cls; });
+    if (!roster.length || roster.some(function (s) { return isActiveOn(s, week); })) return null;
+    var later = roster.map(startOf).filter(function (st) { return st && day < st; }).sort();
+    if (later.length) {
+      var f = nextLessonDate(cls, later[0]);
+      return { kind: 'first', date: f, week: lessonWeekOf(cls, f), text: '첫 수업 ' + (+f.slice(5, 7)) + '/' + (+f.slice(8, 10)) };
+    }
+    if (roster.every(function (s) { return s.leftOn && day > s.leftOn; })) return isEnded(cls) ? { kind: 'ended', text: '종강' } : { kind: 'left', text: '퇴원' };
+    return null;
+  }
   function isNew(s) {
     var st = startOf(s), t = todayISO();
     if (!st) return false;
@@ -1746,7 +1777,7 @@
     getStudents: getStudents,
     activeStudents: activeStudents,
     isActiveOn: isActiveOn,
-    loginBlock: loginBlock, startOf: startOf, joinedOf: joinedOf, kstDay: kstDay, inLesson: inLesson, isNew: isNew, nextLessonDate: nextLessonDate, defaultStartDate: defaultStartDate,
+    loginBlock: loginBlock, startOf: startOf, joinedOf: joinedOf, kstDay: kstDay, inLesson: inLesson, zeroWhy: zeroWhy, lessonWeekOf: lessonWeekOf, isNew: isNew, nextLessonDate: nextLessonDate, defaultStartDate: defaultStartDate,
     isGone: isGone,
     isYearendOnly: isYearendOnly,
     lessonDayOf: lessonDayOf,

@@ -173,7 +173,7 @@
       if (b.dataset.kind === 'notice') { if (window.Notice && Notice.focus) Notice.focus(id); return; }   /* 반 공지 경고 → 더보기 · 반 공지 (migration-240) */
       if (cls === S.cls && week === S.week) { flash(id); return; }
       S.jump = id;
-      if (window.Write && Write.goClassWeek) Write.goClassWeek(cls, week);
+      if (window.Writer && Writer.goClassWeek) Writer.goClassWeek(cls, week);   /* 예전 window.Write(없는 이름) — 눌러도 안 옮겨 가던 것 (20261230a) */
       return;
     }
     if (act === 'cancel') {

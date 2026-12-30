@@ -632,6 +632,9 @@ dialog.modal::backdrop { background: rgba(51, 58, 87, .38); backdrop-filter: blu
   color: var(--ink-light);
 }
 .chip.is-on .chip__count { background: rgba(255,255,255,.26); color: #fff; }
+/* 0명 까닭 — 「첫 수업 12/28」 · 「퇴원」 · 「종강」 (20261230a) */
+.chip__count--why { font-weight: 700; background: #EEF0FA; color: #4A34B8; white-space: nowrap; }
+.chip.is-on .chip__count--why { background: rgba(255,255,255,.26); color: #fff; }
 
 /* 반 공통 — 차시·테스트 행 */
 .sub { margin-top: 16px; }
@@ -1147,6 +1150,11 @@ body.report-step-write.write-weeks #writeBarWrap { display: none; }
 .wbar__back { flex: none; min-height: 36px; border: 2px solid var(--indigo); color: #4A34B8; background: var(--surface); font-size: 15px; font-weight: 800; padding: 4px 12px; }
 .wbar__now { flex: 1 1 auto; min-width: 0; text-align: center; font-size: 17px; font-weight: 800; color: var(--ink-deep); line-height: 1.3; word-break: keep-all; }
 .wbar__now b { color: #4A34B8; font-weight: 900; }   /* 「고2 선수능반 · 10/22(목) 수업」 크게 (20261030e) */
+.wbar__cls { color: var(--ink-deep); font-weight: 900; }
+/* 반 · 수업이 바뀌면 잠깐 반짝 (20261230a) */
+.wbar__now.is-moved { animation: wbarMoved 1.4s ease-out 1; border-radius: 8px; }
+@keyframes wbarMoved { 0% { background: #E4DEFF; } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .wbar__now.is-moved { animation: none; } }
 .wbar__off { display: inline-block; padding: 1px 7px; border-radius: 999px; background: #F3EEF0; color: #8E5F6B; font-size: 12px; font-weight: 800; }
 .wbar__nav { flex: none; display: flex; gap: 4px; }
 .wbar__step { min-height: 36px; min-width: 36px; }
