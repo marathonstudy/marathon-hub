@@ -136,6 +136,7 @@
     M.items = its.filter(function (x) { return x.date >= a && x.date <= end && (x.top === '독서' || x.top === '문학') && x.sub; })
       .map(function (x) { return { date: x.date, g: x.top, k: x.sub, s: lab(x.sub), r: x.r, n: x.n }; });
     M.q = M.items.reduce(function (s, x) { return s + x.n; }, 0);
+    M.work = global.YearSum && YearSum.work ? YearSum.work(data, Y, today) : null;     /* 푼 문제 · 지문 = 결산과 같은 셈 (20261230b) */
     M.acc = M.q ? r1(rateOf(M.items)) : null;
     var gAcc = function (g) { var xs = M.items.filter(function (x) { return x.g === g; }); return xs.length >= 3 ? Math.round(rateOf(xs)) : null; };
     M.read = gAcc('독서'); M.lit = gAcc('문학');
@@ -772,7 +773,10 @@
     h += '<div class="eye">' + M.year + '년 ' + mdk(M.from || (M.year + '-01-01')) + ' ~ ' + mdk(M.end) + ' · ' + esc(who) + '</div>';
     h += '<h1>' + esc(headline(M, name, pr)) + '</h1>';
     var parts = [];
-    if (M.q) parts.push(M.q.toLocaleString('ko-KR') + '문항', M.items.length + '개 지문');
+    /* 20261230b — 쌓은 문항 · 지문 = 결산 「푼 문제 · 지문」과 같은 셈(YearSum.work · 그해 낸 과제 전체) · 정답률 칸의 문항(독서 · 문학)은 그대로 */
+    var WK = M.work || null;
+    if (WK && WK.questions) parts.push(WK.questions.toLocaleString('ko-KR') + '문항', WK.passages + '개 지문');
+    else if (M.q) parts.push(M.q.toLocaleString('ko-KR') + '문항', M.items.length + '개 지문');
     if (M.voc.length >= 4) parts.push(M.voc.length + '번의 어휘 테스트');
     h += '<p class="lede">' + esc(who) + josa('님', '이', '가') + ' 올해 ' + (parts.length ? '쌓은 ' + parts.join(', ') + ' 기록' : '과제를 낸 ' + M.total + '일의 기록') + '을 분석했습니다. 숫자가 보여 주는 강점' + (M.rx.length ? '과 다음에 집중할 지점을' : '을') + ' 정리했습니다.</p>';
     h += '<div class="kpi" id="dpKpi"></div><div id="dpNews"></div>';

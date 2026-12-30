@@ -160,8 +160,10 @@
     Object.keys(by).forEach(function (d) { if (d >= a && d <= end && (by[d] === 'onTime' || by[d] === 'late')) cal[d] = by[d]; });
     var done = Object.keys(cal).filter(function (d) { return weekday(d); }).sort();
     var run = bestRun(by, a, end, today);
-    var hs = hist(data).filter(function (h) { var d = kstDay(h.submittedAt); return d && d >= a && d <= end; });
-    var qn = hs.reduce(function (s, h) { return s + (typeof h.total === 'number' && h.total > 0 ? h.total : 0); }, 0);
+    /* 푼 문제 · 지문 — YearSum.work 한 곳(정밀 분석 머리 글과 같은 셈 · 20261230b) */
+    var wk = Y && Y.work ? Y.work(data, year, today) : null;
+    var hs = wk ? wk.list : hist(data).filter(function (h) { var d = kstDay(h.submittedAt); return d && d >= a && d <= end; });
+    var qn = wk ? wk.questions : hs.reduce(function (s, h) { return s + (typeof h.total === 'number' && h.total > 0 ? h.total : 0); }, 0);
     var A = AB(), its = A && A.items ? A.items(data).filter(function (it) { return it.date >= a && it.date <= end; }) : [];
     var g = growth(its);
     /* 정답률이 가장 높았던 날 — 문제 5개 이상인 날 · 같으면 문제가 많은 날 · 그다음 늦은 날 */

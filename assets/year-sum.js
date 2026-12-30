@@ -154,6 +154,17 @@
     }
     return out;
   }
+  /* 푼 문제 · 지문 (20261230b) — 그해 1월 1일 ~ 오늘 낸 과제(지난 반 old 포함 · Ability.withOld) 수 = 지문 · 문항 수 합 = 문제
+     결산 화면(YearView) · 정밀 분석 머리 글이 같은 셈 */
+  function work(data, year, today) {
+    today = valid(today) ? today : kst();
+    year = +year || yearOf(today);
+    var a = year + '-01-01', z = year + '-12-31', end = today < z ? today : z, AB = global.Ability;
+    var day = function (v) { var t = Date.parse(String(v || '')); if (isNaN(t)) return valid(String(v || '').slice(0, 10)) ? String(v).slice(0, 10) : ''; return new Date(t + 9 * 3600000).toISOString().slice(0, 10); };
+    var d = data && typeof data === 'object' ? (AB && AB.withOld ? AB.withOld(data) : data) : null;
+    var hs = ((d && (d.history || d.recent)) || []).filter(function (h) { if (!h || typeof h !== 'object') return false; var k = day(h.submittedAt); return !!k && k >= a && k <= end; });
+    return { passages: hs.length, questions: hs.reduce(function (s, h) { return s + (typeof h.total === 'number' && h.total > 0 ? h.total : 0); }, 0), list: hs };
+  }
   /* 결산 화면 「선생님과 주고받은 말」이 나오는지 (20261215c · year-view.js 와 같은 규칙) — 그해 낸 과제의 선생님 피드백(fb) · 학생 메시지(msg) · 요약 피드백(data.fb 최근 2개) */
   function hasTalk(data, year, today) {
     if (!data || typeof data !== 'object') return false;
@@ -302,5 +313,5 @@
   function byData(fn) { return function () { var a = arguments, s = this; return global.AppWeek && AppWeek.under ? AppWeek.under(a[0], function () { return fn.apply(s, a); }) : fn.apply(s, a); }; }
   global.YearSum = { nowOrNext: nowOrNext, nowOrNextTitle: nowOrNextTitle, BAN: BAN, SITE: SITE, yearOf: yearOf, classInfo: classInfo, gradeKind: gradeKind, decide: decide, WHY: WHY, compute: byData(compute), badWords: badWords, skipParse: skipParse, skipHit: skipHit,
     ktBody: ktBody, ktFill: ktFill, KT_KEYS: KT_KEYS, KT_LABEL: KT_LABEL, KT_NAME: KT_NAME, smsText: smsText, smsStrong: smsStrong, SMS_NO_STRONG: SMS_NO_STRONG, SMS_STRONG_MIN: SMS_STRONG_MIN, smsOk: smsOk, smsTplOf: smsTplOf, smsTplMix: smsTplMix, SMS_DEFAULT: SMS_DEFAULT, SMS_VARS: SMS_VARS, ya: ya, linkOf: linkOf,
-    bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText, etcName: etcName, etcText: etcText, hasTalk: hasTalk };
+    bannerOn: bannerOn, liveClass: liveClass, bannerHtml: bannerHtml, cardHtml: cardHtml, areaText: areaText, etcName: etcName, etcText: etcText, hasTalk: hasTalk, work: work };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -907,6 +907,11 @@
       return END && v && global.EndedClass ? EndedClass.clip(v, END) : v;
     });
   }
+  /* 1년 기록 (20261230b) — 정밀 분석 · N년 결산은 「끝난 반 완주 기록」(END)으로 열려도 그 반 기간으로 자르지 않은 기록(올해 들은 반 전체 · 지난 반 old 포함)
+     appData 가 자르기 전 값(APP_RAW)을 그대로 · 서버를 더 부르지 않음 · END 가 없으면 appData 와 같음 */
+  function appDataYear(code) {
+    return appData(code).then(function (v) { return v && END && APP_RAW && APP_RAW.code === code ? APP_RAW.v : v; });
+  }
   /* 빈 기록 문구 세 가지 (20261217a · 20261217c 서버 상태값) — 개인 링크 · 앱 상자 같은 규칙 · 같은 문구
      none    — 연결 없음(hub_app_state 'none')
      pending — 연결됐고 아직 한 번도 못 받아 옴('pending') · 연결 뒤 10분이 지나면 empty 와 같게(「불러오는 중」에 갇히지 않게)
@@ -2071,8 +2076,8 @@
     yeKeep(code);
     if (!YE.y || !global.YearSum || YE.code !== code) return '';
     if (!YE.p) {
-      var t = todayISO();
-      YE.p = Promise.all([appData(code).catch(function () { return null; }), YE.src === 'kt' ? null : rpc('hub_yearend_info', { p_code: code }).catch(function () { return null; })]).then(function (x) {
+      var t = realToday();                                                                 /* 20261230b — 끝난 반 완주 기록이어도 진짜 오늘 · 1년 기록 */
+      YE.p = Promise.all([appDataYear(code).catch(function () { return null; }), YE.src === 'kt' ? null : rpc('hub_yearend_info', { p_code: code }).catch(function () { return null; })]).then(function (x) {
         var data = x[0] || {}, info = x[1];
         var sum = YearSum.compute(data, YE.y, t), band = YearSum.bannerOn(YE.src, YearSum.liveClass(data, t, MODE.got && !MODE.fail ? MODE.m : null), info) ? YearSum.bannerHtml(info, '1월') : '';
         YE.html = YearSum.cardHtml(sum, { band: band, noAb: document.body.classList.contains('hub-ye-only') });       /* 결산 링크는 강점 · 보완을 아래 「강점과 보완」 칸에서 크게 (20261215b) */
@@ -3003,7 +3008,8 @@
       /* 📊 정밀 분석 (20261219k · deep.js · migration-180) — #코드/deep · 알림톡 /me/?c=코드&v=deep · 닫으면 뒤로(홈) */
       function openDeep(week) {
         if (!global.Deep) return;
-        Deep.open({ code: h.code, name: st.name || '', today: todayISO(), rpc: rpc, data: function () { return appData(h.code); }, week: /^\d{4}-W\d{1,2}$/.test(week || '') ? week : '',
+        /* 20261230b — 끝난 반 학생도 1년 전체(appDataYear) · 오늘은 진짜 오늘(END.next 아님) → 결산과 같은 숫자 */
+        Deep.open({ code: h.code, name: st.name || '', today: realToday(), rpc: rpc, data: function () { return appDataYear(h.code); }, week: /^\d{4}-W\d{1,2}$/.test(week || '') ? week : '',
           onClose: function () { if (nav.on && history.state && history.state.hub && history.state.hub.v === 'deep') history.back(); } });
       }
       /* 🙋 우수자 도전 (20261222n · migration-199) — 창 · 뒤로 가면 닫힘 · 학부모 링크는 보기만 */
