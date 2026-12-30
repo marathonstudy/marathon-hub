@@ -2109,6 +2109,9 @@
     var off = S.active === false, endDay = today;
     if (off) { var ld = lastDay(data, Y, today); if (ld) endDay = ld; }
     var M = compute(data, endDay, Y), name = S.o.name || '';
+    /* 20261231b — 쌓은 문항 · 지문은 진짜 오늘까지(결산과 같음) · 수강 중이 아니면 다른 숫자는 마지막으로 낸 날까지(endDay)지만
+       그날 뒤에 늦게 낸 과제(앞 강의 과제를 나중에 냄)가 문항 셈에서 빠지던 것 (낸 날 · 연속은 강의 날짜로 세어 같았음) */
+    if (endDay !== today && global.YearSum && YearSum.work) M.work = YearSum.work(data, Y, today);
     S.M = M;
     if (!M.ok) { S.root.querySelector('.wait').textContent = '기록이 쌓이면 보여 드려요.'; return; }
     deep = deep || {};
