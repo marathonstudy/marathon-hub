@@ -1489,4 +1489,18 @@ html.mgv-open, html.mgv-open body { overflow: hidden; }
 .ap-lecs__more { margin-top: 6px; } .ap-lecs__more > summary { cursor: pointer; font-size: 12.5px; color: #6E7389; padding: 4px 0; }
 .cal-cell--class small { white-space: normal; text-align: center; line-height: 1.05; word-break: keep-all; overflow-wrap: anywhere; }
 .apg-c--class i { white-space: normal; text-align: center; line-height: 1.05; word-break: keep-all; }
+/* 진행 중 카드 「완주」 도장 · 영상 줄 (20261231e) — 과제 = 코랄 · 영상 = 초록 · 도장 바탕을 따로 칠해 어두운 화면(강제 다크)에서도 보이게 */
+.apg-row--v { margin-top: 4px; }
+.apg-lb { align-self: center; font-size: 10.5px; font-weight: 700; color: var(--ink-light); text-align: center; white-space: nowrap; }
+.apg-v { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 34px; border-radius: 8px; background: #F3F4F9; color: #9A9DB0; }
+.apg-v i { font-style: normal; font-size: 14px; line-height: 1; white-space: nowrap; overflow: hidden; max-width: 100%; }
+.apg-v--blank { background: transparent; box-shadow: inset 0 0 0 1px #EEF0F5; }
+.apg-v--today i { font-size: 10.5px; font-weight: 700; color: #A3A7BB; }
+.apg-c i:has(.apg-st), .apg-v i:has(.apg-st) { overflow: visible; min-height: 28px; display: flex; align-items: center; justify-content: center; }
+.apg-st { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 28px; height: 28px; max-width: 100%; border-radius: 50%;
+  border: 1.5px solid currentColor; font-style: normal; font-size: 9.5px; font-weight: 900; letter-spacing: -.5px; line-height: 1; white-space: nowrap; transform: rotate(-14deg); }
+.apg-st--hw { color: #993C1D; border-color: #D85A30; background: #FDF0EA; }
+.apg-st--lec { color: #0F6E56; border-color: #1D9E75; background: #E6F6F0; }
+.apg-c--onTime { background: #FFF7F3; } .apg-v--done { background: #F1FAF6; }
+@media (max-width: 380px) { .apg-st { width: 25px; height: 25px; font-size: 8.5px; border-width: 1.3px; } .apg-v { min-height: 31px; } .apg-lb { font-size: 9.5px; } }
 .aw-cell.aw-wk--class { white-space: normal; line-height: 1.1; word-break: keep-all; text-align: center; }

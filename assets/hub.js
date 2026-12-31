@@ -1385,7 +1385,10 @@
     if (global.AppWeek && AppWeek.nextSpan) return AppWeek.nextSpan(L, nx ? nx.date : '', data || null);
     return { from: L, to: nx ? plusDays(nx.date, -1) : plusDays(L, 6), next: nx ? nx.date : '' };
   }
-  /* 진행 중 덩어리 — 요일 칸 한 줄(과제) · 「지금까지 n/n일 제출」 · 아직 안 온 날은 비움 · 오늘은 「오늘」 */
+  /* 진행 중 덩어리 — 요일 칸 두 줄(과제 · 영상) · 「이번 주 과제 n/n일 · 영상 n/n일 완주」 · 아직 안 온 날은 비움 · 오늘은 「오늘」
+     「완주」 도장 (20261231e) — 이 카드의 표시 글자일 뿐(완주 판정 · 환급 · 우수자와 연결 없음) · 과제 = 정시(onTime) 코랄 · 영상 = 다 열어 봄(lec done) 초록
+     숫자 · 칸 값은 AppWeek.compute 그대로(hw · lec · hwDone/hwDays · lecDone/lecDays) — 지난주 과제 칸 · 레포트 「🎬 영상 열어 봄」과 같은 기준 */
+  function stampHtml(kind, tip) { return '<em class="apg-st apg-st--' + kind + '" role="img" aria-label="' + esc(tip) + '">완주</em>'; }
   function progressHtml(w, p) {
     var t = todayISO(), live = p.from <= t && t <= p.to;
     /* 제목 = 다음 수업일만(20261229h) — 칸은 월 ~ 일 7칸이라 기간 글(12/26~1/1)과 어긋나지 않게 · 과제 기간 밖 칸은 흐리게 */
@@ -1405,12 +1408,22 @@
       var v = d.hw;
       var mark = d.hw === 'new' ? '신입' : v === 'future' ? '' : (AppWeek.HW_MARK[v] || '');
       var tip = Lesson.md(d.date, false) + ' ' + (d.hw === 'new' ? '신입생' : AppWeek.HW_TIP[v] || '');
-      return '<span class="apg-c apg-c--' + esc(v) + '" title="' + esc(tip) + '"><b class="num">' + (+d.date.slice(8)) + '</b><small>' + d.dow + '</small><i>' + esc(mark) + '</i></span>';
+      return '<span class="apg-c apg-c--' + esc(v) + '" title="' + esc(tip) + '"><b class="num">' + (+d.date.slice(8)) + '</b><small>' + d.dow + '</small><i>' +
+        (v === 'onTime' ? stampHtml('hw', '정시 제출 · 완주') : esc(mark)) + '</i></span>';
     }).join('');
-    var sum = !w ? '' : w.allNew ? '신입생' : w.hwDays ? '지금까지 ' + w.hwDone + '/' + w.hwDays + '일 제출' : '아직 센 날이 없어요';
+    /* 영상 줄 — 다 열어 봄 「완주」(초록) · 못 봄 – · 오늘 아직 「오늘」 · 영상 없는 날 · 아직 안 온 날 · 수업일 · 주말 · 시작 전 · 기간 밖은 빈칸 */
+    var LEC_T = { done: '영상 다 열어 봄 · 완주', todo: '영상 아직 안 봄', today: '오늘 — 밤 12시 마감 전 (아직 세지 않음)' };
+    var vcells = row.map(function (d) {
+      var v = d.out || d.weekend || d.rest || d.hw === 'new' ? '' : d.lec;
+      var mark = v === 'done' ? stampHtml('lec', LEC_T.done) : v === 'todo' ? '–' : v === 'today' ? '오늘' : '';
+      return '<span class="apg-v apg-v--' + (mark ? esc(v) : 'blank') + (d.out ? ' apg-c--out' : '') + '"' + (mark ? ' title="' + esc(Lesson.md(d.date, false) + ' ' + LEC_T[v]) + '"' : '') + '><i>' + mark + '</i></span>';
+    }).join('');
+    var sum = !w ? '' : w.allNew ? '신입생' : w.hwDays || w.lecDays ? '이번 주 과제 ' + w.hwDone + '/' + w.hwDays + '일 · 영상 ' + w.lecDone + '/' + w.lecDays + '일 완주' : '아직 센 날이 없어요';
+    var cols = 'grid-template-columns:2.2em repeat(' + row.length + ', minmax(0, 1fr))';
     return '<div class="card apg" aria-label="' + esc(head) + '">' +
       '<div class="apg-h"><span class="apg-t">' + esc(head) + '</span></div>' +           /* 「다음 레포트에 반영돼요」 없앰 (20261217e) */
-      (cells ? '<div class="apg-row" style="grid-template-columns:repeat(' + row.length + ', minmax(0, 1fr))">' + cells + '</div>' : '') +
+      (cells ? '<div class="apg-row" style="' + cols + '"><span class="apg-lb">과제</span>' + cells + '</div>' +
+               '<div class="apg-row apg-row--v" style="' + cols + '"><span class="apg-lb">영상</span>' + vcells + '</div>' : '') +
       (sum ? '<p class="apg-sum num">' + esc(sum) + '</p>' : '') +
     '</div>';
   }
