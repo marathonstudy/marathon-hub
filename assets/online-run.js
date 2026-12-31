@@ -678,6 +678,19 @@
       ? '<button type="button" class="' + cls + '" ' + o.attr + '="' + x.date + '" aria-label="' + esc(lab) + '"' + (o.open === x.date ? ' aria-pressed="true"' : '') + '>' + inner + '</button>'
       : '<span class="' + cls + '" title="' + esc(lab) + '"><span class="sr-only">' + esc(lab) + '</span>' + inner + '</span>';
   }
+  /* 메달 달력 칸 (20261231f 4단계 · medal-cal.js) — 판정은 cellParts · vidState 그대로(새로 셈하지 않음) · 그리기만 메달로 */
+  function medalCells(r) {
+    return (r.days || []).map(function (x) {
+      var p = cellParts(x, r.today), k = p.k;
+      var c = { date: x.date, tap: x.kind !== 'future' || !!x.wkDone, today: x.date === r.today && !r.ended, future: x.kind === 'future' && !x.wkDone, hw: '', lec: '' };
+      if (p.les) c.les = { k: 'class', t: p.les.t };
+      if (k === 'we' || k === 'rv' || k === 'pre' || k === 'class') { c.txt = p.t; c.sub = p.sub || ''; if (k === 'pre') { c.pre = true; c.tap = false; } return c; }
+      c.hw = k === 'ok' || k === 'golden' || k === 'excused' ? 'on' : k === 'late' ? 'late' : '';
+      c.lec = x.counted ? vidState(x, r.today) : '';
+      if (k === 'wait') c.txt = '집계 중';
+      return c;
+    });
+  }
   /* 기호 설명 — 문단 대신 제목 옆 ⓘ (20261217e · 팀 피드백 · tip.js) · cellLegendHtml 은 예전 부르는 곳 위해 남김 */
   var CELL_TIP_TXT = '과제: ● 정시 · ▲ 지각 · ✕ 미제출\n영상: ✓ 시청 · 빈칸은 안 봄\n수업 = 현강 수업일 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날\n「오늘」은 밤 12시 마감 전이라 아직 세지 않아요\n「집계 중」은 앱 기록을 아직 받지 못한 날이라 세지 않아요\n날짜를 누르면 그날 활동을 볼 수 있어요';
   function cellTip(name) { return global.InfoTip ? global.InfoTip.btn(CELL_TIP_TXT, name || '날짜 칸') : ''; }
@@ -732,8 +745,8 @@
         '<button type="button" class="orn-mnav__b" data-orn-m="' + esc(next) + '"' + (next ? '' : ' disabled') + ' aria-label="다음 달">▶</button></div>';
     return (o.head || '') + '<section class="card orn-calbox" id="ornCal">' + nav +
       (o.head ? '<h2 class="card-title orn-calbox__t">' + esc(monthName(r.ym)) + ' 날짜별 과제 · 영상' + cellTip('날짜별 과제') + '</h2>' : '') +
-      '<div class="ocx-grid orn-cal" role="group" aria-label="날짜별 과제 · 영상">' + headW() + cells.join('') + '</div>' +
-      (open ? dayHtml(open, o.data, o.more) : '') +
+      (o.grid ? o.grid : '<div class="ocx-grid orn-cal" role="group" aria-label="날짜별 과제 · 영상">' + headW() + cells.join('') + '</div>' +   /* o.grid — 메달 달력(20261231f) */
+      (open ? dayHtml(open, o.data, o.more) : '')) +
       (r.ended ? '' : '<div class="orn-calbox__segs">' + appSegsHtml(r.app) + '</div>') +   /* 끝난 반 완주 기록 — 구간 없음 (20261216c) */
     '</section>' + (o.mid || '') + listHtml(r, { staff: o.staff, hideStale: !o.staff && o.hideStale === true, tap: !!(o.data && global.HwCard) });
   }
@@ -903,6 +916,6 @@
 
   global.OnlineRun = { monthOfName: monthOfName, span: span, metaSpan: metaSpan, shortName: shortName, curSpan: curSpan,
     compute: compute, months: months, groups: groups, appSections: appSections, sectionsOf: sectionsOf, appOf: appOf, defaultApp: defaultApp, streakOf: streakOf, DEF_TH: DEF_TH, pendToday: pendToday,
-    cardHtml: cardHtml, cellTip: cellTip, secLine: secLine, calHtml: calHtml, cellHtml: cellHtml, cellParts: cellParts, weekDays: weekDays, weekHtml: weekHtml, cellLegendHtml: cellLegendHtml, dayHtml: dayHtml, rowTap: rowTap, recordHtml: recordHtml, listHtml: listHtml, listRows: listRows, cleanTitle: cleanTitle, growthHtml: growthHtml, fbHtml: fbHtml, talkOf: talkOf, KAKAO: KAKAO, staffHtml: staffHtml, appSegsHtml: appSegsHtml,
+    cardHtml: cardHtml, cellTip: cellTip, medalCells: medalCells, vidState: vidState, secLine: secLine, calHtml: calHtml, cellHtml: cellHtml, cellParts: cellParts, weekDays: weekDays, weekHtml: weekHtml, cellLegendHtml: cellLegendHtml, dayHtml: dayHtml, rowTap: rowTap, recordHtml: recordHtml, listHtml: listHtml, listRows: listRows, cleanTitle: cleanTitle, growthHtml: growthHtml, fbHtml: fbHtml, talkOf: talkOf, KAKAO: KAKAO, staffHtml: staffHtml, appSegsHtml: appSegsHtml,
     classRow: classRow, csv: csv, appCell: appCell, hubCell: hubCell, KIND: KIND, monthName: monthName, shiftYm: shiftYm, ymOf: ymOf };
 })(window);

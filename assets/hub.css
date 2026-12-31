@@ -1583,3 +1583,50 @@ html.mgv-open, html.mgv-open body { overflow: hidden; }
 .dc-b .hwc { margin: 0; }
 .dc--none .dc-d { color: var(--ink-mid, #565B78); }
 .apg--tab { margin-bottom: 12px; }
+
+/* 20261231f 4단계 — 메달 달력(medal-cal.js · 온라인 달력 탭 · 현강 과제 탭 같은 모양) */
+.mc { display: grid; gap: 8px; }
+.mc .cal-nav { margin-bottom: 0; }
+.mc-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.mc-w { text-align: center; font-size: 11.5px; font-weight: 700; color: var(--ink-light, #7A7F99); padding: 2px 0; }
+.mc-w--we { color: #9C8CE0; }
+.mc-c { all: unset; box-sizing: border-box; min-width: 0; min-height: 54px; border-radius: 10px; background: #FAF9FF; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; padding: 4px 0 3px; font: inherit; color: var(--ink-deep, #23264A); }
+button.mc-c { cursor: pointer; }
+button.mc-c:focus-visible { outline: 2px solid #6B4EFF; outline-offset: 1px; }
+.mc-c--pad { background: none; }
+.mc-c--future { background: #fff; color: #B4B7C9; }
+.mc-c--pre { background: #F4F4F7; color: #B4B7C9; }
+.mc-c.is-open { box-shadow: 0 0 0 2px #6B4EFF inset; }
+.mc-d { font-size: 12.5px; line-height: 1.1; font-weight: 700; }
+.mc-m { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-style: normal; font-size: 15px; line-height: 1; box-sizing: border-box; }
+.mc-m--solid { border: 2px solid #6B4EFF; background: #fff; }
+.mc-m--dot { border: 2px dotted #F08A24; background: #fff; }
+.mc-m--today { border: 2px dotted #A3A6B8; }
+.mc-t { font-size: 10.5px; font-weight: 700; color: #8E84C9; white-space: nowrap; line-height: 26px; }
+.mc-l { font-size: 10px; font-weight: 800; line-height: 1; padding: 2px 4px; border-radius: 6px; white-space: nowrap; }
+.mc-c--class, .mc-c--makeup { background: #6B4EFF; color: #fff; }
+.mc-c--class .mc-l, .mc-c--makeup .mc-l { color: #fff; }
+.mc-c--absent { background: #fff; box-shadow: 0 0 0 2px #6B4EFF inset; }
+.mc-c--absent .mc-l { color: #6B4EFF; }
+.mc-c--canceled { background: #F1EEFF; }
+.mc-c--canceled .mc-l { color: #8E84C9; }
+.mc-c--class .mc-t, .mc-c--makeup .mc-t { color: #fff; }
+.mc-line { background: #F6F4FF; border-radius: 12px; padding: 8px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.mc-line[hidden] { display: none; }
+.mc-line__t { margin: 0; font-size: 13px; color: var(--ink, #2E3150); flex: 1 1 200px; }
+.mc-go { all: unset; cursor: pointer; font-size: 12.5px; font-weight: 800; color: #fff; background: #6B4EFF; border-radius: 999px; padding: 6px 12px; min-height: 32px; box-sizing: border-box; display: inline-flex; align-items: center; white-space: nowrap; }
+.mc-wk { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.mc-wk__i { font-size: 12.5px; background: #F3F0FF; color: #4B3BB0; border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.mc-wk__i.is-full { background: #6B4EFF; color: #fff; }
+.mc-lg { display: grid; gap: 4px; border-top: 1px dashed #ECEAF6; padding-top: 8px; }
+.mc-lg__r { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 7px; font-size: 11px; letter-spacing: -.03em; color: var(--ink-mid, #565B78); }
+.mc-lg__i { white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+@media (max-width: 374px) { .mc-lg__r { font-size: 10.5px; gap: 2px 5px; letter-spacing: -.04em; } .mc-lg__i { gap: 2px; } }
+.mc-k { font-style: normal; }
+.mc-sw { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+.mc-sw--class, .mc-sw--makeup { background: #6B4EFF; }
+.mc-sw--absent { box-shadow: 0 0 0 2px #6B4EFF inset; }
+.mc-ln { width: 12px; height: 12px; border-radius: 50%; display: inline-block; box-sizing: border-box; }
+.mc-ln--solid { border: 2px solid #6B4EFF; }
+.mc-ln--dot { border: 2px dotted #F08A24; }
+.mc-ln--none { border: 1px solid #E4E2EE; background: #FAF9FF; }

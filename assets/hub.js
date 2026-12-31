@@ -1013,9 +1013,95 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(so) || !months.length || so <= months[0] + '-01') return '';
     return ' <span class="awb-cal__start">수강 시작 ' + (+so.slice(5, 7)) + '/' + (+so.slice(8, 10)) + '</span>';
   }
+  /* ---------- 메달 달력 (20261231f 4단계 · medal-cal.js) — 현강 과제 탭 · 온라인 달력 탭 같은 달력 ----------
+     현강 칸 판정은 AppWeek.compute(진행 중 · 이번 주 칸과 같은 셈) 그대로 · 수업일 출결(DayCell.lessonAt) · 주말 어휘 · 복습(DayCell.off) · 그리기만 메달로
+     아래 「n주차 n/n일」 줄 — 그 반 과제 요일 기준(AppWeek.compute 의 hwDays) · 첫 수업 주부터 1주차 */
+  function mcLesson(date) {
+    var les = global.DayCell && DayCell.lessonAt ? DayCell.lessonAt(date) : null;
+    if (!les) return null;
+    return les.canceled ? { k: 'canceled', t: '휴강' } : les.att === 'absent' ? { k: 'absent', t: '결석' } : les.att === 'makeup' ? { k: 'makeup', t: '보강' } : { k: 'class', t: '수업' };
+  }
+  function hyMedalCells(d, ym) {
+    var t = todayISO(), last = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate(), from = ym + '-01', to = ym + '-' + String(last).padStart(2, '0');
+    var W = AppWeek.compute(d, from, to, t), by = {}, s = cntFrom() || (d.startOn ? String(d.startOn).slice(0, 10) : '');
+    ((W && W.days) || []).forEach(function (x) { by[x.date] = x; });
+    var out = [];
+    for (var i = 1; i <= last; i++) {
+      var date = ym + '-' + String(i).padStart(2, '0'), x = by[date] || { date: date, hw: date > t ? 'future' : 'off' };
+      var c = { date: date, tap: date <= t, today: date === t, future: date > t, hw: '', lec: '', les: mcLesson(date) };
+      if (s && date < s) { c.pre = true; c.tap = false; out.push(c); continue; }
+      if (x.weekend || x.rest || x.hw === 'off' || x.hw === 'wk' || x.hw === 'wkDone') {
+        if (!c.les && global.DayCell) { var o = DayCell.off({ date: date, weekend: AppWeek.isWeekend(date), done: x.hw === 'wkDone' }); if (o.k === 'vocab' || o.k === 'rest') { c.txt = o.t; c.sub = o.sub; } }
+        out.push(c); continue;
+      }
+      c.hw = x.hw === 'onTime' ? 'on' : x.hw === 'late' ? 'late' : '';
+      c.lec = x.lec === 'done' || x.lec === 'todo' || x.lec === 'today' ? x.lec : '';
+      if (x.hw === 'wait') c.txt = '집계 중'; else if (x.hw === 'exempt') c.txt = '면제'; else if (x.hw === 'new') c.txt = '신입';
+      out.push(c);
+    }
+    return out;
+  }
+  function hyWeeksHtml(d, ym) {
+    var t = todayISO(), base = cntFrom() || openDay(d) || '';
+    if (!base) return '';
+    var b0 = mondayOf(base), mon = mondayOf(ym + '-01'), rows = [];
+    for (var k = 0; k < 6; k++, mon = plusDays(mon, 7)) {
+      if (mon.slice(0, 7) > ym || mon > t) break;
+      var sun = plusDays(mon, 6);
+      if (sun < base) continue;
+      var w = AppWeek.compute(d, mon, sun, t);
+      if (!w || !w.hwDays) continue;
+      var no = Math.round((Date.parse(mon) - Date.parse(b0)) / 6048e5) + 1;
+      rows.push('<span class="mc-wk__i' + (w.hwDone >= w.hwDays ? ' is-full' : '') + '"><b>' + no + '주차</b> <span class="num">' + w.hwDone + '/' + w.hwDays + '일</span></span>');
+    }
+    return rows.length ? '<p class="mc-wk">' + rows.join('') + '</p>' : '';
+  }
+  /* 날짜 누르면 아래 한 줄 — 과제 · 영상 · 정답 · 오답정리 · 지문 장악 + DAY 카드 보기 (값은 그날 앱 기록 그대로) */
+  function mcLineHtml(data, cells, date) {
+    var c = cells.filter(function (x) { return x.date === date; })[0] || {};
+    var its = global.HwCard && HwCard.itemsOn ? HwCard.itemsOn(AppWeek.normalize ? AppWeek.normalize(data) : data, date).filter(function (h) { return h && h.submittedAt; }) : [];
+    var h = its[0], n = function (v) { return typeof v === 'number' && isFinite(v) ? Math.round(v) : null; };
+    var bits = [c.hw === 'on' ? '과제 정시' : c.hw === 'late' ? '과제 지각' : c.today ? '과제 오늘' : c.txt ? c.txt + (c.sub ? ' ' + c.sub : '') : '과제 미제출'];
+    if (c.lec) bits.push(c.lec === 'done' ? '영상 ✓' : c.lec === 'today' ? '영상 오늘' : '영상 ✕');
+    if (h) {
+      bits.push(n(h.total) > 0 && n(h.correct) != null ? '정답 ' + h.correct + '/' + h.total : h.correctRate != null && isFinite(+h.correctRate) ? '정답 ' + Math.round(+h.correctRate) + '%' : '정답 –');
+      bits.push('오답정리 ' + (n(h.wa) != null ? n(h.wa) + '점' : '–'));
+      bits.push('지문 장악 ' + (n(h.tc) != null ? n(h.tc) + '점' : '–'));
+    }
+    return '<p class="mc-line__t num"><b>' + esc(MedalCal.mdw(date)) + '</b> ' + esc(bits.join(' · ')) + '</p>' +
+      (AppWeek.isWeekend(date) ? '' : '<button type="button" class="mc-go" data-dc-go="' + esc(date) + '">DAY 카드 보기 ›</button>');
+  }
+  function medalMonthHtml(id) {
+    var b = AWB.list[id], ym = b.months[b.i], y = +ym.slice(0, 4), m = +ym.slice(5, 7), cells = hyMedalCells(b.data, ym);
+    var nav = '<div class="cal-nav"><button type="button" class="cal-step" data-awb="' + id + '" data-cal-step="-1" aria-label="이전 달"' + (b.i > 0 ? '' : ' disabled') + '>◀</button>' +
+      '<span class="cal-month">' + y + '년 ' + m + '월</span>' +
+      '<button type="button" class="cal-step" data-awb="' + id + '" data-cal-step="1" aria-label="다음 달"' + (b.i < b.months.length - 1 ? '' : ' disabled') + '>▶</button></div>';
+    return MedalCal.html({ id: id + 'mc', ym: ym, cells: cells, nav: nav, hy: !!(global.DayCell && DayCell.lessonAt), weeks: hyWeeksHtml(b.data, ym),
+      line: function (date) { return mcLineHtml(b.data, cells, date); } });
+  }
+  /* 「DAY 카드 보기 ›」 — 과제 탭 날짜별 과제의 그날 카드를 펼쳐 보여 줌(다른 탭이면 과제 탭으로) */
+  var DC_WANT = '';
+  function dcFocus() {
+    if (!DC_WANT) return;
+    var el = document.querySelector('#apDays [data-dc="' + DC_WANT + '"]');
+    if (!el) return;
+    DC_WANT = '';
+    el.open = true;
+    if (el.scrollIntoView) el.scrollIntoView({ block: 'start' });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-dc-go]');
+    if (!b) return;
+    DC_WANT = b.getAttribute('data-dc-go');
+    var pa = document.getElementById('panelApp');
+    if (pa && pa.hidden) { var tb = document.getElementById('tabApp'); if (tb) tb.click(); }
+    setTimeout(dcFocus, 0);
+  });
+
   function calMonthHtml(id) {
     var b = AWB.list[id];
     if (!b || !b.months.length) return '';
+    if (b.medal && global.MedalCal) return medalMonthHtml(id);
     var ym = b.months[b.i];
     var byDay = {};
     ((b.data && b.data.calendar) || []).forEach(function (c) { if (c && String(c.date || '').slice(0, 7) === ym) byDay[c.date] = c; });
@@ -1591,10 +1677,10 @@
   /* 맨 아래 — 전체 누적(시작일부터) · 날짜별 제출 달력 */
   function apBottomHtml(d, range) {
     var id = 'awb' + (++AWB.n), t = todayISO(), months = calMonths(d, t.slice(0, 7));
-    AWB.list[id] = { data: d, months: months, i: Math.max(0, months.indexOf(t.slice(0, 7))), range: range || null };
+    AWB.list[id] = { data: d, months: months, i: Math.max(0, months.indexOf(t.slice(0, 7))), range: range || null, medal: !!global.MedalCal };   /* 20261231f — 메달 달력 */
     /* 20261217g — 「전체 누적(시작일부터): 과제 n% · 정시 n% · 강의 n%」 줄 없음(보여 주는 것만 · AppWeek.cumulative 는 그대로) */
     return '<div class="card awb aw-card ap-bottom" id="' + id + '">' +
-      (months.length ? '<div class="awb-cal"><div class="awb-cal__t">날짜별 제출' + calStart(d, months) + calTip(range) + '</div><div class="awb-cal__m" data-awb-cal="' + id + '">' + calMonthHtml(id) + '</div></div>' : '') + '</div>';
+      (months.length ? '<div class="awb-cal"><div class="awb-cal__t">과제 달력' + calStart(d, months) + '</div><div class="awb-cal__m" data-awb-cal="' + id + '">' + calMonthHtml(id) + '</div></div>' : '') + '</div>';
   }
 
   /* 과제 상세 탭의 진행 중 기간 — 가장 최근 공개 레포트 수업일 ~ 다음 수업일 전날 (레포트가 없으면 오늘 기준 다음 수업의 과제 기간) */
@@ -2707,7 +2793,9 @@
           /* 스위치 stale (20261203b) — 학생 · 학부모 화면은 「기록 다시 받는 중」 글자 없이 날짜와 「제출 · 미제출」만 · 직원 미리보기는 그대로 [다시 받기] */
           /* 20261210a — 맨 위 「📊 N월 과제 요약」(홈에서 옮김 · 제목 양옆 ◀ ▶ 가 달 넘기기 하나) → 날짜 칸 달력 → 구간 막대 → 완주 현황 → 지문 목록 */
           var head = ''; try { head = monthSumHtml(data, RUN.ym, ms); } catch (e) { head = ''; }
-          host.innerHTML = asofHtml() + OnlineRun.calHtml(rr, { head: head, mid: top, months: ms, open: RUN.open, staff: !!PV, hideStale: !PV && FLAGS.stale === true, data: data, more: appMoreHtml(APP.info, true) });   /* 직원(미리보기)만 [다시 받기] (20261120d) · 날짜 → 하루 활동(20261121a) · DAY 상세 안 「앱에서 자세히 보기 ↗」(20261201a) */
+          var mcs = global.MedalCal && OnlineRun.medalCells ? OnlineRun.medalCells(rr) : null;      /* 20261231f — 메달 달력(현강 과제 탭과 같은 달력) */
+          var grid = mcs ? MedalCal.html({ id: 'mcOn', ym: RUN.ym, cells: mcs, line: function (date) { return mcLineHtml(data, mcs, date); } }) : '';
+          host.innerHTML = asofHtml() + OnlineRun.calHtml(rr, { head: head, mid: top, months: ms, open: RUN.open, staff: !!PV, hideStale: !PV && FLAGS.stale === true, data: data, more: appMoreHtml(APP.info, true), grid: grid });   /* 직원(미리보기)만 [다시 받기] (20261120d) · 날짜 → 하루 활동(20261121a) · DAY 상세 안 「앱에서 자세히 보기 ↗」(20261201a) */
           if (head) { ringGrad(); animateRings(host); }   /* 월 요약 원형 색 · 움직임(홈과 같게) */
           host.onclick = function (e) {
             var rw = e.target.closest && e.target.closest('[data-orn-row]');
@@ -2718,6 +2806,11 @@
             else if (mm && mm.getAttribute('data-orn-m')) { RUN.ym = mm.getAttribute('data-orn-m'); RUN.open = ''; openRun(); }
           };
         });
+      }
+      function onFirstDay(data) {
+        if (END) return END.from;
+        var ms = OnlineRun.months(data, todayISO());
+        return ms.length ? ms[ms.length - 1] + '-01' : '';
       }
       function openRecord() {
         var host = $('#panelApp');
@@ -2730,8 +2823,9 @@
              맨 위 풀이 흔적 카드 · 기간별 기록 칸은 뺌(달력은 달력 탭) · 숫자는 그대로(같은 부품) */
           var rr = runOf(data), E = endSum(data);
           host.innerHTML = asofHtml() + emptyHtml(emptyKind(data)) + (END ? '' : weekStampHtml(data, function () { return rr; }, true)) +
-            monthSumsHtml(data, E && E.months && E.months.length ? E.months : [rr.ym], rr.today) + dayCardsHtml(data) +
+            monthSumsHtml(data, E && E.months && E.months.length ? E.months : [rr.ym], rr.today) + dayCardsHtml(data, onFirstDay(data)) +
             OnlineRun.recordHtml(data, rr, { scores: Array.isArray(x[1]) ? x[1] : [], parent: d.role !== 'student', staff: !!PV, ended: E, noMonth: true });
+          dcFocus();
           host.onclick = function (e) { if (ornTap(e, openRecord)) return; };
         });
       }
@@ -4228,11 +4322,14 @@
     if (!global.HwCard || !HwCard.monthHtml) return '';
     try { return yms.map(function (ym) { return HwCard.monthHtml(d, ym, t, { sumOnly: true }); }).join(''); } catch (e) { return ''; }
   }
-  function dayCardsHtml(d) {
+  /* from — 온라인은 달력 탭과 같은 첫날(그 반 달력의 가장 앞 달 1일 · 끝난 반은 그 기간) · 현강은 예전 「전체」 기간(개강 기준일부터) */
+  function dayCardsHtml(d, from) {
     var hadApd = !!APD.data;
     APD.data = AppWeek.normalize ? AppWeek.normalize(d) : d;
     if (!hadApd) setTimeout(paintPast, 0);
-    var r = periodRange(d, 'all'), list = appDays(d, r.from, r.to).filter(function (x) { return !x.weekend; });
+    var r = periodRange(d, 'all');
+    if (from && from < r.from) r.from = from;
+    var list = appDays(d, r.from, r.to).filter(function (x) { return !x.weekend; });
     if (!list.length) return '';
     var recent = plusDays(todayISO(), -2);
     return '<section class="card dc-list" id="apDays"><h2 class="card-title">날짜별 과제<span class="card-note">과제 ' + list.length + '일</span></h2>' +
@@ -4296,6 +4393,7 @@
         apShapeHtml(d) +
         hyeonMoreHtml(d, ro) + appMoreHtml(app);
       host.onclick = null;
+      dcFocus();
 
       requestAnimationFrame(function () {
         requestAnimationFrame(function () {
