@@ -28,7 +28,10 @@
     var thisM = today.slice(0, 7), sv = F.saved || {}, saveM = {};
     (sv.month || []).forEach(function (x) { if (x && x.pkey) saveM[x.pkey] = x; });
     var game = (global.Game && H.prof) ? Game.clean(H.prof, H.g ? H.g.level.i : 0) : {};
-    Object.keys(months).filter(function (m) { return m < thisM; }).sort().reverse().slice(0, 12).forEach(function (m) {
+    /* 20270101b — 그 달을 처음부터 달린 달만 「한 달을 완주했어요」 — 수강 시작(현강 개강 기준일)이 그 달 첫 주(1 ~ 7일) 뒤면 그 달은 뺌
+       (12/26 개강 현강 학생의 12월) · 시작 전 달(앞서 다닌 온라인 반 달)과 시작 뒤 달은 그대로 · 온라인 화면은 from 이 없어 예전 그대로 */
+    var from = H.ctx.finFrom ? H.ctx.finFrom() || '' : '';
+    Object.keys(months).filter(function (m) { return m < thisM && !(from && from.slice(0, 7) === m && from > m + '-07'); }).sort().reverse().slice(0, 12).forEach(function (m) {
       var md = c.mode ? c.mode() : null, line = md && md.classes && md.classes[0] ? md.classes[0].line : '';          /* 「목동반 · 토 18:30」 · 「온라인 · 고2 11월 마라톤」 (20261114g) */
       var cert = Finish.compute(data, { kind: 'month', from: m + '-01', to: monthEnd(m), today: today, badges: H.badges, game: game, name: st.name || '', cls: line || st.class_name || st.class || '' });
       var s = saveM[m] || {};
@@ -57,6 +60,12 @@
       Promise.resolve(H.ctx.rpc('hub_finish', { p_code: H.ctx.code })).then(function (r) { F.saved = r && r.ok ? r : { year: [], month: [] }; }, function () { F.saved = { year: [], month: [] }; })
         .then(function () { F.loading = false; F.key = ''; mount(D.getElementById('gmFinNew'), D.getElementById('gmFinRow'), F.H); });
     }
+    /* 현강 개강 기준일을 아직 모르면 기다렸다가 다시(잠깐 「12월 완주증 도착」이 보였다 사라지지 않게 · 20270101b) */
+    if (H.ctx.finFrom && H.ctx.finFrom() === null) {
+      if (!F.waitOpen && H.ctx.finReady) { F.waitOpen = true; Promise.resolve(H.ctx.finReady()).then(null, function () {}).then(function () { F.waitOpen = false; F.key = ''; if (F.H && F.H.ctx.finFrom() !== null) mount(D.getElementById('gmFinNew'), D.getElementById('gmFinRow'), F.H); }); }
+      return;
+    }
+    key += '|' + (H.ctx.finFrom ? H.ctx.finFrom() : '');
     if (F.key !== key || !F.list.length) { F.list = build(H); F.key = key; }
     var n = newOne(H);
     if (newHost) newHost.innerHTML = n ? '<button type="button" class="gm-card gm-row gm-row--btn fh-new" data-fh-open="' + esc(n.key) + '"><span class="gm-row__i" aria-hidden="true">🏁</span>' +

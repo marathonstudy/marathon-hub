@@ -851,8 +851,8 @@
   }
 
   /* 완주증 목록을 늦게 받으면 — 바로가기 카드 글 · 배지 탭 점만 고침 (홈 전체를 다시 그리지 않음) */
-  global.addEventListener('mh:fin', function () {
-    if (!lite()) return;
+  global.addEventListener('mh:fin', function () {   /* 20270101b — 현강 홈 바로가기 「배지」 카드도(예전엔 온라인만 고쳐 현강은 다음에 그릴 때까지 옛 글) */
+    if (!H || H.loading) return;
     var g = document.getElementById('gmGoBdg');
     if (g) { var tmp = document.createElement('div'); tmp.innerHTML = shortcutsHtml(); var nb = tmp.querySelector('#gmGoBdg'); if (nb) g.parentNode.replaceChild(nb, g); }
     dot();

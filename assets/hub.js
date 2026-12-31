@@ -851,7 +851,7 @@
   function isDay(x) { return /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')); }
   function openOf(code) {
     if (OPEN.code === code && OPEN.p) return OPEN.p;
-    OPEN.code = code; OPEN.start = ''; OPEN.task = ''; OPEN.count = '';
+    OPEN.code = code; OPEN.start = ''; OPEN.task = ''; OPEN.count = ''; OPEN.ok = false;
     OPEN.p = Promise.resolve().then(function () { return rpc('hub_open', { p_code: code }); }).then(function (o) {
       if (o && typeof o === 'object' && isDay(String(o.start || '').slice(0, 10))) return { start: String(o.start).slice(0, 10), task: isDay(String(o.task || '').slice(0, 10)) ? String(o.task).slice(0, 10) : '', count: isDay(String(o.count || '').slice(0, 10)) ? String(o.count).slice(0, 10) : '' };
       throw new Error('none');
@@ -860,7 +860,7 @@
       return Promise.resolve().then(function () { return rpc('hub_start_on', { p_code: code }); })
         .then(function (v) { v = String(v || '').slice(0, 10); return { start: isDay(v) ? v : '', task: '' }; }, function () { return { start: '', task: '' }; });
     }).then(function (o) {
-      if (OPEN.code === code) { OPEN.start = o.start; OPEN.task = o.task; OPEN.count = o.count || ''; if (o.start && o.start > HUBSTART) HUBSTART = o.start; }
+      if (OPEN.code === code) { OPEN.start = o.start; OPEN.task = o.task; OPEN.count = o.count || ''; OPEN.ok = true; if (o.start && o.start > HUBSTART) HUBSTART = o.start; }
       return o;
     });
     return OPEN.p;
@@ -3006,6 +3006,9 @@
           /* 홈 「주간 레포트」 맛보기 (20261228i) — 가장 최근 레포트 한 번만 읽어 별(집중도) · 출결 글자 · 한마디 도착만(점수 숫자 · 이름 없음) */
           reportPeek: function (cb) { return reportPeek(h.code, cb); },   /* 학부모 링크는 요약 카드 (20261117c) */   /* 온라인 마라톤 완주 현황 카드 (20261117a) */
           mode: function () { return MODE; },
+          /* 이달의 완주증 시작 기준 (20270101b) — 현강은 개강 기준일(openDay · 반 첫 수업일 · 학생 수강 시작일 중 늦은 날) · 아직 모르면 null(받은 뒤 다시) · 온라인 화면은 ''(예전 그대로) */
+          finFrom: function () { return MODE && MODE.online ? '' : OPEN.code === h.code && OPEN.ok ? openDay(null) : null; },
+          finReady: function () { return openOf(h.code); },
           placeMode: function () { placeModeBar(); },
           asof: function () { return asofText(); },                                 /* 앱 숫자 「n월 n일 기준」 — 끊긴 연결일 때만 (20261203a) */
           syncAgo: function () { return APP.syncAt && global.SyncPend ? SyncPend.agoText(APP.syncAt) : ''; },   /* 「앱 기록 반영: n분 전」 (20261222h) */
