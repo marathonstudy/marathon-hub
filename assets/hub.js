@@ -712,26 +712,30 @@
     return b;
   }
   /* 20261231f — 「다음부터 바로 열기 [기억] [이번만]」은 「홈 화면에 추가하기」 칸 안으로 합침 · 홈 화면에 추가를 누르면 이 기기 기억도 같이 */
-  var KEEP = { EL: null, code: '' };
+  /* 20270101c — 묻는 줄은 따로 붙이지 않고 늘 띠 안에만(띠가 없으면 — 컴퓨터 · 홈 화면 앱 · [다음에] 7일 — 묻는 줄도 없음 · 예전엔 홈 맨 아래에 홀로 남았다)
+     기억 기능(localStorage · 로그인 유지로 들어온 기기 · 이미 기억한 기기 · 홈 화면에 추가 누르면 기억)은 그대로 */
+  var KEEP = { EL: null, code: '', box: null };
   function keepMerge() {
-    var band = document.getElementById('a2hsBand'), box = document.getElementById('hubMem');
-    if (band && box && box.parentNode !== band) { box.classList.add('hub-mem--in'); band.appendChild(box); }
+    var band = document.getElementById('a2hsBand'), box = KEEP.box;
+    if (!box) return;
+    if (band && box.parentNode !== band) { box.classList.add('hub-mem--in'); band.appendChild(box); }
+    else if (!band && box.parentNode) box.parentNode.removeChild(box);
   }
   document.addEventListener('click', function (e) {
     if (!(e.target.closest && e.target.closest('#a2hsBand [data-a2hs-add]')) || PV || !KEEP.EL || !KEEP.code) return;
     try { KEEP.EL.last(KEEP.code); } catch (er) { /* 기억만 빠짐 */ }
     try { global.localStorage.setItem('mhub.memask.' + KEEP.code, '1'); } catch (er) {}
-    var box = document.getElementById('hubMem'); if (box) box.remove();
+    var box = document.getElementById('hubMem'); if (box) box.remove(); KEEP.box = null;
   });
   function rememberAsk(EL, code, kept) {
+    if (KEEP.box && KEEP.code !== code) { if (KEEP.box.parentNode) KEEP.box.parentNode.removeChild(KEEP.box); KEEP.box = null; }   /* 다른 학생 링크로 바뀌면 앞 학생 줄은 버림 */
     KEEP.EL = EL; KEEP.code = code;
     var ls = function (k) { try { return global.localStorage.getItem(k) || ''; } catch (e) { return ''; } };
     if (kept || EL.last() === code || ls(EL.KEY) === code) { EL.last(code); return; }
     var SK = 'mhub.memask.' + code;
     if (ls(SK)) return;
     try { if (global.sessionStorage.getItem(SK)) return; } catch (e) {}
-    var host = bottomHost();
-    if (!host || document.getElementById('hubMem')) return;
+    if (KEEP.box || document.getElementById('hubMem')) { keepMerge(); return; }
     var box = document.createElement('div');
     box.className = 'hub-mem';
     box.id = 'hubMem';
@@ -746,9 +750,9 @@
       if (b.getAttribute('data-mem') === 'yes') EL.last(code);
       try { global.localStorage.setItem(SK, '1'); } catch (er) {}
       try { global.sessionStorage.setItem(SK, '1'); } catch (er) {}
-      box.remove();
+      box.remove(); KEEP.box = null;
     });
-    host.appendChild(box);
+    KEEP.box = box;
     keepMerge();
   }
 
