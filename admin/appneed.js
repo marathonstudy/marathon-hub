@@ -24,7 +24,8 @@
     many: ['후보 여러 명', '같은 이름 · 번호의 앱 학생이 여럿이에요 · 맞는 번호를 골라 주세요'],
     /* 반의 앱 명단으로 채우다 멈춘 학생 (20261219m · migration-182 app_roster_link) — 이름은 있는데 같은 사람인지 확실하지 않음 */
     /* 같은 번호의 새 앱 계정 (20261228m · migration-245) — 바로 바꾸지 않고 [연결] 한 번 · 아니면 [다른 학생] → 반 배정 필요로 */
-    new_account: ['새 앱 계정 · 같은 번호', '같은 번호로 새 앱 계정이 들어왔어요 · 같은 학생이면 [이 학생에 연결](예전 앱 연결은 기록으로 남음) · 아니면 [다른 학생]'],
+    /* 20270101e · migration-264 — 아이디가 다르면 합치지 않음 → 「원래 아이디로 안내할 학생」(문자는 자동으로 보내지 않음 · 안내한 뒤 [원래 아이디 안내함]) */
+    new_account: ['원래 아이디로 안내할 학생', '같은 이름 · 번호로 새 앱 아이디가 들어왔어요 · 기록은 합치지 않아요 · 학생에게 원래 아이디로 들어오라고 안내해 주세요 · 다른 학생이면 [다른 학생]'],
     roster_check: ['연결 확인 필요', '앱 반 명단에 이름은 있는데 같은 사람인지 확실하지 않아요(번호가 다르거나 같은 이름이 여럿) · 맞는 앱 학생을 골라 주세요'],
     /* 끊긴 연결 (20261203a · migration-134 · 설정 「온라인 반 명단 맞추기」 ② 가 켜져 있을 때만 목록에 옴) */
     user_notfound: ['앱에서 계정을 찾을 수 없음', '탈퇴 · 재가입 가능 · 러닝노트는 마지막으로 받은 값을 그대로 보여 줘요']
@@ -85,10 +86,13 @@
     if (x.state === 'relink') return '<li class="anl-row anl-row--relink" data-anl="' + esc(x.id) + '">' +
       '<div class="anl-h"><b class="anl-n">' + Profile.nameHtml(x) + '</b><span class="anl-c">' + esc(x.class || '반 없음') + '</span></div>' +
       '<p class="anl-w">' + whyHtml(x) + '</p>' +
-      '<p class="anl-w num">새 앱 계정 #' + esc(x.new_uid) + (x.new_name ? ' (' + esc(x.new_name) + ')' : '') + (x.new_class ? ' · ' + esc(x.new_class) + '에서' : '') + (x.uid ? ' · 지금 연결 #' + esc(x.uid) : ' · 지금 연결 없음') + '</p>' +
-      '<div class="anl-cands"><button type="button" class="btn btn--sm btn--primary" data-anl-relink="' + esc(x.new_uid) + '">이 학생에 연결</button>' +
+      '<p class="anl-w anl-rl">' + '<span>원래 아이디로 마지막 제출 <b class="num">' + (x.last_sub ? esc(mdOf(x.last_sub + 'T12:00:00')) : '기록 없음') + '</b></span>' +
+        '<span>새 아이디로 들어온 앱 반 <b>' + esc(x.new_class || '모름') + '</b></span></p>' +
+      (x.told_at ? '<p class="anl-w anl-told" data-anl-told-on>✓ 원래 아이디 안내함 · ' + esc(String(x.told_by || '').replace(/@.*$/, '') || '직원') + ' · ' + esc(mdOf(x.told_at)) +
+          ' <button type="button" class="anl-told__x" data-anl-told-off="' + esc(x.new_uid) + '">안내 표시 지우기</button></p>' : '') +
+      '<div class="anl-cands">' + (x.told_at ? '' : '<button type="button" class="btn btn--sm btn--primary" data-anl-told="' + esc(x.new_uid) + '">원래 아이디 안내함</button>') +
       '<button type="button" class="btn btn--sm btn--ghost" data-anl-relink-no="' + esc(x.new_uid) + '">' + (x.new_class ? '다른 학생 — ' + esc(x.new_class) + ' 새 학생으로' : '다른 학생 — 반 배정으로') + '</button></div>' +
-      '<p class="anl-w">연결하면 예전 앱 계정 기록도 같이 받아 한 학생 기록으로 합쳐요</p>' +
+      '<p class="anl-w muted-note">기록은 합치지 않아요 · 문자는 자동으로 나가지 않아요</p>' +
       (m ? '<p class="anl-m" role="status">' + esc(m) + '</p>' : '') + '</li>';
     if (x.state === 'lost') return '<li class="anl-row anl-row--lost" data-anl="' + esc(x.id) + '">' +
       '<div class="anl-h"><b class="anl-n">' + Profile.nameHtml(x) + '</b><span class="anl-c">' + esc(x.class || '반 없음') + '</span></div>' +
@@ -185,10 +189,22 @@
     if (pk) { link(id, +pk.getAttribute('data-anl-pick')); return; }
     if (t.closest('[data-anl-set]')) { var v = digits(row.querySelector('[data-anl-uid]').value); if (!v) setMsg(id, '앱 학생 번호를 넣어 주세요'); else link(id, +v); return; }
     if (t.closest('[data-anl-find]')) { findNow(id); return; }
-    var rl = t.closest('[data-anl-relink], [data-anl-relink-no]');
-    if (rl) relink(id, +(rl.getAttribute('data-anl-relink') || rl.getAttribute('data-anl-relink-no')), rl.hasAttribute('data-anl-relink'));
+    var tl = t.closest('[data-anl-told], [data-anl-told-off]');
+    if (tl) { told(id, +(tl.getAttribute('data-anl-told') || tl.getAttribute('data-anl-told-off')), tl.hasAttribute('data-anl-told')); return; }
+    var rl = t.closest('[data-anl-relink-no]');
+    if (rl) relink(id, +rl.getAttribute('data-anl-relink-no'), false);
   });
-  /* 「새 앱 계정 · 같은 번호」 — [이 학생에 연결] / [다른 학생 — 반 배정으로] (app_relink_set · 245) */
+  /* [원래 아이디 안내함] — 누가 · 언제 남김(app_relink_told · migration-264) · 문자는 보내지 않음 */
+  function told(id, uid, on) {
+    var c = sb();
+    if (!c || !uid) return;
+    setMsg(id, on ? '남기는 중…' : '지우는 중…');
+    Promise.resolve(c.rpc('app_relink_told', { p_student: id, p_uid: uid, p_on: !!on })).then(function (r) {
+      if (r && !r.error && r.data && r.data.ok) { toast(on ? '원래 아이디 안내함 — 남겼어요' : '안내 표시를 지웠어요', 'good'); delete S.msg[id]; load(); }
+      else setMsg(id, r && r.data && r.data.reason === 'gone' ? '이미 처리했거나 바뀌었어요 · 새로고침해 주세요' : (r && r.error && r.error.message) || '남기지 못했어요');
+    }, function () { setMsg(id, '남기지 못했어요'); });
+  }
+  /* 「원래 아이디로 안내할 학생」 — [다른 학생 — 반 배정으로] (app_relink_set · 245 · 262) · [이 학생에 연결]은 없앰(20270101e — 아이디를 합치지 않음) */
   function relink(id, uid, same) {
     var c = sb();
     if (!c || !uid) return;
@@ -196,7 +212,7 @@
     Promise.resolve(c.rpc('app_relink_set', { p_student: id, p_uid: uid, p_same: !!same })).then(function (r) {
       if (r && !r.error && r.data && r.data.ok) {
         var d = r.data;
-        toast(same ? '새 앱 계정 #' + uid + '으로 연결했어요 — 예전 계정 기록도 같이 받아 합쳐요' + (d.class ? ' · ' + d.class + ' 반 더함' : '')
+        toast(same ? '새 앱 계정 #' + uid + '으로 연결했어요' + (d.class ? ' · ' + d.class + ' 반 더함' : '')
           : d.created ? '다른 학생으로 — ' + d.class + ' 새 학생으로 넣었어요' : '다른 학생으로 — 「오늘」 반 배정 필요에서 반을 골라 주세요', 'good');
         delete S.msg[id]; load();
         if (window.Assign && Assign.paint) setTimeout(Assign.paint, 0);

@@ -139,7 +139,7 @@
     impDlg = d;
     return d;
   }
-  var ST = { new: '새로 추가', linked: '이미 있음 · 반만 더함', same: '이미 이 반', suspect: '겹침 의심 · 넣지 않음', relink: '같은 학생 · 새 앱 계정 → 앱 연결 필요에서 확인' };
+  var ST = { new: '새로 추가', linked: '이미 있음 · 반만 더함', same: '이미 이 반', suspect: '겹침 의심 · 넣지 않음', relink: '같은 학생 · 새 앱 아이디 → 원래 아이디로 안내(앱 연결 필요)' };
   var WHY = { name_phone: '이름 · 번호가 같은 학생', name: '이름이 같은 학생' };
   function md(d) { return /^\d{4}-\d{2}-\d{2}/.test(d || '') ? (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) : ''; }
   function ymd(d) { return /^\d{4}-\d{2}-\d{2}/.test(d || '') ? d.slice(0, 4) + '.' + (+d.slice(5, 7)) + '.' + (+d.slice(8, 10)) : ''; }
@@ -271,7 +271,7 @@
   /* 262 — 이름 + 번호가 같은 학생 · 새 앱 계정 → 새 학생을 만들지 않고 「앱 연결 필요 · 새 앱 계정 · 같은 번호」로 */
   function relinkNote(rows) {
     var n = (rows || []).filter(function (r) { return r.status === 'relink'; }).length;
-    return n ? ' · <b class="ol-sus">같은 학생 · 새 앱 계정 ' + n + '명</b> <span class="muted-note">→ 새로 만들지 않고 「앱 연결 필요」에서 확인</span>' : '';
+    return n ? ' · <b class="ol-sus">같은 학생 · 새 앱 계정 ' + n + '명</b> <span class="muted-note">→ 새로 만들지 않고 「앱 연결 필요」에서 원래 아이디로 안내</span>' : '';
   }
   function manyHtml() {
     var M = S.many || {};

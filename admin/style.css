@@ -6071,6 +6071,11 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
    ============================================================ */
 .asg-dup { flex-basis: 100%; margin: 4px 0 0; padding: 6px 10px; border-radius: 8px; background: #FFF4E0; color: #7A4300; font-size: 13px; }
 .anl-row--relink { border-color: #F2C27A; background: #FFFBF3; }
+/* 원래 아이디로 안내할 학생 (20270101e · migration-264) — 마지막 제출 · 새 아이디 앱 반 · 안내 표시 */
+.anl-rl { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.anl-rl b { font-weight: 800; color: var(--ink); }
+.anl-told { color: #1F7A4D; font-weight: 700; }
+.anl-told__x { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 12px; font-weight: 500; color: var(--ink-mid); text-decoration: underline; cursor: pointer; }
 .sm-dup { margin-left: 4px; padding: 1px 7px; border: 0; border-radius: 999px; background: #FFE7C2; color: #8A4B00; font-size: 11px; font-weight: 700; cursor: pointer; vertical-align: 1px; }
 .sm-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
 .sm-pair { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--surface); min-width: 0; }
