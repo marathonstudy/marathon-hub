@@ -93,6 +93,10 @@
     var dn = !!o.done || (!o.online && ord && typeof doneF === 'function' && o.date ? !!doneF(o.date) : false);
     if (o.lesson) {
       /* 수업일에 셈 안 하는 과제(주말 어휘)가 있으면 한 칸에 「수업 · 어휘」(냈으면 ✓ · 20261229h) */
+      /* 20270101e — 「· 어휘」는 그 반 주말(어휘 날)인 수업일만 · 주말은 AppWeek.isWeekend 한 곳(반 규칙 · 없으면 토 · 일)
+         예전엔 수업일에 강 번호만 있으면 어휘로 봐서 화요일 줌 수업(월 ~ 금 과제 · 그날 강 번호 = 1일 1지문)이 「수업 · 어휘」 · 토 · 일 수업 반은 그대로 */
+      var AW = global.AppWeek, weL = !!o.date && (AW && AW.isWeekend ? !!AW.isWeekend(o.date) : (dowOf(o.date) === 0 || dowOf(o.date) === 6));
+      if (!weL) { ord = false; dn = !!o.done; }
       var vv = ord ? ' · 어휘' : '', vt = ord ? ' · 어휘(주말 어휘 과제 · 숫자에 안 셈)' + (dn ? ' · 냄 ✓' : '') : '';
       if (o.lesson.canceled) return { k: 'class', t: '휴강' + vv, sub: ord && dn ? '✓' : '', tip: '휴강' + vt };
       var s = ATT[o.lesson.att] || '';
