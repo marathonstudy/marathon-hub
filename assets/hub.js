@@ -1398,12 +1398,23 @@
     return '<button type="button" class="' + cls + '" data-sp-c="' + i + '" data-sp-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '" aria-expanded="false">' +
            '<span class="sp-c__n num">' + esc(String(x.no)) + '강</span>' + (ok ? '<span class="sp-c__v" aria-hidden="true">✓</span>' : x.done ? '<span class="sp-c__p num" aria-hidden="true">' + x.done + '/' + x.total + '</span>' : '') + '</button>';
   }
+  /* 문법 영상 강의 고르기 — 한 곳(20270101d · 줄 · 홈 「다음 수업까지 할 일」이 같이 씀)
+     마감 기간(duePeriod) 안 마감 강의 · 없으면 기간 바로 뒤 7일 안 가장 이른 마감일 강의(「다음 마감」)
+     4반은 문법 강의 마감일이 같은데(예: 월요일) 수업 요일이 달라 — 토 · 일 수업 반은 그 마감이 다음 수업 뒤라 줄이 통째로 빠졌다(월 · 화 수업 반만 보임) */
+  function spNow(d, L) {
+    var t = todayISO(), p = duePeriod(L), w = p ? AppCls.spIn(d, p.from, p.to, t) : AppCls.spWeek(d, t);
+    if (p && w && !w.lecs && p.to >= t) {                 /* 지금 기간만(지난 수업 레포트의 줄은 예전 그대로) */
+      var nx = AppCls.spIn(d, plusDays(p.to, 1), plusDays(p.to, 7), t), f = nx && nx.items && nx.items[0] ? nx.items[0].due : '';
+      if (f) { var x = AppCls.spIn(d, f, f, t); if (x && x.lecs) { x.next = true; w = x; } }
+    }
+    return { p: p, w: w };
+  }
   function spLineHtml(d, L) {
     if (MODE.online || !global.AppCls) return '';
     if (!d || !d.sp) return spWaitHtml();                 /* 앱 미연결이면 「앱 연결 후 보여요」 · 연결됐는데 문법 반이 없으면 없음(예전 그대로) */
-    var p = duePeriod(L), w = p ? AppCls.spIn(d, p.from, p.to, todayISO()) : AppCls.spWeek(d, todayISO());
+    var sn = spNow(d, L), p = sn.p, w = sn.w;
     if (!w || !w.lecs) return '';
-    var head = p && p.next ? '다음 수업까지 문법 영상' : p ? '이번 수업 문법 영상' : '이번 주 문법 영상', t = todayISO();
+    var head = w.next ? '다음 마감 문법 영상' : p && p.next ? '다음 수업까지 문법 영상' : p ? '이번 수업 문법 영상' : '이번 주 문법 영상', t = todayISO();
     return '<div class="card sp-line" data-sp-from="' + esc(w.from) + '" data-sp-to="' + esc(w.to) + '" title="' + esc(Lesson.md(w.from, false) + '~' + Lesson.md(w.to, false) + ' 마감 강의') + '">' +
            '<p class="sp-line__h"><b>' + head + '</b> <span>' + (w.m ? '열어 봄 <b class="num">' + w.n + '/' + w.m + '</b>' : '영상 없음') + '</span>' +
            (w.due ? ' <small>· ' + esc(Lesson.md(w.due, true)) + '까지</small>' : '') + '</p>' +
@@ -1641,7 +1652,7 @@
     } else if (p && !d) rows += row(false, '1일 1지문 과제집', '필수', loading ? '…' : '앱 연결 후 보여요');
     /* 2. 문법 서랍장 영상 — 예전 「다음 수업까지 문법 영상」 줄과 같은 셈(AppCls.spIn · 마감 기간) */
     if (p && d && d.sp && global.AppCls) {
-      var dp = duePeriod(L), g = dp ? AppCls.spIn(d, dp.from, dp.to, t) : AppCls.spWeek(d, t);
+      var g = spNow(d, L).w;
       if (g && g.lecs && g.m) rows += row(g.n >= g.m, '문법 서랍장 영상', '필수', g.n + '/' + g.m + '강' + (g.due ? ' <small>· ' + esc(Lesson.md(g.due, true)) + '까지</small>' : ''));
     }
     /* 3. 선택 과제 — 접은 한 줄 「첫 자료 이름 외 n개 · 선택 ›」 · 누르면 펼침 · 체크는 학생 링크(261 뒤) */
