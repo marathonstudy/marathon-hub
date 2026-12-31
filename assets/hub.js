@@ -2350,7 +2350,7 @@
         '<section class="hub-panel" id="panelTrial" role="tabpanel" hidden></section>' +          /* 🔎 체험 레포트 (20261225h) */
         '<section class="hub-panel" id="panelRun" role="tabpanel" hidden></section>' +
         /* 20261204i — 온라인 배지 탭: 위 레벨 카드 · 배지 · 완주증(hub-home.js paintSide) · 아래 우수 수행(online-best.js) */
-        '<section class="hub-panel" id="panelBest" role="tabpanel" hidden><div id="hubBadgeTop"></div><div id="hubBestBody"></div></section>' +
+        '<section class="hub-panel" id="panelBest" role="tabpanel" hidden><div id="hubBadgeTop"></div><div id="hubBestBody"></div><div id="hubBestInfo"></div></section>' +
         '<section class="hub-panel" id="panelAna" role="tabpanel" hidden></section>' +
         '<section class="hub-panel" id="panelReport" role="tabpanel"></section>' +
         '<section class="hub-panel" id="panelAward" hidden></section>' +
@@ -2383,7 +2383,7 @@
       /* 모의고사 (mogo-view.js · migration-089 hub_mogo) — 코치룸 저장본만 · 그 학생 링크로만 · 완성된 레포트만
          기록이 없으면 「아직 받은 모의고사 레포트가 없어요」 · 못 읽으면 「모의고사 기록을 불러오지 못했어요」 · 주간 레포트 아래 「📝 모의고사 기록」 */
       var tabMogo = $('#tabMogo');
-      if (tabMogo) tabMogo.hidden = !global.MogoView;
+      if (tabMogo) tabMogo.hidden = true;                                           /* 20261231f — 모의고사 탭 없앰 · 기록은 그대로 받아 성장 기록 · 레포트 탭에서 */
       if (global.MogoView && tabMogo) {
         rpc('hub_mogo', { p_code: h.code }).then(function (v) {
           MOGO = v || { reports: [] };
@@ -2502,6 +2502,7 @@
       function openBest() {
         if (global.HubHome && HubHome.seenBadge) HubHome.seenBadge();      /* 배지 탭 빨간 점 끄기 (20261204i) */
         bestInto($('#hubBestBody') || $('#panelBest'), openBest);
+        openInfo();                                                                 /* 20261231f — 온라인 내 정보는 배지 탭 맨 아래 */
       }
       /* 20261227l — 현강: 「내 정보」 탭 프로필 · 배지 아래에 🏅 우수 수행(같은 부품 · 같은 서버 hub_best · 탭은 늘리지 않음) · 1분 안에 다시 열면 그대로 */
       var infoBestAt = 0;
@@ -2593,14 +2594,21 @@
       /* 20261217g — 현강 화면(인강 첫 화면이 아닐 때)은 학부모 · 미리보기도 내 정보 탭(위 프로필 · 배지 · 분석만 · 계정 정보는 학생만) */
       var infoTab = function () { return infoOn || !!(global.HubHome && global.Game); };
       if (tabInfo) tabInfo.hidden = !infoTab();
-      var infoOpened = false;
+      var infoOpened = false, infoBox = null;
+      /* 20261231f — 내 정보(계정 · 학교 · 사진)는 한 상자만 그려 지금 화면 배지 탭 맨 아래로 옮김(현강 #hubInfoBody · 온라인 #hubBestInfo) */
       function openInfo() {
-        if (infoOpened || !infoOn) return;
+        if (!infoOn) return;
+        var ib = (MODE.online ? $('#hubBestInfo') : $('#hubInfoBody')) || $('#panelInfo');
+        if (infoBox && infoBox.parentNode !== ib) ib.appendChild(infoBox);
+        if (infoOpened) return;
         infoOpened = true;
-        var ib = $('#hubInfoBody') || $('#panelInfo');
+        infoBox = document.createElement('div');
+        infoBox.id = 'hubMeInfo';
+        ib.appendChild(infoBox);
+        ib = infoBox;
         MeInfo.render(ib, h.code, rpc);
         /* 「홈 화면에 추가하는 법」 — 언제든 (20261101k) */
-        if (global.A2HS && !INAPP && !$('#panelInfo').querySelector('[data-a2hs-how]')) {
+        if (global.A2HS && !INAPP && !ib.querySelector('[data-a2hs-how]')) {
           var hw = document.createElement('div');
           hw.className = 'card a2hs-how';
           hw.innerHTML = '<button type="button" class="a2hs-how__btn" data-a2hs-how>📱 홈 화면에 추가하는 법</button><p class="hub-muted">홈 화면에 추가해 두면 링크를 찾지 않고 앱처럼 바로 열려요.</p>';
@@ -2623,12 +2631,13 @@
         if (END) line = END.line;                                                      /* 끝난 반 — 그 반 이름 줄 (20261216c) */
         if (line) $('#hubMeta').textContent = [line, st.school, st.grade].filter(Boolean).join(' · ');
         if (global.OnlineRun) {
-          /* 20261204i — 아래 탭 다섯: 홈 · 달력 · 기록 · 분석 · 배지 (내 정보는 홈 맨 아래 작은 줄로 · 지우지 않음) */
+          /* 20261204i — 아래 탭 다섯: 홈 · 달력 · 기록 · 분석 · 배지 (내 정보는 홈 맨 아래 작은 줄로 · 지우지 않음)
+             20261231f — 탭 넷: 홈 · 과제 · 달력 · 배지 (기록 → 과제 · 분석 탭 없앰 → 성장 기록 · 내 정보는 배지 탭 맨 아래) */
           var lite = !!(global.HubHome && global.Game);
           document.body.classList.toggle('hub-lite', lite);
           var tRun = $('#tabRun'); if (tRun) { tRun.hidden = false; tRun.textContent = lite ? '달력' : '완주 달력'; tRun.setAttribute('data-i', lite ? '📅' : '🗓️'); }
-          var tApp = $('#tabApp'); if (tApp) { tApp.textContent = '기록'; tApp.setAttribute('data-i', '📒'); }
-          var tAna = $('#tabAna'); if (tAna) tAna.hidden = !lite;
+          var tApp = $('#tabApp'); if (tApp) { tApp.textContent = '과제'; tApp.setAttribute('data-i', '✅'); }
+          var tAna = $('#tabAna'); if (tAna) tAna.hidden = true;
           var tBest = $('#tabBest'); if (tBest) { tBest.hidden = !(lite || global.OnlineBest); tBest.textContent = lite ? '배지' : '우수 수행'; tBest.setAttribute('data-i', '🏅'); }
           if (tabInfo && lite) tabInfo.hidden = true;
           appLoaded = null;
@@ -2640,7 +2649,7 @@
         MODE.applied = false;
         var tr = $('#tabReport'); if (tr) tr.hidden = false;
         if (tabVideo) tabVideo.hidden = false;
-        if (tabMogo) tabMogo.hidden = !global.MogoView;
+        if (tabMogo) tabMogo.hidden = true;                                         /* 20261231f — 모의고사 탭 없음 */
         ['#tabRun', '#tabBest', '#tabAna'].forEach(function (s) { var t = $(s); if (t) t.hidden = true; });
         document.body.classList.remove('hub-lite');
         if (tabInfo) tabInfo.hidden = !infoTab();
@@ -2654,6 +2663,7 @@
       function afterMode() {
         layoutTabs();
         if (RUN.want && $('#tabRun') && !$('#tabRun').hidden) { RUN.want = false; select('run'); return; }
+        if (MODE.online && $('#panelInfo') && !$('#panelInfo').hidden && $('#tabBest') && !$('#tabBest').hidden) { select('best'); return; }   /* 20261231f — 온라인 #코드/info → 배지 탭 맨 아래 */
         var cur = tabs.querySelector('.hub-tab[aria-selected="true"]');
         if ((!cur || cur.hidden) && $('#tabHome') && !$('#tabHome').hidden) { select('home'); try { navPush('home'); } catch (e) { /* 그대로 */ } }
         if (global.HubHome && HubHome.refresh) HubHome.refresh();
@@ -2782,7 +2792,9 @@
         /* 온라인 — 수업 레포트 · 영상 · 필기 · 모의고사 탭은 숨김 → 예전 주소로 들어와도 홈으로 (20261118b) */
         if (MODE.online && /^(report|video|photo|mogo)$/.test(which)) which = homeOn ? 'home' : 'run';
         if (which === 'best' && !(MODE.online && (global.OnlineBest || document.body.classList.contains('hub-lite')))) which = 'home';
-        if (which === 'ana' && !(MODE.online && document.body.classList.contains('hub-lite'))) which = 'home';   /* 분석 탭 — 온라인 (20261204i) */
+        if (which === 'ana') which = 'home';                                        /* 20261231f — 분석 탭 없앰(성장 기록으로) */
+        if (which === 'mogo') which = 'home';                                       /* 20261231f — 모의고사 탭 없앰(성장 기록으로) */
+        if (which === 'info' && MODE.online && $('#tabBest') && !$('#tabBest').hidden) which = 'best';   /* 온라인 — 내 정보 = 배지 탭 맨 아래 */
         if (which === 'home' && !homeOn) which = 'report';
         /* 영상 · 필기는 한 탭 — 수업 영상 위 · 내 필기 아래 (20261110b) */
         var media = which === 'video' || which === 'photo';
@@ -2914,7 +2926,7 @@
         report: function () { var r = RP.list[RP.latest]; return r && RP.code === h.code ? String(r.week_start) : ''; },
         video: function () { return vidKey(); },
         files: function () { var w = homeFilesWeek(); return w ? String(w.week_start).slice(0, 10) : ''; },
-        mogo: function () { return tabMogo && !tabMogo.hidden ? mogoKey() : ''; }
+        mogo: function () { return !MODE.online && global.MogoView ? mogoKey() : ''; }   /* 20261231f — 탭 없음 · 현강 화면이면 */
       };
       var NM_STORE = { notice: 'mhub.seen.notice.', report: 'mhub.seenrep.', video: 'mhub.seenvid.', files: 'mhub.hofiles.seen.', mogo: 'mhub.seen.mogo.' };
       /* 필기 (20261228k) — 그 반 수업 날(그날 · 다음 날 자정까지) 그 학생이 그날 필기를 아직 안 올렸으면 「오늘 올려 주세요」 · 학생 링크만
@@ -2982,7 +2994,7 @@
         } catch (e) { /* 표시만 빠짐 */ }
       }
       if (tabMogo) tabMogo.onclick = function () { select('mogo'); navPush('mogo'); };
-      global.HubMogo = { open: function () { if (tabMogo && !tabMogo.hidden) { select('mogo'); navPush('mogo'); window.scrollTo(0, 0); } } };
+      global.HubMogo = { open: function () { if (!MODE.online && global.MogoView) { navPush('deep'); openDeep(); } } };   /* 20261231f — 모의고사 기록은 성장 기록 안 */
 
       /* 레포트 — 가장 최근 수업 레포트를 바로 연다 (위 한 줄 ◀ ▶ · 수업일 목록으로 다른 수업) */
       $('#tabReport').onclick = function () {
@@ -3063,8 +3075,7 @@
           select(runOk ? 'run' : 'home');
         }
         else if (v === 'best') select('best');
-        else if (v === 'ana') select('ana');
-        else if (v === 'mogo') select(tabMogo && !tabMogo.hidden ? 'mogo' : 'report');
+        else if (v === 'ana' || v === 'mogo') { select(homeOn ? 'home' : 'report'); if (!homeOn) showLatest(); openDeep(); }   /* 20261231f — 분석 · 모의고사 탭 없앰 → 성장 기록 */
         else if (v === 'photo') { select('photo'); if (arg) openPhoto(arg); }
         else if (v === 'review' || v === 'todo') {
           select('report'); showLatest();
@@ -3073,6 +3084,7 @@
         }
         else if (v === 'award' && /^\d{4}-\d{2}$/.test(arg || '')) { select('award'); openAward(h.code, arg); }
         else if (v === 'book' && !$('#tabBook').hidden) select('book');
+        else if (v === 'info' && MODE.online && $('#tabBest') && !$('#tabBest').hidden) select('best');   /* 20261231f — 온라인 내 정보 = 배지 탭 맨 아래 */
         else if (v === 'info' && infoTab()) select('info');
         else { select('report'); showLatest(); }
       };
