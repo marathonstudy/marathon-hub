@@ -764,9 +764,11 @@
   }
 
   /* ---------- 화면 틀 ---------- */
+  /* 화면 이름 (20261231f) — 러닝노트 학생 · 학부모는 「성장 기록」(o.title) · 사례 · 코치룸은 「정밀 분석」 그대로 */
+  function nameOf(o) { return (o && o.title) || '정밀 분석'; }
   function shell(M, D, name) {
     var who = (name ? name + ' ' : '') + '학습자님', pr = D.pr, h = '';
-    h += '<header class="top"><div class="w"><div class="brand">마라톤국어 러닝노트 · <b>정밀 분석</b></div>' + (S.o.noClose ? '' : '<button type="button" class="dp-x" data-dp-close>✕ 닫기</button>') + '</div></header>';
+    h += '<header class="top"><div class="w"><div class="brand">마라톤국어 러닝노트 · <b>' + esc(nameOf(S.o)) + '</b></div>' + (S.o.noClose ? '' : '<button type="button" class="dp-x" data-dp-close>✕ 닫기</button>') + '</div></header>';
     /* 실제 사례 사본(case/ · 20261225i) — 맨 위 한 줄 */
     if (S.o.banner) h += '<div class="dp-case" data-dp-case><div class="w">' + esc(S.o.banner) + '</div></div>';
     h += '<section class="hero"><div class="w">';
@@ -1971,7 +1973,7 @@
     ].filter(function (x) { return x[1](); });
     if (!items.length) return;
     var nav = document.createElement('nav');
-    nav.className = 'mnav'; nav.setAttribute('aria-label', '정밀 분석 목차');
+    nav.className = 'mnav'; nav.setAttribute('aria-label', nameOf(S && S.o) + ' 목차');
     nav.style.top = top.offsetHeight + 'px';
     items.forEach(function (x) {
       var a = document.createElement('a');
@@ -2043,8 +2045,8 @@
     close(true);
     o = o || {};
     var root = document.createElement('div');
-    root.className = 'dp'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', '정밀 분석');
-    root.innerHTML = '<header class="top"><div class="w"><div class="brand">마라톤국어 러닝노트 · <b>정밀 분석</b></div><button type="button" class="dp-x" data-dp-close>✕ 닫기</button></div></header><div class="w wait">기록을 모으는 중입니다…</div>';
+    root.className = 'dp'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', nameOf(o));
+    root.innerHTML = '<header class="top"><div class="w"><div class="brand">마라톤국어 러닝노트 · <b>' + esc(nameOf(o)) + '</b></div><button type="button" class="dp-x" data-dp-close>✕ 닫기</button></div></header><div class="w wait">기록을 모으는 중입니다…</div>';
     document.body.appendChild(root);
     document.documentElement.classList.add('dp-lock');
     S = { root: root, o: o, code: o.code || '', sign: o.sign || signDefault, img: {}, q: [], qt: 0, timers: [], obs: [], raf: 0, playing: 0, seen: {}, lastScroll: 0, fx: {}, win: 20, role: 'parent', shared: {},
@@ -2150,6 +2152,13 @@
       }, function () { /* 저장 못 해도 화면은 그대로 */ });
     }
     S.root.innerHTML = shell(M, S.D, name);
+    /* o.extra(el) — 맨 아래(바닥 글 위)에 부르는 쪽이 채우는 칸 (러닝노트: 학습 분석 · 능력치 · 모의고사 · 20261231f) */
+    if (typeof S.o.extra === 'function') {
+      var ex = document.createElement('section'); ex.className = 'dp-more'; ex.innerHTML = '<div class="w" data-dp-extra></div>';
+      var ft = S.root.querySelector('footer.foot');
+      if (ft) ft.parentNode.insertBefore(ex, ft); else S.root.appendChild(ex);
+      try { S.o.extra(ex.firstChild); } catch (e) { ex.remove(); }
+    }
     $('dpKpi').innerHTML = kpiHtml(M, pr);
     /* 새로운 소식 — 마감된 지난주(월 ~ 일) · 주소의 주차가 그보다 앞이면 그 주 */
     var lastMon = weekNow(today).last, mon = S.week && S.week <= lastMon && S.week >= Y + '-01-01' ? S.week : lastMon;

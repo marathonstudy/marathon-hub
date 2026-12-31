@@ -1630,3 +1630,12 @@ button.mc-c:focus-visible { outline: 2px solid #6B4EFF; outline-offset: 1px; }
 .mc-ln--solid { border: 2px solid #6B4EFF; }
 .mc-ln--dot { border: 2px dotted #F08A24; }
 .mc-ln--none { border: 1px solid #E4E2EE; background: #FAF9FF; }
+
+/* 20261231f 5단계 — 배지 탭 맨 아래 「내 정보 고치기 ›」 · 성장 기록 맨 아래 학습 분석 · 능력치 · 모의고사 */
+.me-edit { margin-top: 12px; }
+.me-edit > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; font-size: 14px; font-weight: 700; color: var(--ink-mid, #565B78); }
+.me-edit > summary::-webkit-details-marker { display: none; }
+.me-edit[open] > summary span { display: inline-block; transform: rotate(90deg); }
+.dp-more { padding: 8px 0 24px; }
+.dp-hub { display: grid; gap: 12px; }
+.dp-hub__t { margin: 8px 0 0; font-size: 18px; font-weight: 800; }

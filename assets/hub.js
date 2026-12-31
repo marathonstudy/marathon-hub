@@ -2848,16 +2848,19 @@
       if (tabInfo) tabInfo.hidden = !infoTab();
       var infoOpened = false, infoBox = null;
       /* 20261231f — 내 정보(계정 · 학교 · 사진)는 한 상자만 그려 지금 화면 배지 탭 맨 아래로 옮김(현강 #hubInfoBody · 온라인 #hubBestInfo) */
+      /* 20261231f 5단계 — 배지 탭 맨 아래 한 줄 「내 정보 고치기 ›」 · 누르면 입력 칸이 펼쳐짐(같은 상자 · MeInfo 그대로) */
       function openInfo() {
         if (!infoOn) return;
         var ib = (MODE.online ? $('#hubBestInfo') : $('#hubInfoBody')) || $('#panelInfo');
         if (infoBox && infoBox.parentNode !== ib) ib.appendChild(infoBox);
         if (infoOpened) return;
         infoOpened = true;
-        infoBox = document.createElement('div');
-        infoBox.id = 'hubMeInfo';
+        infoBox = document.createElement('details');
+        infoBox.className = 'me-edit';
+        infoBox.id = 'hubMeEdit';
+        infoBox.innerHTML = '<summary class="me-edit__s">내 정보 고치기 <span aria-hidden="true">›</span></summary><div id="hubMeInfo"></div>';
         ib.appendChild(infoBox);
-        ib = infoBox;
+        ib = infoBox.querySelector('#hubMeInfo');
         MeInfo.render(ib, h.code, rpc);
         /* 「홈 화면에 추가하는 법」 — 언제든 (20261101k) */
         if (global.A2HS && !INAPP && !ib.querySelector('[data-a2hs-how]')) {
@@ -3303,10 +3306,19 @@
       /* 뒤로가기 — 주소(#코드/보기)를 보고 그 화면으로
          예전 주소도 새 탭으로: #코드/notice · /week · /this-week → 레포트, /app → 과제 상세, /photo → 내 필기 */
       /* 📊 정밀 분석 (20261219k · deep.js · migration-180) — #코드/deep · 알림톡 /me/?c=코드&v=deep · 닫으면 뒤로(홈) */
+      function growExtra(el) {
+        var mg = !MODE.online && global.MogoView && MOGO && !MOGO.failed && MOGO.reports && MOGO.reports.length;
+        el.innerHTML = '<div class="gm-home gm-side dp-hub"><h2 class="dp-hub__t">학습 분석 · 능력치</h2><div id="gmAnaHost"></div><div id="gmAbilityHost"></div>' +
+          (mg ? '<h2 class="dp-hub__t">모의고사 기록</h2><div id="dpMogo">' + MogoView.panelHtml(MOGO) + '</div>' : '') + '</div>';
+        if (global.HubHome && HubHome.paintGrow) HubHome.paintGrow();
+      }
       function openDeep(week) {
         if (!global.Deep) return;
         /* 20261230b — 끝난 반 학생도 1년 전체(appDataYear) · 오늘은 진짜 오늘(END.next 아님) → 결산과 같은 숫자 */
+        /* 20261231f 5단계 — 학생 · 학부모 화면 이름 「성장 기록」(코치룸 · 알림톡은 「정밀 분석」 그대로 · 주소 v=deep 그대로)
+           맨 아래에 학습 분석 · 능력치(예전 배지 탭 · 온라인 분석 탭) · 현강 모의고사 기록(예전 모의고사 탭)을 같은 부품으로 */
         Deep.open({ code: h.code, name: st.name || '', today: realToday(), rpc: rpc, data: function () { return appDataYear(h.code); }, week: /^\d{4}-W\d{1,2}$/.test(week || '') ? week : '',
+          title: '성장 기록', extra: growExtra,
           onClose: function () { if (nav.on && history.state && history.state.hub && history.state.hub.v === 'deep') history.back(); } });
       }
       /* 🙋 우수자 도전 (20261222n · migration-199) — 창 · 뒤로 가면 닫힘 · 학부모 링크는 보기만 */

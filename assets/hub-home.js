@@ -314,15 +314,14 @@
     /* 20261217g — 현강: 홈에서 뺀 프로필(Lv · XP · 지금까지 낸 날 · D-day) · 내 배지 · 완주증 · 학습 분석 · 능력치를 내 정보 탭 맨 위에(같은 부품 · 같은 id · 기능 그대로) */
     if (!lite()) {
       if (!it) return;
-      if (!it.querySelector('#gmAnaHost')) it.innerHTML = '<div class="gm-home gm-side gm-side--info"><div id="gmInfoProf"></div><div id="gmAnaHost"></div><div id="gmAbilityHost"></div></div>';
+      /* 20261231f 5단계 — 학습 분석 · 능력치는 성장 기록으로(Deep · paintGrow) · 배지 탭엔 프로필 · 내 배지 · 달성 목표 · 완주증 */
+      if (!it.querySelector('#gmInfoProf')) it.innerHTML = '<div class="gm-home gm-side gm-side--info"><div id="gmInfoProf"></div></div>';
       var ip = document.getElementById('gmInfoProf');
       if (ip) ip.innerHTML = profileHtml(true) + badgeHtml() + achBtn() + '<div id="gmFinNew"></div><div id="gmFinRow"></div>';
       paintBadge(); paintFinish(); paintAbility(); paintAnalysis(); achPaint();
       return;
     }
     if (it && it.innerHTML) it.innerHTML = '';                                      /* 인강으로 바꾸면 비움(같은 id 겹침 없게) */
-    var a = document.getElementById('panelAna');
-    if (a && !a.querySelector('#gmAnaHost')) a.innerHTML = '<div class="gm-home gm-side"><div id="gmAnaHost"></div><div id="gmAbilityHost"></div></div>';
     var t = document.getElementById('hubBadgeTop');
     if (t) t.innerHTML = '<div class="gm-home gm-side">' + profileHtml(true) + badgeHtml() + achBtn() + '<div id="gmFinNew"></div><div id="gmFinRow"></div></div>';
     paintBadge(); paintFinish(); paintAbility(); paintAnalysis(); achPaint();
@@ -858,6 +857,6 @@
     if (g) { var tmp = document.createElement('div'); tmp.innerHTML = shortcutsHtml(); var nb = tmp.querySelector('#gmGoBdg'); if (nb) g.parentNode.replaceChild(nb, g); }
     dot();
   });
-  global.HubHome = { render: render, refresh: refresh, markSeen: markSeen, store: store, marks: marks, heroHtml: function () { return H && !H.loading && H.g ? heroHtml() : ""; },   /* 앱 상자 접힘 카드 (app-home-link.js · 20261217b) */ openPicker: openPicker, shareData: shareData, paintSide: function () { if (H) paintSide(); }, seenBadge: seenBadge, _state: function () { return H; },
+  global.HubHome = { render: render, refresh: refresh, markSeen: markSeen, store: store, marks: marks, heroHtml: function () { return H && !H.loading && H.g ? heroHtml() : ""; },   /* 앱 상자 접힘 카드 (app-home-link.js · 20261217b) */ openPicker: openPicker, shareData: shareData, paintSide: function () { if (H) paintSide(); }, paintGrow: function () { if (H) { paintAbility(); paintAnalysis(); } }, seenBadge: seenBadge, _state: function () { return H; },
                      _keep: { firstRec: function () { return firstRec(); }, todayOpen: function () { return todayOpen(); } } };
 })(window);
