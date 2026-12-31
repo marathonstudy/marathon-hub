@@ -711,7 +711,20 @@
     else root.parentNode.insertBefore(b, root.nextSibling);
     return b;
   }
+  /* 20261231f — 「다음부터 바로 열기 [기억] [이번만]」은 「홈 화면에 추가하기」 칸 안으로 합침 · 홈 화면에 추가를 누르면 이 기기 기억도 같이 */
+  var KEEP = { EL: null, code: '' };
+  function keepMerge() {
+    var band = document.getElementById('a2hsBand'), box = document.getElementById('hubMem');
+    if (band && box && box.parentNode !== band) { box.classList.add('hub-mem--in'); band.appendChild(box); }
+  }
+  document.addEventListener('click', function (e) {
+    if (!(e.target.closest && e.target.closest('#a2hsBand [data-a2hs-add]')) || PV || !KEEP.EL || !KEEP.code) return;
+    try { KEEP.EL.last(KEEP.code); } catch (er) { /* 기억만 빠짐 */ }
+    try { global.localStorage.setItem('mhub.memask.' + KEEP.code, '1'); } catch (er) {}
+    var box = document.getElementById('hubMem'); if (box) box.remove();
+  });
   function rememberAsk(EL, code, kept) {
+    KEEP.EL = EL; KEEP.code = code;
     var ls = function (k) { try { return global.localStorage.getItem(k) || ''; } catch (e) { return ''; } };
     if (kept || EL.last() === code || ls(EL.KEY) === code) { EL.last(code); return; }
     var SK = 'mhub.memask.' + code;
@@ -736,6 +749,7 @@
       box.remove();
     });
     host.appendChild(box);
+    keepMerge();
   }
 
   /* 코치룸 미리보기 띠 */
@@ -1389,14 +1403,15 @@
      「완주」 도장 (20261231e) — 이 카드의 표시 글자일 뿐(완주 판정 · 환급 · 우수자와 연결 없음) · 과제 = 정시(onTime) 코랄 · 영상 = 다 열어 봄(lec done) 초록
      숫자 · 칸 값은 AppWeek.compute 그대로(hw · lec · hwDone/hwDays · lecDone/lecDays) — 지난주 과제 칸 · 레포트 「🎬 영상 열어 봄」과 같은 기준 */
   function stampHtml(kind, tip) { return '<em class="apg-st apg-st--' + kind + '" role="img" aria-label="' + esc(tip) + '">완주</em>'; }
-  function progressHtml(w, p) {
+  function progressHtml(w, p, o) {
+    o = o || {};
     var t = todayISO(), live = p.from <= t && t <= p.to;
     /* 제목 = 다음 수업일만(20261229h) — 칸은 월 ~ 일 7칸이라 기간 글(12/26~1/1)과 어긋나지 않게 · 과제 기간 밖 칸은 흐리게 */
     var nx = p.next || plusDays(p.to, 1);
-    var head = (live ? '진행 중 · ' : '') + '다음 수업 ' + Lesson.md(nx, true) + '까지';
+    var head = o.title || (live ? '진행 중 · ' : '') + '다음 수업 ' + Lesson.md(nx, true) + '까지';
     /* 월 ~ 일 7칸 (20261229f · DayCell.fit) — 그 반 과제 기간 칸 · 기간 밖 칸은 흐리게 · 수업일 「수업」 · 과제 없는 주말 「어휘」 · 숫자는 w 그대로 */
     var hwOf = function (d) { return !d.weekend && !d.rest; };
-    var row = w ? (global.DayCell && DayCell.fit(w.days, hwOf)) || w.days.filter(hwOf) : [];
+    var row = !w ? [] : o.all7 ? w.days : (global.DayCell && DayCell.fit(w.days, hwOf)) || w.days.filter(hwOf);   /* 홈 「이번 주」 = 월 ~ 일 7칸 그대로 (20261231f) */
     var lessonAt = global.DayCell && DayCell.lessonAt;
     var cells = row.map(function (d) {
       var dw = '일월화수목금토'.charAt(new Date(d.date + 'T00:00:00Z').getUTCDay());
@@ -1420,13 +1435,158 @@
     }).join('');
     var sum = !w ? '' : w.allNew ? '신입생' : w.hwDays || w.lecDays ? '이번 주 과제 ' + w.hwDone + '/' + w.hwDays + '일 · 영상 ' + w.lecDone + '/' + w.lecDays + '일 완주' : '아직 센 날이 없어요';
     var cols = 'grid-template-columns:2.2em repeat(' + row.length + ', minmax(0, 1fr))';
-    return '<div class="card apg" aria-label="' + esc(head) + '">' +
-      '<div class="apg-h"><span class="apg-t">' + esc(head) + '</span></div>' +           /* 「다음 레포트에 반영돼요」 없앰 (20261217e) */
+    return '<div class="card apg' + (o.cls ? ' ' + o.cls : '') + '"' + (o.attrs || '') + ' aria-label="' + esc(head) + '">' +
+      '<div class="apg-h"><span class="apg-t">' + esc(head) + '</span>' + (o.headR || '') + '</div>' +           /* 「다음 레포트에 반영돼요」 없앰 (20261217e) */
       (cells ? '<div class="apg-row" style="' + cols + '"><span class="apg-lb">과제</span>' + cells + '</div>' +
                '<div class="apg-row apg-row--v" style="' + cols + '"><span class="apg-lb">영상</span>' + vcells + '</div>' : '') +
-      (sum ? '<p class="apg-sum num">' + esc(sum) + '</p>' : '') +
+      (sum ? '<p class="apg-sum num">' + esc(sum) + '</p>' : '') + (o.extra || '') +
     '</div>';
   }
+  /* ---------- 홈 「이번 주」 칸 (20261231f · 온라인 · 현강 같게) ----------
+     월 ~ 일 7칸 · 과제 줄 · 영상 줄 「완주」 도장(과제 탭 진행 중 카드와 같은 부품 progressHtml) · 칸 · 숫자는 AppWeek.compute 그대로
+     반 기간(OnlineRun.curSpan) 밖 날은 흐리게 · 숫자에서 뺌 — 예전 홈 「이번 주」 칸(weekFrontHtml)과 같은 자르기 · 계산은 바꾸지 않음
+     온라인만 아래에 환급 구간 한 줄(OnlineRun.secLine) · 「오늘 남은 것」 한 줄 · 누르면 과제 탭 */
+  function weekParts(d, mon, sun, t) {
+    var parts = [], a = mon;
+    if (!global.OnlineRun || !OnlineRun.curSpan) return [[mon, sun]];
+    while (a <= sun) {
+      var pe = a.slice(0, 7) === sun.slice(0, 7) ? sun : plusDays(a.slice(0, 7) + '-01', 40).slice(0, 7) + '-01';
+      if (pe !== sun) pe = plusDays(pe, -1);
+      var sp = OnlineRun.curSpan(d, pe < t ? pe : t), f0 = a < sp.open ? sp.open : a, t0 = pe > sp.close ? sp.close : pe;
+      if (f0 <= t0) parts.push([f0, t0]);
+      a = plusDays(pe, 1);
+    }
+    return parts.length ? parts : [[mon, sun]];
+  }
+  function weekNowW(d) {
+    if (!d || !global.AppWeek) return null;
+    var t = todayISO(), mon = AppWeek.weekNow ? AppWeek.weekNow(t).mon : mondayOf(t), sun = plusDays(mon, 6);
+    var all = AppWeek.compute(d, mon, sun, t);
+    if (!all || !all.days || all.days.length !== 7) return null;
+    var parts = weekParts(d, mon, sun, t), w = { from: mon, to: sun, hwDone: 0, hwDays: 0, hwOnTime: 0, lecDone: 0, lecDays: 0, allNew: true, any: false };
+    parts.forEach(function (p) {
+      var x = AppWeek.compute(d, p[0], p[1], t);
+      if (!x) return;
+      w.hwDone += x.hwDone || 0; w.hwDays += x.hwDays || 0; w.hwOnTime += x.hwOnTime || 0; w.lecDone += x.lecDone || 0; w.lecDays += x.lecDays || 0;
+      w.allNew = w.allNew && !!x.allNew; w.any = w.any || !!x.any;
+    });
+    var inn = function (dt) { return parts.some(function (p) { return p[0] <= dt && dt <= p[1]; }); };
+    var s = MODE.online || END ? '' : cntFrom();
+    w.days = all.days.map(function (x) { return inn(x.date) && !(s && x.date < s) ? x : Object.assign({}, x, { out: true }); });
+    return w;
+  }
+  function weekSumOf(d) { var w = weekNowW(d); return w ? { done: w.hwDone, days: w.hwDays, lec: w.lecDone, lecDays: w.lecDays } : null; }
+  /* 「오늘 남은 것」 — 오늘 칸 하나만 봄(오늘 = 아직 세지 않은 칸) · 표시만 */
+  function todayLeftHtml(w) {
+    var t = todayISO(), x = w && w.days.filter(function (y) { return y.date === t; })[0];
+    if (!x || x.out) return '';
+    var btn = function (s, cls) { return '<button type="button" class="hw-today' + (cls ? ' ' + cls : '') + '" data-gm-go="app">' + s + ' <span aria-hidden="true">›</span></button>'; };
+    if (x.weekend || AppWeek.isWeekend(t)) return btn('주말 어휘 테스트 (자율)', 'hw-today--wk');
+    if (x.rest || x.hw === 'new' || x.hw === 'off' || x.hw === 'future' || x.hw === 'exempt') return '';
+    var left = [];
+    if (x.hw === 'today' || x.hw === 'wait') left.push('과제');
+    if (x.lec === 'today') left.push('영상');
+    if (left.length) return btn('오늘 남은 것: <b>' + left.join(' · ') + '</b> → 밤 12시까지', 'hw-today--left');
+    if (x.hw === 'onTime' || x.hw === 'late') {
+      var tm = plusDays(t, 1), wk = AppWeek.isWeekend(tm);
+      return btn('오늘 ' + (x.lec === 'done' ? '과제·영상' : '과제') + ' 완주!' + (wk ? '' : ' 내일 지문은 밤 12시에 열려요'), 'hw-today--done');
+    }
+    return '';
+  }
+  function weekStampHtml(d, run) {
+    var w = weekNowW(d);
+    if (!w) return '';
+    var t = todayISO(), extra = '';
+    if (MODE.online) {
+      var sec = '';
+      try { sec = run && OnlineRun.secLine ? OnlineRun.secLine(run().app) : ''; } catch (e) { sec = ''; }
+      extra = (sec ? '<p class="hw-seg"><span class="hw-seg__k">환급 구간</span> ' + esc(sec) + '</p>' : '') + todayLeftHtml(w);
+    }
+    return progressHtml(w, { from: w.from, to: w.to, next: '' }, { all7: true, cls: 'apg--home', attrs: ' id="gmWeek"',
+      title: '이번 주 (' + Lesson.md(w.from, false) + '~' + Lesson.md(w.to, false) + ')',
+      headR: '<button type="button" class="apg-go" data-gm-go="app">과제 보기 ›</button>', extra: extra });
+  }
+
+  /* ---------- 현강 홈 「다음 수업까지 할 일」 (20261231f) ----------
+     한 칸에: 1일 1지문 과제집(필수 · 기록으로 자동 체크) · 문법 서랍장 영상(필수 · 열어 봄 자동) · 선택 과제(학생이 직접 체크 · hub_task_checks · migration-261)
+              · 현강 공지(NEW) · 배부 자료 전체(펼치기) — 예전 문법 영상 줄 · 배부 자료 칸 · 현강 공지 카드를 합침
+     수업 날짜는 그 반 다음 수업일(nextLessonAfter) · 기간은 과제 탭 진행 중 카드와 같은 nextPeriod · 문법 영상은 마감 기간 duePeriod(예전 줄과 같음)
+     선택 과제 체크는 학생 링크에서만(서버가 다시 확인) · 학부모 링크는 보기만 · 261 전이면 체크칸만 숨김 */
+  var TDC = { code: '', ok: false, can: false, on: {}, busy: {}, asked: false, open: false };
+  function tdcLoad(code) {
+    if (PV || !code || (TDC.asked && TDC.code === code)) return;
+    TDC = { code: code, ok: false, can: false, on: {}, busy: {}, asked: true, open: TDC.open };
+    Promise.resolve().then(function () { return rpc('hub_task_checks', { p_code: code }); }).then(function (v) {
+      if (TDC.code !== code || !v || v.ok !== true) return;
+      TDC.ok = true; TDC.can = v.can === true;
+      (v.items || []).forEach(function (x) { if (x && x.id) TDC.on[x.id] = true; });
+      tdRepaint();
+    }, function () { /* 261 전 — 체크칸 없이 */ });
+  }
+  function tdRepaint() { var el = document.getElementById('gmTodo'); if (el && TDC.html) el.outerHTML = TDC.html(); }
+  function todoHtml(d, loading, code) {
+    if (MODE.online || END || TRIAL) return '';
+    var t = todayISO(), L = latestLessonDate(), nx = nextLessonAfter(L || plusDays(t, -1));
+    var p = nx ? (L ? nextPeriod(L, d || null) : { from: nx.hwFrom || t, to: plusDays(nx.date, -1), next: nx.date }) : null;
+    var fw = homeFilesWeek(), opt = fw ? (fw.files || []).filter(function (f) { return f && f.id && f.kind === 'optional' && String(f.name || '').trim(); }) : [];
+    var nt = noticeItems()[0], NM = global.NewMarks ? NewMarks.get() : {};
+    var files = homeFilesHtml(code);
+    if (!p && !opt.length && !nt && !files) return '';
+    tdcLoad(code);
+    TDC.html = function () { return todoHtml(d, loading, code); };
+    var row = function (ok, title, tag, n, extra) {
+      return '<li class="td-row' + (ok ? ' is-done' : '') + '"><span class="td-ck" aria-hidden="true">' + (ok ? '✓' : '') + '</span>' +
+        '<span class="td-t">' + title + '</span>' + (tag ? '<span class="td-tag td-tag--' + (tag === '필수' ? 'req' : 'opt') + '">' + tag + '</span>' : '') +
+        '<span class="td-n num">' + n + '</span>' + (extra || '') + '</li>';
+    };
+    var rows = '';
+    /* 1. 1일 1지문 과제집 — 그 기간 과제일 수(아직 안 온 날 포함) · 낸 날(정시 · 지각) */
+    if (p && d && global.AppWeek) {
+      var w = AppWeek.compute(d, p.from, p.to, t), all = 0, dn = 0;
+      ((w && w.days) || []).forEach(function (x) { if (x.weekend || x.rest) return; if (/^(onTime|late)$/.test(x.hw)) { dn++; all++; } else if (/^(none|today|future|wait)$/.test(x.hw)) all++; });
+      if (all) rows += row(dn >= all, '1일 1지문 과제집', '필수', dn + '/' + all + '일');
+    } else if (p && !d) rows += row(false, '1일 1지문 과제집', '필수', loading ? '…' : '앱 연결 후 보여요');
+    /* 2. 문법 서랍장 영상 — 예전 「다음 수업까지 문법 영상」 줄과 같은 셈(AppCls.spIn · 마감 기간) */
+    if (p && d && d.sp && global.AppCls) {
+      var dp = duePeriod(L), g = dp ? AppCls.spIn(d, dp.from, dp.to, t) : AppCls.spWeek(d, t);
+      if (g && g.lecs && g.m) rows += row(g.n >= g.m, '문법 서랍장 영상', '필수', g.n + '/' + g.m + '강' + (g.due ? ' <small>· ' + esc(Lesson.md(g.due, true)) + '까지</small>' : ''));
+    }
+    /* 3. 선택 과제 — 접은 한 줄 「첫 자료 이름 외 n개 · 선택 ›」 · 누르면 펼침 · 체크는 학생 링크(261 뒤) */
+    if (opt.length) {
+      var nOn = opt.filter(function (f) { return TDC.on[f.id]; }).length;
+      var head = esc(opt[0].name) + (opt.length > 1 ? ' 외 ' + (opt.length - 1) + '개' : '');
+      rows += '<li class="td-row td-row--opt' + (TDC.open ? ' is-open' : '') + (TDC.ok && nOn >= opt.length ? ' is-done' : '') + '">' +
+        '<button type="button" class="td-opt" data-td-opt aria-expanded="' + (TDC.open ? 'true' : 'false') + '"><span class="td-ck" aria-hidden="true">' + (TDC.ok && nOn >= opt.length ? '✓' : '') + '</span>' +
+        '<span class="td-t">' + head + '</span><span class="td-tag td-tag--opt">선택</span><span class="td-n num">' + (TDC.ok ? nOn + '/' + opt.length : '') + ' ' + (TDC.open ? '▴' : '›') + '</span></button>' +
+        (TDC.open ? '<ul class="td-sub">' + opt.map(function (f) {
+          var on = !!TDC.on[f.id], can = TDC.ok && TDC.can && canWriteNow();
+          return '<li class="td-sub__r' + (on ? ' is-done' : '') + '">' + (TDC.ok ? (can ? '<label class="td-cb"><input type="checkbox" data-td-ck="' + esc(f.id) + '"' + (on ? ' checked' : '') + (TDC.busy[f.id] ? ' disabled' : '') + '><span>' + esc(f.name) + '</span></label>'
+                                                                        : '<span class="td-ro">' + (on ? '✓ ' : '· ') + esc(f.name) + '</span>') : '<span class="td-ro">' + esc(f.name) + '</span>') + '</li>';
+        }).join('') + '</ul>' + (TDC.ok && !TDC.can ? '<p class="td-note">체크는 학생 링크에서 해요</p>' : '') : '') + '</li>';
+    }
+    /* 4. 현강 공지 */
+    if (nt) rows += '<li class="td-row td-row--nt"><button type="button" class="td-go" data-gm-go="notice"><span class="td-ck td-ck--i" aria-hidden="true">📢</span><span class="td-t">현강 공지' +
+      (String(nt.title || '').trim() ? ' · ' + esc(String(nt.title).replace(/[#*_>\[\]`]/g, '').trim().slice(0, 40)) : '') + '</span>' + (NM.notice ? '<span class="gm-go__new2">NEW</span>' : '') + '<span class="td-n" aria-hidden="true">›</span></button></li>';
+    var title = p && (p.next || (nx && nx.date)) ? '다음 수업 ' + Lesson.md(p.next || nx.date, true) + '까지 할 일' : '다음 수업까지 할 일';
+    return '<section class="gm-card td-card" id="gmTodo" aria-label="' + esc(title) + '"><h2 class="gm-h">' + esc(title) + '</h2>' +
+      (rows ? '<ul class="td-list">' + rows + '</ul>' : '') + (files ? '<div class="td-files">' + files + '</div>' : '') + '</section>';
+  }
+  var canWriteNow = function () { return false; };
+  document.addEventListener('click', function (e) {
+    var o = e.target.closest && e.target.closest('[data-td-opt]');
+    if (o) { TDC.open = !TDC.open; tdRepaint(); }
+  });
+  document.addEventListener('change', function (e) {
+    var c = e.target.closest && e.target.closest('[data-td-ck]');
+    if (!c || !TDC.ok || !TDC.can || PV) return;
+    var id = c.getAttribute('data-td-ck'), want = !!c.checked, code = TDC.code;
+    TDC.busy[id] = true;
+    Promise.resolve().then(function () { return rpc('hub_task_check', { p_code: code, p_file: id, p_on: want }); }).then(function (r) {
+      delete TDC.busy[id];
+      if (r && r.ok) { if (want) TDC.on[id] = true; else delete TDC.on[id]; }
+      tdRepaint();
+    }, function () { delete TDC.busy[id]; tdRepaint(); });
+  });
   /* 맨 아래 — 전체 누적(시작일부터) · 날짜별 제출 달력 */
   function apBottomHtml(d, range) {
     var id = 'awb' + (++AWB.n), t = todayISO(), months = calMonths(d, t.slice(0, 7));
@@ -2362,7 +2522,7 @@
         /* 20261217g — 내 정보 위: 현강 홈에서 옮긴 프로필 · 배지 · 완주증 · 학습 분석 · 능력치(hub-home.js paintSide) · 아래: 계정 정보(MeInfo) */
         '<section class="hub-panel" id="panelInfo" role="tabpanel" hidden><div id="hubInfoTop"></div><div id="hubInfoBest"></div><div id="hubInfoBody"></div></section>';   /* hubInfoBest — 현강 🏅 우수 수행 (20261227l) */
       /* 홈 화면 앱 띠 — 휴대폰 · 앱으로 연 게 아닐 때 · [다음에] 7일 · 세 번이면 그만 (a2hs.js · 20261101k) */
-      if (!PV && !INAPP && global.A2HS) A2HS.band(bottomHost(), 'hub');          /* 20261202a — 맨 위가 아니라 맨 아래(기억하기 한 줄 위) */
+      if (!PV && !INAPP && global.A2HS) { A2HS.band(bottomHost(), 'hub'); keepMerge(); }   /* 20261202a — 맨 위가 아니라 맨 아래 · 20261231f 기억하기 줄은 이 칸 안으로 */
 
       WEEKLY = d.weekly || null;
       syncRest();                                                      /* 현강 반 수업일을 알게 되면 (20261229d) */
@@ -2720,7 +2880,9 @@
           spWait: function () { return spWaitHtml(); },                             /* 앱 미연결 현강 — 「다음 수업까지 문법 영상 · 앱 연결 후 보여요」(20261229k) */
           run: function () { return global.OnlineRun && MODE.online ? { compute: function (data) { return runOf(data); }, parent: d.role !== 'student' } : null; },
           /* 온라인 첫 화면 (20261204f) — ① 원형 3개 ② 이번 주 ③ 날짜별 달력(현강 틀) → 겹치는 문장형 카드(접음) → ④ 앱 링크 카드 · 현강은 쓰지 않음 */
-          front: function (data) { return END ? endFrontHtml(data) : weekFrontHtml(data, function (ym) { return runOf(data, ym); }); },   /* 끝난 반 — 「이번 주」 대신 기간 전체 요약 (20261216c) */   /* 20261210a — 홈은 「이번 주」 칸만(◀ 지난주) · 월 요약은 달력 탭으로 */
+          front: function (data) { return END ? endFrontHtml(data) : weekStampHtml(data, function () { return runOf(data); }); },   /* 20261231f — 월 ~ 일 7칸 「완주」 도장 두 줄(예전 weekFrontHtml 은 되돌리기용으로 남김) */
+          todo: function (data, loading) { return todoHtml(data, loading, h.code); },   /* 현강 「다음 수업까지 할 일」 (20261231f) */
+          weekSum: function (data) { return END ? null : weekSumOf(data); },             /* 바로가기 「과제」 맛보기 (20261231f) */   /* 끝난 반 — 「이번 주」 대신 기간 전체 요약 (20261216c) */   /* 20261210a — 홈은 「이번 주」 칸만(◀ 지난주) · 월 요약은 달력 탭으로 */
           /* 홈 바로가기 카드 (20261204i) — 달력 숫자 · 구간 한 줄 · 풀이 흔적 링크(지금 반 앱 공유 링크 · 앱 안 모드면 없음) */
           infoOn: function () { return infoOn; },                                   /* 온라인 홈 맨 아래 「👤 내 정보」 작은 줄 (탭 다섯에서 빠짐 · 20261204i) */
           frontSum: function (data) { if (END) { var es = endSum(data); return es ? { m: END.name, done: es.done, days: es.days, sec: '' } : null; } var s = onlineFrontSum(data); if (s && global.OnlineRun && OnlineRun.secLine) { try { s.sec = OnlineRun.secLine(runOf(data).app); } catch (e) { s.sec = ''; } } return s; },
@@ -2754,6 +2916,7 @@
           /* 학습 분석 — 오답정리 · 지문 장악 점수 숫자만 (migration-101 · 없으면 그 칸 없음 · 20261110l) */
           scoresP: SCP,
           go: function (v) {
+            flashTab(v);                                                            /* 20261231f — 바로가기 → 그 탭이 잠깐 반짝 */
             if (v === 'deep') { navPush('deep'); openDeep(); return; }     /* 📊 정밀 분석 — 전체 화면 (20261219k) */
             if (v === 'challenge') { navPush('challenge'); openChallenge(); return; }     /* 🙋 우수자 도전 (20261222n · challenge.js) */
             if (v === 'report' || v === 'report-cats' || v === 'notice') { $('#tabReport').classList.remove('has-new'); select('report'); showLatest(); navPush('week'); }
@@ -2784,6 +2947,15 @@
         });
       }
 
+      /* 홈 바로가기를 누르면 가는 탭이 잠깐 반짝 (20261231f · 표시만) */
+      function flashTab(v) {
+        var id = { app: '#tabApp', run: '#tabRun', best: '#tabBest', info: '#tabInfo', report: '#tabReport', notice: '#tabReport', video: '#tabVideo' }[v];
+        var b = id && $(id);
+        if (!b || b.hidden) return;
+        b.classList.remove('is-flash'); void b.offsetWidth; b.classList.add('is-flash');
+        setTimeout(function () { b.classList.remove('is-flash'); }, 1400);
+      }
+      canWriteNow = function () { return !!canWrite && d.role === 'student'; };
       function select(which) {
         if (yeView) which = 'home';                                       /* 결산 링크 — 홈만 (20261215a) */
         if (TRIAL) which = which === 'trial' ? 'trial' : 'thome';         /* 체험 — 홈 · 체험 레포트만 (20261225h) */

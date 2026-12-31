@@ -227,10 +227,11 @@
     var box = function (inner, alert) { return '<section class="gm-card gm-wk-wait" id="gmWkWait"' + (alert ? ' role="alert"' : '') + '><h2 class="gm-h">이번 주</h2>' + inner + '</section>'; };
     if (H.loading) return box('<p class="gm-hint">과제 기록을 불러오는 중…</p>');
     if (!H.data && H.ctx.appFail && H.ctx.appFail()) return box('<p class="gm-hint">잠시 후 다시 시도해 주세요</p><button type="button" class="gm-link" data-gm-retry>다시 시도</button>', true);
-    if (!H.data) return box(emptyNote(true) || '<p class="gm-hint">과제 기록이 연결되면 여기에 보여요</p>') + (H.ctx.spWait ? safe('spWait', function () { return H.ctx.spWait(); }) : '');   /* 앱 미연결 — 문법 영상 줄 자리 (20261229k) */
+    if (!H.data) return box(emptyNote(true) || '<p class="gm-hint">과제 기록이 연결되면 여기에 보여요</p>');   /* 20261231f — 문법 영상은 「다음 수업까지 할 일」 안 */
     var f = H.ctx.front ? safe('front', function () { return H.ctx.front(H.data); }) : '';
     return f ? '<div class="gm-sum" id="gmSum">' + f + '</div>' : box('<p class="gm-hint">이번 주 과제가 나오면 여기에 보여요</p>');
   }
+  function todoHtml() { return H.ctx.todo ? safe('todo', function () { return H.ctx.todo(H.data || null, !!H.loading) || ''; }) : ''; }
   function finInfo() {
     var F = global.FinishHub && FinishHub._state ? FinishHub._state() : null;
     return { n: F && F.list ? F.list.length : 0, fresh: global.FinishHub && FinishHub.fresh ? FinishHub.fresh(H) : null };
@@ -243,46 +244,43 @@
       return c ? c.label + ' ' + c.v + c.unit : '과제를 내면 열려요';
     } catch (e) { return '정답률 · 능력치 보기'; }
   }
+  /* 20261231f — 바로가기 카드 4장(오른쪽 위 작은 › · 카드 아래 글씨 없음 · 카드 전체 누름 · 둘째 줄 맛보기 · 새 소식이면 NEW)
+     온라인: 과제 · n월 달력 · 배지 · 성장 기록(어두운 보라) / 현강: 레포트 · 과제 · 영상·필기 · 배지 + 아래 긴 「성장 기록 보기」
+     예전 풀이 흔적 카드 · 학습 분석 카드 · 정밀 분석 보기 버튼(온라인) · 「내 정보 ›」 줄은 없앰 · 도전하기는 대상 반일 때만 카드 아래 */
   function shortcutsHtml() {
-    var c = H.ctx, s = H.data && c.frontSum ? c.frontSum(H.data) : null, fi = finInfo(), b = badgeN(), link = c.appLink ? c.appLink() : null;
-    /* 20261217e (팀 피드백) — 「👉 눌러서 자세히 보기」 제목 · 아래 보라 버튼 없음 · 카드 전체를 누르면 이동 · 오른쪽 위 「›」 · 설명은 360px 에서 안 잘리는 짧은 한 줄 */
-    var calT = s ? (s.m ? s.m + ' ' : '') + s.done + '/' + s.days + '일' : '날짜별 제출';
-    var m = link && link.name ? link.name : (s && s.m ? s.m + ' ' : '');
-    var card = function (k, icon, t, d, btn, attrs, extra) {
-      return '<' + (attrs.href ? 'a' : 'button type="button"') + ' class="gm-go gm-go--' + k + '" ' + (attrs.href ? 'href="' + esc(attrs.href) + '" target="_blank" rel="noopener"' : 'data-gm-go="' + attrs.go + '"') + ' id="gmGo' + k.charAt(0).toUpperCase() + k.split(' ')[0].slice(1) + '">' +
-        '<span class="gm-go__arr" aria-hidden="true">›</span>' + (extra || '') +
-        '<span class="gm-go__i" aria-hidden="true">' + icon + '</span><b class="gm-go__t">' + t + '</b><span class="gm-go__d">' + esc(d) + '</span>' +
-        '<span class="sr-only">' + btn + '</span></' + (attrs.href ? 'a' : 'button') + '>';
+    var c = H.ctx, s = H.data && c.frontSum ? c.frontSum(H.data) : null, fi = finInfo();
+    var NM = global.NewMarks ? NewMarks.get() : {};
+    var card = function (k, icon, t, d, go, isNew) {
+      return '<button type="button" class="gm-go gm-go--' + k + (isNew ? ' is-new' : '') + '" data-gm-go="' + go + '" id="gmGo' + k.charAt(0).toUpperCase() + k.slice(1) + '">' +
+        '<span class="gm-go__arr" aria-hidden="true">›</span>' +
+        '<span class="gm-go__i" aria-hidden="true">' + icon + '</span><b class="gm-go__t">' + t + (isNew ? ' <span class="gm-go__new2">NEW</span>' : '') + '</b><span class="gm-go__d">' + esc(d) + '</span></button>';
     };
-    /* 20261217g — 현강(인강 화면이 아닐 때): 같은 카드 규칙으로 현강 공지 · 주간 레포트 · 필기 올리기 · 모의고사 (홈 아래 줄 카드 · 「이번 주 퀘스트」 · 능력치 · 학습 분석은 내 정보 탭으로) */
-    if (!lite()) {
-      var r = c.latestReport ? c.latestReport() : null, mg = c.mogo ? c.mogo() : null, mr = mg && mg.reports && mg.reports[0];
-      /* 20261228j — NEW 는 새 소식 한 곳(hub.js NewMarks)에서 · 칸: 현강 공지(공지) · 주간 레포트(레포트) · 필기 올리기(영상·필기 탭의 새 영상) · 모의고사(새 레포트) */
-      var NM = global.NewMarks ? NewMarks.get() : { report: !!(r && store('mhub.seenrep.' + c.code) !== r.week_start) };
-      var rNew = !!(r && NM.report);
-      var nw = function (k, t, on) { return on ? [k + ' is-new', t + ' <span class="gm-go__new2">NEW</span>'] : [k, t]; };
-      var cN = nw('notice', '현강 공지', NM.notice), cR = nw('rep', '주간 레포트', rNew), cP = c.canWrite && NM.photo ? ['photo is-new is-due', '필기 올리기 <span class="gm-go__new2 gm-go__due">오늘 올려 주세요</span>'] : ['photo', c.canWrite ? '필기 올리기' : '수업 필기'], cM = nw('mogo', '모의고사', NM.mogo);
-      /* 20261228i — 둘째 줄은 맛보기 한 줄 「12/26 · ★★★★☆ · 💬 한마디 도착」(그 레포트에 있는 것만 · 점수 숫자 · 이름 없음) · 못 읽으면 「12/26 레포트」 · 없으면 「첫 레포트는 수업 뒤에 와요」 */
-      var rMd = r ? String(r.label || '').replace(/\s*\([월화수목금토일]\)/, '').replace(/\s*수업$/, '') : '';
-      var rPeek = r && c.reportPeek ? c.reportPeek(function (v) { var el = document.querySelector('#gmGoRep .gm-go__d'); if (el && v && v.length) el.textContent = [rMd].concat(v).join(' · '); }) : null;
-      var rT = r ? (rPeek && rPeek.length ? [rMd].concat(rPeek).join(' · ') : rMd + ' 레포트') : '첫 레포트는 수업 뒤에 와요';
-      var mT = mr ? [mr.date ? md(String(mr.date).slice(0, 10)) : '', mr.examName || ''].filter(Boolean).join(' · ') : '기록 보기';
-      return '<section class="gm-gos gm-gos--hyeon" id="gmGos" aria-label="바로가기"><div class="gm-gos__g">' +
-        card(cN[0], '📢', cN[1], '선생님 공지', '공지 보기 ›', { go: 'notice' }) +
-        card(cR[0], '🗞️', cR[1], rT, '레포트 보기 ›', { go: 'report' }) +
-        card(cP[0], '📷', cP[1], '수업 필기 사진', '필기 보기 ›', { go: 'video' }) +
-        (c.mogoOn && c.mogoOn() ? card(cM[0], '📝', cM[1], mT, '모의고사 보기 ›', { go: 'mogo' }) : '') +
-      '</div>' + deepBtn() + chSlot() + '</section>';
+    var finT = fi.fresh ? fi.fresh.label + ' 도착' : '완주증 ' + fi.n + '장';
+    var ws = null; try { ws = H.data && c.weekSum ? c.weekSum(H.data) : null; } catch (e) { ws = null; }
+    var wkT = ws && ws.days ? '이번 주 ' + ws.done + '/' + ws.days + '일' : H.loading ? '불러오는 중…' : '날짜별 과제';
+    if (lite()) {
+      var mon = isoOk(c.today) ? (+c.today.slice(5, 7)) + '월 ' : '';
+      return '<section class="gm-gos" id="gmGos" aria-label="바로가기"><div class="gm-gos__g">' +
+        card('app', '✅', '과제', wkT, 'app', !!NM.app) +
+        card('cal', '📅', mon + '달력', s ? s.done + '/' + s.days + '일 제출' : '날짜별 제출', 'run') +
+        card('bdg', '🏅', '배지', finT, 'best', !!fi.fresh) +
+        card('grow', '📊', '성장 기록', '1년 기록 한눈에', 'deep') +
+      '</div>' + chSlot() + '</section>';
     }
-    var finT = fi.fresh ? fi.fresh.label + ' 도착' : '완주증 ' + fi.n + '장';            /* 배지 수는 「내 배지」에만 (20261217e) */
-    return '<section class="gm-gos" id="gmGos" aria-label="바로가기"><div class="gm-gos__g">' +
-      card('cal', '📅', '완주 달력', calT, '달력 보기 ›', { go: 'run' }) +
-      card('ana', '📈', '학습 분석', anaLine(), '분석 보기 ›', { go: 'ana' }) +
-      card('bdg', '🏅', '배지 · 완주증', finT, '배지 보기 ›', { go: 'best' }, fi.fresh ? '<span class="gm-go__new">NEW</span>' : '') +
-      (link ? card('trace', '📝', '<span data-ap-title>' + esc(m + '풀이 흔적') + '</span>', '직접 푼 과제', '풀이 흔적 보기 ↗', { href: link.url })
-            : card('trace', '📝', esc(m + '풀이 흔적'), '직접 푼 과제', '풀이 흔적 보기 ›', { go: 'app' })) +
-    '</div>' + deepBtn() + chSlot() + '</section>' +
-    (c.infoOn && c.infoOn() ? '<p class="gm-info"><button type="button" class="gm-link" data-gm-go="info">내 정보 ›</button></p>' : '');
+    var r = c.latestReport ? c.latestReport() : null;
+    var rNew = !!(r && (global.NewMarks ? NM.report : store('mhub.seenrep.' + c.code) !== r.week_start));
+    /* 둘째 줄 맛보기 「12/26 · ★★★★☆ · 💬 한마디 도착」(20261228i 그대로) */
+    var rMd = r ? String(r.label || '').replace(/\s*\([월화수목금토일]\)/, '').replace(/\s*수업$/, '') : '';
+    var rPeek = r && c.reportPeek ? c.reportPeek(function (v) { var el = document.querySelector('#gmGoRep .gm-go__d'); if (el && v && v.length) el.textContent = [rMd].concat(v).join(' · '); }) : null;
+    var rT = r ? (rPeek && rPeek.length ? [rMd].concat(rPeek).join(' · ') : rMd + ' 레포트') : '첫 레포트는 수업 뒤에 와요';
+    var v = c.latestVideo ? c.latestVideo() : null, due = !!(c.canWrite && NM.photo);
+    var vT = due ? '필기 오늘 올려 주세요' : v && v.label ? v.label + ' 영상' : '수업 영상 · 필기';
+    return '<section class="gm-gos gm-gos--hyeon" id="gmGos" aria-label="바로가기"><div class="gm-gos__g">' +
+      card('rep', '🗞️', '레포트', rT, 'report', rNew) +
+      card('app', '✅', '과제', wkT + ' · 달력', 'app', !!NM.app) +
+      card('vid', '▶️', '영상·필기', vT, 'video', !!(NM.video || due)) +
+      card('bdg', '🏅', '배지', finT, 'info', !!fi.fresh) +
+    '</div>' + deepBtn() + chSlot() + '</section>';
   }
   /* 🎯 달성 목표 (20261225d · achieve.js · migration-213) — 홈 맨 위 「곧 달성」 · 배지 탭 [달성함 보기] · 축하 창
      서버에 저장된 결과만 읽음 · 공개 전 · 계산 전 · 오류면 그 칸만 숨김(나머지 러닝노트는 그대로) */
@@ -303,11 +301,12 @@
     if (!chPeeked[code]) { chPeeked[code] = 1; C.peek(code, H.ctx.rpc); }
     return '<div id="gmChSlot">' + C.btnHtml(code) + '</div>';
   }
-  /* 📊 정밀 분석 보기 (20261219k · deep.js) — 앱 과제 기록이 있을 때만 · 누르면 전체 화면(#코드/deep) */
+  /* 📊 성장 기록 보기 (20261219k · deep.js · 20261231f 학생 · 학부모 화면 이름 「성장 기록」) — 앱 과제 기록이나 모의고사 기록이 있을 때만 · 누르면 전체 화면(#코드/deep) */
   function deepBtn() {
-    var d = H.data, AB = global.Ability;
-    if (!global.Deep || !d || !(AB && AB.submitted ? AB.submitted(d) : ((d.history || []).length))) return '';
-    return '<button type="button" class="gm-deep" id="gmDeep" data-gm-go="deep">📊 정밀 분석 보기 <small>1년 기록 한눈에 ›</small></button>';
+    var d = H.data, AB = global.Ability, mg = H.ctx.mogo ? H.ctx.mogo() : null;
+    var has = !!(d && (AB && AB.submitted ? AB.submitted(d) : ((d.history || []).length))) || !!(mg && mg.reports && mg.reports.length);
+    if (!global.Deep || !has) return '';
+    return '<button type="button" class="gm-deep gm-grow" id="gmDeep" data-gm-go="deep">📊 성장 기록 보기 <small>1년 기록 한눈에 ›</small></button>';
   }
   /* 분석 · 배지 탭 내용 — 홈에서 옮겨 온 칸 (같은 부품 · 같은 id · 홈을 다시 그릴 때마다 같이) */
   function paintSide() {
@@ -574,7 +573,8 @@
        → ⑤ 레벨 · 연속(프로필) · 배지 · 완주증 · 학습 분석(지문 장악 · 오답정리) · 능력치 — 지우지 않고 아래로 · 현강 학생 화면은 그대로 */
     /* 20261204i — 온라인 첫 화면 간결하게: 학생 카드 → 📊 과제 요약 → 👉 바로가기 4개 · 나머지는 탭(달력 · 기록 · 분석 · 배지)으로 옮김(paintSide) */
     if (lite()) {
-      H.host.innerHTML = '<div class="gm-home gm-home--online gm-home--front gm-home--lite">' + topHtml() + modeSlot + achSlot() + heroHtml() + (H.data ? emptyNote() : '') + frontHtml() + filesHtml() + shortcutsHtml() + '</div>';
+      /* 20261231f — 학생 카드 → 곧 달성 → 이번 주 칸 → 바로가기 4장 */
+      H.host.innerHTML = '<div class="gm-home gm-home--online gm-home--front gm-home--lite">' + topHtml() + modeSlot + heroHtml() + achSlot() + (H.data ? emptyNote() : '') + frontHtml() + shortcutsHtml() + '</div>';
       if (mbIn) { var sl = document.getElementById('gmModeSlot'); if (sl) sl.appendChild(mb); }
       if (H.ctx.placeMode) H.ctx.placeMode();
       if (H.ctx.afterPaint) H.ctx.afterPaint(H.host);
@@ -589,7 +589,8 @@
     /* 20261217g — 현강 홈도 인강과 같은 틀: 보라 학생 카드(이름 · Lv. · 🔥 n일 연속) → 이번 주 5칸 → 「이번 주 n일 중 n일 제출」 → 바로가기 카드
        (프로필 2칸 · 어두운 분석 칸 · 「이번 주 퀘스트」 · 레포트 · 모의고사 줄 카드는 홈에서 뺌 · 프로필 · 배지 · 완주증 · 학습 분석 · 능력치는 내 정보 탭 맨 위로 — paintSide) */
     else {
-      H.host.innerHTML = '<div class="gm-home gm-home--front gm-home--lite gm-home--hyeon">' + topHtml() + modeSlot + achSlot() + heroHtml() + (H.data ? emptyNote() : '') + hyeonFront() + filesHtml() + shortcutsHtml() + '</div>';
+      /* 20261231f — 학생 카드 → 곧 달성 → 이번 주 칸 → 다음 수업까지 할 일(문법 영상 · 선택 과제 · 공지 · 배부 자료 합침) → 바로가기 4장 → 성장 기록 */
+      H.host.innerHTML = '<div class="gm-home gm-home--front gm-home--lite gm-home--hyeon">' + topHtml() + modeSlot + heroHtml() + achSlot() + (H.data ? emptyNote() : '') + hyeonFront() + todoHtml() + shortcutsHtml() + '</div>';
       if (mbIn) { var sh = document.getElementById('gmModeSlot'); if (sh) sh.appendChild(mb); }
       if (H.ctx.placeMode) H.ctx.placeMode();
       if (H.ctx.afterPaint) H.ctx.afterPaint(H.host);
