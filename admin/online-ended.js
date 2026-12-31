@@ -133,7 +133,7 @@
               '<td>' + marksHtml(r.marks, open) + '</td>' +
               '<td>' + (window.SubView ? '<button type="button" class="btn btn--sm btn--ghost" data-oe-sub="' + esc(r.id) + '" data-oe-from="' + esc(open) + '" data-oe-to="' + esc(close) + '">제출물</button>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>' +
-          '<p class="muted-note">이름을 누르면 학생 카드(러닝노트 미리보기 · 지난 레포트 · 상담 · 완주증) · 종강반은 새로 보내기(레포트 알림톡 · 문자 · 독려)가 없어요</p>';
+          '<p class="muted-note">이름을 누르면 학생 카드(러닝노트 미리보기 · 지난 레포트 · 상담 · 완주증 · 기록증) · 종강반은 새로 보내기(레포트 알림톡 · 문자 · 독려)가 없어요</p>';
       }
       return '<section class="ot-sec ot-tbl ot-view oe-view" aria-label="종강반 화면">' + head + body + '</section>';
     } catch (e) { note('ui_view'); return '<section class="ot-sec ot-view"><button type="button" class="btn btn--sm" data-ot-back>◀ 반 목록</button><p class="muted-note">이 화면을 그리지 못했어요</p></section>'; }

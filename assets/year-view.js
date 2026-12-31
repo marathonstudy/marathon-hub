@@ -314,7 +314,7 @@
     if (M.videos > 0) c.push(['🎬', M.videos + '<small>개</small>', '본 강의 영상']);
     /* 20261215c — 「완주한 달」은 완주증 기준 하나로(아래 명예의 전당 완주증 장 수와 같음 · 월간 배지는 명예의 전당에서 따로) */
     var cn = certList(M.year).filter(function (x) { return x.key.indexOf('m:') === 0; }).length;
-    if (cn) c.push(['🏁', cn + '<small>장</small>', '완주증(과제를 낸 달)']);
+    if (cn) c.push(['🏁', cn + '<small>장</small>', '기록증(과제를 낸 달)']);
     if (M.level) c.push(['🏆', 'Lv.' + (M.level.i + 1), esc(M.level.name || '레벨')]);
     if (!c.length) return '';
     return card('yeStats', '🔢 숫자로 본 1년', '<div class="ys-g">' + c.map(function (x) { return '<p class="ys-n"><span class="ys-n__i" aria-hidden="true">' + x[0] + '</span><b class="num">' + x[1] + '</b><span>' + x[2] + '</span></p>'; }).join('') + '</div>');
@@ -334,7 +334,7 @@
     if (M.monthBadges.length) rows.push('<p class="yf-r"><span aria-hidden="true">🏅</span><b class="num">월간 배지 ' + M.monthBadges.length + '개</b><small class="num">제출률이 특히 높았던 달 · ' + M.monthBadges.map(function (m) { return (+m.slice(5, 7)) + '월'; }).join(' · ') + '</small></p>');
     if (+k.wrong > 0) rows.push('<p class="yf-r"><span aria-hidden="true">📝</span><b class="num">오답정리 왕 ' + (+k.wrong) + '번</b></p>');
     if (+k.text > 0) rows.push('<p class="yf-r"><span aria-hidden="true">🔍</span><b class="num">지문 장악 왕 ' + (+k.text) + '번</b></p>');
-    var cs = certs.length ? '<p class="yf-k">🏁 완주증' + (cm ? ' ' + cm + '장' : '') + ' <small>과제를 낸 달마다 한 장 · 누르면 크게</small></p><div class="yf-cs">' + certs.map(function (x) { return '<button type="button" class="yf-c" data-fh-open="' + esc(x.key) + '">' + esc(x.label) + '</button>'; }).join('') + '</div>' : '';
+    var cs = certs.length ? '<p class="yf-k">🏁 ' + (certs.length > cm ? '완주증 · 기록증' : '기록증') + (cm ? ' ' + cm + '장' : '') + ' <small>과제를 낸 달마다 한 장 · 누르면 크게</small></p><div class="yf-cs">' + certs.map(function (x) { return '<button type="button" class="yf-c" data-fh-open="' + esc(x.key) + '">' + esc(x.label) + '</button>'; }).join('') + '</div>' : '';
     if (!rows.length && !cs) return '';
     return card('yeFame', '🏛️ 명예의 전당', rows.join('') + cs);
   }

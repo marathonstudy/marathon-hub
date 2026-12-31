@@ -77,7 +77,7 @@
 
     var low = its.length + subs.length < R.low * 2 && subs.length < R.low;
     titles.push({ key: 'together', text: kind === 'month' ? '이번 달도 함께 달린 러너' : '끝까지 함께 달린 러너', score: low ? 90 : 15 });
-    titles.push({ key: 'finisher', text: kind === 'month' ? '한 달을 완주한 러너' : '끝까지 달린 완주 러너', score: 20 });
+    titles.push({ key: 'finisher', text: kind === 'month' ? '한 달의 기록을 남긴 러너' : '끝까지 달린 완주 러너', score: 20 });
 
     /* ---------- 하이라이트 후보 (기준에 못 미치면 뺀다) ---------- */
     var bv = global.BadgeView, b = o.badges;
@@ -166,13 +166,13 @@
     return '<svg class="fc-flow' + (big ? ' fc-flow--big' : '') + '" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="정답률 월별 흐름">' + grid + brk + lines + dots + xl + '</svg>';
   }
   /* 결승선 — 체크무늬 띠 + 리본 · 마라토니 · 마라부기가 통과 */
-  function finishLine(base, small) {
+  function finishLine(base, small, tape) {
     var sq = '';
     for (var r = 0; r < 2; r++) for (var c = 0; c < 4; c++) sq += '<rect x="' + (c * 6) + '" y="' + (r * 6) + '" width="6" height="6" fill="' + ((r + c) % 2 ? '#fff' : '#2E2266') + '"/>';
     return '<div class="fc-line' + (small ? ' fc-line--s' : '') + '">' +
       '<img class="fc-mascot fc-mascot--a" src="' + esc(charSrc('maratoni', base)) + '" alt="마라토니">' +
       '<svg class="fc-tape" viewBox="0 0 240 40" aria-hidden="true"><path d="M0 22 Q60 14 120 22 T240 22" fill="none" stroke="#E0A920" stroke-width="3"/>' +
-        '<g transform="translate(108 4)">' + sq + '</g><text x="120" y="38" text-anchor="middle" class="fc-tape__t">FINISH</text></svg>' +
+        '<g transform="translate(108 4)">' + sq + '</g><text x="120" y="38" text-anchor="middle" class="fc-tape__t">' + (tape || 'FINISH') + '</text></svg>' +
       '<img class="fc-mascot fc-mascot--b" src="' + esc(charSrc('marabugi', base)) + '" alt="마라부기">' +
     '</div>';
   }
@@ -269,12 +269,12 @@
     var base = opt.base, g = v.game || {}, hls = (v.hls || []).map(hlOf);
     var cards = hls.length ? cardsHtml(hls.slice(0, 8), hls.length > 3 ? 'fc-cards--grid' : 'fc-cards--col') : '<p class="fc-plain">이번 달도 함께 달렸어요.</p>';
     return '<article class="fc-page fc-page--month' + (opt.link ? ' fc-page--link' : '') + '"><div class="fc-in">' +
-      '<p class="fc-brand">마라톤국어</p><h1 class="fc-title">' + esc(v.head || mon(v.from) + ' 완주증') + '</h1><p class="fc-sub">' + esc(v.headSub || 'MONTHLY FINISHER') + '</p>' +   /* 20261225h — 체험 완주증(v.head) */
+      '<p class="fc-brand">마라톤국어</p><h1 class="fc-title">' + esc(v.head || mon(v.from) + ' 기록증') + '</h1><p class="fc-sub">' + esc(v.headSub || 'MONTHLY RECORD') + '</p>' +   /* 20261225h — 체험 완주증(v.head) */
       '<div class="fc-who"><span class="fc-ava"><img src="' + esc(charSrc(g.char, base)) + '" alt=""></span><div class="fc-who__t"><p class="fc-name">' + esc(v.name) + '</p>' +
         '<p class="fc-meta">' + esc([v.cls, periodText(v)].filter(Boolean).join(' · ')) + '</p>' + (v.level ? '<p class="fc-lv">Lv.' + ((v.level && v.level.i) + 1) + ' ' + esc((v.level && v.level.name) || '') + '</p>' : '') + '</div></div>' +
       (v.title ? '<p class="fc-ribbon"><span>' + esc(v.title) + '</span></p>' : '') + cards +
       (v.note ? '<div class="fc-box fc-note"><p class="fc-box__t">선생님 한마디</p><p class="fc-note__t">' + noteInline(v.note) + '</p></div>' : '') +
-      finishLine(base, true) +
+      finishLine(base, true, v.head ? '' : 'MY RECORD') +          /* 20270101d — 이달 기록증 · 띠 글자 FINISH → MY RECORD (체험 완주증은 FINISH 그대로) */
       (opt.link ? '<div class="fc-foot fc-foot--m"><span class="fc-sign">마라톤국어</span></div>'
         : '<div class="fc-foot fc-foot--ms"><span class="fc-date">' + ymd(v.to) + '</span><span class="fc-sign"><span class="fc-sign__t">마라톤국어 대표 김종현</span>' + signBox(opt) + '</span></div>') +      /* 인쇄본 — 서명 자리 (20261114h) */
       '</div></article>';

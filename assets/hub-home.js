@@ -255,7 +255,7 @@
         '<span class="gm-go__arr" aria-hidden="true">›</span>' +
         '<span class="gm-go__i" aria-hidden="true">' + icon + '</span><b class="gm-go__t">' + t + (isNew ? ' <span class="gm-go__new2">NEW</span>' : '') + '</b><span class="gm-go__d">' + esc(d) + '</span></button>';
     };
-    var finT = fi.fresh ? fi.fresh.label + ' 도착' : '완주증 ' + fi.n + '장';
+    var finT = fi.fresh ? fi.fresh.label + ' 도착' : (global.FinishHub && FinishHub.boxName ? FinishHub.boxName() : '기록증') + ' ' + fi.n + '장';     /* 20270101d 「기록증 n장」 */
     var ws = null; try { ws = H.data && c.weekSum ? c.weekSum(H.data) : null; } catch (e) { ws = null; }
     var wkT = ws && ws.days ? '이번 주 ' + ws.done + '/' + ws.days + '일' : H.loading ? '불러오는 중…' : '날짜별 과제';
     if (lite()) {

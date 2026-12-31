@@ -52,6 +52,8 @@
   function popt(extra) { return Object.assign({ base: '../assets/chars/', signImg: SIGN.url || '' }, extra || {}); }
   var dlg = null;
   function pkey() { return S.kind === 'year' ? S.from + '~' + S.to : S.month; }
+  /* 증서 이름 (20270101d) — 1년 = 「완주증」(직원이 확정 · 공개) · 달마다 = 「기록증」(그달 과제 기록이 있으면 매달 저절로 · 완주 여부와 상관없음) */
+  function cn() { return S.kind === 'year' ? '완주증' : '기록증'; }
 
   function modal() {
     if (dlg) return dlg;
@@ -59,7 +61,7 @@
     dlg.className = 'modal modal--wide fa-modal';
     dlg.id = 'finishModal';
     dlg.setAttribute('aria-labelledby', 'faTitle');
-    dlg.innerHTML = '<div class="modal__head"><h2 class="modal__title" id="faTitle">🏁 완주증</h2>' +
+    dlg.innerHTML = '<div class="modal__head"><h2 class="modal__title" id="faTitle">🏁 완주증 · 기록증</h2>' +
       '<p class="modal__desc">반을 고르면 학생마다 A4 한 장씩 만들어져요. 칭호 · 하이라이트를 바꾸고 한마디를 확정한 뒤 인쇄하세요.</p></div>' +
       '<div class="modal__body" id="faBody"></div>' +
       '<div class="modal__foot"><span class="muted-note fa-ver" title="화면이 옛것이면 Ctrl + Shift + R 로 새로 고침">화면 판 ' + esc((window.CONFIG && CONFIG.version) || '') + '</span><div class="spacer"></div><button class="btn" type="button" data-fa-close>닫기</button></div>';
@@ -174,7 +176,7 @@
 
   /* ---------- 그리기 ---------- */
   function headHtml() {
-    var kinds = [['year', '1년 완주증'], ['month', '이달의 완주증']];
+    var kinds = [['year', '1년 완주증'], ['month', '이달의 기록증']];
     return '<div class="fa-head">' +
       '<div class="fa-seg" role="group" aria-label="종류">' + kinds.map(function (k) { return '<button type="button" class="fa-seg__b' + (S.kind === k[0] ? ' is-on' : '') + '" data-fa-kind="' + k[0] + '" aria-pressed="' + (S.kind === k[0]) + '">' + k[1] + '</button>'; }).join('') + '</div>' +
       '<label class="fa-f"><span>반</span><select class="input" id="faClass"><option value="">반 고르기</option>' + S.classes.map(function (c) { return '<option' + (c.name === S.cls ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label>' +
@@ -185,7 +187,7 @@
       (S.rows.length ? '<div class="fa-acts" role="group" aria-label="인쇄 · PDF · 보내기">' +      /* 20261115b — 인쇄 · PDF 받기를 한 묶음으로(줄이 바뀌어도 나란히) */
         '<button type="button" class="btn btn--primary" data-fa-printall>이 반 전체 인쇄</button>' +
         '<button type="button" class="btn" data-fa-pdfall>📥 PDF 받기</button>' +
-        '<button type="button" class="btn" data-fa-send>📨 완주증 보내기</button></div>' : '') +
+        '<button type="button" class="btn" data-fa-send>📨 ' + cn() + ' 보내기</button></div>' : '') +
       '</div>' + (S.kind === 'year' ? '<p class="field__hint">' + (onlineCls(S.cls) ? '온라인 반은 학생마다 앱 기록의 첫 달 ~ 마지막 달로 만들어요(여러 앱 반 기록을 이어 붙임).' : '종강일 · 개강일은 반 관리 → 수업 설정에서 반마다 바꿀 수 있어요. 여기서 바꾸면 이 화면에만 써요.') + '</p>' : '');
   }
   function cardHtml(s) {
@@ -204,7 +206,7 @@
       '<button type="button" class="btn btn--sm fa-note__all" data-fa-all="' + s.id + '">✉️ 이 편지를 반 전체에 넣기</button></div>';      /* 20261114i */
     return '<article class="fa-card' + (needCheck(s) ? ' is-check' : '') + (S.mark[s.id] ? ' is-marked' : '') + '" data-fa-id="' + s.id + '">' +
       '<label class="fa-sel" title="고르기 — 위 막대의 버튼으로 한 번에"><input type="checkbox" data-fa-mark="' + s.id + '"' + (S.mark[s.id] ? ' checked' : '') + ' aria-label="' + esc(s.name) + ' 고르기"></label>' +
-      '<button type="button" class="fa-thumb" data-fa-big="' + s.id + '" aria-label="' + esc(s.name + ' 완주증 크게 보기') + '"><span class="fa-thumb__in">' + Finish.pageHtml(v, popt()) + '</span><span class="fa-thumb__z" aria-hidden="true">🔍 크게</span></button>' +
+      '<button type="button" class="fa-thumb" data-fa-big="' + s.id + '" aria-label="' + esc(s.name + ' ' + cn() + ' 크게 보기') + '"><span class="fa-thumb__in">' + Finish.pageHtml(v, popt()) + '</span><span class="fa-thumb__z" aria-hidden="true">🔍 크게</span></button>' +
       '<div class="fa-ctl"><div class="fa-ctl__h"><b>' + Profile.nameHtml(s) + '</b><span class="fa-ctl__f" data-fa-flags="' + s.id + '">' + flagsHtml(s) + '</span></div>' +
         (window.FinRec ? FinRec.panelHtml(s) : '') +                    /* 기록 상태 (직원만 · 20261115d) */
         '<label class="field__label">칭호</label>' + titles +
@@ -320,7 +322,7 @@
     if (notPub) skips.push('공개 안 된 ' + notPub + '명은 건너뜀');
     if (rePub) note = '이미 공개된 ' + rePub + '명은 지금 내용으로 다시 공개(업데이트)돼요.';
     if (hid) note = '러닝노트에 공개된 ' + hid + '명은 다시 확정할 때까지 러닝노트에서 안 보여요.';
-    if (act === 'pub' && go.length) note = (note ? note + ' ' : '') + '학생 · 학부모 러닝노트 「완주증 모음」에 보여요(문자 · 알림톡은 나가지 않아요).';
+    if (act === 'pub' && go.length) note = (note ? note + ' ' : '') + '학생 · 학부모 러닝노트 「기록증 모음」에 보여요(문자 · 알림톡은 나가지 않아요).';
     return { act: act, go: go, skips: skips, note: note };
   }
   function bkMsg(p) { return p.go.length + '명 ' + BK_ACT[p.act].q + (p.skips.length ? ' (' + p.skips.join(' · ') + ')' : ''); }
@@ -338,7 +340,7 @@
       var el = document.createElement('dialog'); el.className = 'modal fa-bk'; el.id = 'faBk'; el.setAttribute('aria-labelledby', 'faBkT'); el.setAttribute('data-ly-keep', '');
       var fin = false;
       function end(v) { if (fin) return; fin = true; BKD = null; if (el.open) Layer.hide(el); resolve(v); }
-      el.innerHTML = '<div class="modal__head"><h2 class="modal__title" id="faBkT">' + esc(BK_ACT[p.act].t) + '</h2><p class="modal__desc">' + esc(S.cls) + ' · ' + (S.kind === 'year' ? '1년 완주증' : esc(S.month) + ' 완주증') + '</p></div>' +
+      el.innerHTML = '<div class="modal__head"><h2 class="modal__title" id="faBkT">' + esc(BK_ACT[p.act].t) + '</h2><p class="modal__desc">' + esc(S.cls) + ' · ' + (S.kind === 'year' ? '1년 완주증' : esc(S.month) + ' 기록증') + '</p></div>' +
         '<div class="modal__body fa-bk__b"><p class="fa-bk__q" data-bk-q>' + esc(bkMsg(p)) + '</p>' +
           (p.note ? '<p class="fa-bk__note">' + esc(p.note) + '</p>' : '') +
           '<p class="field__label">대상 <b class="num">' + p.go.length + '</b>명</p><ul class="fa-bk__names" data-bk-names>' + p.go.map(function (s) { return '<li>' + Profile.nameHtml(s) + '</li>'; }).join('') + '</ul></div>' +
@@ -524,7 +526,7 @@
       return '<button type="button" class="fa-big__part' + (p === cur ? ' is-on' : '') + '" data-fa-bigto="' + first[p] + '"' + (p === cur ? ' aria-current="true"' : '') + '>' + esc(Finish.PART_NAME[p]) + (cnt[p] > 1 ? '(' + cnt[p] + '장)' : '') + '</button>';
     }).join('<span class="fa-big__dot" aria-hidden="true">·</span>');
     var raceOff = S.kind === 'year' && !p2On() && cnt.race;
-    BIG.el.innerHTML = '<div class="fa-big__in" role="dialog" aria-modal="true" aria-label="' + esc(BIG.s.name + ' 완주증 미리보기') + '">' +
+    BIG.el.innerHTML = '<div class="fa-big__in" role="dialog" aria-modal="true" aria-label="' + esc(BIG.s.name + ' ' + cn() + ' 미리보기') + '">' +
       '<div class="fa-big__top"><b>' + Profile.nameHtml(BIG.s) + '</b> <span class="fa-big__parts" data-fa-bigparts>' + strip + '</span>' +
         '<span class="muted-note num" data-fa-bignow>' + esc(Finish.PART_NAME[cur]) + (cnt[cur] > 1 ? ' ' + within + '/' + cnt[cur] : '') + ' · 전체 ' + (i + 1) + ' / ' + n + '장</span>' +
         (raceOff ? '<span class="fa-flag" title="반 설정 「레이스 기록 넣기」가 꺼져 있어요">레이스 기록은 인쇄 · PDF 에서 빠짐</span>' : '') + '<div class="spacer"></div>' +
@@ -635,7 +637,7 @@
     /* 미리보기 — 처음 3장 */
     var sheets = [], i = 0;
     while (i < pl.pages.length && sheets.length < 3) { sheets.push({ front: pl.pages[i], back: duplex ? pl.pages[i + 1] : null }); i += duplex ? 2 : 1; }
-    PS.el.innerHTML = '<div class="modal__head"><h2 class="modal__title">🖨️ 인쇄 설정</h2><p class="modal__desc">' + (PS.single ? esc(PS.studs[0].name) + ' 한 명' : esc(S.cls) + ' ' + PS.studs.length + '명') + ' · ' + (S.kind === 'year' ? '1년 완주증' : esc(S.month) + ' 완주증') + '</p></div>' +
+    PS.el.innerHTML = '<div class="modal__head"><h2 class="modal__title">🖨️ 인쇄 설정</h2><p class="modal__desc">' + (PS.single ? esc(PS.studs[0].name) + ' 한 명' : esc(S.cls) + ' ' + PS.studs.length + '명') + ' · ' + (S.kind === 'year' ? '1년 완주증' : esc(S.month) + ' 기록증') + '</p></div>' +
       '<div class="modal__body fa-ps__b">' +
         '<fieldset class="fa-ps__f"><legend>인쇄 범위</legend><div class="fa-pd__rg" role="radiogroup" aria-label="인쇄 범위">' + PS_RANGES.map(function (r) {
           var dis = r[0] === 'race' && !p2ok, on = PS.range === r[0];
@@ -663,7 +665,7 @@
     var w = window.open('', '_blank');
     if (!w) { toast('팝업이 막혀 있어요 — 이 사이트의 팝업을 허용해 주세요', 'bad'); return; }
     w.document.open();
-    w.document.write(Finish.printPlanDoc(pl, { css: abs('../assets/finish.css'), title: (S.kind === 'year' ? '완주증' : S.month + ' 완주증') + ' · ' + (PS.single ? PS.studs[0].name : S.cls) }));
+    w.document.write(Finish.printPlanDoc(pl, { css: abs('../assets/finish.css'), title: (S.kind === 'year' ? '완주증' : S.month + ' 기록증') + ' · ' + (PS.single ? PS.studs[0].name : S.cls) }));
     w.document.close();
     var tries = 0, go = function () { if (!w.__fcFitDone && tries++ < 30) { setTimeout(go, 150); return; } try { w.focus(); w.print(); } catch (e) { /* 사람이 Ctrl+P */ } };
     setTimeout(go, 300);
@@ -694,8 +696,8 @@
   var PD = null, PD_KEY = 'mh.fin.pdf';
   function pdLabel() { return S.kind === 'year' ? '1년' : (+String(S.month).slice(5, 7)) + '월'; }
   function pdLetter(s) { var sv = savedOf(s); return !!(sv.note_ok && String(sv.note || '').trim()); }
-  function pdFile(name) { return FinPdf.safeName(S.cls) + '_' + (FinPdf.safeName(name) || '이름없음') + '_완주증(' + pdLabel() + ').pdf'; }
-  function pdZip() { return FinPdf.safeName(S.cls) + '_완주증_' + today() + '.zip'; }
+  function pdFile(name) { return FinPdf.safeName(S.cls) + '_' + (FinPdf.safeName(name) || '이름없음') + '_' + cn() + '(' + pdLabel() + ').pdf'; }
+  function pdZip() { return FinPdf.safeName(S.cls) + '_' + cn() + '_' + today() + '.zip'; }
   function pdfList(list, single) {
     list = (list || []).filter(Boolean);
     if (!list.length) return;
@@ -724,7 +726,7 @@
   function paintPd() {
     if (!PD) return;
     var head = '<div class="modal__head"><h2 class="modal__title">📥 ' + (PD.single ? '이 학생 PDF 저장' : 'PDF 받기') + '</h2><p class="modal__desc">' +
-      (PD.single ? esc(PD.list[0].name) : esc(S.cls) + ' ' + PD.list.length + '명') + ' · ' + (S.kind === 'year' ? '1년 완주증' : esc(S.month) + ' 완주증') + ' · A4 · 이 PC 에만 저장돼요</p></div>';
+      (PD.single ? esc(PD.list[0].name) : esc(S.cls) + ' ' + PD.list.length + '명') + ' · ' + (S.kind === 'year' ? '1년 완주증' : esc(S.month) + ' 기록증') + ' · A4 · 이 PC 에만 저장돼요</p></div>';
     if (PD.phase === 'pick') {
       var p2ok = pdP2(), go = pdPicked(), n = go.length, who = pdWho(), skip = who.length - n;
       var markN = PD.list.filter(function (s) { return S.mark[s.id]; }).length;
@@ -856,7 +858,7 @@
     if (!S.rows.length) return;
     var b = fsBodies();
     var old = document.getElementById('faSend'); if (old && old.parentNode) old.parentNode.removeChild(old);
-    var el = document.createElement('dialog'); el.className = 'modal modal--wide fa-fs'; el.id = 'faSend'; el.setAttribute('aria-label', '완주증 보내기');
+    var el = document.createElement('dialog'); el.className = 'modal modal--wide fa-fs'; el.id = 'faSend'; el.setAttribute('aria-label', cn() + ' 보내기');
     FS = { el: el, to: 'student', bs: b.s, bp: b.p, info: {}, busy: true, msg: '', tested: false, loaded: false };
     paintSend();
     Layer.show(el, { onClose: function () { FS = null; } });
@@ -870,12 +872,12 @@
   }
   function paintSend() {
     if (!FS) return;
-    var title = esc(S.cls) + ' · ' + fsLabel() + ' 완주증';
-    if (FS.busy && !FS.loaded) { FS.el.innerHTML = '<div class="modal__head"><h2 class="modal__title">📨 완주증 보내기</h2><p class="modal__desc">' + title + '</p></div><div class="modal__body"><p class="panel__hint">학생 번호 · 링크를 확인하는 중…</p></div>'; return; }
+    var title = esc(S.cls) + ' · ' + fsLabel() + ' ' + cn();
+    if (FS.busy && !FS.loaded) { FS.el.innerHTML = '<div class="modal__head"><h2 class="modal__title">📨 ' + cn() + ' 보내기</h2><p class="modal__desc">' + title + '</p></div><div class="modal__body"><p class="panel__hint">학생 번호 · 링크를 확인하는 중…</p></div>'; return; }
     var pl = FS.loaded ? fsPlan() : { items: [], people: 0, why: { off: 0, nophone: 0, nolink: 0, sent: 0 }, won: 0 };
     var first = pl.items[0], firstP = pl.items.filter(function (x) { return x.to !== 'student'; })[0], firstS = pl.items.filter(function (x) { return x.to === 'student'; })[0];
     var tos = [['student', '학생'], ['parent', '학부모'], ['both', '둘 다']];
-    FS.el.innerHTML = '<div class="modal__head"><h2 class="modal__title">📨 완주증 보내기</h2><p class="modal__desc">' + title + ' · 러닝노트 링크를 문자(LMS)로 · 온라인 반도 이 버튼으로만 나가요</p></div>' +
+    FS.el.innerHTML = '<div class="modal__head"><h2 class="modal__title">📨 ' + cn() + ' 보내기</h2><p class="modal__desc">' + title + ' · 러닝노트 링크를 문자(LMS)로 · 온라인 반도 이 버튼으로만 나가요</p></div>' +
       '<div class="modal__body fa-fs__b">' +
         (FS.err ? '<p class="cs-err" role="alert">' + esc(FS.msg) + '</p>' : '') +
         '<fieldset class="fa-ps__f"><legend>받는 사람</legend><div class="fa-ps__opts">' + tos.map(function (t) {
@@ -916,7 +918,7 @@
   function fsGo() {
     var pl = fsPlan();
     if (!pl.items.length || !FS.tested) return;
-    UI.confirmAsk('완주증 보내기', pl.people + '명에게 보낼까요? (문자 ' + pl.items.length + '건 · 예상 약 ' + pl.won.toLocaleString() + '원)', pl.people + '명에게 보내기').then(function (ok) {
+    UI.confirmAsk(cn() + ' 보내기', pl.people + '명에게 보낼까요? (문자 ' + pl.items.length + '건 · 예상 약 ' + pl.won.toLocaleString() + '원)', pl.people + '명에게 보내기').then(function (ok) {
       if (!ok || !FS) return;
       FS.busy = true; FS.msg = '보내는 중…'; paintSend();
       var groups = [], seen = {};
@@ -934,7 +936,7 @@
             Promise.resolve(sb().rpc('finish_send_info', { p_class: S.cls, p_kind: S.kind, p_key: pkey() })).then(function (r) { if (FS && r && !r.error) { (r.data || []).forEach(function (x) { FS.info[x.id] = x; }); } paintSend(); });
           };
           if (marks.length) Promise.resolve(sb().rpc('finish_send_mark', { p_kind: S.kind, p_key: pkey(), p_rows: marks })).then(fin, fin); else fin();
-          toast('완주증 문자 — 접수 ' + sent + '건' + (failed ? ' · 실패 ' + failed + '건' : ''), failed ? 'bad' : 'good');
+          toast(cn() + ' 문자 — 접수 ' + sent + '건' + (failed ? ' · 실패 ' + failed + '건' : ''), failed ? 'bad' : 'good');
           return;
         }
         fsCall({ action: 'send', items: c.items, body: c.body, purpose: 'finish', label: '완주증 ' + pkey() }).then(function (r) {

@@ -185,7 +185,7 @@
         r[1].forEach(function (x) { if (x) FACES = FACES.concat(faces(x.t, x.u, want)); });
         /* 인쇄 창과 같은 문서 — 화면 밖(보이는 상태여야 글꼴 · 넘침을 잰다) */
         fr = document.createElement('iframe');
-        fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1; fr.title = '완주증 PDF 만들기';
+        fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1; fr.title = '완주증 · 기록증 PDF 만들기';
         fr.style.cssText = 'position:fixed;left:-12000px;top:0;width:' + Math.ceil(W + 20) + 'px;height:' + Math.ceil(H + 20) + 'px;border:0;pointer-events:none;';
         document.body.appendChild(fr);
         doc = fr.contentDocument;

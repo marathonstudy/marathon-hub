@@ -36,7 +36,7 @@
       var cert = Finish.compute(data, { kind: 'month', from: m + '-01', to: monthEnd(m), today: today, badges: H.badges, game: game, name: st.name || '', cls: line || st.class_name || st.class || '' });
       var s = saveM[m] || {};
       var v = Finish.view(cert, { title_key: s.title || '', hl_keys: Array.isArray(s.hls) ? s.hls : [], note: s.note || '', note_ok: !!s.note });
-      out.push({ key: 'm:' + m, label: (+m.slice(5, 7)) + '월 완주증', sort: m + '-99', v: v });
+      out.push({ key: 'm:' + m, label: (+m.slice(5, 7)) + '월 기록증', sort: m + '-99', v: v });          /* 20270101d — 달마다 = 「기록증」(완주 여부와 상관없이 그달 기록) · key 'm:…' 그대로(본 표시 mh.fin.seen 그대로) */
     });
     (sv.year || []).forEach(function (y) {
       if (!y || !y.snap) return;
@@ -45,6 +45,8 @@
     });
     return out.sort(function (a, b) { return a.sort < b.sort ? 1 : -1; });
   }
+  /* 모음 이름 (20270101d) — 달마다 「기록증」 · 공개된 1년 완주증이 있으면 「완주증 · 기록증」 */
+  function boxName(list) { return (list || F.list).some(function (x) { return x.key.indexOf('y:') === 0; }) ? '완주증 · 기록증' : '기록증'; }
   function newOne(H) {
     var today = (H.ctx.today || '').slice(0, 7), last = prevYm(today || new Date().toISOString().slice(0, 7));
     /* 새로 나온 것 중 아직 안 본 것 하나 — 1년 완주증(공개된 것) · 지난달 이달의 완주증 */
@@ -69,9 +71,9 @@
     if (F.key !== key || !F.list.length) { F.list = build(H); F.key = key; }
     var n = newOne(H);
     if (newHost) newHost.innerHTML = n ? '<button type="button" class="gm-card gm-row gm-row--btn fh-new" data-fh-open="' + esc(n.key) + '"><span class="gm-row__i" aria-hidden="true">🏁</span>' +
-      '<div class="gm-row__t"><b>' + esc(n.label) + '이 도착했어요 <span class="gm-new">NEW</span></b><span>' + (n.key.indexOf('y:') === 0 ? '1년을 끝까지 완주했어요' : '한 달을 완주했어요') + ' · 눌러서 보기</span></div><span class="gm-row__go" aria-hidden="true">›</span></button>' : '';
+      '<div class="gm-row__t"><b>' + esc(n.label) + '이 도착했어요 <span class="gm-new">NEW</span></b><span>' + (n.key.indexOf('y:') === 0 ? '1년을 끝까지 완주했어요' : '한 달 동안의 기록을 담았어요') + ' · 눌러서 보기</span></div><span class="gm-row__go" aria-hidden="true">›</span></button>' : '';
     if (rowHost) rowHost.innerHTML = F.list.length ? '<button type="button" class="gm-card gm-row gm-row--btn" data-fh-open><span class="gm-row__i" aria-hidden="true">🏁</span>' +
-      '<div class="gm-row__t"><b>완주증 모음</b><span>' + F.list.length + '장 · ' + esc(F.list[0].label) + '</span></div><span class="gm-row__go" aria-hidden="true">›</span></button>' : '';
+      '<div class="gm-row__t"><b>' + boxName() + ' 모음</b><span>' + F.list.length + '장 · ' + esc(F.list[0].label) + '</span></div><span class="gm-row__go" aria-hidden="true">›</span></button>' : '';
     /* 온라인 홈 바로가기 「배지 · 완주증」 카드 · 배지 탭 빨간 점 (hub-home.js · 20261204i) — 목록이 바뀌었을 때만 알림 */
     var sig = F.list.length + '|' + (n ? n.key : '');
     if (sig !== F.sig) { F.sig = sig; try { global.dispatchEvent(new Event('mh:fin')); } catch (e) { /* 옛 브라우저 — 다음에 그릴 때 */ } }
@@ -81,8 +83,8 @@
   /* ---------- 보기 ---------- */
   function viewerHtml() {
     var it = F.list[F.cur];
-    return '<div class="fh-in" role="dialog" aria-modal="true" aria-label="완주증 모음">' +
-      '<div class="fh-top"><h2 class="fh-t">🏁 완주증 모음</h2><button type="button" class="fh-x" data-fh-x aria-label="닫기">✕</button></div>' +
+    return '<div class="fh-in" role="dialog" aria-modal="true" aria-label="' + boxName() + ' 모음">' +
+      '<div class="fh-top"><h2 class="fh-t">🏁 ' + boxName() + ' 모음</h2><button type="button" class="fh-x" data-fh-x aria-label="닫기">✕</button></div>' +
       '<div class="fh-tabs" role="tablist">' + F.list.map(function (x, i) { return '<button type="button" role="tab" class="fh-tab' + (i === F.cur ? ' is-on' : '') + '" aria-selected="' + (i === F.cur) + '" data-fh-i="' + i + '">' + esc(x.label) + '</button>'; }).join('') + '</div>' +
       '<div class="fh-view" data-fh-view><div class="fh-view__in">' + (it ? Finish.pageHtml(it.v, { link: true, base: (F.H && F.H.ctx.base) || '../assets/chars/' }) : '') + '</div></div>' +
       '<div class="fh-acts"><button type="button" class="fh-btn fh-btn--main" data-fh-photo>📸 사진으로 공유</button><button type="button" class="fh-btn" data-fh-link>🔗 링크로 공유</button></div>' +
@@ -149,7 +151,7 @@
     var it = F.list[F.cur]; if (!it) return;
     msg('사진을 만드는 중…');
     toBlob(it.v).then(function (b) {
-      var name = '완주증-' + it.key.replace(/[^0-9a-z-]/gi, '') + '.png';
+      var name = (it.key.indexOf('y:') === 0 ? '완주증-' : '기록증-') + it.key.replace(/[^0-9a-z-]/gi, '') + '.png';
       var file = global.File ? new File([b], name, { type: 'image/png' }) : null, n = global.navigator || {};
       if (file && n.canShare && n.canShare({ files: [file] }) && n.share) {
         return n.share({ files: [file], title: '마라톤국어 ' + it.label }).then(function () { msg('보냈어요'); }, function (e) { if (!(e && e.name === 'AbortError')) saveFb(b, name); else msg(''); });
@@ -181,5 +183,5 @@
     if (t.closest('[data-fh-link]')) link();
   });
   global.addEventListener('resize', fit);
-  global.FinishHub = { mount: mount, fresh: fresh, open: open, close: close, toBlob: toBlob, _state: function () { return F; }, _reset: function () { F.saved = null; F.list = []; F.key = ''; } };
+  global.FinishHub = { mount: mount, fresh: fresh, boxName: boxName, open: open, close: close, toBlob: toBlob, _state: function () { return F; }, _reset: function () { F.saved = null; F.list = []; F.key = ''; } };
 })(window);
