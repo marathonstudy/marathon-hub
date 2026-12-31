@@ -119,13 +119,55 @@
         '<div class="sc-acts"><button type="button" class="btn btn--sm" data-sc-pv>러닝노트 미리보기</button><button type="button" class="btn btn--sm" data-sc-edit>정보 수정</button></div>';
     }
     return '<section class="sc-sec sc-info" id="scInfo" aria-label="기본 정보">' +
-      '<p class="sc-l1">' + line1 + '</p>' + alPanelHtml(sid) + '<div class="sc-l2">' + line2 + '</div>' + more +
+      '<p class="sc-l1">' + line1 + '</p>' + cmHtml(sid) + alPanelHtml(sid) + '<div class="sc-l2">' + line2 + '</div>' + more +
       (ui.edit ? '' : '<button type="button" class="sc-more" data-sc-tg="infoMore" aria-expanded="' + ui.infoMore + '">' + (ui.infoMore ? '접기 ▴' : '더 보기 ▾') + '</button>') +
       '</section>';
   }
   /* ---------- 1-1) 앱 학생 연결 (20261110m · migration-102) ----------
      앱 학생 id 로 연결된 학생은 반이 바뀌어도 기록을 그대로 받는다 · 못 찾은 학생은 「앱 연결 필요」 → 후보 고르기 · 앱 학생 번호 넣기 · [다시 찾기]
      열쇠 · 학생 번호(전화)는 화면에 내지 않는다 (찾기는 서버 app-sync 가) */
+  /* ---------- 1-0) 추가 반 (20270101h · migration-263) ----------
+     앱 반 가져오기가 이미 있는 학생에게 더한 반(class_members) — 기본 반은 그대로 · [×] 로 그 반 소속만 뺌(기록은 그대로) · 누가 · 언제 뺐는지 남김 */
+  var CM = { sid: '', also: null, log: [], busy: false };
+  function cmLoad(sid) {
+    var c = window.SB && SB.client;
+    if (!c || CM.busy) return;
+    CM.busy = true;
+    Promise.all([c.rpc('student_class_opts', { p_student: sid }), c.rpc('class_member_log_of', { p_student: sid })].map(function (p) { return Promise.resolve(p).then(function (r) { return r; }, function () { return null; }); }))
+      .then(function (rs) {
+        CM.busy = false;
+        if (CM.sid !== sid) return;
+        var o = rs[0] && !rs[0].error && rs[0].data;
+        CM.also = o && Array.isArray(o.also) ? o.also : false;
+        CM.log = rs[1] && !rs[1].error && Array.isArray(rs[1].data) ? rs[1].data : [];
+        if (window.QuickNote && QuickNote.state().open) QuickNote.repaint();
+      });
+  }
+  function cmHtml(sid) {
+    if (CM.sid !== sid) CM = { sid: sid, also: null, log: [], busy: false };
+    if (CM.also === null) { cmLoad(sid); return ''; }
+    var base = (stu(sid) || {}).className || '';
+    var also = (CM.also || []).filter(function (n) { return n && n !== base; });
+    if (!also.length && !CM.log.length) return '';
+    var lg = CM.log[0];
+    return '<p class="sc-also">' + (also.length ? '<span class="sc-also__t">추가 반</span>' + also.map(function (n) {
+        return '<span class="sc-also__c">' + esc(n) + '<button type="button" class="sc-also__x" data-sc-also-rm="' + esc(n) + '" aria-label="' + esc('‘' + n + '’ 추가 반 빼기') + '">×</button></span>';
+      }).join('') : '') +
+      (lg ? '<span class="sc-also__log">' + esc('‘' + lg.class + '’ 뺌 · ' + (lg.at ? md(Store.toISO(new Date(lg.at))) : '') + (lg.by ? ' · ' + String(lg.by).replace(/@.*$/, '') : '')) + '</span>' : '') + '</p>';
+  }
+  function cmRemove(sid, name) {
+    var c = window.SB && SB.client;
+    if (!c || !name) return;
+    UI.confirmAsk('추가 반 빼기', '‘' + name + '’ 반에서 이 학생을 뺍니다. 기본 반(' + ((stu(sid) || {}).className || '없음') + ')은 그대로이고, 과제 · 앱 기록 · 사진 · 상담 기록은 지워지지 않아요. 뺀 사람 · 시각이 남아요.', '빼기').then(function (ok) {
+      if (!ok) return;
+      Promise.resolve(c.rpc('class_member_remove', { p_student: sid, p_class: name })).then(function (r) {
+        var d = r && r.data;
+        if (r && !r.error && d && d.ok) { UI.toast('‘' + name + '’ 추가 반에서 뺐어요', 'good'); CM.also = null; window.dispatchEvent(new CustomEvent('jt:roster-changed')); }
+        else UI.toast(d && d.reason === 'base' ? '기본 반은 여기서 뺄 수 없어요 — 「정보 수정」에서 바꿔 주세요' : d && d.reason === 'gone' ? '이미 빠진 반이에요' : '빼지 못했어요 — ' + ((r && r.error && r.error.message) || ''), 'bad');
+        if (window.QuickNote && QuickNote.state().open) QuickNote.repaint();
+      }, function () { UI.toast('빼지 못했어요', 'bad'); });
+    });
+  }
   var AL = { sid: '', info: null, busy: false, msg: '', open: false };
   function alLoad(sid) {
     var c = window.SB && SB.client;
@@ -404,6 +446,8 @@
     var sv = t.closest('[data-sc-sub]');
     if (sv && window.SubView) { var dd = sv.getAttribute('data-sc-sub'), s0 = stu(sid) || {}; SubView.openStaff({ student: sid, from: dd, to: dd, who: s0.name || '', title: (s0.name || '') + ' ' + md(dd) }); return true; }
     if (window.Analysis && t.closest('#scAbility [data-an-root]') && Analysis.click(t, anCtx(sid))) return true;
+    var cmx = t.closest('[data-sc-also-rm]');
+    if (cmx) { cmRemove(sid, cmx.getAttribute('data-sc-also-rm')); return true; }
     if (t.closest('[data-sc-al]')) { AL.open = !AL.open; AL.msg = ''; alRepaint(); return true; }
     var alp = t.closest('[data-sc-al-pick]');
     if (alp) { alSet(sid, +alp.getAttribute('data-sc-al-pick')); return true; }

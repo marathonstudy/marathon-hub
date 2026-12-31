@@ -286,8 +286,8 @@
       return '<article class="ol-mi' + (link ? ' is-link' : '') + '"><div class="ol-mi__h"><b>' + esc(x.title) + '</b>' +
         (link ? '<span class="ol-mode ol-mode--link">🔗 현강 반에 연결 · ' + esc(x.live_class) + '</span>' : '<span class="ol-mode">🌐 온라인 반 ' + (x.exists ? '「' + esc(x.target) + '」에 더함' : '새로 만듦') + ' · 발송 꺼짐</span>') + '</div>' +
         '<p class="ol-mi__n num">' + (link
-          ? '현강 학생 <b>' + (+x.live) + '</b> / ' + (+x.total) + '명 · 새 반 · 새 학생을 만들지 않고 앱 반 연결만(현강 반 · 발송 설정 그대로)' + (+x.new ? ' · 앱에만 있는 ' + (+x.new) + '명은 넣지 않음' : '')
-          : '새로 추가 <b>' + (+x.new) + '</b>명 · 이미 있음 ' + (+x.have) + '명' + (+x.same ? ' · 이미 이 반 ' + (+x.same) + '명' : '') + ' · 현강 학생 ' + (+x.live) + '명') +
+          ? '현강 학생 <b>' + (+x.live) + '</b> / ' + (+x.total) + '명' + (+x.noclass ? ' (반 없는 학생 ' + (+x.noclass) + '명 따로)' : '') + ' · 새 반 · 새 학생을 만들지 않고 앱 반 연결만(현강 반 · 발송 설정 그대로)' + (+x.new ? ' · 앱에만 있는 ' + (+x.new) + '명은 넣지 않음' : '')
+          : '새로 추가 <b>' + (+x.new) + '</b>명 · 이미 있음 ' + (+x.have) + '명' + (+x.same ? ' · 이미 이 반 ' + (+x.same) + '명' : '') + ' · 현강 학생 ' + (+x.live) + '명' + (+x.noclass ? ' · 반 없는 학생 ' + (+x.noclass) + '명' : '')) +
           (+x.suspect ? ' · <b class="ol-sus">겹침 의심 ' + (+x.suspect) + '명</b>' : '') + relinkNote(x.rows) + '</p>' +
         '<details class="ol-mi__d"><summary>학생 ' + (x.rows || []).length + '명 보기</summary><table class="roster ol-tbl"><thead><tr><th>앱 학생</th><th>학년</th><th>어떻게</th><th>코치룸</th></tr></thead><tbody>' +
           (x.rows || []).map(function (r) {

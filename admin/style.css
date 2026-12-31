@@ -4934,6 +4934,13 @@ dialog.vl-modal[open] { display: flex; flex-direction: column; overflow: hidden;
 .fieldline .say-note { white-space: normal; overflow-wrap: anywhere; }
 .fieldline--app .entry__app { flex: 1 1 180px; }
 .fieldline--app .entry__app > * { min-width: 0; overflow-wrap: anywhere; }
+/* 학생 카드 추가 반 (stucard.js · 20270101h · migration-263) */
+.sc-also { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin: 2px 0 4px; font-size: 12.5px; }
+.sc-also__t { color: var(--ink-mid); font-weight: 700; }
+.sc-also__c { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 0 2px 0 9px; border-radius: 999px; background: #EEF0F6; color: #3D4260; font-weight: 700; overflow-wrap: anywhere; }
+.sc-also__x { appearance: none; border: 0; background: transparent; color: inherit; font: inherit; font-size: 15px; line-height: 1; min-width: 28px; min-height: 28px; border-radius: 999px; cursor: pointer; }
+.sc-also__x:hover, .sc-also__x:focus-visible { background: #DCE0EC; }
+.sc-also__log { color: var(--ink-mid); font-size: 11.5px; }
 /* 앱 학생 연결 (stucard.js · 20261110m) */
 .sc-al { appearance: none; border: 0; display: inline-block; padding: 0 8px; min-height: 24px; border-radius: 999px; font: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap; vertical-align: middle; }
 .sc-al.is-ok { background: #EAF7EE; color: #135C3B; }
