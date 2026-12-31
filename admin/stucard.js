@@ -153,6 +153,7 @@
     if (i.uid) {
       body = '<p class="sc-al__t">앱 학생 <b class="num">#' + esc(i.uid) + '</b> · ' + esc(AL_BY[i.by] || '연결됨') + (i.src === 'user' ? ' · 반이 바뀌어도 그대로 받는 중' : '') + '</p>' +
         (i.user_fail ? '<p class="sc-al__w">새 주소로 못 받아 공유 코드로 받았어요 (' + esc(i.user_fail) + ')</p>' : '') +
+        ((i.olds || []).length ? '<p class="sc-al__s">예전 앱 계정 ' + i.olds.map(function (u) { return '<b class="num">#' + esc(u) + '</b>'; }).join(' · ') + ' 기록도 같이 받아 합쳐요</p>' : '') +
         (i.fill ? '<p class="sc-al__s">지난 주간 배지 채움 끝</p>' : '') +
         (i.old_n ? '<p class="sc-al__s">옛 기록 ' + esc(i.old_n) + '개 받음' + (i.old_first ? ' · ' + esc(md(String(i.old_first))) + '부터' : '') + ' (분석 · 능력치 · 배지 칸에만)</p>' : '');
     } else {

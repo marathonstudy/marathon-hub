@@ -139,7 +139,7 @@
     impDlg = d;
     return d;
   }
-  var ST = { new: '새로 추가', linked: '이미 있음 · 반만 더함', same: '이미 이 반', suspect: '겹침 의심 · 넣지 않음' };
+  var ST = { new: '새로 추가', linked: '이미 있음 · 반만 더함', same: '이미 이 반', suspect: '겹침 의심 · 넣지 않음', relink: '같은 학생 · 새 앱 계정 → 앱 연결 필요에서 확인' };
   var WHY = { name_phone: '이름 · 번호가 같은 학생', name: '이름이 같은 학생' };
   function md(d) { return /^\d{4}-\d{2}-\d{2}/.test(d || '') ? (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) : ''; }
   function ymd(d) { return /^\d{4}-\d{2}-\d{2}/.test(d || '') ? d.slice(0, 4) + '.' + (+d.slice(5, 7)) + '.' + (+d.slice(8, 10)) : ''; }
@@ -268,6 +268,11 @@
       (S.step === 'preview' ? '<button class="btn btn--primary" type="button" data-ol-go' + (S.step === 'preview' && !S.busy && S.preview && ((+S.preview.new) + (+S.preview.have)) > 0 ? '' : ' disabled') + '>가져오기</button>' : '') +
       (S.step === 'many' ? '<button class="btn btn--primary" type="button" data-ol-gomany' + (!S.busy && S.many && S.many.items && S.many.items.length ? '' : ' disabled') + '>모두 가져오기</button>' : '');
   }
+  /* 262 — 이름 + 번호가 같은 학생 · 새 앱 계정 → 새 학생을 만들지 않고 「앱 연결 필요 · 새 앱 계정 · 같은 번호」로 */
+  function relinkNote(rows) {
+    var n = (rows || []).filter(function (r) { return r.status === 'relink'; }).length;
+    return n ? ' · <b class="ol-sus">같은 학생 · 새 앱 계정 ' + n + '명</b> <span class="muted-note">→ 새로 만들지 않고 「앱 연결 필요」에서 확인</span>' : '';
+  }
   function manyHtml() {
     var M = S.many || {};
     if (S.busy) return '<p class="panel__hint" role="status">' + esc(M.msg || '미리보기 만드는 중…') + '</p>';
@@ -283,7 +288,7 @@
         '<p class="ol-mi__n num">' + (link
           ? '현강 학생 <b>' + (+x.live) + '</b> / ' + (+x.total) + '명 · 새 반 · 새 학생을 만들지 않고 앱 반 연결만(현강 반 · 발송 설정 그대로)' + (+x.new ? ' · 앱에만 있는 ' + (+x.new) + '명은 넣지 않음' : '')
           : '새로 추가 <b>' + (+x.new) + '</b>명 · 이미 있음 ' + (+x.have) + '명' + (+x.same ? ' · 이미 이 반 ' + (+x.same) + '명' : '') + ' · 현강 학생 ' + (+x.live) + '명') +
-          (+x.suspect ? ' · <b class="ol-sus">겹침 의심 ' + (+x.suspect) + '명</b>' : '') + '</p>' +
+          (+x.suspect ? ' · <b class="ol-sus">겹침 의심 ' + (+x.suspect) + '명</b>' : '') + relinkNote(x.rows) + '</p>' +
         '<details class="ol-mi__d"><summary>학생 ' + (x.rows || []).length + '명 보기</summary><table class="roster ol-tbl"><thead><tr><th>앱 학생</th><th>학년</th><th>어떻게</th><th>코치룸</th></tr></thead><tbody>' +
           (x.rows || []).map(function (r) {
             return '<tr class="ol-' + esc(r.status) + '"><td>' + esc(r.name) + ' <span class="muted-note num">#' + esc(r.uid) + '</span></td><td>' + esc(r.grade || '') + '</td>' +
@@ -312,7 +317,7 @@
       h = '<div class="ol-tgt"><label class="field__label" for="olTarget">넣을 코치룸 반</label><input class="input" id="olTarget" maxlength="30" value="' + esc(S.target) + '">' +
           '<p class="field__hint">없는 반 이름이면 온라인 반으로 새로 만들어요(수업 시간 · 상담 · 모의고사 · 발송 꺼짐).</p></div>' +
         (S.busy ? '<p class="panel__hint">미리보기 만드는 중…</p>' :
-        '<p class="ol-sum" role="status"><b>새로 추가 ' + (+p.new) + '명</b> · 이미 있음 ' + (+p.have) + '명 · <b class="ol-sus">겹침 의심 ' + (+p.suspect) + '명</b></p>' +
+        '<p class="ol-sum" role="status"><b>새로 추가 ' + (+p.new) + '명</b> · 이미 있음 ' + (+p.have) + '명 · <b class="ol-sus">겹침 의심 ' + (+p.suspect) + '명</b>' + relinkNote(rows) + '</p>' +
         '<table class="roster ol-tbl"><thead><tr><th>앱 학생</th><th>학년</th><th>어떻게</th><th>코치룸</th></tr></thead><tbody>' +
         rows.map(function (r) {
           return '<tr class="ol-' + esc(r.status) + '"><td>' + esc(r.name) + ' <span class="muted-note num">#' + esc(r.uid) + '</span></td><td>' + esc(r.grade || '') + '</td>' +
@@ -325,10 +330,10 @@
       if (d.items) {
         h = '<p class="ol-sum" role="status">반 ' + d.items.length + '개를 가져왔어요.</p><ul class="ol-done">' + d.items.map(function (x) {
           return '<li><b>' + esc(x.title || x.class) + '</b> — ' + (x.mode === 'link' ? '🔗 현강 반 「' + esc(x['class']) + '」에 연결 · 새 학생 없음' + (+x.left_new ? ' (앱에만 있는 ' + (+x.left_new) + '명은 넣지 않음)' : '')
-            : '🌐 「' + esc(x['class']) + '」 새로 추가 ' + (+x.created) + '명 · 반만 더함 ' + (+x.added) + '명') + (+x.skipped ? ' · 겹침 의심 ' + (+x.skipped) + '명 → 앱 연결 필요' : '') + '</li>';
+            : '🌐 「' + esc(x['class']) + '」 새로 추가 ' + (+x.created) + '명 · 반만 더함 ' + (+x.added) + '명') + (+x.skipped ? ' · 겹침 의심 ' + (+x.skipped) + '명 → 앱 연결 필요' : '') + (+x.relink ? ' · 같은 학생 · 새 앱 계정 ' + (+x.relink) + '명 → 앱 연결 필요' : '') + '</li>';
         }).join('') + '</ul><p class="field__hint">가져온 학생은 앱 학생 번호로 연결돼 다음 동기화부터 기록을 받고, 옛 기록(2026-01부터)도 차례로 받아요. 온라인 반은 발송이 꺼져 있어요.</p>' + progHtml();
       } else {
-        h = '<p class="ol-sum" role="status">‘' + esc(S.target) + '’ — 새로 추가 ' + (+d.created) + '명 · 반만 더함 ' + (+d.added) + '명 · 겹침 의심 건너뜀 ' + (+d.skipped) + '명' + (+d.same ? ' · 이미 이 반 ' + (+d.same) + '명' : '') + '</p>' +
+        h = '<p class="ol-sum" role="status">‘' + esc(S.target) + '’ — 새로 추가 ' + (+d.created) + '명 · 반만 더함 ' + (+d.added) + '명 · 겹침 의심 건너뜀 ' + (+d.skipped) + '명' + (+d.relink ? ' · 같은 학생 · 새 앱 계정 ' + (+d.relink) + '명 → 앱 연결 필요' : '') + (+d.same ? ' · 이미 이 반 ' + (+d.same) + '명' : '') + '</p>' +
           '<p class="field__hint">새 학생은 다음 동기화(5분 안)부터 앱 기록을 받아요. 이 반은 발송이 꺼져 있어요 — 켜려면 반 관리 → [반 종류].</p>';
       }
     }

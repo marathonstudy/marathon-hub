@@ -31,6 +31,8 @@
 //    적용 반의 앱 명단 → 허브에 없는 앱 학생번호만 그 반 학생으로 추가 · 기록은 숫자 · 종류만(roster_fix_log)
 //  20261203b — 빈 기록 다시 받기(runStaleAuto · migration-135 · 스위치 stale 기본 꺼짐) — 지문 목록 「기록 다시 받는 중」 학생을 하루 한 번씩 직원 [다시 받기]와 같은 길로
 //
+//  20270101g — 학생 한 명 · 앱 계정 여러 개(migration-262 app_sync_olds) — 지금 계정과 예전 계정(student_app_hist)을 같이 받아 combineAccounts 로 합쳐 저장
+//    (같은 반이면 한 반 · 다른 반이면 반 여러 개와 같게) · 262 전이면 예전 그대로(지금 계정만)
 //  키 — 새로 넣을 키 없음. Supabase 가 함수에 기본으로 주는 SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY (이 함수 안에서만)
 //  배포: 대시보드 → Edge Functions → Deploy a new function → Via Editor → 이름 app-sync → 이 파일 전체 → Deploy
 //        → Verify JWT 끄기 (자동 실행은 x-cron-key · 새로고침은 이 함수가 직원인지 DB 에 확인)
@@ -545,6 +547,81 @@ export function lightFresh(fresh: Any, from: string): Any {
 export function isWhole(fresh: Any, from: string): boolean {
   return !!from && (Array.isArray(fresh?.calendar) ? fresh.calendar : []).some((c: Any) => String(c?.date ?? "") < from);
 }
+/* ---------- 학생 한 명 · 앱 계정 여러 개 (20270101g · migration-262) ----------
+   학생이 앱 계정을 새로 만들어 코치룸에서 새 계정으로 이으면(번호 바꾸기 · 새 앱 계정 연결) 예전 계정은 student_app_hist 에만 남고
+   기록은 새 계정 것만 받아 예전 계정 기록(12월 과제 · 영상 · 피드백)이 러닝노트 · 코치룸에서 사라졌다 → 예전 계정도 같이 받아 한 학생 기록으로 합친다
+   규칙 — 같은 앱 반(반 id · 없으면 반 이름)이면 한 반으로: 날짜 칸은 정시 > 지각 > 미제출 중 좋은 쪽(같으면 지금 계정) · 과제는 둘 다(같은 강을 두 계정에서 냈으면 한 번 — 지금 계정 것 · 예전 것만 정시면 예전 것) ·
+          강의 숫자(영상 · 과제 수)는 칸마다 큰 쪽 · 반 정보 · 영역 통계는 지금 계정
+        다른 반이면 반이 하나 더 있는 학생과 같게(mergeClasses — 강 번호 띄움 · 같은 날은 낸 쪽)
+   지금 계정만 있으면 그대로(같은 배열) */
+function clsKey(c: Any): string { const ci = c?.classInfo ?? {}; return String(ci.id ?? ci.classId ?? ci.title ?? ci.classTitle ?? ""); }
+function hwKey0(h: Any): string { return h?.id != null ? "i" + h.id : h?.homeworkId != null ? "h" + h.homeworkId : "t" + String(h?.submittedAt ?? "") + "|" + String(h?.title ?? ""); }
+export function sameClassJoin(a: Any, b: Any): Any {
+  const rank: Record<string, number> = { onTime: 3, late: 2, none: 1 };
+  const cal = new Map<string, Any>();
+  (Array.isArray(a?.calendarData) ? a.calendarData : []).forEach((d: Any) => { if (d && d.date) cal.set(String(d.date), d); });
+  (Array.isArray(b?.calendarData) ? b.calendarData : []).forEach((d: Any) => {
+    if (!d || !d.date) return;
+    const k = String(d.date), o = cal.get(k);
+    if (!o || (rank[d.status] || 0) > (rank[o.status] || 0)) cal.set(k, d);
+  });
+  /* 과제 — 지금 계정 것 모두 · 예전 계정 것은 지금 계정에 같은 강(lectureOrder) 과제가 없을 때만(같은 강을 두 계정에서 냈으면 한 번 · 예전 것이 정시이고 지금 것이 지각이면 예전 것) */
+  const hw = new Map<string, Any>(), byOrd = new Map<number, string>();
+  (Array.isArray(a?.homeworkHistory) ? a.homeworkHistory : []).forEach((h: Any) => {
+    if (!h) return;
+    const k = hwKey0(h); hw.set(k, h);
+    if (h.lectureOrder != null && !byOrd.has(num(h.lectureOrder))) byOrd.set(num(h.lectureOrder), k);
+  });
+  (Array.isArray(b?.homeworkHistory) ? b.homeworkHistory : []).forEach((h: Any) => {
+    if (!h) return;
+    const k = hwKey0(h);
+    if (hw.has(k)) return;
+    const ck = h.lectureOrder != null ? byOrd.get(num(h.lectureOrder)) : undefined;
+    if (ck === undefined) { hw.set(k, h); return; }
+    if (!h.isLate && hw.get(ck)?.isLate) { hw.delete(ck); hw.set(k, h); byOrd.set(num(h.lectureOrder), k); }
+  });
+  const lec = new Map<number, Any>();
+  (Array.isArray(a?.lectures) ? a.lectures : []).forEach((l: Any) => { if (l) lec.set(num(l.order), { ...l }); });
+  (Array.isArray(b?.lectures) ? b.lectures : []).forEach((l: Any) => {
+    if (!l) return;
+    const o = lec.get(num(l.order));
+    if (!o) { lec.set(num(l.order), { ...l }); return; }
+    Object.keys(l).forEach((k) => { if (k !== "order" && typeof l[k] === "number" && isFinite(l[k]) && !(typeof o[k] === "number" && o[k] >= l[k])) o[k] = l[k]; });
+  });
+  const s0 = a?.stats ?? {}, s1 = b?.stats ?? {}, st: Any = { ...s1, ...s0 };
+  Object.keys(s1).forEach((k) => { if (typeof s1[k] === "number" && !(typeof s0[k] === "number" && s0[k] >= s1[k])) st[k] = s1[k]; });
+  return { ...a, stats: st,
+    calendarData: Array.from(cal.values()).sort((x: Any, y: Any) => String(x.date).localeCompare(String(y.date))),
+    homeworkHistory: Array.from(hw.values()).sort((x: Any, y: Any) => String(x?.submittedAt ?? "").localeCompare(String(y?.submittedAt ?? ""))),
+    lectures: Array.from(lec.values()).sort((x: Any, y: Any) => num(x.order) - num(y.order)) };
+}
+export function combineAccounts(cur: Any[], olds: Any[][]): Any[] {
+  const out: Any[] = (Array.isArray(cur) ? cur : []).filter(Boolean).slice();
+  (Array.isArray(olds) ? olds : []).forEach((recs) => (Array.isArray(recs) ? recs : []).forEach((r: Any) => {
+    if (!r) return;
+    const k = clsKey(r), i = k ? out.findIndex((x: Any) => clsKey(x) === k) : -1;
+    if (i >= 0) out[i] = sameClassJoin(out[i], r); else out.push(r);
+  }));
+  return out;
+}
+/* 묶음에서 물을 앱 학생번호 — 지금 계정 + 예전 계정 · 학생 하나 기록 — 합침(예전 계정 없으면 그대로) */
+function idsWith(part: Any[], olds: Map<string, number[]>): number[] {
+  return Array.from(new Set(part.map((x: Any) => num(x.uid)).concat(...part.map((x: Any) => olds.get(String(x.id)) || []))));
+}
+function recsOf(by: Map<number, Any[]>, x: Any, olds: Map<string, number[]>): Any[] | undefined {
+  const ou = olds.get(String(x.id)) || [];
+  return ou.length ? combineAccounts(by.get(num(x.uid)) || [], ou.map((u: number) => by.get(u) || [])) : by.get(num(x.uid));
+}
+/* 예전 앱 계정 — { 학생 id: [앱 학생번호] } · 262 전이면 함수가 없어 빈 값(예전 그대로) */
+async function oldsOf(part: Any[]): Promise<Map<string, number[]>> {
+  const m = new Map<string, number[]>();
+  if (!part.length) return m;
+  try {
+    const r: Any = await rpc("app_sync_olds", { p_ids: part.map((x: Any) => x.id) });
+    (Array.isArray(r) ? r : []).forEach((y: Any) => { const us = (Array.isArray(y?.uids) ? y.uids : []).map(num).filter((n: number) => n > 0); if (y && y.id && us.length) m.set(String(y.id), us.slice(0, 5)); });
+  } catch (_e) { /* 262 전 */ }
+  return m;
+}
 export function mergeRecent(old: Any, fresh: Any, from: string, light = false): Any {
   if (!old || typeof old !== "object" || !Array.isArray(old.history)) return fresh;
   if (!fresh || typeof fresh !== "object") return old;
@@ -765,16 +842,23 @@ export async function runList(list: Any[], started = Date.now(), opt: { days?: n
       }
       catch (e) { console.error("app-sync prev", short(e)); out.left += part.length; continue; }
     }
-    const f0 = fromOf(part), from = win && winFrom > f0 ? winFrom : f0;
+    /* 20270101g · migration-262 — 학생 한 명의 예전 앱 계정(student_app_hist · 다른 학생에 붙지 않은 것)도 같이 받아 합침(combineAccounts)
+       예전 계정 목록이 저장본(_olds)과 다르면(새로 이음 · 262 전 저장본) 그 학생은 이번에 처음부터 다시 받아 덮음(최근 며칠만 합치면 지난달 기록이 빠짐) */
+    const olds = await oldsOf(part);
+    const oKey = (x: Any) => (olds.get(String(x.id)) || []).slice().sort((a, b) => a - b).join(",");
+    const redo = new Set<string>(win ? part.filter((x: Any) => prev.has(String(x.id)) && oKey(x) !== String(prev.get(String(x.id))?.data?._olds ?? "")).map((x: Any) => String(x.id)) : []);
+    if (redo.size) (out as Any).oldsRedo = num((out as Any).oldsRedo) + redo.size;
+    const f0 = fromOf(part), from = win && winFrom > f0 && !redo.size ? winFrom : f0;
     const rx0 = hubBytes.sync || 0;
-    const got = await fetchUsers(part.map((x: Any) => num(x.uid)), from, kstToday());
+    const got = await fetchUsers(idsWith(part, olds), from, kstToday());
     if (win) out.rxWin += (hubBytes.sync || 0) - rx0; else out.rxFull += (hubBytes.sync || 0) - rx0;
     if (!got.ok && got.reason === "timeout") size = Math.max(1, Math.floor(size / 2));
     const results: Any[] = [];
     for (const x of part) {
-      const recs = got.ok ? got.by.get(num(x.uid)) : null;
-      const pv = win ? prev.get(String(x.id)) : null;
-      if (win && !pv) { out.noPrev++; out.left++; continue; }
+      const recs = got.ok ? recsOf(got.by, x, olds) : null;
+      if (olds.has(String(x.id)) && recs && recs.length) (out as Any).olds = num((out as Any).olds) + 1;
+      const pv = win && !redo.has(String(x.id)) ? prev.get(String(x.id)) : null;
+      if (win && !pv && !redo.has(String(x.id))) { out.noPrev++; out.left++; continue; }
       if (recs && recs.length) {
         if (win && out.part.n < 5) { out.part.n++; partSize(recs, out.part); }
         got.by.delete(num(x.uid));
@@ -784,6 +868,7 @@ export async function runList(list: Any[], started = Date.now(), opt: { days?: n
         if (light) out.light++;
         const data = pv ? mergeRecent(pv.data, got1, from, light) : got1;
         if (pv && !light) data._fullDay = today;
+        if (oKey(x)) data._olds = oKey(x); else delete data._olds;
         if (pv && typeof pv.cut === "string" && pv.cut) { data._cut = pv.cut; delete data.histN; }   /* 194 — 자른 날 앞 과제는 저장 때 DB 가 붙임 */
         if (pv) out.win++; else out.full++;
         if (!shareTok(x.share)) { const cs = shareClassIds(data); if (cs.length) (out as Any).noShare.push({ uid: num(x.uid), cls: cs }); }
@@ -1135,7 +1220,8 @@ export async function runOld(started = Date.now(), limit = 50) {
   for (let i = 0; i < list.length; i += OLD_AT_ONCE) {
     if (Date.now() - started > BUDGET_MS) { out.left = list.length - i; break; }      /* 남은 학생은 다음 차례 (old_try) */
     const part = list.slice(i, i + OLD_AT_ONCE);
-    const got = await fetchUsers(part.map((x: Any) => num(x.uid)), from, t);
+    const olds = await oldsOf(part);                                   /* 262 — 예전 앱 계정도 */
+    const got = await fetchUsers(idsWith(part, olds), from, t);
     out.tried += part.length;
     const rows: Any[] = [];
     if (!got.ok) {
@@ -1145,7 +1231,7 @@ export async function runOld(started = Date.now(), limit = 50) {
       part.forEach((x: Any) => rows.push({ id: x.id, status: "fail", err: "앱 " + got.reason, from, to: t }));
     } else {
       for (const x of part) {
-        const recs = got.by.get(num(x.uid));
+        const recs = recsOf(got.by, x, olds);
         if (!recs || !recs.length) { rows.push({ id: x.id, status: "none", from, to: t, got_n: 0, classes: 0 }); out.none++; continue; }
         const cut = /^\d{4}-\d{2}-\d{2}$/.test(String(x.start || "")) ? String(x.start) : addDaysIso(t, -364);
         const data = pick(mergeClasses(recs)), sp = spanOf(data), o = oldOf(data, cut);
@@ -1206,6 +1292,7 @@ export async function runOldMonths(started = Date.now(), until = BUDGET_MS, nigh
   for (const x of list) {
     if (stop || Date.now() - started > until) { out.left = (out.left || 0) + 1; continue; }
     const uid = num(x.uid);
+    const olds = await oldsOf([x]);                                    /* 262 — 예전 앱 계정도 */
     /* 20261114c — 받는 끝 = 지금 기록이 시작하는 날(dfirst · migration-111) · 없으면 수강 시작일 (예전엔 수강 시작일 → 1월 개강 학생은 1 ~ 9월이 비었음) */
     const cut = isDay(x.dfirst) ? String(x.dfirst) : isDay(x.start) ? String(x.start) : addDaysIso(t, -364);
     const last = addDaysIso(cut, -1);
@@ -1234,7 +1321,7 @@ export async function runOldMonths(started = Date.now(), until = BUDGET_MS, nigh
     while (m <= last && !stop) {
       if (Date.now() - started > until) { out.left = (out.left || 0) + 1; break; }
       const f = m < from0 ? from0 : m, e = monthLast(m) < last ? monthLast(m) : last;
-      const got = await fetchUsers([uid], addDaysIso(f, -1), addDaysIso(e, 1) > t ? t : addDaysIso(e, 1), "old");
+      const got = await fetchUsers(idsWith([x], olds), addDaysIso(f, -1), addDaysIso(e, 1) > t ? t : addDaysIso(e, 1), "old");
       out.tried++;
       if (!got.ok) {
         out.failed++;
@@ -1244,7 +1331,7 @@ export async function runOldMonths(started = Date.now(), until = BUDGET_MS, nigh
         if (/^http40[13]$/.test(got.reason)) stop = true;                           /* 열쇠 문제 — 다시 해도 같다 */
         break;
       }
-      const recs = got.by.get(uid) || [];
+      const recs = recsOf(got.by, x, olds) || [];
       /* 20261222a — 옛 기록으로 받은 과제 사진도 sub_files 에(예전에는 버렸음 · 같은 주소면 건너뜀) · 187 전이면 조용히 넘어감 */
       { const ph = photosOfRecs(recs); if (ph.length) await rpc("sub_files_add", { p_rows: [{ id: x.id, photos: ph }] }).catch(() => 0); }
       const data = recs.length ? pick(mergeClasses(recs, true)) : { history: [], calendar: [] };
@@ -1387,13 +1474,14 @@ export async function runPhotoMonths(started = Date.now(), until = BUDGET_MS) {
       i += part.length;
       const e = monthLast(m) > t ? t : monthLast(m);
       out.req++;
-      const got = await fetchUsers(part.map((x: Any) => num(x.uid)), m, e, "photo");
+      const olds = await oldsOf(part);                                 /* 262 — 예전 앱 계정 사진도 */
+      const got = await fetchUsers(idsWith(part, olds), m, e, "photo");
       const rows: Any[] = [];
       if (got.ok) {
         out.ok++;
         for (const x of part) {
           const st = photoStat();
-          const photos = photosOfRecs(got.by.get(num(x.uid)) || [], st);
+          const photos = photosOfRecs(recsOf(got.by, x, olds) || [], st);
           const n = photos.reduce((a: number, p: Any) => a + p.files.length, 0);
           addStat(out.stat, st);
           rows.push({ id: x.id, month: m, status: "ok", files: n, photos });
@@ -1578,14 +1666,14 @@ export async function runRosterAuto(started = Date.now()): Promise<Any> {
   let due: Any[] = [];
   try { due = (await rpc("app_roster_auto_due", {})) || []; } catch (e) { return { err: "due: " + short(e) }; }
   if (!Array.isArray(due) || !due.length) return null;
-  const out = { classes: 0, created: 0, cand: 0, have: 0, err: 0, left: 0, share: 0, carry: 0 };
+  const out = { classes: 0, created: 0, cand: 0, have: 0, relink: 0, err: 0, left: 0, share: 0, carry: 0 };
   for (const c of due) {
     if (Date.now() - started > BUDGET_MS * 0.85) { out.left++; continue; }
     const r = await appRoster(Number(c.app_class));
     if (!r.ok) { out.err++; await rpc("roster_fix_note", { p_kind: "err_roster", p_n: 1 }).catch(() => 0); continue; }
     try {
       const s: Any = await rpc("app_roster_auto_save", { p_class: String(c.name), p_app_class: Number(c.app_class), p_rows: r.students });
-      if (s && s.ok) { out.classes++; out.created += Number(s.created) || 0; out.cand += Number(s.cand) || 0; out.have += Number(s.have) || 0; out.err += Number(s.err) || 0; }
+      if (s && s.ok) { out.classes++; out.created += Number(s.created) || 0; out.cand += Number(s.cand) || 0; out.have += Number(s.have) || 0; out.relink += Number(s.relink) || 0; out.err += Number(s.err) || 0; }
     } catch (e) { out.err++; console.error("app-sync roster save", short(e)); await rpc("roster_fix_note", { p_kind: "err_save", p_n: 1 }).catch(() => 0); }
     out.share += await shareFill(r.students, c.app_class);                       /* 새로 넣은 학생 · 있던 학생 모두 — 새로 생긴 토큰도 (20261204c) */
     /* 지난 달(종강) 반에 남아 있는 학생 중 이 반을 이어 듣는 학생 → 이 반으로 (migration-142 · 지난 반은 남김 · 142 전이면 조용히 0 · 20261204e) */

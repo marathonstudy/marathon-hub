@@ -85,9 +85,10 @@
     if (x.state === 'relink') return '<li class="anl-row anl-row--relink" data-anl="' + esc(x.id) + '">' +
       '<div class="anl-h"><b class="anl-n">' + Profile.nameHtml(x) + '</b><span class="anl-c">' + esc(x.class || '반 없음') + '</span></div>' +
       '<p class="anl-w">' + whyHtml(x) + '</p>' +
-      '<p class="anl-w num">새 앱 계정 #' + esc(x.new_uid) + (x.new_name ? ' (' + esc(x.new_name) + ')' : '') + (x.uid ? ' · 지금 연결 #' + esc(x.uid) : ' · 지금 연결 없음') + '</p>' +
+      '<p class="anl-w num">새 앱 계정 #' + esc(x.new_uid) + (x.new_name ? ' (' + esc(x.new_name) + ')' : '') + (x.new_class ? ' · ' + esc(x.new_class) + '에서' : '') + (x.uid ? ' · 지금 연결 #' + esc(x.uid) : ' · 지금 연결 없음') + '</p>' +
       '<div class="anl-cands"><button type="button" class="btn btn--sm btn--primary" data-anl-relink="' + esc(x.new_uid) + '">이 학생에 연결</button>' +
-      '<button type="button" class="btn btn--sm btn--ghost" data-anl-relink-no="' + esc(x.new_uid) + '">다른 학생 — 반 배정으로</button></div>' +
+      '<button type="button" class="btn btn--sm btn--ghost" data-anl-relink-no="' + esc(x.new_uid) + '">' + (x.new_class ? '다른 학생 — ' + esc(x.new_class) + ' 새 학생으로' : '다른 학생 — 반 배정으로') + '</button></div>' +
+      '<p class="anl-w">연결하면 예전 앱 계정 기록도 같이 받아 한 학생 기록으로 합쳐요</p>' +
       (m ? '<p class="anl-m" role="status">' + esc(m) + '</p>' : '') + '</li>';
     if (x.state === 'lost') return '<li class="anl-row anl-row--lost" data-anl="' + esc(x.id) + '">' +
       '<div class="anl-h"><b class="anl-n">' + Profile.nameHtml(x) + '</b><span class="anl-c">' + esc(x.class || '반 없음') + '</span></div>' +
@@ -194,7 +195,9 @@
     setMsg(id, same ? '연결하는 중…' : '반 배정으로 보내는 중…');
     Promise.resolve(c.rpc('app_relink_set', { p_student: id, p_uid: uid, p_same: !!same })).then(function (r) {
       if (r && !r.error && r.data && r.data.ok) {
-        toast(same ? '새 앱 계정 #' + uid + '으로 연결했어요 — 예전 연결은 기록으로 남았어요' : '다른 학생으로 — 「오늘」 반 배정 필요에서 반을 골라 주세요', 'good');
+        var d = r.data;
+        toast(same ? '새 앱 계정 #' + uid + '으로 연결했어요 — 예전 계정 기록도 같이 받아 합쳐요' + (d.class ? ' · ' + d.class + ' 반 더함' : '')
+          : d.created ? '다른 학생으로 — ' + d.class + ' 새 학생으로 넣었어요' : '다른 학생으로 — 「오늘」 반 배정 필요에서 반을 골라 주세요', 'good');
         delete S.msg[id]; load();
         if (window.Assign && Assign.paint) setTimeout(Assign.paint, 0);
       } else setMsg(id, (r && r.error && r.error.message) || '처리하지 못했어요');
