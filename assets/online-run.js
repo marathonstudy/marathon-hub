@@ -162,6 +162,14 @@
     var m = monthOfName(pick.title);
     return { open: pick.openDate, close: pick.closeDate, title: String(pick.title || ''), m: m, off: +pick.off || 0, def: false };
   }
+  /* 지금 반의 달 (20270101a · 한 곳) — 홈 바로가기 「n월 달력」 · 달력 탭이 처음 여는 달 · 과제 탭 「이번 달 활동」이 모두 이 값
+     오늘이 반 기간 안이면 오늘 달 · 반이 끝났으면(오늘이 어느 반에도 없음) 그 반 마지막 달(12월 반을 1/1 에 열면 12월) · 반 정보가 없으면 오늘 달 */
+  function curYm(data, today) {
+    today = valid(today) ? today : todayKst();
+    var sp = curSpan(data, today);
+    if (sp.def || !valid(sp.close) || today <= sp.close) return ymOf(today);
+    return ymOf(sp.close);
+  }
 
   /* ---------- ① 앱 기준 구간 ---------- */
   /* 앱 calculateSections 그대로 */
@@ -914,7 +922,7 @@
     return out.map(function (r) { return r.map(q).join(','); }).join('\r\n');
   }
 
-  global.OnlineRun = { monthOfName: monthOfName, span: span, metaSpan: metaSpan, shortName: shortName, curSpan: curSpan,
+  global.OnlineRun = { monthOfName: monthOfName, span: span, metaSpan: metaSpan, shortName: shortName, curSpan: curSpan, curYm: curYm,
     compute: compute, months: months, groups: groups, appSections: appSections, sectionsOf: sectionsOf, appOf: appOf, defaultApp: defaultApp, streakOf: streakOf, DEF_TH: DEF_TH, pendToday: pendToday,
     cardHtml: cardHtml, cellTip: cellTip, medalCells: medalCells, vidState: vidState, secLine: secLine, calHtml: calHtml, cellHtml: cellHtml, cellParts: cellParts, weekDays: weekDays, weekHtml: weekHtml, cellLegendHtml: cellLegendHtml, dayHtml: dayHtml, rowTap: rowTap, recordHtml: recordHtml, listHtml: listHtml, listRows: listRows, cleanTitle: cleanTitle, growthHtml: growthHtml, fbHtml: fbHtml, talkOf: talkOf, KAKAO: KAKAO, staffHtml: staffHtml, appSegsHtml: appSegsHtml,
     classRow: classRow, csv: csv, appCell: appCell, hubCell: hubCell, KIND: KIND, monthName: monthName, shiftYm: shiftYm, ymOf: ymOf };

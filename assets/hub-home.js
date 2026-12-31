@@ -259,7 +259,7 @@
     var ws = null; try { ws = H.data && c.weekSum ? c.weekSum(H.data) : null; } catch (e) { ws = null; }
     var wkT = ws && ws.days ? '이번 주 ' + ws.done + '/' + ws.days + '일' : H.loading ? '불러오는 중…' : '날짜별 과제';
     if (lite()) {
-      var mon = isoOk(c.today) ? (+c.today.slice(5, 7)) + '월 ' : '';
+      var ym = s && /^\d{4}-\d{2}$/.test(s.ym || '') ? s.ym : isoOk(c.today) ? c.today.slice(0, 7) : '', mon = ym ? (+ym.slice(5, 7)) + '월 ' : '';   /* 20270101a — 숫자와 같은 반의 달(OnlineRun.curYm · 끝난 반은 그 반 달) */
       return '<section class="gm-gos" id="gmGos" aria-label="바로가기"><div class="gm-gos__g">' +
         card('app', '✅', '과제', wkT, 'app', !!NM.app) +
         card('cal', '📅', mon + '달력', s ? s.done + '/' + s.days + '일 제출' : '날짜별 제출', 'run') +

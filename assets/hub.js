@@ -1356,10 +1356,12 @@
                                 tableW: ww, tableT: ww ? '이번 주 (' + Lesson.md(ww.from, false) + '~' + Lesson.md(ww.to, false) + ')' : '' });
   }
   /* 홈 바로가기 카드 숫자 (20261204i) — 달력 카드 「12월 n/n일 · n구간 달리는 중」(원형 「과제 제출」과 같은 n/n) */
+  /* 지금 반의 달 — OnlineRun.curYm 한 곳(20270101a) */
+  function curYmOf(d) { return global.OnlineRun && OnlineRun.curYm ? OnlineRun.curYm(d || {}, todayISO()) : todayISO().slice(0, 7); }
   function onlineFrontSum(d) {
     if (!d || !global.AppWeek || !global.OnlineRun || !OnlineRun.curSpan) return null;
     var t = todayISO(), sp = OnlineRun.curSpan(d, t), w = spanW(d, sp.open, sp.close, t);
-    return { m: sp.m ? sp.m + '월' : sp.title ? OnlineRun.shortName(sp.title, null) : '', done: w ? w.hwDone : 0, days: w ? w.hwDays : 0 };
+    return { m: sp.m ? sp.m + '월' : sp.title ? OnlineRun.shortName(sp.title, null) : '', ym: curYmOf(d), done: w ? w.hwDone : 0, days: w ? w.hwDays : 0 };
   }
   /* 레포트(수업일 D)의 앱 과제 요약 — 「앱 과제 요약 · 지난 일주일 (10/15~10/21)」 · 「10/22 수업 전까지 한 것」 (20261029h)
      원형 3개 · n/n일 제출 · 날짜 칸(7칸) · 전체 누적(시작일 ~ D-1)이 모두 같은 기간. 앱 기록이 그 뒤에 시작했으면 「첫 주라 지난 기록이 없습니다」 */
@@ -2706,7 +2708,7 @@
       function runOf(data, ym) {
         /* 반 환급 기준(허브 · 서버 요약 th · 없으면 70) — 앱 반 정보가 없을 때 기본 구간 (20261118c · 학생 · 학부모 화면엔 「기본」 표시 없음) */
         if (END) return OnlineRun.compute(data || {}, ym || OnlineRun.ymOf(END.to), { today: todayISO(), range: { from: END.from, to: END.to } });   /* 끝난 반 — 그 기간만 · 서버 요약 안 씀 (20261216c) */
-        var r = OnlineRun.compute(data || {}, ym || OnlineRun.ymOf(todayISO()), { today: todayISO(), th: ONST && ONST.th != null ? ONST.th : null, extra: (ONST && ONST.extra) || [] });   /* 반 달력 주말 숙제 날 (20261118d) */
+        var r = OnlineRun.compute(data || {}, ym || curYmOf(data), { today: todayISO(), th: ONST && ONST.th != null ? ONST.th : null, extra: (ONST && ONST.extra) || [] });   /* 반 달력 주말 숙제 날 (20261118d) */
         /* 요약표 값이 오늘 · 같은 달이면 그대로 읽는다(서버 · 코치룸과 같은 숫자 · 20261118a) */
         if (ONST && ONST.ym === r.ym && ONST.day === todayISO()) { if (ONST.ok != null) r.okN = +ONST.ok || 0; r.fromStats = true; }   /* 연속은 읽지 않음 — 요약표 연속은 반 넘어 이어 센 값(146) · 여기 r.streak 는 「이번 달 연속」 (20261206a) */
         return r;
@@ -2785,7 +2787,7 @@
         Promise.all([appData(h.code), noteFlags()]).then(function (x) { return x[0]; }).then(function (data) {
           if (!data) { noData(host, openRun); return; }
           var ms = END && global.EndedClass ? EndedClass.months(END) : OnlineRun.months(data, todayISO());   /* 끝난 반 — 그 기간 달만 (20261216c) */
-          if (!RUN.ym || ms.indexOf(RUN.ym) < 0) RUN.ym = ms[0];
+          if (!RUN.ym || ms.indexOf(RUN.ym) < 0) { var cy = END ? '' : curYmOf(data); RUN.ym = cy && ms.indexOf(cy) >= 0 ? cy : ms[0]; }   /* 20270101a — 처음 여는 달 = 지금 반의 달(끝난 반은 그 반 달 · 홈 바로가기와 같은 값) */
           var rr = runOf(data, RUN.ym);
           /* 20261204i — 홈에서 옮겨 온 「🏁 n월 완주 현황」(구간 · 오늘의 지문 · 연속) 카드를 달력 위에 (이번 달 · 학부모는 한눈에 요약) */
           var top = '';
@@ -2980,7 +2982,7 @@
           weekSum: function (data) { return END ? null : weekSumOf(data); },             /* 바로가기 「과제」 맛보기 (20261231f) */   /* 끝난 반 — 「이번 주」 대신 기간 전체 요약 (20261216c) */   /* 20261210a — 홈은 「이번 주」 칸만(◀ 지난주) · 월 요약은 달력 탭으로 */
           /* 홈 바로가기 카드 (20261204i) — 달력 숫자 · 구간 한 줄 · 풀이 흔적 링크(지금 반 앱 공유 링크 · 앱 안 모드면 없음) */
           infoOn: function () { return infoOn; },                                   /* 온라인 홈 맨 아래 「👤 내 정보」 작은 줄 (탭 다섯에서 빠짐 · 20261204i) */
-          frontSum: function (data) { if (END) { var es = endSum(data); return es ? { m: END.name, done: es.done, days: es.days, sec: '' } : null; } var s = onlineFrontSum(data); if (s && global.OnlineRun && OnlineRun.secLine) { try { s.sec = OnlineRun.secLine(runOf(data).app); } catch (e) { s.sec = ''; } } return s; },
+          frontSum: function (data) { if (END) { var es = endSum(data); return es ? { m: END.name, ym: OnlineRun.ymOf(END.to), done: es.done, days: es.days, sec: '' } : null; } var s = onlineFrontSum(data); if (s && global.OnlineRun && OnlineRun.secLine) { try { s.sec = OnlineRun.secLine(runOf(data).app); } catch (e) { s.sec = ''; } } return s; },
           appLink: function () {
             var a = APP.info;
             if ((!PV && global.AppMode && global.AppMode.on) || !(a && a.linked && a.share_url)) return null;
