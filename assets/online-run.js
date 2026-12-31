@@ -167,8 +167,17 @@
   function curYm(data, today) {
     today = valid(today) ? today : todayKst();
     var sp = curSpan(data, today);
-    if (sp.def || !valid(sp.close) || today <= sp.close) return ymOf(today);
+    if (sp.def || !valid(sp.close)) return ymOf(today);
+    if (today <= sp.close) return weekYm(today, sp.open, sp.close);
     return ymOf(sp.close);
+  }
+  /* 달력이 처음 여는 달 (20270101f · 한 곳 — 온라인 달력 탭 · 현강 과제 탭 같은 규칙)
+     이번 주(월 ~ 일)가 두 달에 걸치면 평일이 더 많은 달(그 주 수요일이 든 달) — 오늘 달보다 앞 달로만 · 그 수요일이 반 기간 [from, to] 안일 때만
+     예) 1/1(금) — 이번 주 12/28 ~ 1/3 · 수요일 12/30 → 12월(이번 주 기록이 바로 보임) · 월별 온라인 반(1월 반 1/1 시작)은 12/30 이 기간 밖이라 1월 그대로 */
+  function weekYm(today, from, to) {
+    if (!valid(today)) return ymOf(todayKst());
+    var w = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7, wed = plus(today, 2 - w);
+    return ymOf(wed) < ymOf(today) && (!valid(from) || wed >= from) && (!valid(to) || wed <= to) ? ymOf(wed) : ymOf(today);
   }
 
   /* ---------- ① 앱 기준 구간 ---------- */
@@ -922,7 +931,7 @@
     return out.map(function (r) { return r.map(q).join(','); }).join('\r\n');
   }
 
-  global.OnlineRun = { monthOfName: monthOfName, span: span, metaSpan: metaSpan, shortName: shortName, curSpan: curSpan, curYm: curYm,
+  global.OnlineRun = { monthOfName: monthOfName, span: span, metaSpan: metaSpan, shortName: shortName, curSpan: curSpan, curYm: curYm, weekYm: weekYm,
     compute: compute, months: months, groups: groups, appSections: appSections, sectionsOf: sectionsOf, appOf: appOf, defaultApp: defaultApp, streakOf: streakOf, DEF_TH: DEF_TH, pendToday: pendToday,
     cardHtml: cardHtml, cellTip: cellTip, medalCells: medalCells, vidState: vidState, secLine: secLine, calHtml: calHtml, cellHtml: cellHtml, cellParts: cellParts, weekDays: weekDays, weekHtml: weekHtml, cellLegendHtml: cellLegendHtml, dayHtml: dayHtml, rowTap: rowTap, recordHtml: recordHtml, listHtml: listHtml, listRows: listRows, cleanTitle: cleanTitle, growthHtml: growthHtml, fbHtml: fbHtml, talkOf: talkOf, KAKAO: KAKAO, staffHtml: staffHtml, appSegsHtml: appSegsHtml,
     classRow: classRow, csv: csv, appCell: appCell, hubCell: hubCell, KIND: KIND, monthName: monthName, shiftYm: shiftYm, ymOf: ymOf };

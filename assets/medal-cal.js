@@ -46,13 +46,24 @@
       '<p class="mc-lg__r">' + it('<i class="mc-ln mc-ln--solid"></i>실선 = 정시 제출') + it('<i class="mc-ln mc-ln--dot"></i>점선 = 지각 제출') + it('<i class="mc-ln mc-ln--none"></i>빈 칸 = 미제출') + '</p>' +
     '</div>';
   }
-  /* o: { id, ym, cells, open, nav(◀ ▶ html), line(date) → 한 줄 html, weeks(주차 줄 html), hy(현강 설명 줄), title } */
+  /* o: { id, ym, cells, open, nav(◀ ▶ html), line(date) → 한 줄 html, wk(그 주 월요일) → 그 주 줄 머리 html(n주차 · 없으면 ''), weeks(예전 맨 아래 줄 · 안 씀), hy(현강 설명 줄), title } */
+  function plusD(d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
   function html(o) {
     LIST[o.id] = o;
     var first = o.cells[0] ? (dow(o.cells[0].date) + 6) % 7 : 0, out = [];
     for (var k = 0; k < first; k++) out.push('<span class="mc-c mc-c--pad" aria-hidden="true"></span>');
     o.cells.forEach(function (c) { out.push(cellHtml(c, o.id, o.open === c.date)); });
     for (var tl = (7 - (first + o.cells.length) % 7) % 7; tl > 0; tl--) out.push('<span class="mc-c mc-c--pad" aria-hidden="true"></span>');
+    /* 20270101f — 주마다 그 줄 위에 머리 한 줄(7칸 너비) 「n주차 n/n일」 */
+    if (o.wk && o.cells[0]) {
+      var mon0 = plusD(o.cells[0].date, -first), rows = [];
+      for (var r = 0; r * 7 < out.length; r++) {
+        var h = o.wk(plusD(mon0, r * 7)) || '';
+        if (h) rows.push('<span class="mc-wkr">' + h + '</span>');
+        rows.push.apply(rows, out.slice(r * 7, r * 7 + 7));
+      }
+      out = rows;
+    }
     return '<div class="mc" id="' + esc(o.id) + '">' + (o.nav || '') +
       '<div class="mc-g" role="group" aria-label="날짜별 과제 · 영상">' + DOW.map(function (w, i) { return '<span class="mc-w' + (i >= 5 ? ' mc-w--we' : '') + '">' + w + '</span>'; }).join('') + out.join('') + '</div>' +
       '<div class="mc-line" data-mc-line' + (o.open && o.line ? '' : ' hidden') + '>' + (o.open && o.line ? o.line(o.open) : '') + '</div>' +

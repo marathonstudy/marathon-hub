@@ -1045,20 +1045,21 @@
     }
     return out;
   }
-  function hyWeeksHtml(d, ym) {
+  /* n주차 (20270101f) — 주마다 그 주 줄에 붙임(MedalCal o.wk(월요일) → 그 줄 머리) · 예전엔 달력 맨 아래 한 줄로만 모아 보였다
+     첫 수업 주 = 1주차 · 과제일이 없는 주 · 시작 전 주 · 아직 안 온 주는 없음 · 숫자는 AppWeek.compute 그 주(월 ~ 일) 그대로 */
+  function hyWeekOf(d) {
     var t = todayISO(), base = cntFrom() || openDay(d) || '';
-    if (!base) return '';
-    var b0 = mondayOf(base), mon = mondayOf(ym + '-01'), rows = [];
-    for (var k = 0; k < 6; k++, mon = plusDays(mon, 7)) {
-      if (mon.slice(0, 7) > ym || mon > t) break;
-      var sun = plusDays(mon, 6);
-      if (sun < base) continue;
-      var w = AppWeek.compute(d, mon, sun, t);
-      if (!w || !w.hwDays) continue;
-      var no = Math.round((Date.parse(mon) - Date.parse(b0)) / 6048e5) + 1;
-      rows.push('<span class="mc-wk__i' + (w.hwDone >= w.hwDays ? ' is-full' : '') + '"><b>' + no + '주차</b> <span class="num">' + w.hwDone + '/' + w.hwDays + '일</span></span>');
-    }
-    return rows.length ? '<p class="mc-wk">' + rows.join('') + '</p>' : '';
+    if (!base) return null;
+    var b0 = mondayOf(base), memo = {};
+    return function (mon) {
+      if (mon in memo) return memo[mon];
+      var sun = plusDays(mon, 6), out = '';
+      if (sun >= base && mon <= t) {
+        var w = AppWeek.compute(d, mon, sun, t);
+        if (w && w.hwDays) out = '<b>' + (Math.round((Date.parse(mon) - Date.parse(b0)) / 6048e5) + 1) + '주차</b> <span class="num">' + w.hwDone + '/' + w.hwDays + '일</span>' + (w.hwDone >= w.hwDays ? ' <span class="mc-wkr__ok">완주</span>' : '');
+      }
+      return (memo[mon] = out);
+    };
   }
   /* 날짜 누르면 아래 한 줄 — 과제 · 영상 · 정답 · 오답정리 · 지문 장악 + DAY 카드 보기 (값은 그날 앱 기록 그대로) */
   function mcLineHtml(data, cells, date) {
@@ -1080,7 +1081,7 @@
     var nav = '<div class="cal-nav"><button type="button" class="cal-step" data-awb="' + id + '" data-cal-step="-1" aria-label="이전 달"' + (b.i > 0 ? '' : ' disabled') + '>◀</button>' +
       '<span class="cal-month">' + y + '년 ' + m + '월</span>' +
       '<button type="button" class="cal-step" data-awb="' + id + '" data-cal-step="1" aria-label="다음 달"' + (b.i < b.months.length - 1 ? '' : ' disabled') + '>▶</button></div>';
-    return MedalCal.html({ id: id + 'mc', ym: ym, cells: cells, nav: nav, hy: !!(global.DayCell && DayCell.lessonAt), weeks: hyWeeksHtml(b.data, ym),
+    return MedalCal.html({ id: id + 'mc', ym: ym, cells: cells, nav: nav, hy: !!(global.DayCell && DayCell.lessonAt), wk: hyWeekOf(b.data),
       line: function (date) { return mcLineHtml(b.data, cells, date); } });
   }
   /* 「DAY 카드 보기 ›」 — 과제 탭 날짜별 과제의 그날 카드를 펼쳐 보여 줌(다른 탭이면 과제 탭으로) */
@@ -1694,7 +1695,8 @@
   /* 맨 아래 — 전체 누적(시작일부터) · 날짜별 제출 달력 */
   function apBottomHtml(d, range) {
     var id = 'awb' + (++AWB.n), t = todayISO(), months = calMonths(d, t.slice(0, 7));
-    AWB.list[id] = { data: d, months: months, i: Math.max(0, months.indexOf(t.slice(0, 7))), range: range || null, medal: !!global.MedalCal };   /* 20261231f — 메달 달력 */
+    var oy = global.OnlineRun && OnlineRun.weekYm ? OnlineRun.weekYm(t, openDay(d) || cntFrom(), t) : t.slice(0, 7);   /* 20270101f — 처음 여는 달 = 이번 주 평일이 더 많은 달(온라인 달력 탭과 같은 OnlineRun.weekYm) */
+    AWB.list[id] = { data: d, months: months, i: Math.max(0, months.indexOf(oy) >= 0 ? months.indexOf(oy) : months.indexOf(t.slice(0, 7))), range: range || null, medal: !!global.MedalCal };   /* 20261231f — 메달 달력 */
     /* 20261217g — 「전체 누적(시작일부터): 과제 n% · 정시 n% · 강의 n%」 줄 없음(보여 주는 것만 · AppWeek.cumulative 는 그대로) */
     return '<div class="card awb aw-card ap-bottom" id="' + id + '">' +
       (months.length ? '<div class="awb-cal"><div class="awb-cal__t">과제 달력' + calStart(d, months) + '</div><div class="awb-cal__m" data-awb-cal="' + id + '">' + calMonthHtml(id) + '</div></div>' : '') + '</div>';
