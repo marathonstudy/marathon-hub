@@ -116,7 +116,7 @@
   }
   function weekHtml(data, today) {
     var rows = weekRows(data, today);
-    var K = { ok: ['✓ 제출', 'ok'], late: ['✓ 늦게 제출', 'ok'], miss: ['미제출', 'miss'], today: ['오늘 진행 중', 'wait'], future: ['아직', 'off'] };
+    var K = { ok: ['✓ 제출', 'ok'], late: ['✓ 지각 제출', 'ok'], miss: ['미제출', 'miss'], today: ['오늘 진행 중', 'wait'], future: ['아직', 'off'] };
     return '<section class="card ob-sec"><h2 class="card-title">이번 주 공부한 지문</h2>' +
       (rows.length ? '<ul class="ob-week">' + rows.map(function (x) {
         if (!x.counted) return '<li class="ob-wk is-off"><span class="ob-wk__d num">' + esc(mdw(x.date)) + '</span><span class="ob-wk__t">숙제 없는 날</span></li>';

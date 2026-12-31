@@ -44,7 +44,7 @@
     '</div>';
   }
   /* 한 달 달력 — 일 ~ 토 · ○ 냄 △ 늦게 ✕ 안 냄 · 면 면제 · 빈칸 과제 없음 */
-  var MARK = { onTime: ['○', '냄'], late: ['△', '늦게 냄'], none: ['✕', '안 냄'], exempt: ['면', '면제'] };
+  var MARK = { onTime: ['○', '냄'], late: ['△', '지각'], none: ['✕', '안 냄'], exempt: ['면', '면제'] };
   function calHtml(v) {
     var m = /^(\d{4})-(\d{2})$/.exec(v.month || '');
     if (!m) return '';
@@ -71,7 +71,7 @@
       h += '<span class="awd-cal__c' + (wd === 0 || wd === 6 ? ' is-wk' : '') + (st ? ' is-' + st : '') + '"' + (mk ? ' title="' + mo + '/' + d + ' ' + mk[1] + '"' : '') + '><i class="num">' + d + '</i><b>' + (mk ? mk[0] : '') + '</b></span>';
     }
     for (var tl = (7 - (lead + days) % 7) % 7; tl > 0; tl--) h += '<span class="awd-cal__c is-pad"></span>';
-    var lg = '○ 냄 · △ 늦게 냄 · ✕ 안 냄 · 면 면제 · 빈칸은 과제 없는 날 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날';           /* 기호 설명 — 제목 옆 ⓘ (20261217e) */
+    var lg = '○ 냄 · △ 지각 · ✕ 안 냄 · 면 면제 · 빈칸은 과제 없는 날 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날';           /* 기호 설명 — 제목 옆 ⓘ (20261217e) */
     return '<div class="awd-box"><h3 class="awd-h">한 달 과제 달력' + (global.InfoTip ? ' ' + global.InfoTip.btn(lg, '한 달 과제 달력 기호 설명') : '') + '</h3><div class="awd-cal">' + h + '</div>' +
       (global.InfoTip ? '' : '<p class="awd-legend">' + lg + '</p>') + '</div>';
   }

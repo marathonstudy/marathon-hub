@@ -497,7 +497,7 @@
   /* 그날 숙제(하루 활동 · 날짜별 과제) — 같은 기준 */
   function hwOn(data, date, today) { return hwItems(data, today).filter(function (x) { return x.date === date && x.st !== 'future'; }); }
   /* 표시 글자 — 어디서든 같게 */
-  var ST_TXT = { onTime: '정시', late: '늦게', pend: '마감 전', none: '미제출', wk: '주말 자율', future: '아직', wait: '집계 중' };
+  var ST_TXT = { onTime: '정시', late: '지각', pend: '마감 전', none: '미제출', wk: '주말 자율', future: '아직', wait: '집계 중' };
 
   /* ---------- 루틴 「상위 N%」 꼬리표 (20261206b · 원장 결정 · 서버 migration-147 _routine_pct) ----------
      학생 · 학부모 화면에 순위 · 비교는 넣지 않는다 — 한 가지 예외: 잘하는 학생에게만 칭찬 꼬리표

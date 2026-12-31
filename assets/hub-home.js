@@ -95,7 +95,7 @@
   /* 「레벨은 이렇게 올라요」 → XP 줄 옆 ⓘ 작은 창 (20261217e · 팀 피드백) — 같은 규칙 · 같은 표(RULES · LEVELS 그대로) · 글자만 */
   function levelTip(lv) {
     var R = G().RULES, L = G().LEVELS;
-    var t = ['과제 1개 제출 +' + R.hw + ' XP' + (R.late === R.hw ? ' (늦게 내도 같아요)' : ' · 늦게 내면 +' + R.late + ' XP'),
+    var t = ['과제 1개 제출 +' + R.hw + ' XP' + (R.late === R.hw ? ' (지각해도 같아요)' : ' · 지각하면 +' + R.late + ' XP'),
              '주간 배지(그 주 과제를 모두 냄) +' + R.perfect + ' XP',
              '연속 제출 ' + R.streakEvery + '일마다 +' + R.streakBonus + ' XP (주말 · 과제 없던 날은 건너뜀)',
              'XP는 줄지 않아요'];
@@ -112,7 +112,7 @@
     var R = G().RULES, L = G().LEVELS;
     return '<details class="gm-lvinfo" id="gmLvInfo"' + (H.lvOpen ? ' open' : '') + '><summary>레벨은 이렇게 올라요</summary>' +
       '<ul class="gm-lvinfo__r">' +
-        '<li>과제 1개 제출 <b class="num">+' + R.hw + ' XP</b>' + (R.late === R.hw ? ' · 늦게 내도 같아요' : ' · 늦게 내면 <b class="num">+' + R.late + ' XP</b>') + '</li>' +
+        '<li>과제 1개 제출 <b class="num">+' + R.hw + ' XP</b>' + (R.late === R.hw ? ' · 지각해도 같아요' : ' · 지각하면 <b class="num">+' + R.late + ' XP</b>') + '</li>' +
         '<li>주간 배지 — 한 주(수업일 ~ 다음 수업 전날) 과제가 있던 평일을 모두 내면 <b class="num">+' + R.perfect + ' XP</b></li>' +
         '<li>연속 제출 ' + R.streakEvery + '일마다 <b class="num">+' + R.streakBonus + ' XP</b> (주말 · 과제 없던 날 · 면제는 건너뛰어요)</li>' +
         '<li>XP는 줄지 않아요 · ' + (lite() ? '지금까지 낸 앱 과제 기록으로 세요' : '이번 반 앱 과제 기록으로 세요') + '</li>' +   /* 온라인 — 값(앱 기록 전체)에 맞는 말 (20261206a) */
@@ -431,7 +431,7 @@
   function dayDetailHtml(date) {
     var x = (H.q.cells || []).filter(function (c) { return c.date === date; })[0];
     if (!x) return '';
-    var t = x.state === 'done' ? (x.late ? '늦게 냈어요 · 그래도 +' + G().RULES.late + 'XP' : '냈어요 · +' + G().RULES.hw + 'XP') : x.state === 'todo' ? '아직 안 냈어요 · 지금 내도 XP를 받아요' :
+    var t = x.state === 'done' ? (x.late ? '지각했어요 · 그래도 +' + G().RULES.late + 'XP' : '냈어요 · +' + G().RULES.hw + 'XP') : x.state === 'todo' ? '아직 안 냈어요 · 지금 내도 XP를 받아요' :
             x.state === 'today' ? '오늘 과제 · 밤 12시까지' : x.state === 'future' ? '예정된 날이에요' : x.state === 'exempt' ? '면제된 날이에요' : '과제가 없는 날이에요';
     return '<div class="gm-dayinfo" id="gmDayInfo"><b class="num">' + esc(mdw(date)) + '</b> <span>' + esc(t) + '</span>' +
       '<button type="button" class="gm-link" data-gm-go="app">과제 상세 ›</button></div>';

@@ -241,7 +241,7 @@
       cells += st ? '<button type="button" class="' + cls + '" data-ye-d="' + d + '" aria-label="' + esc(mdK(d)) + ' 낸 과제 보기"><span class="num">' + dd + '</span>' + (st === 'late' ? '<i aria-hidden="true">▲</i>' : '') + '</button>'
         : '<span class="' + cls + '"><span class="num">' + dd + '</span></span>';
     }
-    return '<div class="yc-big" id="yeMonth" data-m="' + m + '"><p class="yc-big__t num"><b>' + m + '월</b> · 낸 날 ' + cnt + '일' + (late ? ' · 늦게 낸 날 ' + late + '일' : '') + '<small>날짜를 누르면 그날 낸 과제</small></p>' +
+    return '<div class="yc-big" id="yeMonth" data-m="' + m + '"><p class="yc-big__t num"><b>' + m + '월</b> · 낸 날 ' + cnt + '일' + (late ? ' · 지각한 날 ' + late + '일' : '') + '<small>날짜를 누르면 그날 낸 과제</small></p>' +
       '<div class="yc-dow">' + DOW.slice(1).concat(DOW[0]).map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div><div class="yc-days">' + cells + '</div>' +
       '<div class="yc-day" id="yeDay"' + (day ? '' : ' hidden') + '></div></div>';
   }
@@ -249,7 +249,7 @@
     if (!M.any) return '';
     var ms = '';
     for (var m = 1; m <= 12; m++) ms += miniMonth(M, m, st.m === m);
-    var lg = '<p class="yc-lg"><span><i class="yc-c is-on"></i>낸 날</span><span><i class="yc-c is-on is-late"></i>▲ 늦게 낸 날</span>' +
+    var lg = '<p class="yc-lg"><span><i class="yc-c is-on"></i>낸 날</span><span><i class="yc-c is-on is-late"></i>▲ 지각한 날</span>' +
       (M.run.n >= 2 ? '<span><i class="yc-c is-on is-best"></i>최장 연속 ' + esc(md(M.run.from)) + '~' + esc(md(M.run.to)) + '</span>' : '') + '</p>';
     return card('yeCal', '📅 ' + M.year + '년 달력', lg + '<div class="yc-ms">' + ms + '</div>' + (st.m ? monthHtml(M, st.m, st.d) : ''), 'yv-cal');
   }

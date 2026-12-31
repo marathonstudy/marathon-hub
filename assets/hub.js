@@ -1075,7 +1075,7 @@
       /* 설명 줄(● 정시 △ 늦게 ✕ 미제출 · □ 이 레포트 기간)은 「날짜별 제출」 제목 옆 ⓘ 로 (calTip · 20261217e) */
   }
   function calTip(range) {
-    return global.InfoTip ? InfoTip.btn('● 정시 제출 · △ 늦게 제출 · ✕ 미제출\n수업 = 현강 수업일 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날\n빈칸은 아직 안 온 날 · 기록 없는 날 · 「오늘」은 밤 12시 마감 전\n「집계 중」은 앱 기록을 아직 받지 못한 날(세지 않음)' + (range ? '\n보라 테두리 = 이 레포트 기간' : ''), '날짜별 제출') : '';
+    return global.InfoTip ? InfoTip.btn('● 정시 제출 · △ 지각 제출 · ✕ 미제출\n수업 = 현강 수업일 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날\n빈칸은 아직 안 온 날 · 기록 없는 날 · 「오늘」은 밤 12시 마감 전\n「집계 중」은 앱 기록을 아직 받지 못한 날(세지 않음)' + (range ? '\n보라 테두리 = 이 레포트 기간' : ''), '날짜별 제출') : '';
   }
   /* opt: { title, sub, month('YYYY-MM'), pending(진행 중 기간), card(false 면 겉 카드 없이),
            total(전체 누적을 앱 값 대신 · AppWeek.cumulative), range({from,to} 달력에서 강조), first(첫 주 — 지난 기록 없음) } */
@@ -1493,18 +1493,19 @@
     }
     return '';
   }
-  function weekStampHtml(d, run) {
+  /* tab — 온라인 과제 탭 맨 위 「진행 중」 카드(같은 칸 · 같은 숫자 · 과제 보기 버튼 · 오늘 남은 것 줄 없이) */
+  function weekStampHtml(d, run, tab) {
     var w = weekNowW(d);
     if (!w) return '';
     var t = todayISO(), extra = '';
     if (MODE.online) {
       var sec = '';
       try { sec = run && OnlineRun.secLine ? OnlineRun.secLine(run().app) : ''; } catch (e) { sec = ''; }
-      extra = (sec ? '<p class="hw-seg"><span class="hw-seg__k">환급 구간</span> ' + esc(sec) + '</p>' : '') + todayLeftHtml(w);
+      extra = (sec ? '<p class="hw-seg"><span class="hw-seg__k">환급 구간</span> ' + esc(sec) + '</p>' : '') + (tab ? '' : todayLeftHtml(w));
     }
-    return progressHtml(w, { from: w.from, to: w.to, next: '' }, { all7: true, cls: 'apg--home', attrs: ' id="gmWeek"',
-      title: '이번 주 (' + Lesson.md(w.from, false) + '~' + Lesson.md(w.to, false) + ')',
-      headR: '<button type="button" class="apg-go" data-gm-go="app">과제 보기 ›</button>', extra: extra });
+    return progressHtml(w, { from: w.from, to: w.to, next: '' }, { all7: true, cls: 'apg--home' + (tab ? ' apg--tab' : ''), attrs: tab ? ' id="apWeek"' : ' id="gmWeek"',
+      title: (tab ? '진행 중 · ' : '') + '이번 주 (' + Lesson.md(w.from, false) + '~' + Lesson.md(w.to, false) + ')',
+      headR: tab ? '' : '<button type="button" class="apg-go" data-gm-go="app">과제 보기 ›</button>', extra: extra });
   }
 
   /* ---------- 현강 홈 「다음 수업까지 할 일」 (20261231f) ----------
@@ -2725,16 +2726,13 @@
         Promise.all([appData(h.code), SCP]).then(function (x) {
           var data = x[0];
           if (!data) { noData(host, openRecord); return; }
-          /* 맨 위 「앱에서 자세히 보기 ↗」 — 현강 과제 탭과 같은 부품(appMoreHtml) · 공유 링크 없는 학생은 아무것도 안 그림 (20261201a) */
-          host.innerHTML = asofHtml() + appMoreHtml(APP.info) + emptyHtml(emptyKind(data)) + OnlineRun.recordHtml(data, runOf(data), { scores: Array.isArray(x[1]) ? x[1] : [], parent: d.role !== 'student', staff: !!PV, ended: endSum(data) }) +
-            '<div id="apDetail">' + apDetailHtml(data) + '</div>';
-          host.onclick = function (e) {
-            if (ornTap(e, openRecord)) return;
-            var b = e.target.closest && e.target.closest('[data-ap-period]');
-            if (!b) return;
-            APD.period = b.dataset.apPeriod;
-            $('#apDetail').innerHTML = apDetailHtml(data);
-          };
+          /* 20261231f 3단계 — 진행 중(이번 주 「완주」 도장) → 이번 달 활동 한눈에 → 날짜별 과제(하루 한 장 DAY 카드) → 나머지(기록 · 파트별 · 성장 · 피드백)
+             맨 위 풀이 흔적 카드 · 기간별 기록 칸은 뺌(달력은 달력 탭) · 숫자는 그대로(같은 부품) */
+          var rr = runOf(data), E = endSum(data);
+          host.innerHTML = asofHtml() + emptyHtml(emptyKind(data)) + (END ? '' : weekStampHtml(data, function () { return rr; }, true)) +
+            monthSumsHtml(data, E && E.months && E.months.length ? E.months : [rr.ym], rr.today) + dayCardsHtml(data) +
+            OnlineRun.recordHtml(data, rr, { scores: Array.isArray(x[1]) ? x[1] : [], parent: d.role !== 'student', staff: !!PV, ended: E, noMonth: true });
+          host.onclick = function (e) { if (ornTap(e, openRecord)) return; };
         });
       }
 
@@ -3878,7 +3876,7 @@
            '</div>';
   }
 
-  var CAL_LABEL = { onTime: '정시 제출', late: '늦게 제출', none: '미제출', exempt: '면제', today: '오늘 — 밤 12시 마감 전', wait: '집계 중 — 앱 기록을 아직 받지 못한 날' };
+  var CAL_LABEL = { onTime: '정시 제출', late: '지각 제출', none: '미제출', exempt: '면제', today: '오늘 — 밤 12시 마감 전', wait: '집계 중 — 앱 기록을 아직 받지 못한 날' };
   var CAL_SYM = { onTime: '●', late: '△', none: '✕' };   /* 7일 과제표와 같은 기호 (20261102d) */
 
   function categoriesHtml(list) {
@@ -4015,7 +4013,7 @@
     var t = function (k, v, sub) { return '<div class="ap-stat"><div class="ap-stat__k">' + k + '</div><div class="ap-stat__v num">' + v + '</div>' + (sub ? '<div class="ap-stat__s">' + sub + '</div>' : '') + '</div>'; };
     return '<div class="ap-stats">' +
       t('과제 제출', (on + late) + '<small>/' + n + '일</small>', pctOf(on + late, n) + '%') +
-      t('정시 · 늦게', on + '<small> · </small>' + late, none ? '미제출 ' + none + '일' : '미제출 없음') +
+      t('정시 · 지각', on + '<small> · </small>' + late, none ? '미제출 ' + none + '일' : '미제출 없음') +
       t(rn ? esc(rn.label) : '평균 정답률', avg == null ? '—' : avg + '<small>%</small>', items.length ? '과제 ' + items.length + '개' : '') +
       (AppWeek.vid2 && AppWeek.vid2()
         ? t('영상 시청', lecN ? lecDone + '<small>/' + lecN + '일</small>' : '—', lecN ? pctOf(lecDone, lecN) + '% · 앱에서 영상을 연 기록 기준' : '')   /* 20261203c 스위치 vid2 — 같은 수(날짜별) · 글자만 */
@@ -4066,7 +4064,7 @@
       (cum ? '<p class="ap-muted ap-cats__note">지난 앱 반 기록까지 문항 단위로 더한 값이에요</p>' : '') + '</div>';
   }
 
-  var AP_ST = { onTime: ['정시', 'app-tag'], late: ['늦게', 'app-tag app-tag--late'], none: ['미제출', 'app-tag app-tag--none'],
+  var AP_ST = { onTime: ['정시', 'app-tag'], late: ['지각', 'app-tag app-tag--late'], none: ['미제출', 'app-tag app-tag--none'],
                 exempt: ['면제', 'app-tag app-tag--wk'], today: ['오늘 · 마감 전', 'app-tag app-tag--wk'], wait: ['집계 중', 'app-tag app-tag--wait'],
                 wk: ['주말 · 세지 않음', 'app-tag app-tag--wk'], wkDone: ['주말 · 냄 ✓', 'app-tag app-tag--wk app-tag--wkdone'] };
   /* 날짜별 과제 — 펼치면 그날 과제마다 제목 · 제출 시각 · 정답률, 그날 강의 영상 */
@@ -4090,7 +4088,7 @@
             (x.items.length ? '<ul class="app-recent">' + x.items.map(function (h, j) {
               var late = h.norec ? !!h.late : AppWeek.lateOf ? AppWeek.lateOf(h, x.date) : !!h.late, sub = AppWeek.kstDay ? AppWeek.kstDay(h.submittedAt) : String(h.submittedAt || '').slice(0, 10);
               var mt = (x.meta && x.meta[j]) || {}, ct = mt.cls ? '<span class="app-tag app-tag--cls">' + esc(mt.cls) + '</span>' : '';     /* 20261207a — 겸반 반 꼬리표 */
-              var tag = ct + (h.norec ? (late ? '<span class="app-tag app-tag--late">늦게</span>' : '<span class="app-tag">정시</span>') + '<span class="ap-muted">앱 기록 없음</span>' : !h.submittedAt ? (mt.st === 'pend' || x.status === 'today' ? '<span class="app-tag app-tag--wk">마감 전</span>' : mt.st === 'wait' || x.status === 'wait' ? '<span class="app-tag app-tag--wait" title="' + esc(CAL_LABEL.wait) + '">집계 중</span>' : '<span class="app-tag app-tag--none">미제출</span>') : late ? '<span class="app-tag app-tag--late">늦게' + (isDay(sub) ? ' · ' + esc(Lesson.md(sub, false)) + ' 제출' : '') + '</span>' : '<span class="app-tag">정시</span>');
+              var tag = ct + (h.norec ? (late ? '<span class="app-tag app-tag--late">지각</span>' : '<span class="app-tag">정시</span>') + '<span class="ap-muted">앱 기록 없음</span>' : !h.submittedAt ? (mt.st === 'pend' || x.status === 'today' ? '<span class="app-tag app-tag--wk">마감 전</span>' : mt.st === 'wait' || x.status === 'wait' ? '<span class="app-tag app-tag--wait" title="' + esc(CAL_LABEL.wait) + '">집계 중</span>' : '<span class="app-tag app-tag--none">미제출</span>') : late ? '<span class="app-tag app-tag--late">지각' + (isDay(sub) ? ' · ' + esc(Lesson.md(sub, false)) + ' 제출' : '') + '</span>' : '<span class="app-tag">정시</span>');
               var rate = itemRateHtml(h) ? '<span class="app-recent__rate num">' + itemRateHtml(h) + '</span>' : '';
               /* 파트를 알면 — [과학기술] 정답 3/4 … 정시 / 아래 줄에 지문 제목 작게 (20261106f) · 모르면 예전 한 줄 */
               var pt = partOfItem(h);
@@ -4217,10 +4215,43 @@
   function hyeonMoreHtml(d, o) {
     if (!global.OnlineRun) return '';
     var t = todayISO(), out = '';
-    try { if (global.HwCard && HwCard.monthHtml) out += HwCard.monthHtml(d, t.slice(0, 7), t, { sumOnly: true }); } catch (e) { /* 그 칸만 빠짐 */ }
     try { if (OnlineRun.growthHtml) out += OnlineRun.growthHtml(d, t, {}); } catch (e) { /* 그 칸만 빠짐 */ }
     try { if (o && o.parent && OnlineRun.fbHtml) out += OnlineRun.fbHtml(d); } catch (e) { /* 그 칸만 빠짐 */ }
     return out ? '<div class="ap-onmore" id="apOnMore">' + out + '</div>' : '';
+  }
+
+  /* ---------- 과제 탭 공용 (20261231f 3단계 · 온라인 · 현강 같은 부품) ----------
+     🗂️ 이번 달 활동 한눈에(요약만 · HwCard.monthHtml sumOnly) · 날짜별 과제 = 하루 한 장 DAY 카드
+     DAY 카드 — 머리줄(날짜 · 정시/지각/미제출 · 점수 칩 · 펼치기 ▾ / 접기 ▴) · 안에 과제마다 현강 DAY 카드 모양(점수 2×2 · 제출 사진 · 스스로 칭찬 · 발전 · 선생님 한마디) · 🎬 영상 줄
+     오늘 · 최근(사흘 안) 날은 펼쳐 두고 그보다 앞은 한 줄로 접음(줄 전체를 눌러 펼침) · 날짜 · 상태는 예전 「날짜별 과제」(appDays)와 같은 셈 */
+  function monthSumsHtml(d, yms, t) {
+    if (!global.HwCard || !HwCard.monthHtml) return '';
+    try { return yms.map(function (ym) { return HwCard.monthHtml(d, ym, t, { sumOnly: true }); }).join(''); } catch (e) { return ''; }
+  }
+  function dayCardsHtml(d) {
+    var hadApd = !!APD.data;
+    APD.data = AppWeek.normalize ? AppWeek.normalize(d) : d;
+    if (!hadApd) setTimeout(paintPast, 0);
+    var r = periodRange(d, 'all'), list = appDays(d, r.from, r.to).filter(function (x) { return !x.weekend; });
+    if (!list.length) return '';
+    var recent = plusDays(todayISO(), -2);
+    return '<section class="card dc-list" id="apDays"><h2 class="card-title">날짜별 과제<span class="card-note">과제 ' + list.length + '일</span></h2>' +
+      list.map(function (x, i) { return dayCardHtml(x, i === 0 || x.date >= recent); }).join('') + '</section>';
+  }
+  function dayCardHtml(x, open) {
+    var st = AP_ST[x.status] || AP_ST.none, data = APD.data, L = x.lecture;
+    var its = x.items.filter(function (h) { return h && (h.submittedAt || h.title || h.norec); });
+    var body = its.length ? its.map(function (h, j) {
+      var mt = (x.meta && x.meta[j]) || {};
+      return global.HwCard ? HwCard.itemHtml(h, data, { date: x.date, detail: true, pend: mt.st === 'pend' || (!h.submittedAt && x.status === 'today'), wait: mt.st === 'wait', cls: mt.cls }) : '';
+    }).join('') : '<p class="ap-muted">' + (x.status === 'exempt' ? '면제한 날입니다 (제출 수에 넣지 않아요)' : x.status === 'today' ? '오늘은 밤 12시 마감 전이에요 (아직 세지 않아요)' : x.status === 'wait' ? '집계 중이에요 — 앱 기록을 아직 받지 못한 날이라 제출 수에 넣지 않아요' : x.status === 'none' ? '제출한 과제가 없습니다' : '과제 기록이 없습니다') + '</p>';
+    var vid = global.HwCard && HwCard.vidHtml ? HwCard.vidHtml(data, x.date) : '';
+    if (!vid && L && L.videosTotal) vid = '<p class="hwd-vid">🎬 영상 <b>' + (L.videosDone >= L.videosTotal ? '✓ 시청' : x.date === todayISO() ? '오늘' : '✕ 미시청') + '</b><small>앱에서 영상을 연 기록 기준</small></p>';
+    return '<details class="dc' + (x.status === 'none' ? ' dc--none' : '') + '"' + (open ? ' open' : '') + ' data-dc="' + esc(x.date) + '"><summary class="dc-h">' +
+        '<span class="dc-d num">' + esc(Lesson.md(x.date)) + '</span><span class="' + st[1] + '">' + st[0] + '</span>' +
+        '<span class="dc-chips">' + (global.HwCard ? its.map(HwCard.chipHtml).join('') : '') + '</span>' +
+        '<span class="dc-tog"><span class="dc-tog__o">펼치기 ▾</span><span class="dc-tog__c">접기 ▴</span></span>' +
+      '</summary><div class="dc-b">' + body + vid + '</div></details>';
   }
 
   function renderApp(code, app, reports, base, ro) {
@@ -4254,25 +4285,17 @@
       var lp = L && global.AppWeek ? AppWeek.forLesson(d, L, t) : null;
       var np = L ? nextPeriod(L, d) : null;
       var nw = np ? AppWeek.compute(d, np.from, np.to, t, { rest: np.rest }) : null;
-      var top = !lp ? appBlockHtml(d, null, { title: '이 수업 과제', noTotal: true, noCal: true })
-        /* 20261217g — 원형 3개만(숫자 줄 · 표 오른쪽 합계 · 「n/n 수업 레포트와 같은 기간」 없음 · 제목 옆 ⓘ) — opt.slim */
-        : appBlockHtml(d, lp.w, { title: '이 수업 과제 · ' + Lesson.md(L, true) + ' 수업까지', slim: true,      /* 칸(월 ~ 일)과 기간 글이 어긋나지 않게 수업일 기준 (20261229h) */
-                                  first: lp.first, newStudent: !!lp.newStudent, range: { from: lp.from, to: lp.to }, noTotal: true, noCal: true });
-      host.innerHTML = syncAgoHtml() + appMoreHtml(app) + emptyHtml(emptyKind(res.data)) + top +
+      /* 20261231f 3단계 — 진행 중 카드 → 달력 → 이번 달 활동 한눈에 → 날짜별 과제(하루 한 장 DAY 카드) → 나머지
+         「이 수업 과제」 · 「기간별 기록」 칸은 뺌 · 풀이 흔적 카드는 맨 아래로 · 숫자 · 기준은 그대로(같은 부품) */
+      host.innerHTML = syncAgoHtml() + emptyHtml(emptyKind(res.data)) +
         (np ? progressHtml(nw, np) : '') + spLineHtml(d, L) +
-        '<div id="apDetail">' + apDetailHtml(d) + '</div>' +
+        apBottomHtml(d, lp ? { from: lp.from, to: lp.to } : null) +
+        monthSumsHtml(d, [t.slice(0, 7)], t) + dayCardsHtml(d) +
         apCatsHtml(catsOf(d)) +
         apLecturesHtml(d.lectures, MODE.online ? null : d, L) +
         apShapeHtml(d) +
-        apBottomHtml(d, lp ? { from: lp.from, to: lp.to } : null) +
-        hyeonMoreHtml(d, ro);
-      /* 기간 고르기 — 요약 칸 · 날짜별 과제만 다시 그린다 */
-      host.onclick = function (e) {
-        var b = e.target.closest && e.target.closest('[data-ap-period]');
-        if (!b) return;
-        APD.period = b.dataset.apPeriod;
-        $('#apDetail').innerHTML = apDetailHtml(d);
-      };
+        hyeonMoreHtml(d, ro) + appMoreHtml(app);
+      host.onclick = null;
 
       requestAnimationFrame(function () {
         requestAnimationFrame(function () {

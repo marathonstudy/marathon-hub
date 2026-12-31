@@ -1565,3 +1565,21 @@ html.mgv-open, html.mgv-open body { overflow: hidden; }
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23191600' d='M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7L5.8 21l3.9-2.6c.7.1 1.5.2 2.3.2 5.5 0 10-3.6 10-8s-4.5-8.6-10-8.6z'/%3E%3C/svg%3E") center / contain no-repeat; }
 .footer-kakao--btn::after { content: '›'; font-size: 19px; line-height: 1; font-weight: 700; margin-left: 2px; }
 .footer-kakao--btn:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(0, 0, 0, .14); }
+
+/* 20261231f 3단계 — 과제 탭 날짜별 과제(하루 한 장 DAY 카드 · 온라인 · 현강 같은 모양) */
+.dc-list .card-title { margin-bottom: 8px; }
+.dc { border: 1px solid #ECEAF6; border-radius: 14px; background: #fff; margin-top: 8px; }
+.dc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 10px 12px; min-height: 44px; }
+.dc > summary::-webkit-details-marker { display: none; }
+.dc-d { font-weight: 800; color: var(--ink-deep, #23264A); font-size: 14.5px; }
+.dc-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.dc-tog { margin-left: auto; font-size: 12.5px; font-weight: 700; color: #6B4EFF; background: #F3F0FF; border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.dc-tog__c { display: none; }
+.dc[open] > summary .dc-tog__o { display: none; }
+.dc[open] > summary .dc-tog__c { display: inline; }
+.dc[open] > summary { border-bottom: 1px dashed #ECEAF6; }
+.dc[open] > summary .dc-chips { display: none; }
+.dc-b { padding: 8px 10px 10px; display: grid; gap: 8px; }
+.dc-b .hwc { margin: 0; }
+.dc--none .dc-d { color: var(--ink-mid, #565B78); }
+.apg--tab { margin-bottom: 12px; }

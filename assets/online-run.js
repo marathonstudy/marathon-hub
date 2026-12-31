@@ -466,7 +466,7 @@
     var x = r.todayDay;
     if (!r.current) return '';
     if (!x || !x.counted) return '<div class="orn-stat"><span><b>오늘의 지문</b>오늘은 숙제가 없는 날이에요</span></div>';
-    var t = x.kind === 'ok' ? '오늘 정시 인증 ✓' + (x.at ? ' · ' + x.at.hm : '') : x.kind === 'late' ? '오늘은 늦게 인증했어요' : x.kind === 'excused' ? '사정 인정 날이에요' : '아직 인증 전 · 오늘 밤 12시까지';
+    var t = x.kind === 'ok' ? '오늘 정시 인증 ✓' + (x.at ? ' · ' + x.at.hm : '') : x.kind === 'late' ? '오늘은 지각 인증했어요' : x.kind === 'excused' ? '사정 인정 날이에요' : '아직 인증 전 · 오늘 밤 12시까지';
     return '<div class="orn-stat"><span><b>오늘의 지문' + (x.day ? ' · ' + x.day + '회차' : '') + '</b>' + esc(t) + '</span></div>';
   }
   /* 홈 맨 위 카드 (학생 · 학부모) — 20261117c: 오늘의 지문(제목 · 장르는 앱에 있으면) · 「오늘도 완주!」 · 연속 · 구간 진행 · 구간 완주 배지 · 마라토니 · 마라부기 한마디
@@ -527,7 +527,7 @@
     var done = x.kind === 'ok' || x.kind === 'late';
     return '<div class="orn-today' + (done ? ' is-done' : '') + '"><div><b>오늘의 지문'   /* 20261217g 📖 🎉 🌿 없음 */ + (x.day ? ' · DAY ' + x.day : '') + '</b>' +
       (x.title ? '<p class="orn-today__t">' + esc(cleanTitle(x.title)) + (x.genre ? ' <span class="orn-genre">' + esc(x.genre) + '</span>' : '') + '</p>' : '') +
-      '<p>' + (x.kind === 'ok' ? '오늘도 완주! ✓' + (x.at ? ' · ' + esc(x.at.hm) + ' 인증' : '') : x.kind === 'late' ? '오늘도 완주! (조금 늦게 인증)' : '아직 인증 전 · 오늘 밤 12시까지') + '</p>' +
+      '<p>' + (x.kind === 'ok' ? '오늘도 완주! ✓' + (x.at ? ' · ' + esc(x.at.hm) + ' 인증' : '') : x.kind === 'late' ? '오늘도 완주! (조금 지각 인증)' : '아직 인증 전 · 오늘 밤 12시까지') + '</p>' +
       /* 오늘 낸 숙제 — 점수 줄 · 스스로 칭찬 · 발전 한 줄씩 (20261121a · hw-card.js) */
       (global.HwCard && x.items ? HwCard.todayHtml(x.items, { sk: r.sk }) : '') + '</div></div>';
   }
@@ -661,7 +661,7 @@
     var k = x.counted ? x.kind : 'off', hw = HW_SYM[k] || (k === 'today' ? '오늘' : k === 'wait' ? '집계 중' : '');
     return { k: k, hw: hw, tw: k === 'today' && !!x.tw, v: x.counted && vidState(x, today) === 'done' ? '✓' : '' };
   }
-  var CELL_TIP = { ok: '과제 정시 제출', late: '과제 늦게 제출', miss: '과제 미제출', today: '오늘 — 밤 12시 마감 전(아직 세지 않음)', wait: '집계 중 — 앱 기록을 아직 받지 못한 날(세지 않음)', golden: '골든패스', excused: '사정 인정', future: '아직 안 온 날', off: '숙제 없는 날', weekend: '숙제 없는 날' };
+  var CELL_TIP = { ok: '과제 정시 제출', late: '과제 지각 제출', miss: '과제 미제출', today: '오늘 — 밤 12시 마감 전(아직 세지 않음)', wait: '집계 중 — 앱 기록을 아직 받지 못한 날(세지 않음)', golden: '골든패스', excused: '사정 인정', future: '아직 안 온 날', off: '숙제 없는 날', weekend: '숙제 없는 날' };
   function cellHtml(x, today, o) {
     o = o || {};
     var p = cellParts(x, today), d = +x.date.slice(8), tap = x.kind !== 'future' || !!x.wkDone;   /* 예전 달력처럼 아직 안 온 날 빼고 모두 누름(토 · 일 · 합류 전도 그날 안내) */
@@ -679,10 +679,10 @@
       : '<span class="' + cls + '" title="' + esc(lab) + '"><span class="sr-only">' + esc(lab) + '</span>' + inner + '</span>';
   }
   /* 기호 설명 — 문단 대신 제목 옆 ⓘ (20261217e · 팀 피드백 · tip.js) · cellLegendHtml 은 예전 부르는 곳 위해 남김 */
-  var CELL_TIP_TXT = '과제: ● 정시 · ▲ 늦게 · ✕ 미제출\n영상: ✓ 시청 · 빈칸은 안 봄\n수업 = 현강 수업일 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날\n「오늘」은 밤 12시 마감 전이라 아직 세지 않아요\n「집계 중」은 앱 기록을 아직 받지 못한 날이라 세지 않아요\n날짜를 누르면 그날 활동을 볼 수 있어요';
+  var CELL_TIP_TXT = '과제: ● 정시 · ▲ 지각 · ✕ 미제출\n영상: ✓ 시청 · 빈칸은 안 봄\n수업 = 현강 수업일 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날\n「오늘」은 밤 12시 마감 전이라 아직 세지 않아요\n「집계 중」은 앱 기록을 아직 받지 못한 날이라 세지 않아요\n날짜를 누르면 그날 활동을 볼 수 있어요';
   function cellTip(name) { return global.InfoTip ? global.InfoTip.btn(CELL_TIP_TXT, name || '날짜 칸') : ''; }
   function cellLegendHtml() {
-    return '<p class="ocx-legend"><span class="ocx-legend__k">과제</span> <i class="ocx-s ocx-s--ok">●</i> 정시 · <i class="ocx-s ocx-s--late">▲</i> 늦게 · <i class="ocx-s ocx-s--miss">✕</i> 미제출' +
+    return '<p class="ocx-legend"><span class="ocx-legend__k">과제</span> <i class="ocx-s ocx-s--ok">●</i> 정시 · <i class="ocx-s ocx-s--late">▲</i> 지각 · <i class="ocx-s ocx-s--miss">✕</i> 미제출' +
       ' <span class="ocx-legend__sep">/</span> <span class="ocx-legend__k">영상</span> <i class="ocx-s ocx-s--v">✓</i> 시청 · 빈칸 안 봄' +
       '<small>어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날 · 오늘은 밤 12시 마감 전이라 「오늘」 · 날짜를 누르면 그날 활동</small></p>';
   }
@@ -820,7 +820,8 @@
     /* 맨 위 — 이번 달 활동 한눈에 · 오답정리 · 지문 장악 평균 · 날짜별 추이 · 숙제 카드(최신순) (20261121a · hw-card.js) */
     /* 20261216c — 끝난 현강 반(o.ended = { title, months, done, days, on, rate }): 그 기간 달마다 숙제 목록 + 기간 숫자(낸 날 · 정시 · 정답률) · 완주 구간 · 이번 달 연속 없음 */
     var E = o.ended;
-    var html = (global.HwCard ? (E && E.months && E.months.length ? E.months : [r.ym]).map(function (ym) { return HwCard.monthHtml(data, ym, r.today); }).join('') : '') +
+    /* o.noMonth (20261231f) — 이번 달 활동 · 숙제 카드는 과제 탭이 위에 따로 그림(hub.js monthSumsHtml · dayCardsHtml) */
+    var html = (global.HwCard && !o.noMonth ? (E && E.months && E.months.length ? E.months : [r.ym]).map(function (ym) { return HwCard.monthHtml(data, ym, r.today); }).join('') : '') +
       (E ? '<section class="card orn-rec orn-rec--end"><h2 class="card-title">📒 ' + esc(E.title) + '</h2>' +
         '<div class="orn-kpis"><div><b class="num">' + E.done + '/' + E.days + '일</b><span>과제 낸 날</span></div>' +
         '<div><b class="num">' + (E.noDue ? '—' : E.on + '일') + '</b><span>정시 제출</span></div>' +   /* 마감 없는 현강 과제면 「—」 (20261225g) */

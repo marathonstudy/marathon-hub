@@ -788,7 +788,7 @@
     h += '</div></section>';
     h += '<div id="dpSecs"></div><div id="dpRx"></div>';
     h += '<div id="dpAll"></div>';
-    h += '<footer class="foot"><div class="w note">숫자는 마라톤 앱 제출 기록(정답 수 · 문항 수 · 제출 날짜)' + (M.voc.length >= 4 ? '과 주말 어휘 테스트' : '') + '에서 계산했습니다. 「과제 낸 날」은 올해 평일(월~금) 중 과제를 정시 또는 늦게라도 낸 날입니다. · 마라톤국어 드림</div></footer>';
+    h += '<footer class="foot"><div class="w note">숫자는 마라톤 앱 제출 기록(정답 수 · 문항 수 · 제출 날짜)' + (M.voc.length >= 4 ? '과 주말 어휘 테스트' : '') + '에서 계산했습니다. 「과제 낸 날」은 올해 평일(월~금) 중 과제를 정시 또는 지각라도 낸 날입니다. · 마라톤국어 드림</div></footer>';
     return h;
   }
 
@@ -982,7 +982,7 @@
     for (var i = 0; i < 5; i++) {
       var d = addDays(mon, i), st = by[d], c;
       if (d > today) c = { k: 'fut', s: '·', t: '아직' };
-      else if (st === 'onTime' || st === 'late') { c = { k: st === 'onTime' ? 'on' : 'lt', s: WK_SYM[st], t: st === 'onTime' ? '정시' : '늦게' }; n++; m++; }
+      else if (st === 'onTime' || st === 'late') { c = { k: st === 'onTime' ? 'on' : 'lt', s: WK_SYM[st], t: st === 'onTime' ? '정시' : '지각' }; n++; m++; }
       else if (st === 'exempt') c = { k: 'ex', s: '면제', t: '면제' };
       else if (d === today || st === 'wait') c = { k: 'wt', s: '⏳', t: '집계 중' };
       else if (!st) c = { k: 'no', s: '—', t: '과제 없음' };
@@ -1493,7 +1493,7 @@
         S.cal.push(o);
         (function (o, x, y, key, stt) {
           var show = function () {
-            var r = s.getBoundingClientRect(), info = o.rest ? '수강 안 한 달' : stt === 'onTime' ? '정시 제출' : stt === 'late' ? '늦게 제출' : stt === 'exempt' ? '면제' : stt === 'wait' ? '집계 중 — 앱 기록을 아직 받지 못한 날' : o.fut ? '아직' : stt ? '제출 없음' : '과제 없는 날';
+            var r = s.getBoundingClientRect(), info = o.rest ? '수강 안 한 달' : stt === 'onTime' ? '정시 제출' : stt === 'late' ? '지각 제출' : stt === 'exempt' ? '면제' : stt === 'wait' ? '집계 중 — 앱 기록을 아직 받지 못한 날' : o.fut ? '아직' : stt ? '제출 없음' : '과제 없는 날';
             var di = o.kind ? dayInfo(key) : '';
             T.show((x + cell / 2) * r.width / W, y * r.height / H, esc(md(key) + ' · ' + info + (di ? ' · ' + di : '')));
           };

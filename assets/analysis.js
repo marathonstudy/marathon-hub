@@ -319,7 +319,7 @@
   }
   function donutSvg(a, b) {
     var t = a + b, r = 42, c = 2 * Math.PI * r, p = t ? a / t : 0;
-    return '<svg class="an-donut" viewBox="0 0 120 120" role="img" aria-label="' + esc('제때 ' + a + '번 · 늦게 ' + b + '번') + '">' +
+    return '<svg class="an-donut" viewBox="0 0 120 120" role="img" aria-label="' + esc('제때 ' + a + '번 · 지각 ' + b + '번') + '">' +
       '<circle cx="60" cy="60" r="' + r + '" class="an-dn-bg"/>' +
       '<circle cx="60" cy="60" r="' + r + '" class="an-dn-v an-draw-c" style="stroke-dasharray:' + (c * p).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 60 60)"/>' +
       '<text x="60" y="58" text-anchor="middle" class="an-dn-n">' + Math.round(p * 100) + '%</text><text x="60" y="76" text-anchor="middle" class="an-dn-l">제때</text></svg>';
@@ -479,7 +479,7 @@
     }
     if (key === 'wrong' || key === 'text') return lineSvg([{ name: key === 'wrong' ? '오답정리' : '지문 장악', color: COLORS[key], pts: s.pts }], { max: 100, label: '주별 점수' });
     if (key === 'sub') return lineSvg([{ name: '제출률', color: COLORS.sub, pts: s.pts }], { max: 100, unit: '%', label: '주별 제출률' }) +
-      ((s.onTime + s.late) ? '<div class="an-dn-row">' + donutSvg(s.onTime, s.late) + '<ul class="an-dn-lg"><li><i class="is-on"></i>제때 <b class="num">' + s.onTime + '</b>번</li><li><i></i>늦게 <b class="num">' + s.late + '</b>번</li></ul></div>' : '');
+      ((s.onTime + s.late) ? '<div class="an-dn-row">' + donutSvg(s.onTime, s.late) + '<ul class="an-dn-lg"><li><i class="is-on"></i>제때 <b class="num">' + s.onTime + '</b>번</li><li><i></i>지각 <b class="num">' + s.late + '</b>번</li></ul></div>' : '');
     if (key === 'hours') { var hl = []; for (var i = 0; i < 24; i++) hl.push(i + '시'); return barSvg(s.bins, hl, { every: 3, short: hl.map(function (x, i) { return String(i); }), label: '시간대별 제출' }); }
     if (key === 'dows') { var order = [1, 2, 3, 4, 5, 6, 0]; return barSvg(order.map(function (i) { return s.bins[i]; }), order.map(function (i) { return WD[i]; }), { label: '요일별 제출' }); }
     if (key === 'grass') return grassSvg(s) + '<p class="an-grass-lg"><span>적게</span><i class="an-gr--1"></i><i class="an-gr--2"></i><i class="an-gr--3"></i><i class="an-gr--4"></i><span>많이</span></p>';

@@ -14,7 +14,7 @@
   var ONLINE_TIP = '주말 어휘 과제 · 냈으면 ✓ · 제출 수 · 구간 · 연속은 주중(월~금)만 세요';
   var REST_TIP = '과제 없는 날(복습) · 세지 않아요';
   /* 기호 설명 한 줄 — 현강 · 온라인 같은 말 (20261229g) */
-  var LEGEND = '● 정시 · △ 늦게 · ✕ 미제출 · 수업 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날';
+  var LEGEND = '● 정시 · △ 지각 · ✕ 미제출 · 수업 · 어휘 = 주말 어휘 과제(냈으면 ✓ · 숫자에 안 셈) · 복습 = 과제 없는 날';
 
   /* 앱 달력 강 번호 — data(앱 기록 · 옛 기록 old 포함) → function(date) → 그날 강 번호가 있으면 true · 표시만 */
   var ORD = typeof WeakMap === 'function' ? new WeakMap() : null;
@@ -109,7 +109,7 @@
   /* 수업일이면서 셈하는 과제일(수업일에도 앱 강 번호가 있는 반 — 화요일 줌 수업 · 월 ~ 금 1일 1지문 · 20261229l)
      한 칸에 「수업」 + 그날 1일 1지문 제출(✓ 정시 · ▲ 늦게 · ✕ 미제출 · 오늘 · 아직은 빈칸) — 셈 · 숫자는 그 칸 판정(kind) 그대로 */
   var LES_HW = { ok: '✓', late: '▲', miss: '✕', golden: '🎫', excused: '📋' };
-  var LES_TIP = { ok: '정시 제출', late: '늦게 제출', miss: '미제출', today: '오늘 밤 12시 마감 전', wait: '집계 중', golden: '골든 티켓', excused: '면제' };
+  var LES_TIP = { ok: '정시 제출', late: '지각 제출', miss: '미제출', today: '오늘 밤 12시 마감 전', wait: '집계 중', golden: '골든 티켓', excused: '면제' };
   function lessonHw(lesson, kind) {
     if (!lesson) return null;
     var s = ATT[lesson.att] || '';

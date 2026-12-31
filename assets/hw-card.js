@@ -81,6 +81,15 @@
     if (t != null) out.push('지문 장악 ' + t + '점'); else if (wait) out.push('지문 장악 채점 전');
     return out;
   }
+  /* 20261231f 3단계 — DAY 카드 안 점수 2×2(정답 · 풀이 · 오답정리 · 지문 장악) · 작은 이름 · 큰 값 · 채점 전이면 흐리게 · 값은 scoreBits 와 같은 셈 */
+  function gridHtml(h, data) {
+    var wait = !!h.submittedAt && graded(data) && !h.g && !h.rj, w = waOf(h), t = tcOf(h);
+    var cor = num(h.total) > 0 && num(h.correct) != null ? h.correct + '/' + h.total : h.correctRate != null && isFinite(+h.correctRate) ? Math.round(+h.correctRate) + '%' : '';
+    var sec = num(h.sec) > 0 ? (h.sec >= 60 ? Math.round(h.sec / 6) / 10 + '분' : h.sec + '초') : '';
+    var c = function (k, v, dim) { return '<div class="hwc-g__c' + (dim ? ' is-wait' : '') + '"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>'; };
+    return '<div class="hwc-g num">' + c('정답', cor || '–', !cor) + c('풀이', sec || '–', !sec) +
+      c('오답정리', w != null ? w + '점' : wait ? '채점 전' : '–', w == null) + c('지문 장악', t != null ? t + '점' : wait ? '채점 전' : '–', t == null) + '</div>';
+  }
   /* 긴 글 — 3줄까지 · [더 보기] */
   function longText(t, cls) {
     var long = t.length > 70 || (t.match(/\n/g) || []).length >= 2;
@@ -121,11 +130,11 @@
     var head = '<div class="hwc-h"><span class="hwc-d num">' + (valid(date) ? esc(mdw(date)) : '') + (day ? ' · DAY ' + day : '') + '</span>' +
       (o.cls ? '<span class="hwc-tag hwc-tag--cls">' + esc(o.cls) + '</span>' : '') +     /* 겸반 — 반 짧은 이름 (20261206d) */
       (h.re ? '<span class="hwc-tag hwc-tag--re">다시 제출</span>' : h.rj ? '<span class="hwc-tag hwc-tag--rj">반려 · 다시 내기</span>' : '') +
-      (h.norec ? (h.late ? '<span class="hwc-tag hwc-tag--late">늦게 제출</span>' : '<span class="hwc-tag">정시 제출</span>') : !h.submittedAt && o.wait ? '<span class="hwc-tag hwc-tag--wait" title="집계 중 — 앱 기록을 아직 받지 못한 날">집계 중</span>' : !h.submittedAt && o.pend ? '<span class="hwc-tag hwc-tag--pend">마감 전</span>' : !h.submittedAt ? '<span class="hwc-tag hwc-tag--miss">미제출</span>' : h.late ? '<span class="hwc-tag hwc-tag--late">늦게 제출</span>' : '<span class="hwc-tag">정시 제출</span>') + '</div>' +
+      (h.norec ? (h.late ? '<span class="hwc-tag hwc-tag--late">지각 제출</span>' : '<span class="hwc-tag">정시 제출</span>') : !h.submittedAt && o.wait ? '<span class="hwc-tag hwc-tag--wait" title="집계 중 — 앱 기록을 아직 받지 못한 날">집계 중</span>' : !h.submittedAt && o.pend ? '<span class="hwc-tag hwc-tag--pend">마감 전</span>' : !h.submittedAt ? '<span class="hwc-tag hwc-tag--miss">미제출</span>' : h.late ? '<span class="hwc-tag hwc-tag--late">지각 제출</span>' : '<span class="hwc-tag">정시 제출</span>') + '</div>' +
       '<p class="hwc-t">' + esc(titleOf(h)) + '</p>';
     var bits = h.submittedAt ? scoreBits(h, data) : h.norec ? ['앱 기록 없음'] : [];       /* 20261209c — 달력에만 낸 날(앱이 숙제 기록을 안 줌) · 점수 · 정답 칸 비움 */
-    var body = (bits.length ? '<p class="hwc-s num">' + bits.map(function (b) { return '<span' + (/채점 전|기록 없음/.test(b) ? ' class="is-wait"' : '') + '>' + esc(b) + '</span>'; }).join('') + '</p>' : '') +
-      (det && sub && sub.hm ? '<p class="hwc-at num">' + esc(md(sub.day) + ' ' + sub.hm) + ' 제출' + (h.late ? ' · 늦게' : ' · 정시') + '</p>'
+    var body = (det && h.submittedAt ? gridHtml(h, data) : bits.length ? '<p class="hwc-s num">' + bits.map(function (b) { return '<span' + (/채점 전|기록 없음/.test(b) ? ' class="is-wait"' : '') + '>' + esc(b) + '</span>'; }).join('') + '</p>' : '') +
+      (det && sub && sub.hm ? '<p class="hwc-at num">' + esc(md(sub.day) + ' ' + sub.hm) + ' 제출' + (h.late ? ' · 지각' : ' · 정시') + '</p>'
         : sub && sub.day !== date && sub.hm ? '<p class="hwc-at num">' + esc(md(sub.day) + ' ' + sub.hm) + ' 제출</p>' : '') +
       (det ? partsHtml(h) : '') +
       ((det || o.fold) && sub && CTX.code ? '<div class="hwd-files" data-hwd-files data-day="' + esc(sub.day) + '" data-title="' + esc(String(h.title || '').slice(0, 200)) + '"></div>' : '') +
@@ -133,7 +142,7 @@
       (words && txt(h.im) ? bubble('발전하고 싶은 점', txt(h.im), 'hwc-bub--me') : '') +
       (words && txt(h.qa) ? bubble('영상 강의 퀴즈 답변', txt(h.qa), 'hwc-bub--q') : '') +
       (words && txt(h.msg) ? bubble('학생 메시지', txt(h.msg), 'hwc-bub--me') : '') +
-      (words && txt(h.fb) ? bubble('선생님 피드백', txt(h.fb), 'hwc-bub--t') : '') +
+      (words && txt(h.fb) ? bubble('선생님 한마디', txt(h.fb), 'hwc-bub--t') : '') +
       (words && txt(h.ai) ? bubble('마라톤 코치', txt(h.ai), 'hwc-bub--t') : '') +     /* 20261215d — 앱 마라토니 코멘트(app-sync ai) · 결산과 같은 이름 */
       (words && txt(h.rr) ? bubble('반려 사유', txt(h.rr), 'hwc-bub--t') : '') +
       (det ? wordSlots(h) : '');
@@ -155,7 +164,7 @@
       var s = kst(h.submittedAt);
       if (!s) return;
       var bits = scoreBits(h, data);
-      ev.push({ t: s.t, hm: s.hm, d: s.day, k: 'h', s: '📝 ' + (h.re ? '반려 후 다시 제출' : '숙제 제출') + ' (' + (h.late ? '늦게' : '정시') + ')',
+      ev.push({ t: s.t, hm: s.hm, d: s.day, k: 'h', s: '📝 ' + (h.re ? '반려 후 다시 제출' : '숙제 제출') + ' (' + (h.late ? '지각' : '정시') + ')',
                 sub: [bits.join(' · '), words && txt(h.sp) ? '스스로 칭찬 ' + txt(h.sp) : '', words && txt(h.im) ? '발전 ' + txt(h.im) : '', words && txt(h.qa) ? '퀴즈 답 ' + txt(h.qa) : ''].filter(Boolean) });
       var f = kst(h.fbAt);
       if (words && txt(h.fb)) ev.push({ t: f ? f.t : s.t + 1, hm: f ? f.hm : '', d: f ? f.day : '', k: 'f', s: '선생님 피드백' });
@@ -312,19 +321,10 @@
     var mon = (+ym.slice(5, 7)) + '월';
     var html = '<section class="card hwm"><h2 class="card-title">🗂️ ' + esc(mon) + ' 활동 한눈에</h2><div class="hwm-k">' +
       k(dn + unit, '숙제 제출') + k(on + unit, '정시 제출') + k(vids + '편', '🎬 강의 영상 열어 봄') + (anyNote ? k(notes + '회', '필기노트 열어 봄') : '') +
-      k(fb + '개', '선생님 피드백') + k(self + '개', '스스로 쓴 칭찬 · 발전') + '</div>';
-    if (av.wa || av.tc) {
-      var days = {};
-      its.forEach(function (h) { var d = dayOf(h, data), x = days[d] || (days[d] = { w: [], t: [] }); if (waOf(h) != null) x.w.push(waOf(h)); if (tcOf(h) != null) x.t.push(tcOf(h)); });
-      var mean = function (v) { return v.length ? Math.round(v.reduce(function (p, q) { return p + q; }, 0) / v.length) : null; };
-      var keys = Object.keys(days).sort().filter(function (d) { return days[d].w.length || days[d].t.length; });
-      html += '<p class="hwm-avg num">' + esc(avgText(av)) + '</p>' +
-        (keys.length ? '<div class="hwm-bars" role="img" aria-label="' + esc(mon + ' 날짜별 오답정리 · 지문 장악 점수') + '">' + keys.map(function (d) {
-          var w = mean(days[d].w), t = mean(days[d].t);
-          return '<span class="hwm-bar" title="' + esc(md(d) + (w != null ? ' 오답정리 ' + w : '') + (t != null ? ' 지문 장악 ' + t : '')) + '">' +
-            '<i class="hwm-bar__w" style="height:' + (w == null ? 0 : Math.max(4, w)) + '%"></i><i class="hwm-bar__t" style="height:' + (t == null ? 0 : Math.max(4, t)) + '%"></i><small class="num">' + (+d.slice(8)) + '</small></span>';
-        }).join('') + '</div><p class="hwm-lg"><i class="hwm-bar__w"></i>오답정리 <i class="hwm-bar__t"></i>지문 장악</p>' : '');
-    }
+      k(fb + '개', '선생님 한마디') + k(self + '개', '스스로 쓴 칭찬 · 발전');
+    html += '</div>';
+    /* 20261231f 3단계 — 막대 그래프 빼고 오답정리 평균 · 지문 장악 평균을 같은 모양 큰 숫자 두 칸으로 */
+    if (av.wa || av.tc) html += '<div class="hwm-k hwm-k--avg">' + k(av.wa ? av.wa.a + '점' : '–', '오답정리 평균') + k(av.tc ? av.tc.a + '점' : '–', '지문 장악 평균') + '</div>';
     html += '</section>';
     if (mo && mo.sumOnly) return html;   /* 현강 과제 탭 — 요약만(숙제 카드 목록은 「날짜별 과제」와 겹침 · 20261227l) */
     /* 20261206d — 카드 목록 한 곳(NoteStats.hwList) · 날짜 내림차순(오늘이 맨 위) · 같은 과제 한 장 · 겸반은 반 꼬리표 · 오늘 마감 전 한 장 · 개수 = 카드 수 */
