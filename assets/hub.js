@@ -2535,7 +2535,7 @@
       }
       /* 반 정보를 받으면(못 받아도) 결산 보기 판단 — 홈 다시 그림 (20261211e) */
       var modeGot = function () { var w = !MODE.got; MODE.got = true; if (w && YE.y && global.HubHome && HubHome.refresh) HubHome.refresh(); };
-      rpc('hub_class_mode', { p_code: h.code }).then(function (m) {
+      MODE.p = rpc('hub_class_mode', { p_code: h.code }).then(function (m) {
         if (!m || !m.ok) { MODE.fail = true; modeGot(); return; }
         MODE.classes = m.classes || []; MODE.both = !!m.both;
         /* 20261215a — 현강 반이 하나도 없으면(온라인만 · 결산 전용 · 지금 듣는 반 없음) 온라인 화면 — 현강 탭(레포트 · 영상·필기 · 모의고사 · 이 수업 과제)은 숨김
@@ -3024,8 +3024,10 @@
           reportPeek: function (cb) { return reportPeek(h.code, cb); },   /* 학부모 링크는 요약 카드 (20261117c) */   /* 온라인 마라톤 완주 현황 카드 (20261117a) */
           mode: function () { return MODE; },
           /* 이달의 완주증 시작 기준 (20270101b) — 현강은 개강 기준일(openDay · 반 첫 수업일 · 학생 수강 시작일 중 늦은 날) · 아직 모르면 null(받은 뒤 다시) · 온라인 화면은 ''(예전 그대로) */
-          finFrom: function () { return MODE && MODE.online ? '' : OPEN.code === h.code && OPEN.ok ? openDay(null) : null; },
-          finReady: function () { return openOf(h.code); },
+          /* 20270101c — 「개강 기준일이 그 달 첫 주 뒤면 그 달 완주증 없음」은 현강 화면만 · 반 종류(hub_class_mode)를 받기 전에는 기다림(null)
+             (예전엔 반 종류가 오기 전 MODE.online = false 라 온라인 늦은 등록 학생도 잠깐 현강 규칙에 걸림) · 온라인 · 현강 반 없음 · 반 종류를 못 받음 → 규칙 없음('') */
+          finFrom: function () { return !MODE || !MODE.got ? null : MODE.online || MODE.noHyun || MODE.fail ? '' : OPEN.code === h.code && OPEN.ok ? openDay(null) : null; },
+          finReady: function () { return Promise.all([openOf(h.code), MODE && MODE.p]).then(null, function () {}).then(function () { return new Promise(function (r) { setTimeout(r, 0); }); }); },
           placeMode: function () { placeModeBar(); },
           asof: function () { return asofText(); },                                 /* 앱 숫자 「n월 n일 기준」 — 끊긴 연결일 때만 (20261203a) */
           syncAgo: function () { return APP.syncAt && global.SyncPend ? SyncPend.agoText(APP.syncAt) : ''; },   /* 「앱 기록 반영: n분 전」 (20261222h) */
