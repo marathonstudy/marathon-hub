@@ -284,9 +284,17 @@ function lecMore(l: Any): Any {
   if (typeof l?.noteOpenedAt === "string" || l?.noteOpenedAt === null) o.nk = 1;     /* 앱이 필기노트 칸을 보냄(안 열었으면 0회로 셈) */
   return o;
 }
+/* 20270101g — 먼 미래 빈 칸 빼기(디스크 I/O) — 앱이 반 종료일(2028년까지)까지 날마다 「안 낸 날」(none) 칸을 줘서 학생마다 기록이 커졌다
+   저장할 때 오늘 + FUT_DAYS(62일) 뒤의 none 칸은 뺀다(낸 칸은 그대로) · 가까운 미래 칸은 남김 — 이번 달 · 다음 달 「남은 숙제」(SQL 216 환급 구간)
+   · 이번 주 주말 어휘 칸(DayCell) · 수업 전 과제 현황이 앞으로 올 강 번호를 읽음 · pick(받은 기록) · mergeRecent(저장본과 합친 기록) 두 곳에서 */
+export const FUT_DAYS = 62;
+export function futLim(): string { return addDaysIso(kstToday(), FUT_DAYS); }
+export function trimFut(list: Any, lim = futLim()): Any[] {
+  return (Array.isArray(list) ? list : []).filter((c: Any) => !(String(c?.date ?? "") > lim && c?.status !== "onTime" && c?.status !== "late"));
+}
 /* 앱 달력 칸 → 저장 모양 { date, order, status } (calendar · cals 같은 모양) */
 export function calOf(list: Any): Any[] {
-  return (Array.isArray(list) ? list : [])
+  return trimFut(list)
     .filter((c: Any) => /^\d{4}-\d{2}-\d{2}$/.test(String(c?.date ?? "")))
     .map((c: Any) => ({ date: String(c.date), order: num(c.lectureOrder), status: ["onTime", "late", "none"].includes(c.status) ? c.status : "none" }))
     .sort((a: Any, b: Any) => a.date.localeCompare(b.date));
@@ -349,7 +357,7 @@ export function pick(src: Any) {
     /* 20261229h — 반이 둘 이상이면 반마다 달력을 따로도 저장(cals · 강 번호는 합친 달력과 같은 띄움 값) — 합친 달력(calendar)은 날짜마다 한 칸뿐이라
        셈 반(국어 마라톤) 달력과 특강 달력이 섞임 · 셈 반 고르기는 화면 AppCls.view · SQL _mh_cnt(migration-254) 한 규칙 · 특강 달력도 그대로 보관 */
     ...(Array.isArray(src?.__cals) && src.__cals.length > 1 ? { cals: src.__cals.map((x: Any) => ({ off: num(x.off), cal: calOf(x.cal) })) } : {}),
-    calendar: cal
+    calendar: trimFut(cal)                                   /* 20270101g — 먼 미래 빈 칸 뺌 */
       .filter((c: Any) => /^\d{4}-\d{2}-\d{2}$/.test(String(c?.date ?? "")))
       .map((c: Any) => ({
         date: String(c.date),
@@ -620,7 +628,8 @@ export function mergeRecent(old: Any, fresh: Any, from: string, light = false, r
     x.cal.forEach((c: Any) => { if (c && c.date) m.set(String(c.date), { ...c, order: num(c.order) > 0 ? mo(num(c.order)) : 0 }); });
     cm.set(to, m);
   });
-  const cals = Array.from(cm.entries()).sort((a, b) => a[0] - b[0]).map(([off, m]) => ({ off, cal: Array.from(m.values()).sort((a: Any, b: Any) => String(a.date).localeCompare(String(b.date))) }));
+  const lim = futLim();                                                   /* 20270101g — 저장본에 남은 먼 미래 빈 칸도 뺌 */
+  const cals = Array.from(cm.entries()).sort((a, b) => a[0] - b[0]).map(([off, m]) => ({ off, cal: trimFut(Array.from(m.values()).sort((a: Any, b: Any) => String(a.date).localeCompare(String(b.date))), lim) }));
   /* 강의 — (반 + 회차) = 맞춘 강 번호로 */
   const lec = new Map<number, Any>();
   (Array.isArray(old.lectures) ? old.lectures : []).forEach((l: Any) => lec.set(num(l?.order), l));
@@ -652,7 +661,7 @@ export function mergeRecent(old: Any, fresh: Any, from: string, light = false, r
   const out: Any = {
     ...old, ...fresh,
     fb, classes, stats,
-    calendar: Array.from(cal.values()).sort((a: Any, b: Any) => String(a.date).localeCompare(String(b.date))),
+    calendar: trimFut(Array.from(cal.values()).sort((a: Any, b: Any) => String(a.date).localeCompare(String(b.date))), lim),
     categories: whole && Array.isArray(fresh.categories) && fresh.categories.length ? fresh.categories : (old.categories || fresh.categories || []),
     lectures, history,
     recent: history.slice().reverse().slice(0, 10),
