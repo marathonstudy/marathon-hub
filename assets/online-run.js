@@ -149,10 +149,14 @@
   /* 지금 반 기간 — 앱 반 정보(규칙대로) 중 오늘이 든 반(앱 classTitle 과 같은 반 먼저) · 없으면 가장 최근에 시작한 반 · 그것도 없으면 이번 달 1일 ~ 말일 */
   /* 관리 대상 반인지 (1 · 0) — 한 곳 NoteStats.clsManaged (없으면 모두 같게) */
   function man(t) { return global.NoteStats && NoteStats.clsManaged ? (NoteStats.clsManaged(t) ? 1 : 0) : 0; }
+  /* 20270101f — 덤 반(체험반 · 조건달성형 반) — 서버 app-sync auxCls 와 같은 규칙(반 이름에 「체험」 · 앱 openType completion)
+     정규 반이 있으면 지금 반 기간으로 고르지 않음(7/5 에 연 체험반이 2028년까지 열려 있어 1월 반 시작 전 12/28 에 지금 반이 되던 것) */
+  function auxCls(c) { return !!c && typeof c === 'object' && (/체험/.test(String(c.title || c.classTitle || '')) || String(c.openType || '').toLowerCase() === 'completion'); }
   function curSpan(data, today) {
     data = data || {}; today = valid(today) ? today : todayKst();
     var ms = clsOf(data).map(function (c) { return metaSpan(c); })
       .filter(function (c) { return valid(c.openDate) && valid(c.closeDate) && c.openDate <= c.closeDate; });
+    if (ms.some(function (c) { return !auxCls(c); })) ms = ms.filter(function (c) { return !auxCls(c); });
     var now = ms.filter(function (c) { return c.openDate <= today && today <= c.closeDate; });
     var ct = String(data.classTitle || '');
     /* 20261225g — 관리 대상 반(월별 · 썸머 · 윈터 마라톤 · NoteStats.clsManaged)을 앞에 — 「언어와 매체 8주완성」처럼 1년 내내 열린 반이 지금 반 · 「n/253일」이 되지 않게(서버 216 과 같음) */
@@ -931,7 +935,7 @@
     return out.map(function (r) { return r.map(q).join(','); }).join('\r\n');
   }
 
-  global.OnlineRun = { monthOfName: monthOfName, span: span, metaSpan: metaSpan, shortName: shortName, curSpan: curSpan, curYm: curYm, weekYm: weekYm,
+  global.OnlineRun = { auxCls: auxCls, monthOfName: monthOfName, span: span, metaSpan: metaSpan, shortName: shortName, curSpan: curSpan, curYm: curYm, weekYm: weekYm,
     compute: compute, months: months, groups: groups, appSections: appSections, sectionsOf: sectionsOf, appOf: appOf, defaultApp: defaultApp, streakOf: streakOf, DEF_TH: DEF_TH, pendToday: pendToday,
     cardHtml: cardHtml, cellTip: cellTip, medalCells: medalCells, vidState: vidState, secLine: secLine, calHtml: calHtml, cellHtml: cellHtml, cellParts: cellParts, weekDays: weekDays, weekHtml: weekHtml, cellLegendHtml: cellLegendHtml, dayHtml: dayHtml, rowTap: rowTap, recordHtml: recordHtml, listHtml: listHtml, listRows: listRows, cleanTitle: cleanTitle, growthHtml: growthHtml, fbHtml: fbHtml, talkOf: talkOf, KAKAO: KAKAO, staffHtml: staffHtml, appSegsHtml: appSegsHtml,
     classRow: classRow, csv: csv, appCell: appCell, hubCell: hubCell, KIND: KIND, monthName: monthName, shiftYm: shiftYm, ymOf: ymOf };

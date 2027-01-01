@@ -330,6 +330,7 @@ export function pick(src: Any) {
   return {
     classTitle: String(src?.classInfo?.title ?? ""),
     fb,
+    ax: AX,                                    /* 20270101f — 덤 반(체험 · 조건달성형) 규칙으로 합친 기록(mergeClasses · needsAx) */
     tv: 2,                                     /* 20261215d — 글을 새 규칙(그해 1월 1일부터 · 선생님 피드백 · 마라토니 코멘트 · 학생 메시지)으로 받은 기록 · 코치룸 ③ 피드백 다시 받기는 이 표시가 없는 학생만 */
     classes: (Array.isArray(src?.__classes) ? src.__classes : [classMeta(src?.classInfo, 0, src)]).filter(Boolean),
     /* 20261209d — 앱에서 「클래스 정지」된 반 — classes 에 넣지 않고(요약표 · 구간 · 러닝노트가 반으로 세지 않게) 이름만 따로(같이 듣는 반 · 점검이 코치룸 반과 맞춰 뺌) */
@@ -545,10 +546,41 @@ export function lightFresh(fresh: Any, from: string): Any {
 export function isWhole(fresh: Any, from: string): boolean {
   return !!from && (Array.isArray(fresh?.calendar) ? fresh.calendar : []).some((c: Any) => String(c?.date ?? "") < from);
 }
-export function mergeRecent(old: Any, fresh: Any, from: string, light = false): Any {
+/* 20270101f — 덤 반(auxCls) 규칙 전에 저장된 기록 — 덤 반과 정규 반이 같이 있고 ax 표시가 없으면 한 번 처음부터 다시 받아 고침(runList redo) */
+export function needsAx(d: Any): boolean {
+  if (!d || typeof d !== "object" || num(d.ax) >= AX) return false;
+  const cl = (Array.isArray(d.classes) ? d.classes : []).filter((c: Any) => c && typeof c === "object" && !c.sus);
+  return cl.some(auxCls) && cl.some((c: Any) => !auxCls(c));
+}
+/* 반 정보 → 덤 반 강 번호 가르기 — 강 번호는 그 반 띄움 값(off)보다 큰 첫 반(app-cls.js offOf 와 같음) · 정규 반이 없으면 가르지 않음 */
+export function auxOrder(classes: Any, susCls?: Any): (o: number) => boolean {
+  const cl = (Array.isArray(classes) ? classes : []).filter((c: Any) => c && typeof c === "object" && !c.sus && c.off != null);
+  if (!cl.some(auxCls) || !cl.some((c: Any) => !auxCls(c))) return () => false;
+  const offs = cl.concat((Array.isArray(susCls) ? susCls : []).filter((c: Any) => c && c.off != null)).map((c: Any) => num(c.off)).sort((a: number, b: number) => a - b);
+  const ax = new Set<number>(cl.filter(auxCls).map((c: Any) => num(c.off)));
+  return (o: number) => {
+    if (!(num(o) > 0)) return false;
+    let b: number | null = null;
+    for (const f of offs) if (f < num(o)) b = f;
+    return b != null && ax.has(b);
+  };
+}
+/* 저장본에서 덤 반의 「안 낸 날」 칸 빼기 — 합친 달력(강 번호로 그 반을 아는 칸) · 반별 달력(cals)의 덤 반 칸 · 낸 날 칸은 그대로 */
+export function auxClean(d: Any): Any {
+  if (!d || typeof d !== "object") return d;
+  const isAx = auxOrder(d.classes, d.susCls);
+  const axOff = new Set<number>((Array.isArray(d.classes) ? d.classes : []).filter((c: Any) => c && !c.sus && c.off != null && auxCls(c)).map((c: Any) => num(c.off)));
+  if (!needsAx({ classes: d.classes })) return d;
+  const out: Any = { ...d };
+  if (Array.isArray(d.calendar)) out.calendar = d.calendar.filter((c: Any) => submitted(c) || !isAx(num(c?.order)));
+  if (Array.isArray(d.cals)) out.cals = d.cals.map((x: Any) => x && axOff.has(num(x.off)) && Array.isArray(x.cal) ? { ...x, cal: x.cal.filter(submitted) } : x);
+  return out;
+}
+export function mergeRecent(old: Any, fresh: Any, from: string, light = false, redo = false): Any {
   if (!old || typeof old !== "object" || !Array.isArray(old.history)) return fresh;
   if (!fresh || typeof fresh !== "object") return old;
   if (light) fresh = lightFresh(fresh, from);
+  if (redo) old = auxClean(old);                                           /* 20270101f — 덤 반 규칙으로 처음부터 다시 받을 때 */
   /* 반 — 저장본 반은 띄움 값 그대로 · 새 반은 맨 뒤 띄움 값 다음(1000씩) · 정지된 반(새 susCls)은 빼고 · 이번에 안 온 지난 반은 남김 */
   const oldCls: Any[] = Array.isArray(old.classes) ? old.classes : [], frCls: Any[] = Array.isArray(fresh.classes) ? fresh.classes : [];
   const sus = new Set<string>((Array.isArray(fresh.susCls) ? fresh.susCls : []).map((c: Any) => String(c?.id ?? "")));
@@ -574,6 +606,8 @@ export function mergeRecent(old: Any, fresh: Any, from: string, light = false): 
   (Array.isArray(old.calendar) ? old.calendar : []).forEach((c: Any) => { if (c && c.date) cal.set(String(c.date), c); });
   const frCal: Any[] = Array.isArray(fresh.calendar) ? fresh.calendar : [];
   frCal.forEach((c: Any) => { if (c && c.date) cal.set(String(c.date), { ...c, order: mo(num(c.order)) }); });
+  /* 20270101f — 처음부터 다시 받은 범위(from 부터) 안에서 새 기록에 없는 날의 「안 낸 날」 칸은 뺌(덤 반이 만든 칸 · 낸 날 칸은 그대로) */
+  if (redo && from) { const fd = new Set<string>(frCal.map((c: Any) => String(c?.date ?? ""))); Array.from(cal.keys()).forEach((k) => { if (k >= from && !fd.has(k) && !submitted(cal.get(k))) cal.delete(k); }); }
   /* 반마다 달력(cals · 20261229h) — 저장본 반은 그대로 · 새 반 칸은 맞춘 띄움 값으로 · 날짜로 새것이 덮음 · 이번에 안 온 반 · 날짜는 남김 */
   const cm = new Map<number, Map<string, Any>>();
   (Array.isArray(old.cals) ? old.cals : []).forEach((x: Any) => {
@@ -604,7 +638,8 @@ export function mergeRecent(old: Any, fresh: Any, from: string, light = false): 
   if (whole && fresh.stats) stats = fresh.stats;
   else {
     const t = { totalSubmitted: 0, totalHomework: 0, totalOnTime: 0, totalCompleted: 0, totalVideos: 0 };
-    lectures.forEach((l: Any) => { t.totalSubmitted += num(l?.hwSubmitted); t.totalHomework += num(l?.hwTotal); t.totalOnTime += num(l?.hwOnTime); t.totalCompleted += num(l?.videosDone); t.totalVideos += num(l?.videosTotal); });
+    const axL = auxOrder(classes, susCls);                                  /* 20270101f — 덤 반 강의 숙제 수는 전체 숫자에 안 보탬(mergeClasses 와 같음) */
+    lectures.filter((l: Any) => !axL(num(l?.order))).forEach((l: Any) => { t.totalSubmitted += num(l?.hwSubmitted); t.totalHomework += num(l?.hwTotal); t.totalOnTime += num(l?.hwOnTime); t.totalCompleted += num(l?.videosDone); t.totalVideos += num(l?.videosTotal); });
     const pct = (a: number, b: number) => (b > 0 ? Math.round(a * 100 / b) : 0);
     if (t.totalHomework > 0 || t.totalVideos > 0)
       stats = { submissionRate: pct(t.totalSubmitted, t.totalHomework), onTimeRate: pct(t.totalOnTime, t.totalHomework), lectureRate: pct(t.totalCompleted, t.totalVideos), ...t };
@@ -651,7 +686,7 @@ export async function runList(list: Any[], started = Date.now(), opt: { days?: n
                 parts: { tried: 0, got: 0, share: 0, user: 0 }, onlineWeeks: 0, photo: photoStat(), photoAdded: 0,
                 win: 0, full: 0, winDays: num(opt.days), noPrev: 0, saveErr: 0, solo: 0,
                 /* 20261222l — 학생당 받는 양 나눠 보기: 최근 창(win) · 처음(full) 응답 바이트 · 범위 무시(wide) · 범위 안만 반영(light) · 바뀐 게 없어 저장 건너뜀(same) · 칸별 크기 표본 */
-                rxWin: 0, rxFull: 0, wide: 0, light: 0, same: 0, part: { n: 0, cal: 0, lec: 0, hw: 0, other: 0 } };   /* 20261222h — 최근 것만 받아 합친 학생 · 처음이라 수강 시작일부터 받은 학생 · 창(일) */
+                rxWin: 0, rxFull: 0, wide: 0, light: 0, same: 0, redo: 0, part: { n: 0, cal: 0, lec: 0, hw: 0, other: 0 } };   /* 20261222h — 최근 것만 받아 합친 학생 · 처음이라 수강 시작일부터 받은 학생 · 창(일) */
   /* 20261209f — 앱 학생번호는 있는데 공유 토큰이 비어 있는 학생 · 그 학생 앱 반 번호(받은 기록의 classes) — 코치룸 [새로고침]이 그 반 명단에서 토큰을 채움(fillMissingShare)
      숨김 칸(펼치기 · 기록 · 응답에 안 나감 · 앱 번호만) */
   Object.defineProperty(out, "noShare", { value: [] as Any[], enumerable: false });
@@ -745,15 +780,16 @@ export async function runList(list: Any[], started = Date.now(), opt: { days?: n
   /* 20261113a — 한 번에 USER_AT_ONCE 명(10) · 수강 시작일이 비슷한 학생끼리 묶어 기간을 짧게 · timeout 이 나면 다음 묶음은 반으로(1명까지) */
   const fullAll = userList.filter((x: Any) => !has.has(String(x.id))).sort((a: Any, b: Any) => String(b.start || "").localeCompare(String(a.start || "")));
   const fullList = fullAll.filter((x: Any) => !retry(x));
-  const groups: [Any[], boolean, boolean][] = [[winList, true, false], [fullList, false, false],
-    [winAll.filter(retry), true, true], [fullAll.filter(retry), false, true]];
+  /* 20270101f — 다섯째 묶음 redo: 덤 반 규칙 전 저장본(needsAx)은 수강 시작일부터 다시 받아 저장본과 합침(덤 반 「안 낸 날」 칸을 빼고) · 최근 창 묶음에서 옮겨 옴 */
+  const groups: [Any[], boolean, boolean, boolean][] = [[winList, true, false, false], [fullList, false, false, false],
+    [winAll.filter(retry), true, true, false], [fullAll.filter(retry), false, true, false], [[], true, false, true]];
   out.solo = groups[2][0].length + groups[3][0].length;
   let size = USER_AT_ONCE;
-  for (let gi = 0; gi < groups.length; gi++) for (let i = 0, grp = groups[gi][0], win = groups[gi][1], solo = groups[gi][2]; i < grp.length;) {
+  for (let gi = 0; gi < groups.length; gi++) for (let i = 0, grp = groups[gi][0], win = groups[gi][1], solo = groups[gi][2], redo = groups[gi][3]; i < grp.length;) {
     if (Date.now() - started > BUDGET_MS) { for (let k = gi; k < groups.length; k++) out.left += (k === gi ? grp.length - i : groups[k][0].length); gi = groups.length; break; }
-    const part = grp.slice(i, i + (solo ? 1 : size));
+    let part = grp.slice(i, i + (solo ? 1 : size));
     i += part.length;
-    if (opt.rid) await runStage(opt.rid, (win ? "win " : "full ") + (solo ? "solo " : "") + i + "/" + grp.length);
+    if (opt.rid) await runStage(opt.rid, (redo ? "redo " : win ? "win " : "full ") + (solo ? "solo " : "") + i + "/" + grp.length);
     /* 합칠 저장본 — 못 읽으면 이번 묶음은 건너뜀(다음 차례 · 저장본을 새 범위만으로 덮지 않게) */
     const prev = new Map<string, Any>();
     if (win) {
@@ -764,8 +800,12 @@ export async function runList(list: Any[], started = Date.now(), opt: { days?: n
         (Array.isArray(p) ? p : []).forEach((y: Any) => { if (y && y.id && y.data) prev.set(String(y.id), y); });
       }
       catch (e) { console.error("app-sync prev", short(e)); out.left += part.length; continue; }
+      if (!redo) {
+        const rd = part.filter((x: Any) => needsAx(prev.get(String(x.id))?.data));
+        if (rd.length) { groups[4][0].push(...rd); out.redo += rd.length; part = part.filter((x: Any) => !rd.includes(x)); if (!part.length) continue; }
+      }
     }
-    const f0 = fromOf(part), from = win && winFrom > f0 ? winFrom : f0;
+    const f0 = fromOf(part), from = win && !redo && winFrom > f0 ? winFrom : f0;
     const rx0 = hubBytes.sync || 0;
     const got = await fetchUsers(part.map((x: Any) => num(x.uid)), from, kstToday());
     if (win) out.rxWin += (hubBytes.sync || 0) - rx0; else out.rxFull += (hubBytes.sync || 0) - rx0;
@@ -779,10 +819,10 @@ export async function runList(list: Any[], started = Date.now(), opt: { days?: n
         if (win && out.part.n < 5) { out.part.n++; partSize(recs, out.part); }
         got.by.delete(num(x.uid));
         const raw = mergeClasses(recs), got1 = pick(raw), today = kstToday();
-        const wide = !!pv && isWhole(got1, from), light = !!pv && pv.data?._fullDay === today;
+        const wide = !!pv && isWhole(got1, from), light = !!pv && !redo && pv.data?._fullDay === today;
         if (wide) out.wide++;
         if (light) out.light++;
-        const data = pv ? mergeRecent(pv.data, got1, from, light) : got1;
+        const data = pv ? mergeRecent(pv.data, got1, from, light, redo) : got1;
         if (pv && !light) data._fullDay = today;
         if (pv && typeof pv.cut === "string" && pv.cut) { data._cut = pv.cut; delete data.histN; }   /* 194 — 자른 날 앞 과제는 저장 때 DB 가 붙임 */
         if (pv) out.win++; else out.full++;
@@ -960,6 +1000,18 @@ export function monthSpan(m: number | null, open: unknown, close: unknown): { op
   const y = Number(best.slice(0, 4)), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return { open: best, close: `${best.slice(0, 8)}${String(last).padStart(2, "0")}` };
 }
+/* 20270101f — 덤 반(체험반 · 조건달성형 반) 한 곳: 반 이름에 「체험」(체험마라톤) 또는 앱 openType completion(약점 정복 · 언매 8주완성 · 문법 서랍장 같은 조건달성형)
+   정규 반(덤 반 아닌 · 정지 아닌 반)이 하나라도 있으면 합칠 때 덤 반은 「낸 날」 칸(onTime · late)과 제출 기록(history) · 강의만 보태고
+   「안 낸 날」 칸(none) · 숙제 수(stats) · 「지금 반」 후보에서 뺀다 — 체험반이 7월부터 매일 none 칸을 만들어 1월 반 학생의 12/28 ~ 31 이 ✕ 가 되던 것
+   · 덤 반뿐인 학생(체험만 · 약점 정복만)은 예전처럼 다 합침(체험 화면 trial-view · 그 학생 화면 그대로) · 반 정보(classes)에는 aux 1 로 남김(반 구분 · 체험 화면)
+   · 러닝노트 · 코치룸 · 과제율 · 연속(_note_streak) · 주간 배지(app_fill_old · app_online_weeks) · 옛 기록(oldOf · oldMonthOf)은 모두 이 합친 기록을 읽는다
+   · AX = 이 규칙으로 받은 기록 표시(pick · data.ax) — 표시가 없고 덤 반 + 정규 반이 같이 있는 저장본은 한 번 처음부터 다시 받아 고침(needsAx · runList redo) */
+export const AX = 1;
+export function auxCls(ci: Any): boolean {
+  if (!ci || typeof ci !== "object") return false;
+  return /체험/.test(String(ci.title ?? ci.classTitle ?? "")) || String(ci.openType ?? "").toLowerCase() === "completion";
+}
+const submitted = (d: Any) => d?.status === "onTime" || d?.status === "late";
 export function mergeClasses(recs: Any[], stable = false): Any {
   const sorted = recs.slice().sort((a: Any, b: Any) => String(a?.classInfo?.openDate ?? a?.enrolledAt ?? "").localeCompare(String(b?.classInfo?.openDate ?? b?.enrolledAt ?? "")));
   if (sorted.length === 1 && !stable) return { ...sorted[0], __classes: [classMeta(sorted[0]?.classInfo, 0, sorted[0])].filter(Boolean) };
@@ -972,15 +1024,20 @@ export function mergeClasses(recs: Any[], stable = false): Any {
   /* 20261209d — 정지된 반(앱 「클래스 정지」)은 날짜 칸 · 숙제 · 강 · 숫자 · 반 정보(classes)에 합치지 않고 이름만 __sus 로 · 지금 반으로 고르지 않는다
      (반을 잘못 넣었다가 정지한 반이 같은 날 「안 냄」 칸 · 숙제 수 · 겸반을 보태지 않게) · 모든 반이 정지면 예전처럼 다 합침 · 강 번호 띄움(off)은 그대로 */
   const keep = sorted.some((c: Any) => !susOf(c));
+  const live = (c: Any) => !(keep && susOf(c));
+  const reg = sorted.some((c: Any) => live(c) && !auxCls(c?.classInfo));          /* 20270101f — 정규 반이 있으면 덤 반은 낸 것만 */
+  const isAux = (c: Any) => reg && auxCls(c?.classInfo);
   sorted.forEach((c: Any, i: number) => {
     const ci = c?.classInfo ?? {};
     const off = stable ? classOff(ci) : i * 1000;
-    const mt = classMeta(c?.classInfo, off, c); if (mt) metas.push(mt);
-    if (keep && susOf(c)) return;
+    const ax = isAux(c);
+    const mt = classMeta(c?.classInfo, off, c); if (mt) { if (ax && live(c)) mt.aux = 1; metas.push(mt); }
+    if (!live(c)) return;
     const sp = monthSpan(monthOfName(ci.title ?? ci.classTitle), ci.openDate ?? ci.open_date, ci.closeDate ?? ci.close_date);   /* 143 — 12월 반은 12/1 부터 「지금 반」 */
-    if (!cur || (sp.open <= today && (!sp.close || sp.close >= today))) cur = c;
-    cals.push({ off, cal: (Array.isArray(c?.calendarData) ? c.calendarData : []).map((d: Any) => ({ ...d, lectureOrder: num(d?.lectureOrder) ? num(d.lectureOrder) + off : 0 })) });
-    (Array.isArray(c?.calendarData) ? c.calendarData : []).forEach((d: Any) => {
+    if (!ax && (!cur || (sp.open <= today && (!sp.close || sp.close >= today)))) cur = c;      /* 20270101f — 덤 반은 지금 반 후보 아님 */
+    const cd = (Array.isArray(c?.calendarData) ? c.calendarData : []).filter((d: Any) => !ax || submitted(d));   /* 덤 반 — 낸 날 칸만 */
+    cals.push({ off, cal: cd.map((d: Any) => ({ ...d, lectureOrder: num(d?.lectureOrder) ? num(d.lectureOrder) + off : 0 })) });
+    cd.forEach((d: Any) => {
       const k = String(d?.date ?? ""), x = { ...d, lectureOrder: num(d?.lectureOrder) ? num(d.lectureOrder) + off : 0 };
       const old = cal.get(k);
       if (!old || (rank[x.status] || 0) > (rank[old.status] || 0)) cal.set(k, x);
@@ -991,12 +1048,13 @@ export function mergeClasses(recs: Any[], stable = false): Any {
       const k = String(g?.category ?? ""), n = num(g?.count), o = cats.get(k) || { category: k, w: 0, count: 0 };
       o.w += num(g?.correctRate) * n; o.count += n; cats.set(k, o);
     });
+    if (ax) return;                                                        /* 덤 반 숙제 수 · 정시 · 영상 수는 전체 숫자에 안 보탬 */
     const s0 = c?.stats ?? {};
     (Object.keys(st) as (keyof typeof st)[]).forEach((k) => { st[k] += num(s0[k]); });
   });
   const pct = (a: number, b: number) => (b > 0 ? Math.round(a * 100 / b) : 0);
   return {
-    ...(cur || sorted.filter((c: Any) => !keep || !susOf(c)).pop() || sorted[sorted.length - 1]),
+    ...(cur || sorted.filter((c: Any) => live(c) && !isAux(c)).pop() || sorted.filter(live).pop() || sorted[sorted.length - 1]),
     stats: { ...st, homeworkSubmissionRate: pct(st.totalSubmitted, st.totalHomework), onTimeSubmissionRate: pct(st.totalOnTime, st.totalHomework), lectureCompletionRate: pct(st.totalCompleted, st.totalVideos) },
     calendarData: Array.from(cal.values()).sort((a: Any, b: Any) => String(a.date).localeCompare(String(b.date))),
     homeworkHistory: hist,
@@ -1472,7 +1530,7 @@ export function rosterOf(j: Any): Any[] {
 export function shareClassIds(data: Any): number[] {
   const cur = String(data?.classTitle ?? "");
   return (Array.isArray(data?.classes) ? data.classes : []).filter((c: Any) => c && num(c.id) > 0 && !c.sus)
-    .sort((a: Any, b: Any) => (Number(b.title === cur) - Number(a.title === cur)) || (num(b.off) - num(a.off)))
+    .sort((a: Any, b: Any) => (Number(b.title === cur) - Number(a.title === cur)) || (Number(auxCls(a)) - Number(auxCls(b))) || (num(b.off) - num(a.off)))   /* 20270101f — 덤 반은 뒤로 */
     .map((c: Any) => num(c.id)).filter((v: number, i: number, a: number[]) => a.indexOf(v) === i).slice(0, 2);
 }
 /* 20261209f — 코치룸 [새로고침]: 공유 토큰이 빈 학생만, 그 학생 앱 반 명단을 읽어 그 학생 줄만 shareFill(밤 명단 맞추기 · 명단 열기와 같은 저장 · 비어 있거나 명단에서 채운 것만 바꿈)
