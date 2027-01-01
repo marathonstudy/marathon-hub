@@ -855,16 +855,22 @@
   function isDay(x) { return /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')); }
   function openOf(code) {
     if (OPEN.code === code && OPEN.p) return OPEN.p;
-    OPEN.code = code; OPEN.start = ''; OPEN.task = ''; OPEN.count = ''; OPEN.ok = false;
+    var prev = OPEN.code === code ? OPEN.src || '' : '';
+    if (OPEN.code !== code) { OPEN.start = ''; OPEN.task = ''; OPEN.count = ''; }       /* 같은 학생 다시 물음(finRetry)이면 받은 값은 그대로 두고 답이 오면 바꿈 */
+    OPEN.code = code; OPEN.ok = false; OPEN.src = '';
+    /* 20270101e — 어디서 받았는지(OPEN.src) — 'open' = hub_open 이 날짜를 줌(서버: 기본 반이 현강) · 'noday' = hub_open 이 답했는데 날짜 없음(기본 반이 온라인 등)
+       'start' = hub_open 을 못 받아 hub_start_on 으로 · '' = 둘 다 못 받음(개강 기준일 모름) — 기록증 판단(finGate)이 씀 */
+    var asked = false;
     OPEN.p = Promise.resolve().then(function () { return rpc('hub_open', { p_code: code }); }).then(function (o) {
-      if (o && typeof o === 'object' && isDay(String(o.start || '').slice(0, 10))) return { start: String(o.start).slice(0, 10), task: isDay(String(o.task || '').slice(0, 10)) ? String(o.task).slice(0, 10) : '', count: isDay(String(o.count || '').slice(0, 10)) ? String(o.count).slice(0, 10) : '' };
+      asked = true;
+      if (o && typeof o === 'object' && isDay(String(o.start || '').slice(0, 10))) return { src: 'open', start: String(o.start).slice(0, 10), task: isDay(String(o.task || '').slice(0, 10)) ? String(o.task).slice(0, 10) : '', count: isDay(String(o.count || '').slice(0, 10)) ? String(o.count).slice(0, 10) : '' };
       throw new Error('none');
     }).catch(function () {
-      if (PV) return { start: '', task: '' };
+      if (PV) return { src: asked ? 'noday' : '', start: '', task: '' };
       return Promise.resolve().then(function () { return rpc('hub_start_on', { p_code: code }); })
-        .then(function (v) { v = String(v || '').slice(0, 10); return { start: isDay(v) ? v : '', task: '' }; }, function () { return { start: '', task: '' }; });
+        .then(function (v) { v = String(v || '').slice(0, 10); return { src: asked ? 'noday' : isDay(v) ? 'start' : '', start: isDay(v) ? v : '', task: '' }; }, function () { return { src: asked ? 'noday' : '', start: '', task: '' }; });
     }).then(function (o) {
-      if (OPEN.code === code) { OPEN.start = o.start; OPEN.task = o.task; OPEN.count = o.count || ''; OPEN.ok = true; if (o.start && o.start > HUBSTART) HUBSTART = o.start; }
+      if (OPEN.code === code) { if (o.src || !OPEN.start) { OPEN.start = o.start; OPEN.task = o.task; OPEN.count = o.count || ''; } OPEN.src = o.src || prev; OPEN.ok = true; if (o.start && o.start > HUBSTART) HUBSTART = o.start; }
       return o;
     });
     return OPEN.p;
@@ -874,6 +880,26 @@
   function openDay(d) {
     var a = OPEN.start || '', b = HUBSTART || '', c = d && isDay(String(d.startOn || '').slice(0, 10)) ? String(d.startOn).slice(0, 10) : '';
     return [a, b, c].filter(isDay).sort().pop() || '';
+  }
+  /* 달마다 기록증 「늦은 개강 달 빼기」 판단 — 한 곳 (20270101e · FinishHub 한 목록 → 홈 새 소식 카드 · 배지 탭 모음 · 바로가기 「배지」 카드가 모두 이 값)
+     null = 아직 모름(그리지 않고 기다림) · '' = 규칙 없음(온라인 화면 · 현강 반 없음) · 'YYYY-MM-DD' = 개강 기준일(그 달 첫 주 뒤면 그 달 뺌)
+     · 반 종류(hub_class_mode)와 개강 기준일(hub_open) 둘 다 답을 받은 뒤에만 정함(먼저 오는 쪽 · 늦게 오는 쪽 상관없이)
+     · 날짜는 서버 개강 기준일(OPEN.start) 하나만 — 예전엔 openDay(다른 화면이 나중에 아는 늦은 날 HUBSTART 도 섞음)라 과제 탭 · 레포트를 먼저 열면 1월로 밀려 12월이 다시 보였다
+     · 반 종류를 못 받으면 서버 개강 기준일로 가름(hub_open 이 날짜를 주면 기본 반이 현강) · 예전엔 '' 라 늦은 개강 달이 보였다
+     · 개강 기준일을 못 받으면(hub_open · hub_start_on 둘 다 실패) 현강이면 모름(null) — 다음에 다시 물음 · 예전엔 '' 라 보였다 */
+  function finGate(code, M) {
+    if (!M || !M.got || OPEN.code !== code || !OPEN.ok) return null;
+    if (!M.fail) {
+      if (M.online || M.noHyun) return '';
+      return OPEN.src ? OPEN.start || '' : null;
+    }
+    if (OPEN.src === 'open') return OPEN.start;
+    if (OPEN.src === 'noday') return '';
+    return null;                                                          /* 반 종류도 개강 기준일도 못 받음 · hub_start_on 만 받음(현강인지 모름) */
+  }
+  function finRetry(code, M) {                                             /* 개강 기준일을 못 받아 정하지 못했으면 한 번 더 물음(그릴 때마다 · 한 번에 하나) */
+    if (OPEN.code === code && OPEN.ok && (!OPEN.src || (OPEN.src === 'start' && M && M.fail))) OPEN.p = null;
+    return openOf(code);
   }
   /* 첫 수업 레포트 — 그 레포트 과제 기간(수업 전 일주일)이 통째로 개강 기준일 앞 */
   function preOpen(ld) {
@@ -3026,8 +3052,9 @@
           /* 이달의 완주증 시작 기준 (20270101b) — 현강은 개강 기준일(openDay · 반 첫 수업일 · 학생 수강 시작일 중 늦은 날) · 아직 모르면 null(받은 뒤 다시) · 온라인 화면은 ''(예전 그대로) */
           /* 20270101c — 「개강 기준일이 그 달 첫 주 뒤면 그 달 완주증 없음」은 현강 화면만 · 반 종류(hub_class_mode)를 받기 전에는 기다림(null)
              (예전엔 반 종류가 오기 전 MODE.online = false 라 온라인 늦은 등록 학생도 잠깐 현강 규칙에 걸림) · 온라인 · 현강 반 없음 · 반 종류를 못 받음 → 규칙 없음('') */
-          finFrom: function () { return !MODE || !MODE.got ? null : MODE.online || MODE.noHyun || MODE.fail ? '' : OPEN.code === h.code && OPEN.ok ? openDay(null) : null; },
-          finReady: function () { return Promise.all([openOf(h.code), MODE && MODE.p]).then(null, function () {}).then(function () { return new Promise(function (r) { setTimeout(r, 0); }); }); },
+          /* 20270101e — 판단은 finGate 한 곳(반 종류 · 개강 기준일 둘 다 받은 뒤 · 서버 개강 기준일 하나만 · 하나가 실패해도 늦은 개강 달은 안 보임) */
+          finFrom: function () { return finGate(h.code, MODE); },
+          finReady: function () { var M = MODE; return Promise.all([finRetry(h.code, M), M && M.p]).then(null, function () {}).then(function () { return new Promise(function (r) { setTimeout(r, 0); }); }); },
           placeMode: function () { placeModeBar(); },
           asof: function () { return asofText(); },                                 /* 앱 숫자 「n월 n일 기준」 — 끊긴 연결일 때만 (20261203a) */
           syncAgo: function () { return APP.syncAt && global.SyncPend ? SyncPend.agoText(APP.syncAt) : ''; },   /* 「앱 기록 반영: n분 전」 (20261222h) */

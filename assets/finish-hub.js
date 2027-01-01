@@ -62,7 +62,8 @@
       Promise.resolve(H.ctx.rpc('hub_finish', { p_code: H.ctx.code })).then(function (r) { F.saved = r && r.ok ? r : { year: [], month: [] }; }, function () { F.saved = { year: [], month: [] }; })
         .then(function () { F.loading = false; F.key = ''; mount(D.getElementById('gmFinNew'), D.getElementById('gmFinRow'), F.H); });
     }
-    /* 현강 개강 기준일을 아직 모르면 기다렸다가 다시(잠깐 「12월 완주증 도착」이 보였다 사라지지 않게 · 20270101b) */
+    /* 현강 개강 기준일을 아직 모르면 기다렸다가 다시(잠깐 「12월 완주증 도착」이 보였다 사라지지 않게 · 20270101b)
+       20270101e — 판단(finFrom)은 hub.js finGate 한 곳 · 반 종류 · 개강 기준일 어느 쪽이 늦거나 실패해도 정해지기 전에는 목록을 만들지 않음(F.list 하나를 홈 새 소식 · 배지 탭 모음 · 바로가기 「배지」 카드가 같이 씀) */
     if (H.ctx.finFrom && H.ctx.finFrom() === null) {
       if (!F.waitOpen && H.ctx.finReady) { F.waitOpen = true; Promise.resolve(H.ctx.finReady()).then(null, function () {}).then(function () { F.waitOpen = false; F.key = ''; if (F.H && F.H.ctx.finFrom() !== null) mount(D.getElementById('gmFinNew'), D.getElementById('gmFinRow'), F.H); }); }
       return;
