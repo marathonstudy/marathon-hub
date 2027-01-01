@@ -292,6 +292,37 @@ export function futLim(): string { return addDaysIso(kstToday(), FUT_DAYS); }
 export function trimFut(list: Any, lim = futLim()): Any[] {
   return (Array.isArray(list) ? list : []).filter((c: Any) => !(String(c?.date ?? "") > lim && c?.status !== "onTime" && c?.status !== "late"));
 }
+/* 20270101h — 정규 반 기간 밖 「안 낸 날」 칸 빼기(한 곳) — 지금 반 정보(classes)의 정규 반(정지 · 덤 반 제외) 어느 기간에도 들지 않는 날의 none 칸은 저장하지 않음
+   · 기간 = 반 기간 규칙(monthSpan · 「N월」 반은 그 달 1일 ~ 말일 · SQL _mh_span 과 같음) · 강 번호가 있는 칸(order > 0)은 앱 날짜(openDate ~ closeDate) 안이어도 남김(「1 ~ 2월」 같은 긴 반)
+   · 낸 칸(onTime · late)은 어떤 경우에도 그대로 · 정규 반이 없거나(덤 반뿐 · 모두 정지) 날짜 없는 정규 반이 있으면 아무것도 안 뺌(예전 그대로)
+   · 예전 저장본에 남은 칸(강 번호 0 · 정지한 반 · 지난 덤 반 · 다시 받은 범위 앞)이 합치기(mergeRecent)에서 살아남아 12/28 ~ 31 ✕ 가 되던 것
+   · pick(받은 기록 · 옛 기록 달마다 · oldMonthOf 는 그달 반 정보로) · mergeRecent(저장본과 합친 기록) 두 곳 · SQL migration-267 _cal_span_keep 과 같은 규칙 */
+export function regSpans(classes: Any): Any[] | null {
+  const cl = (Array.isArray(classes) ? classes : []).filter((c: Any) => c && typeof c === "object" && !c.sus && !auxCls(c));
+  if (!cl.length) return null;
+  const out: Any[] = [];
+  for (const c of cl) {
+    const ao = dayStr(c.appOpenDate ?? c.openDate), ac = dayStr(c.appCloseDate ?? c.closeDate);
+    if (!ao && !ac) return null;
+    const ms = monthSpan(monthOfName(c.title ?? c.classTitle), c.openDate ?? ao, c.closeDate ?? ac);
+    out.push({ mo: ms.open || ao, mc: ms.close || ac, ao, ac });
+  }
+  return out;
+}
+export function inSpans(c: Any, sp: Any[]): boolean {
+  const d = String(c?.date ?? ""), o = num(c?.order);
+  return sp.some((s: Any) => ((!s.mo || d >= s.mo) && (!s.mc || d <= s.mc)) || (o > 0 && (!s.ao || d >= s.ao) && (!s.ac || d <= s.ac)));
+}
+export function spanClean(d: Any): Any {
+  if (!d || typeof d !== "object") return d;
+  const sp = regSpans(d.classes);
+  if (!sp) return d;
+  const keep = (c: Any) => c?.status === "onTime" || c?.status === "late" || inSpans(c, sp);
+  const out: Any = { ...d };
+  if (Array.isArray(d.calendar)) out.calendar = d.calendar.filter(keep);
+  if (Array.isArray(d.cals)) out.cals = d.cals.map((x: Any) => x && Array.isArray(x.cal) ? { ...x, cal: x.cal.filter(keep) } : x);
+  return out;
+}
 /* 앱 달력 칸 → 저장 모양 { date, order, status } (calendar · cals 같은 모양) */
 export function calOf(list: Any): Any[] {
   return trimFut(list)
@@ -335,7 +366,7 @@ export function pick(src: Any) {
     .sort((a: Any, b: Any) => String(b?.gradedAt ?? b?.submittedAt ?? "").localeCompare(String(a?.gradedAt ?? a?.submittedAt ?? "")))
     .slice(0, 2)
     .map((h: Any) => ({ at: String(h?.gradedAt ?? h?.submittedAt ?? "").slice(0, 10), title: String(h?.title ?? "").slice(0, 60), t: plainOf(h.teacherFeedback, 200) }));
-  return {
+  return spanClean({                                    /* 20270101h — 정규 반 기간 밖 안 낸 날 칸 뺌 */
     classTitle: String(src?.classInfo?.title ?? ""),
     fb,
     ax: AX,                                    /* 20270101f — 덤 반(체험 · 조건달성형) 규칙으로 합친 기록(mergeClasses · needsAx) */
@@ -384,7 +415,7 @@ export function pick(src: Any) {
     history: hw,
     recent: hw.slice().reverse().slice(0, 10),
     shape: shapeOf(src),
-  };
+  });
 }
 
 /* 「오늘」 첫 화면용 — 날짜별 제출 · 강의 · 과제 기록 중 최근 120일만 (통계 · 영역별 · shape 는 뺀다) */
@@ -670,7 +701,7 @@ export function mergeRecent(old: Any, fresh: Any, from: string, light = false, r
   if (cals.length > 1) out.cals = cals; else delete out.cals;
   if (old.sk || fresh.sk) out.sk = 1;
   if (old.old !== undefined && fresh.old === undefined) out.old = old.old;
-  return out;
+  return spanClean(out);                                                    /* 20270101h — 저장본에 남은 정규 반 기간 밖 안 낸 날 칸도 뺌 */
 }
 /* 제출물 목록(subs · 최근 120일 · 200개) — 받은 범위 것은 새것으로 · 나머지는 저장본 */
 export function mergeSubs(old: Any, fresh: Any): Any[] {
