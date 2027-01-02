@@ -432,6 +432,7 @@
             <div class="wk-btns">
               <button class="btn btn--sm btn--ghost" id="btnLessonHistory" type="button">이전 내용 보기</button>
               <button class="btn btn--sm ai-open" id="btnAiOpen" type="button" aria-expanded="false" aria-controls="aiSub">✨ 영상 자막으로 채우기</button>
+              <button class="btn btn--sm ai-open" id="btnBoardOpen" type="button" aria-controls="aiBoard">📝 판서노트로 정리</button>
               <button class="btn btn--sm ai-open rn-make" id="btnRnMake" type="button" aria-controls="rnSub">📒 복습 노트 만들기</button>
               <button class="btn btn--sm" id="btnAddLesson" type="button">+ 차시 추가</button>
             </div>
@@ -442,6 +443,7 @@
           <!-- AI 수업 요약 (summary.js) — [✨ 영상 자막으로 채우기]로 펼친다. ① 영상 ② 자막 버튼 ③ 붙여 넣기 → 초안 → [확정] -->
           <div class="ai-sub" id="aiSub" hidden>
             <div class="ai-sub__top"><span class="sub__title">AI 수업 요약</span><span class="sub__hint" id="aiUsage"></span></div>
+            <div id="aiBoard"></div>
             <div id="aiSteps"></div>
             <div id="aiPanel"></div>
             <div id="aiResult"></div>

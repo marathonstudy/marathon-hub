@@ -17,6 +17,11 @@
    · 복습 노트 (reviewnote.js · 20261031l) — 같은 자막을 쓴다 (Summary.source). 자막은 이 화면 메모리에만 두고 반 · 주를 바꾸면 지운다
      (예전에는 요약을 만들면 바로 지웠다 — 이제는 이어서 복습 노트를 만들 수 있게 남겨 둔다 · 서버 · 브라우저 저장소에는 넣지 않는다)
    · 과정(§) 칸이면 이름 가리기는 모든 학생 명단으로
+   · 판서노트로 정리 (20270103a) — 「수업 내용」 제목 줄 [📝 판서노트로 정리] → 같은 칸 맨 위 「판서노트」(#aiBoard)
+       (가) PDF · 사진을 끌어다 놓기 / 파일 고르기 (나) [📂 배부 자료에서 가져오기] — 이 반 이 주 배부 자료 중 PDF · 사진(이름에 「판서」면 먼저)
+       (다) 자막 칸에 자막이 있으면 같이 읽음 — 같은 함수 lesson-summary(mode board) · 같은 월 상한 · 같은 초안 → 고치고 [확정]해야 보임
+       파일은 이 화면 메모리에만(사진은 브라우저에서 줄여서) · 서버도 저장하지 않음 · 배부 자료 파일은 읽기만(그대로 둠) · 초안이 생기면 메모리에서도 지움
+       「4반 공통 / 이 반만」 · 묶음으로 퍼지는 것은 예전 그대로(확정 → 서버 트리거 _hg_sum_after)
    ============================================================ */
 
 (function () {
@@ -32,10 +37,14 @@
   function isMissing(e) { return /does not exist|Could not find the|schema cache/i.test((e && e.message) || ''); }
   var NEED_SQL = 'migration-012 SQL 을 먼저 실행해 주세요 (README 5-9).';
   var MAX_CHARS = 300000;
+  /* 판서노트 한도 — 서버 lesson-summary BOARD 와 같은 값 */
+  var BOARD = { files: 10, fileMB: 10, totalMB: 12, pages: 60 };
+  var BOARD_IMG = /^image\/(jpeg|png|webp|gif)$/;
 
   var st = {
     cls: '', week: '', key: '', row: null, missing: false, busy: false, role: '',
-    mode: 'one', n: 2, texts: ['', '', '', ''], source: 'file', usage: null, edit: null
+    mode: 'one', n: 2, texts: ['', '', '', ''], source: 'file', usage: null, edit: null,
+    board: [], boardBusy: false, boardMsg: ''           /* 판서노트 { name, media_type, data, bytes, pages, from } — 메모리에만 */
   };
 
   function fmtDT(iso) {
@@ -134,6 +143,7 @@
       st.key = key;
       st.row = null; st.edit = null;
       st.texts = ['', '', '', ''];
+      st.board = []; st.boardMsg = ''; st.boardPick = false;
       $('#aiSub').hidden = true;
       $('#btnAiOpen').setAttribute('aria-expanded', 'false');
       renderResult();
@@ -402,6 +412,7 @@
     var el = document.querySelector('#aiPanel [data-ai-count="' + i + '"]');
     var t = st.texts[i] || '';
     if (el) el.textContent = t ? t.length.toLocaleString() + '자' + (t.length > MAX_CHARS ? ' — 너무 깁니다' : '') : '';
+    if ($('#aiBoard') && $('#aiBoard').firstChild) renderBoard();     /* 판서노트 「자막도 같이 읽어요」 줄 */
   }
 
   /* 넣은 글 → 칸. 맨 위가 「제목 / 영상 주소」면 떼어 내고, 이번 주 영상과 다른 영상이면 묻는다 (Promise: 넣었는가) */
@@ -528,6 +539,211 @@
     });
   }
 
+  /* ============================================================
+     판서노트로 정리 (20270103a) — PDF · 사진 → lesson-summary(mode board) → 같은 초안 → [확정]
+     파일은 이 화면 메모리(st.board)에만 · 사진은 긴 쪽 2000px JPEG 로 줄여서 · 배부 자료 파일은 내려받아 읽기만
+     ============================================================ */
+  function b64(buf) {
+    var u = new Uint8Array(buf), s = '', k = 0x8000;
+    for (var i = 0; i < u.length; i += k) s += String.fromCharCode.apply(null, u.subarray(i, i + k));
+    return btoa(s);
+  }
+  function pdfPages(buf) {
+    var s = '';
+    try { s = new TextDecoder('latin1').decode(new Uint8Array(buf)); } catch (e) { return 0; }
+    return (s.match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
+  }
+  function typeOf(blob, name) {
+    var t = String((blob && blob.type) || '').toLowerCase(), n = String(name || '').toLowerCase();
+    if (t === 'application/pdf' || /\.pdf$/.test(n)) return 'application/pdf';
+    if (/heic|heif/.test(t) || /\.(heic|heif)$/.test(n)) return 'heic';
+    if (BOARD_IMG.test(t)) return t;
+    if (/\.jpe?g$/.test(n)) return 'image/jpeg';
+    if (/\.png$/.test(n)) return 'image/png';
+    if (/\.webp$/.test(n)) return 'image/webp';
+    if (/\.gif$/.test(n)) return 'image/gif';
+    return '';
+  }
+  /* 사진 줄이기 — 긴 쪽 2000px · JPEG · 못 줄이면(오래된 브라우저) 5MB 안일 때만 그대로 */
+  function shrinkImg(blob, type) {
+    var keep = function () { return blob.size <= 5 * 1024 * 1024 ? { blob: blob, type: type } : null; };
+    if (typeof document === 'undefined' || !window.URL || !URL.createObjectURL) return Promise.resolve(keep());
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(blob), img = new Image(), done = false;
+      var fin = function (v) { if (done) return; done = true; try { URL.revokeObjectURL(url); } catch (e) {} resolve(v); };
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, r = Math.min(1, 2000 / Math.max(w, h || 1));
+          if (!w || !h) return fin(keep());
+          var c = document.createElement('canvas'); c.width = Math.round(w * r); c.height = Math.round(h * r);
+          var g = c.getContext && c.getContext('2d');
+          if (!g || !c.toBlob) return fin(keep());
+          g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+          c.toBlob(function (b) { fin(b && b.size ? { blob: b, type: 'image/jpeg' } : keep()); }, 'image/jpeg', 0.85);
+        } catch (e) { fin(keep()); }
+      };
+      img.onerror = function () { fin(keep()); };
+      setTimeout(function () { fin(keep()); }, 15000);
+      img.src = url;
+    });
+  }
+  function readBuf(blob) {
+    if (blob && typeof blob.arrayBuffer === 'function') return blob.arrayBuffer();
+    return new Promise(function (resolve, reject) { var fr = new FileReader(); fr.onload = function () { resolve(fr.result); }; fr.onerror = function () { reject(new Error('read')); }; fr.readAsArrayBuffer(blob); });
+  }
+  function boardBytes() { return st.board.reduce(function (a, f) { return a + f.bytes; }, 0); }
+  function boardPages() { return st.board.reduce(function (a, f) { return a + (f.pages || 0); }, 0); }
+  function mb(n) { return (n / 1048576).toFixed(1) + 'MB'; }
+  /* 파일 하나 더하기 — Promise(더했는가) · 안 되면 쉬운 말 */
+  function addBoard(blob, name, from) {
+    var key = st.key, type = typeOf(blob, name);
+    var bad = function (m) { st.boardMsg = m; renderBoard(); return false; };
+    if (type === 'heic') return Promise.resolve(bad('「' + name + '」은 아이폰 사진(HEIC)이라 읽을 수 없어요. JPG 로 저장하거나 화면을 캡처해서 넣어 주세요.'));
+    if (!type) return Promise.resolve(bad('「' + name + '」은 읽을 수 없는 형식이에요. PDF 나 사진(JPG · PNG)으로 넣어 주세요.'));
+    if (st.board.length >= BOARD.files) return Promise.resolve(bad('판서노트 파일은 한 번에 ' + BOARD.files + '개까지예요. PDF 하나로 묶어 넣어 주세요.'));
+    if (st.board.some(function (f) { return f.name === name && f.from === from; })) return Promise.resolve(bad('「' + name + '」은 이미 넣었어요.'));
+    var isPdf = type === 'application/pdf';
+    if (isPdf && blob.size > BOARD.fileMB * 1048576) return Promise.resolve(bad('「' + name + '」이 너무 커요(' + mb(blob.size) + '). 한 파일 ' + BOARD.fileMB + 'MB까지예요 — 그 수업 쪽만 따로 저장해 주세요.'));
+    var get = isPdf ? Promise.resolve({ blob: blob, type: type }) : shrinkImg(blob, type);
+    return get.then(function (x) {
+      if (key !== st.key) return false;
+      if (!x) return bad('「' + name + '」 사진이 너무 커요. 화면을 캡처하거나 작게 저장해서 넣어 주세요.');
+      return readBuf(x.blob).then(function (buf) {
+        if (key !== st.key) return false;
+        var pages = isPdf ? pdfPages(buf) : 0;
+        if (isPdf && new TextDecoder('latin1').decode(new Uint8Array(buf.slice(0, 4))) !== '%PDF') return bad('「' + name + '」은 PDF 가 아니에요. 다시 넣어 주세요.');
+        if (boardBytes() + buf.byteLength > BOARD.totalMB * 1048576) return bad('판서노트가 모두 ' + BOARD.totalMB + 'MB를 넘어요. 그 수업 쪽만 넣어 주세요.');
+        if (boardPages() + pages > BOARD.pages) return bad('판서노트가 모두 ' + (boardPages() + pages) + '쪽이에요. 한 번에 ' + BOARD.pages + '쪽까지 — 그 수업 쪽만 넣어 주세요.');
+        st.board.push({ name: name, media_type: x.type, data: b64(buf), bytes: buf.byteLength, pages: pages, from: from });
+        st.boardMsg = '';
+        renderBoard();
+        return true;
+      });
+    }, function () { return bad('「' + name + '」 파일을 읽지 못했어요. 다시 넣어 주세요.'); });
+  }
+  function addBoardFiles(files) {
+    var list = Array.prototype.slice.call(files || []);
+    return list.reduce(function (p, f) { return p.then(function () { return addBoard(f, f.name || '파일', 'drop'); }); }, Promise.resolve());
+  }
+  /* 이 반 이 주 배부 자료 중 PDF · 사진 (「판서」가 이름에 있으면 먼저) — 읽기만 */
+  function handoutBoards() {
+    var h = window.Weekly && Weekly.handout ? Weekly.handout() : null;
+    if (!h || h.cls !== st.cls || h.week !== st.week) return [];
+    return (h.files || []).filter(function (f) { return f && f.path && /\.(pdf|jpe?g|png|webp|gif)$/i.test(String(f.path)); })
+      .sort(function (a, b) { return (/판서/.test(b.name || '') ? 1 : 0) - (/판서/.test(a.name || '') ? 1 : 0); });
+  }
+  function takeHandout(f) {
+    st.boardBusy = true; renderBoard();
+    var key = st.key, nm = String(f.name || '배부 자료') + (/\.[a-z0-9]+$/i.test(f.name || '') ? '' : (String(f.path).match(/\.[a-z0-9]+$/i) || [''])[0]);
+    return Promise.resolve(sb().storage.from('class-files').download(f.path)).then(function (r) {
+      st.boardBusy = false;
+      if (key !== st.key) return false;
+      if (!r || r.error || !r.data) { st.boardMsg = '「' + (f.name || '배부 자료') + '」을 내려받지 못했어요. 잠시 뒤 다시 해 주세요.'; renderBoard(); return false; }
+      return addBoard(r.data, nm, 'handout');
+    }, function () { st.boardBusy = false; st.boardMsg = '배부 자료를 내려받지 못했어요.'; renderBoard(); return false; });
+  }
+  function pullHandout() {
+    var list = handoutBoards();
+    if (!list.length) { st.boardMsg = '이 주 배부 자료에 PDF · 사진 파일이 없어요. 배부 자료에 판서노트를 먼저 올리거나, 파일을 여기에 바로 넣어 주세요.'; st.boardPick = false; renderBoard(); return Promise.resolve(); }
+    var pan = list.filter(function (f) { return /판서/.test(f.name || ''); });
+    if (pan.length) { st.boardPick = false; return pan.reduce(function (p, f) { return p.then(function () { return takeHandout(f); }); }, Promise.resolve()); }
+    st.boardPick = true; st.boardMsg = '이름에 「판서」가 들어간 자료가 없어요. 아래에서 판서노트를 골라 주세요.'; renderBoard();
+    return Promise.resolve();
+  }
+  /* 같이 읽을 자막 — 자막 칸에 넣은 것(200자 넘는 칸만) */
+  function boardTexts() {
+    var texts = st.mode === 'one' ? [st.texts[0]] : st.texts.slice(0, st.n);
+    return texts.filter(function (t) { return t && t.length >= 200; });
+  }
+  function renderBoard() {
+    var host = $('#aiBoard');
+    if (!host) return;
+    var tx = boardTexts(), tc = tx.reduce(function (a, t) { return a + t.length; }, 0);
+    var pick = st.boardPick ? handoutBoards() : [];
+    host.innerHTML = '<div class="ai-board">' +
+      '<div class="ai-board__head"><span class="sub__title">📝 판서노트로 정리</span><span class="muted-note">PDF · 사진 · 한 번에 ' + BOARD.files + '개 · ' + BOARD.totalMB + 'MB · ' + BOARD.pages + '쪽까지</span></div>' +
+      '<div class="ai-area ai-board__drop" data-board-drop>' +
+        '<p class="ai-board__hint">판서노트 PDF · 사진을 여기에 끌어다 놓거나</p>' +
+        '<div class="toolbar"><label class="btn btn--sm">파일 고르기<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,application/pdf,image/jpeg,image/png,image/webp,image/gif" data-board-file hidden></label>' +
+        '<button class="btn btn--sm" type="button" data-board-act="handout"' + (st.boardBusy ? ' disabled' : '') + '>' + (st.boardBusy ? '가져오는 중…' : '📂 배부 자료에서 가져오기') + '</button></div>' +
+      '</div>' +
+      (pick.length ? '<ul class="ai-board__pick">' + pick.map(function (f, i) {
+        return '<li><span>' + esc(f.name || '배부 자료') + '</span><button class="btn btn--sm" type="button" data-board-take="' + i + '">넣기</button></li>';
+      }).join('') + '</ul>' : '') +
+      (st.board.length ? '<ul class="ai-board__list">' + st.board.map(function (f, i) {
+        return '<li><span class="ai-board__name">' + (f.media_type === 'application/pdf' ? '📄 ' : '🖼️ ') + esc(f.name) + '</span>' +
+          '<span class="muted-note num">' + (f.pages ? f.pages + '쪽 · ' : '') + mb(f.bytes) + (f.from === 'handout' ? ' · 배부 자료' : '') + '</span>' +
+          '<button class="btn btn--sm btn--ghost" type="button" data-board-del="' + i + '" aria-label="빼기">×</button></li>';
+      }).join('') + '</ul>' : '') +
+      (st.boardMsg ? '<p class="ai-board__msg" role="status">' + esc(st.boardMsg) + '</p>' : '') +
+      '<p class="ai-board__tx">' + (tx.length ? '자막 칸의 자막(' + tc.toLocaleString() + '자)도 같이 읽어요' : '자막 없이 판서노트만 읽어요 · 자막도 같이 읽히려면 아래 자막 칸에 넣어 주세요') + '</p>' +
+      '<div class="wk-edit__btns">' +
+        '<label class="chk-inline">차시 수 <select class="input ai-n" data-board-n>' + [1, 2, 3, 4].map(function (k) { return '<option value="' + k + '"' + (k === st.n ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></label>' +
+        '<button class="btn btn--sm btn--primary" type="button" id="btnBoardRun"' + (st.board.length && !st.busy ? '' : ' disabled') + '>판서노트로 초안 만들기</button>' +
+        '<span class="panel__hint" id="aiBoardNote">초안만 만들어요 — 읽고 고친 뒤 [확정]해야 학부모에게 보여요 · 이번 달 AI 요약 1회 · 파일은 저장하지 않아요</span>' +
+      '</div>' +
+    '</div>';
+  }
+  function runBoard() {
+    if (st.busy) return;
+    if (!st.cls || !st.week) { toast('반과 주차를 먼저 골라 주세요', 'bad'); return; }
+    if (!st.board.length) { toast('판서노트 파일을 넣어 주세요', 'bad'); return; }
+    if (st.usage && st.usage.cap != null && st.usage.used >= st.usage.cap) { toast('이번 달 AI 요약 상한을 모두 썼습니다', 'bad'); return; }
+    var n = st.n, cls0 = st.cls, texts = boardTexts().map(function (t) { return maskNames(t, cls0); });
+    var go = function () {
+      st.busy = true; renderBoard();
+      var note = $('#aiBoardNote'); if (note) note.textContent = '판서노트를 읽는 중입니다… 1 ~ 2분 걸립니다. 창을 닫지 마세요.';
+      var key = st.key;
+      invoke({ class_name: st.cls, week_start: st.week, mode: 'board', lessons: n, texts: texts, source: 'file',
+               files: st.board.map(function (f) { return { name: f.name, media_type: f.media_type, data: f.data }; }) }).then(function (res) {
+        st.busy = false;
+        if (!res || !res.ok) {
+          st.boardMsg = (res && res.message) || '정리하지 못했습니다. 잠시 뒤 다시 해 주세요.';
+          renderBoard(); toast(st.boardMsg, 'bad'); loadUsage();
+          return;
+        }
+        if (key === st.key) { st.row = res.summary || st.row; st.edit = null; st.board = []; st.boardMsg = ''; st.boardPick = false; renderResult(); renderBoard(); }
+        loadUsage();
+        toast('판서노트로 초안을 만들었습니다 — 읽고 고친 뒤 [확정]을 눌러 주세요', 'good');
+        var res0 = $('#aiResult'); if (res0) scrollUnderBar(res0, true);
+      });
+    };
+    if (st.row && st.row.status === 'draft' && (st.row.draft || []).length) {
+      UI.confirmAsk('초안 다시 만들기', '확정하지 않은 지금 초안은 새 초안으로 바뀝니다. 이번 달 횟수도 1회 씁니다.', '다시 만들기').then(function (yes) { if (yes) go(); });
+    } else go();
+  }
+  function bindBoard() {
+    var host = $('#aiBoard'), ob = $('#btnBoardOpen');
+    if (!host) return;
+    if (ob) ob.addEventListener('click', function () {
+      var sub = $('#aiSub');
+      if (sub && sub.hidden) $('#btnAiOpen').click();
+      if (sub && !sub.hidden) { renderBoard(); scrollUnderBar(host, true); }
+    });
+    host.addEventListener('change', function (e) {
+      var t = e.target;
+      if (t.hasAttribute('data-board-file')) { var fs = t.files; addBoardFiles(fs).then(function () { t.value = ''; }); }
+      else if (t.hasAttribute('data-board-n')) { st.n = Number(t.value) || 2; if (!$('#aiPanel').hidden) renderPanel(); renderBoard(); }
+    });
+    host.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.id === 'btnBoardRun') { runBoard(); return; }
+      if (t.closest('[data-board-act="handout"]')) { pullHandout(); return; }
+      var tk = t.closest('[data-board-take]'); if (tk) { var f = handoutBoards()[Number(tk.getAttribute('data-board-take'))]; if (f) takeHandout(f); return; }
+      var d = t.closest('[data-board-del]'); if (d) { st.board.splice(Number(d.getAttribute('data-board-del')), 1); st.boardMsg = ''; renderBoard(); }
+    });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      host.addEventListener(ev, function (e) { var a = e.target.closest && e.target.closest('[data-board-drop]'); if (!a) return; e.preventDefault(); a.classList.add('is-over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      host.addEventListener(ev, function (e) {
+        var a = e.target.closest && e.target.closest('[data-board-drop]'); if (!a) return;
+        e.preventDefault(); a.classList.remove('is-over');
+        if (ev === 'drop') addBoardFiles(e.dataTransfer && e.dataTransfer.files);
+      });
+    });
+  }
+
   /* ---------- 확정 ---------- */
 
   /* 차시 칸 — 줄바꿈(머리말 · 「· 」 점)은 그대로, 줄마다 띄어쓰기만 정리 (20261031x) */
@@ -616,6 +832,7 @@
       $('#btnAiOpen').setAttribute('aria-expanded', 'true');
       var ready = renderSteps();
       renderResult();
+      renderBoard();
       scrollUnderBar(document.querySelector('#aiSteps [data-step="1"]') || sub, false);   /* ① 이 띠 바로 아래 */
       if (!ready) focusLink();
     });
@@ -747,6 +964,7 @@
   }
 
   bind();
+  bindBoard();
 
   /* 복습 노트가 쓰는 자막 — 지금 넣어 둔 자막 (이름은 가린 것) · 없거나 너무 짧으면 null */
   function source() {
@@ -760,6 +978,7 @@
     else if (sub && sub.scrollIntoView) sub.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
-  window.Summary = { render: render, captionText: captionText, reload: load, source: source, openPanel: openPanel, maskNames: maskNames };
+  window.Summary = { render: render, captionText: captionText, reload: load, source: source, openPanel: openPanel, maskNames: maskNames,
+                     addBoard: addBoard, boardOf: function () { return st.board.slice(); }, BOARD: BOARD };
 
 })();

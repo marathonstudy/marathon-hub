@@ -8,6 +8,10 @@
 //    3) summary_finish 로 초안 저장 (학부모에게는 안 보인다 — 직원이 [확정]해야 보인다)
 //  자막 원문은 저장하지 않는다. Claude 에 보낼 때만 쓴다.
 //  복습 노트 (20261031l) — body.kind = "review" 면 한 장 요약 + OX 퀴즈 (아래 reviewNote · migration-039)
+//  판서노트 (20270103a) — body.mode = "board" · body.files = [{ name, media_type, data(base64) }] (PDF · 사진)
+//    판서노트만 · 판서노트 + 자막(texts · 있으면 같이 읽음) · 같은 모델 · 같은 월 상한(summary_begin) · 같은 초안 저장(summary_finish) · 같은 문체 · 모양
+//    파일은 Claude 에 보낼 때만 쓰고 저장하지 않는다 (배부 자료에 있던 파일은 코치룸이 읽기만 해서 보냄 · 그대로 둠)
+//    한도 — 파일 10개 · 한 파일 10MB · 모두 12MB · PDF 모두 60쪽 · 넘으면 쉬운 말로 안내 (BOARD 아래)
 //
 //  키
 //    ANTHROPIC_API_KEY — Supabase 대시보드 → Edge Functions → Secrets 에만 넣는다.
@@ -26,6 +30,35 @@ const MODEL = "claude-sonnet-5-5";
 const PRICE_IN = 2 / 1_000_000;     // 달러 / 입력 토큰 (Sonnet 5.5)
 const PRICE_OUT = 10 / 1_000_000;   // 달러 / 출력 토큰
 const MAX_CHARS = 300_000;          // 한 번에 보내는 자막 글자 수 상한 (3시간 강의 ≈ 6만 자)
+/* 판서노트 한도 (20270103a) — 화면(admin/summary.js BOARD)과 같은 값 */
+export const BOARD = { files: 10, fileMB: 10, totalMB: 12, pages: 60 };
+const BOARD_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif"];
+/* PDF 쪽수 — 「/Type /Page」 개수(압축된 PDF 는 0 이 나올 수 있음 → 그때는 Claude 쪽 한도에 맡김) */
+export function pdfPages(bin: string): number { return (bin.match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length; }
+/* 판서노트 파일 검사 — 통과하면 { blocks, pages, bytes } · 아니면 { error: 쉬운 말 } */
+export function boardFiles(list: unknown): { blocks?: Any[]; pages?: number; bytes?: number; error?: string } {
+  const files = Array.isArray(list) ? list : [];
+  if (!files.length) return { blocks: [], pages: 0, bytes: 0 };
+  if (files.length > BOARD.files) return { error: `판서노트 파일은 한 번에 ${BOARD.files}개까지 넣을 수 있어요. 나눠서 넣거나 PDF 하나로 묶어 주세요.` };
+  const blocks: Any[] = []; let bytes = 0, pages = 0;
+  for (const f of files as Any[]) {
+    const name = String(f?.name ?? "파일").slice(0, 80), type = String(f?.media_type ?? ""), data = String(f?.data ?? "");
+    if (!BOARD_TYPES.includes(type)) return { error: `「${name}」은 읽을 수 없는 형식이에요. PDF 나 사진(JPG · PNG)으로 넣어 주세요.` };
+    if (!data || !/^[A-Za-z0-9+/]+=*$/.test(data)) return { error: `「${name}」 파일을 읽지 못했어요. 다시 넣어 주세요.` };
+    const size = Math.floor(data.length * 3 / 4);
+    if (size > BOARD.fileMB * 1024 * 1024) return { error: `「${name}」이 너무 커요(${(size / 1048576).toFixed(1)}MB). 한 파일 ${BOARD.fileMB}MB까지예요 — 쪽을 나누거나 작게 저장해 주세요.` };
+    bytes += size;
+    if (type === "application/pdf") {
+      let bin = ""; try { bin = atob(data); } catch (_) { return { error: `「${name}」 파일을 읽지 못했어요. 다시 넣어 주세요.` }; }
+      if (!bin.startsWith("%PDF")) return { error: `「${name}」은 PDF 가 아니에요. 다시 넣어 주세요.` };
+      pages += pdfPages(bin);
+      blocks.push({ type: "document", source: { type: "base64", media_type: type, data }, title: name });
+    } else blocks.push({ type: "image", source: { type: "base64", media_type: type, data } });
+  }
+  if (bytes > BOARD.totalMB * 1024 * 1024) return { error: `판서노트가 모두 ${(bytes / 1048576).toFixed(1)}MB예요. 한 번에 ${BOARD.totalMB}MB까지 — 필요한 쪽만 넣어 주세요.` };
+  if (pages > BOARD.pages) return { error: `판서노트가 모두 ${pages}쪽이에요. 한 번에 ${BOARD.pages}쪽까지 — 그 수업 쪽만 넣어 주세요.` };
+  return { blocks, pages, bytes };
+}
 
 function corsHeaders(origin: string | null): Record<string, string> {
   const ok = !!origin && (ALLOWED_ORIGINS.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
@@ -81,6 +114,11 @@ const SYSTEM = [
   "- 출석 부르기, 학생 이름, 잡담(학교 · 가족 · 개인 이야기), 성적, 개인 정보는 모두 뺀다. 자막의 「학생」은 이름을 가린 자리다 — 그 부분은 쓰지 않는다.",
   "- 수업에서 다룬 개념, 지문 · 작품, 풀이 방법, 과제 안내 위주로 쓴다.",
   "- 차시 경계나 작품명이 확실하지 않으면 note 에 짧게 적어 선생님이 확인하게 한다. 없으면 note 는 빈 문자열.",
+  "",
+  "판서노트가 함께 올 때 (PDF · 사진)",
+  "- 판서노트는 선생님이 수업 중 칠판 · 태블릿에 쓴 필기다. 쪽 순서가 수업 순서다. 자막과 같은 모양 · 같은 길이로 요약한다.",
+  "- 자막도 함께 오면 둘을 같이 읽는다: 작품명 · 용어는 판서노트 글씨를 믿고, 차시 경계 · 풀이 흐름은 자막으로 맞춘다.",
+  "- 손글씨를 읽기 어려운 부분은 지어내지 말고 빼고, 필요하면 note 에 적는다. 판서에 학생 이름 · 점수 · 개인 정보가 보여도 쓰지 않는다.",
 ].join("\n");
 
 const SCHEMA = {
@@ -102,6 +140,12 @@ const SCHEMA = {
 };
 
 function userPrompt(mode: string, n: number, texts: string[]): string {
+  /* 판서노트 (20270103a) — 파일은 이 글 앞에 붙는다 · 자막이 있으면 같이 */
+  if (mode === "board") {
+    const tx = texts.filter(Boolean);
+    return `위 파일은 이 수업의 판서노트다${tx.length ? " · 아래는 같은 수업 영상 자막이다. 둘을 같이 읽고" : ". 판서노트를 읽고"} 수업 순서대로 ${n}개 차시로 나눠 각 차시를 머리말 + 점 목록으로 요약하고 lessons 에 ${n}개를 담아라 (no 는 1부터).` +
+      (tx.length ? "\n\n" + tx.map((t, i) => `<transcript${tx.length > 1 ? ` lesson="${i + 1}"` : ""}>\n${t}\n</transcript>`).join("\n\n") : "");
+  }
   /* 「요약 다시 만들기」 — 이미 있는 요약을 새 모양(머리말 + 점 목록)으로만 바꾼다. 자막이 없으니 내용을 더하지 않는다 */
   if (mode === "reformat") {
     return `아래는 이미 만든 차시별 수업 요약이다. 내용을 더하거나 지어내지 말고, 차시마다 head(짧은 머리말)와 points(2~4줄 · 한 줄 25자 안팎 · 한 줄에 하나)로만 바꿔 lessons 에 ${n}개를 담아라 (no 는 1부터). note 는 빈 문자열.\n\n` +
@@ -133,17 +177,21 @@ async function summarize(req: Request, cors: Record<string, string>) {
   if (body.kind === "review") return reviewNote(body, auth, apikey, cors);
   const cls = String(body.class_name ?? "").trim();
   const week = String(body.week_start ?? "");
-  const mode = body.mode === "split" ? "split" : body.mode === "reformat" ? "reformat" : "one";
+  const mode = body.mode === "split" ? "split" : body.mode === "reformat" ? "reformat" : body.mode === "board" ? "board" : "one";
   const n = Math.round(Number(body.lessons) || 2);
   const source = body.source === "paste" || mode === "reformat" ? "paste" : "file";
-  const texts: string[] = (Array.isArray(body.texts) ? body.texts : []).map((t: unknown) => String(t ?? "").trim());
+  const texts: string[] = (Array.isArray(body.texts) ? body.texts : []).map((t: unknown) => String(t ?? "").trim()).filter((t: string) => mode !== "board" || !!t);
+  const bf = mode === "board" ? boardFiles(body.files) : { blocks: [] as Any[], pages: 0, bytes: 0 };
+  if (bf.error) return json({ ok: false, reason: "input", message: bf.error }, cors, 400);
+  if (mode === "board" && !(bf.blocks || []).length) return json({ ok: false, reason: "input", message: "판서노트 파일(PDF · 사진)을 넣어 주세요." }, cors, 400);
+  if (mode === "board" && texts.length > n) return json({ ok: false, reason: "input", message: "자막이 차시 수보다 많아요." }, cors, 400);
   if (!cls || !/^\d{4}-\d{2}-\d{2}$/.test(week)) return json({ ok: false, reason: "input", message: "반과 주차를 골라 주세요." }, cors, 400);
   if (n < 1 || n > 4) return json({ ok: false, reason: "input", message: "차시 수는 1 ~ 4 로 골라 주세요." }, cors, 400);
-  if (mode !== "split" ? (texts.length !== 1 || !texts[0]) : (texts.length !== n || texts.some((t) => !t))) {
+  if (mode === "board" ? false : mode !== "split" ? (texts.length !== 1 || !texts[0]) : (texts.length !== n || texts.some((t) => !t))) {
     return json({ ok: false, reason: "input", message: mode === "reformat" ? "다시 만들 요약이 없습니다." : "자막을 넣어 주세요." }, cors, 400);
   }
   const chars = texts.reduce((a, t) => a + t.length, 0);
-  if (mode !== "reformat" && chars < 200) return json({ ok: false, reason: "input", message: "자막이 너무 짧습니다. 파일이나 붙여 넣은 내용을 확인해 주세요." }, cors, 400);
+  if (mode !== "reformat" && (mode !== "board" || texts.length) && chars < 200) return json({ ok: false, reason: "input", message: "자막이 너무 짧습니다. 파일이나 붙여 넣은 내용을 확인해 주세요." }, cors, 400);
   if (chars > MAX_CHARS) return json({ ok: false, reason: "input", message: `자막이 너무 깁니다 (${chars.toLocaleString()}자). ${MAX_CHARS.toLocaleString()}자까지 보낼 수 있습니다.` }, cors, 400);
 
   const key = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
@@ -152,7 +200,7 @@ async function summarize(req: Request, cors: Record<string, string>) {
   /* 1) 직원 확인 · 월 상한 */
   let begin: Any;
   try {
-    begin = await rpcAs(auth, apikey, "summary_begin", { p_class: cls, p_week: week, p_chars: chars });
+    begin = await rpcAs(auth, apikey, "summary_begin", { p_class: cls, p_week: week, p_chars: chars + (bf.pages || 0) * 1000 });
   } catch (e) {
     return json({ ok: false, reason: "auth", message: String((e as Error).message || e) }, cors, 403);
   }
@@ -177,7 +225,7 @@ async function summarize(req: Request, cors: Record<string, string>) {
       fallbacks: "default",
       output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
       system: SYSTEM,
-      messages: [{ role: "user", content: userPrompt(mode, n, texts) }],
+      messages: [{ role: "user", content: mode === "board" ? [...(bf.blocks || []), { type: "text", text: userPrompt(mode, n, texts) }] : userPrompt(mode, n, texts) }],
     } as Any);
   } catch (e) {
     let msg = "요약 서버에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요.";
