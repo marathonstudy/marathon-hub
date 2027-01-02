@@ -1623,12 +1623,12 @@
       return { from: x.from, to: x.to, lesson: L, done: c ? c.done : 0, total: c ? c.total : 0, known: !!c };
     });
   }
-  /* 그 기간 날짜별 — [{ date, hw }] (평일만 · onTime · late · none · exempt · off · today · future) */
+  /* 그 기간 날짜별 — [{ date, hw, rest }] (평일만 · onTime · late · none · exempt · off · today · future · rest = 수업일 쉬는 날(대전 같은 반 · 20270102d 미제출 명단 요일 줄이 뺌)) */
   function hwWeek(sid, from, to) {
     var a = app[sid];
     if (!a || !a.ok || !a.data || !window.AppWeek) return null;
     var t0 = DDay.today(), w = AppWeek.compute(a.data, from, to < t0 ? to : t0, t0);
-    return w ? w.days.filter(function (x) { return !x.weekend; }).map(function (x) { return { date: x.date, hw: x.hw, tw: !!x.tw }; }) : null;
+    return w ? w.days.filter(function (x) { return !x.weekend; }).map(function (x) { return { date: x.date, hw: x.hw, tw: !!x.tw, rest: !!x.rest }; }) : null;
   }
   /* 예전 「과제」 상담이 속한 기간 — 그 날짜가 들어 있는 레포트 기간(다음 수업 전 주 D-7 ~ D-1)
      수업 날 남긴 기록은 그 수업 전 주 (수업 중 현장 상담은 지난주 과제 이야기 · 예전 빠른 상담 창의 기간과 같다) */

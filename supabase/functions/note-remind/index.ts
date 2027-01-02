@@ -329,10 +329,14 @@ export function dayMap(data: Any, fix: Record<string, string>, rest: number | nu
 }
 export function hwCount(data: Any, fix: Record<string, string>, startOn: string, from: string, to: string, rest: number | null = null): { done: number; total: number; miss: string[] } {
   const by = dayMap(data, fix, rest), wk = wkOf(rest);
+  /* 과제 없는 날 (20270102d · assets/app-week.js AppWeek.noHw 와 같은 조건) — 앱 달력 강 번호 0 칸은 어느 반이든 미제출로 안 셈 · 조교가 고친 칸 · 낸 칸은 그대로
+     (예전에는 1/1 같은 과제 없는 날이 과제 현황 문자 · 수업 전 예고 「밀린 과제」에 안 낸 날로 들어감 · 코치룸 · 러닝노트 · 미제출 명단 요일 줄과 숫자가 달랐음) */
+  const off = new Set(((data?.calendar || []) as Any[]).filter((c: Any) => c && isoOk(String(c.date)) && !(+c.order > 0) && !(fix && fix[c.date])).map((c: Any) => String(c.date)));
   const out = { done: 0, total: 0, miss: [] as string[] };
   for (let d = from, k = 0; d <= to && k < 31; d = addDays(d, 1), k++) {
     if (wk(d) || (startOn && d < startOn)) continue;
     const st = by[d];
+    if (st === "none" && off.has(d)) continue;
     if (st === "none") { out.total++; out.miss.push(d); }
     else if (st === "onTime" || st === "late") { out.total++; out.done++; }
   }

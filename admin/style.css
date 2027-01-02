@@ -6135,3 +6135,20 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 
 /* 268 (20270102b) — 코치룸 필기 노트: 보강 · 복습 필기 꼬리표 */
 .ph-rv-tag { background: #EFEAFD; color: #4B3A9A; }
+
+/* 20270102d — 미제출 명단 요일별 제출 줄 (miss-cards.js) */
+.mc-note--wk { font-weight: 700; color: #3E4152; }
+.mc-wkbox { margin: 6px 0 2px; }
+.mc-wk { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; font-size: 14px; }
+.mc-wk__k { font-size: 12px; font-weight: 800; color: #5B5F73; margin-right: 2px; }
+.mc-wk__d { display: inline-grid; justify-items: center; min-width: 26px; line-height: 1.1; }
+.mc-wk__d small { font-size: 11px; color: #7A7E90; }
+.mc-wk__d b { font-size: 16px; }
+.mc-wk__d--on b { color: #1E7A52; }
+.mc-wk__d--late b { color: #B7791F; }
+.mc-wk__d--miss b { color: #C53030; }
+.mc-wk__d--off b { color: #A0A3B1; }
+.mc-wk__n { margin-left: 4px; font-weight: 800; }
+.mc-wk--na { color: #7A7E90; font-size: 13px; }
+.mc-prev { margin-top: 4px; }
+.mc-prev summary { cursor: pointer; font-size: 12px; color: #5B5F73; }
