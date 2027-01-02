@@ -10,6 +10,10 @@
        토요일 수업을 일요일에 · 월요일 수업을 화요일에 · 자정 넘어 올려도 그 수업일로 저장된다.
        수업이 없는 날을 고르면 「이 날은 수업이 없어요」 + 가장 가까운 수업일로 바꾸기 단추(올리기도 막음 · 서버도 한 번 더 막음).
        수업 요일이 없는 반(온라인 반 등)은 예전처럼 처음 값 오늘 · 지난 날짜 아무 날.
+   · 제출 완료 표시 (20270102c) — 확인 버튼 없이 올리는 순간 제출 · 올리기 전에 「어느 수업 필기로 들어가는지」 크게(#phDest)
+     처음 값 = 보고 있던 수업 날짜(레포트 「내 필기에서 전체 보기」 · opts.focus) · 없으면 가장 최근 수업일
+     오늘 수업 시작 시각(lesson.start) 전이면 「보강 · 복습 필기」(바로 앞 수업에 붙음 · 서버 _np_pre 와 같은 판단 · 저장 뒤 표시는 서버 값)
+     올리면 큰 완료 상자(#phDone) 「✓ m/d(요일) 수업 필기 제출 완료 · N장」 — 다시 들어와도 그 수업에 올린 장수로 보이고 지워서 0장이면 사라짐
    · 보기: 날짜별 앨범. 학생 본인은 언제든 지울 수 있다(파일까지). 학부모 링크는 보기만.
    · 보강 · 복습 필기 (20270102b · migration-268) — 그날 수업 시작 시각 전에 올린 사진은 그날 수업 필기가 아니다
      (규칙은 서버 _np_pre 한 곳 · photo_list 가 pre_class · review_of 를 준다) → 바로 앞 수업일(review_of)에 「보강 · 복습 필기」로 따로 보임
@@ -366,7 +370,9 @@
         /* 20261217e (팀 피드백) — 제목 「수업 필기 올리기」 · 노란 안내 상자 대신 버튼 위 회색 한 줄 · 버튼 이모지 없음 */
         '<h2 class="card-title">수업 필기 올리기<span class="card-note" id="phToday"></span></h2>' +
         '<p class="ph-stat" id="phStat">불러오는 중…</p>' +
+        '<div class="ph-done" id="phDone" role="status" hidden></div>' +
         '<label class="ph-date">수업 날짜 <input type="date" id="phDate" value="' + today() + '" max="' + today() + '" data-auto="1"></label>' +
+        '<p class="ph-dest" id="phDest" aria-live="polite"></p>' +
         '<p class="ph-nolesson" id="phNo" role="status" hidden></p>' +
         '<p class="ph-guide ph-guide--line">필기만 찍어 주세요 · 얼굴 X</p>' +
         '<div class="ph-buttons">' +
@@ -378,6 +384,8 @@
       '<div id="phAlbum"></div>';
 
     var focus = opts.focus || '';
+    var view = /^\d{4}-\d{2}-\d{2}$/.test(focus) && focus <= today() ? focus : '';   /* 보고 있던 수업 날짜 — 날짜 칸 처음 값 */
+    var PH = null;            /* 마지막으로 받은 내 필기 목록(완료 표시 · 장수) */
     var LES = null;           /* 서버가 준 반 수업일 { sched, last, days } — 없으면(온라인 반 · 불러오기 전) 예전 그대로 */
     /* 수업일이 아니면 가장 가까운 수업일(서버가 준 목록 안 · 같으면 앞날) · 수업일이면 '' */
     function lessonDays() { return LES && LES.sched && Array.isArray(LES.days) ? LES.days.map(function (x) { return String(x).slice(0, 10); }) : null; }
@@ -398,7 +406,31 @@
         ' <button type="button" class="btn-ghost ph-use" data-ph-use="' + esc(near) + '">' + esc(mdDow(near)) + '로 바꾸기</button>';
       return true;
     }
-    function checkDate() { var v = $('#phDate', host).value; return noLesson(v, nearOf(v)); }
+    function checkDate() { var v = $('#phDate', host).value; var r = noLesson(v, nearOf(v)); paint(); return r; }
+    /* 어느 수업 필기로 들어가는지 — 오늘 · 수업 시작 전이면 보강 · 복습 필기(바로 앞 수업일에 붙음) */
+    function nowHM() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(11, 16); }
+    function destOf() {
+      var date = $('#phDate', host).value || today();
+      var st = LES && /^\d{2}:\d{2}$/.test(String(LES.start || '')) ? String(LES.start) : '';
+      if (!st || date !== today() || nowHM() >= st) return { date: date, review: false, to: date, start: st };
+      var ds = lessonDays() || [], to = ds.filter(function (x) { return x < date; }).sort().reverse()[0] || date;
+      return { date: date, review: true, to: to, start: st };
+    }
+    function countOf(d) {
+      return (PH || []).filter(function (p) { return d.review ? isReview(p) && dayOf(p) === d.to : !isReview(p) && p.lesson_date === d.to; }).length;
+    }
+    function paint() {
+      var d = destOf(), el = $('#phDest', host), box = $('#phDone', host);
+      if (!el || !box) return;
+      el.innerHTML = d.review
+        ? '지금 올리면 <b>' + esc(d.to !== d.date ? mdDow(d.to) + ' 수업에 붙는 보강 · 복습 필기' : '보강 · 복습 필기') + '</b>로 들어가요' +
+          '<small>오늘 수업 시작(' + esc(d.start) + ') 전이라 오늘 수업 필기로는 세지 않아요 · 오늘 수업 필기는 수업이 시작된 뒤에 올려 주세요</small>'
+        : '지금 올리면 <b>' + esc(mdDow(d.to)) + ' 수업 필기</b>로 들어가요<small>다른 수업이면 위에서 날짜를 바꿔 주세요</small>';
+      var n = PH ? countOf(d) : 0;
+      box.hidden = !n;
+      box.innerHTML = n ? '<b class="ph-done__t">✓ ' + esc(mdDow(d.to)) + (d.review ? ' 보강 · 복습 필기' : ' 수업 필기') + ' 제출 완료 · <span class="num">' + n + '</span>장</b>' +
+        '<span class="ph-done__s">더 할 일은 없어요. 빠진 장이 있으면 추가로 올리면 돼요.</span>' : '';
+    }
     /* 20261217e (팀 피드백) — 올린 필기가 없으면 「아직 올린 필기가 없어요」(오류처럼 보이지 않게) · 진짜 불러오기 실패(연결 · 서버 응답 없음)일 때만 「다시 시도」 */
     function failed() { $('#phStat', host).hidden = false; $('#phStat', host).innerHTML = '불러오지 못했어요 <button type="button" class="btn-ghost ph-retry" data-ph-retry>다시 시도</button>'; $('#phAlbum', host).innerHTML = ''; }
     function refresh() {
@@ -414,9 +446,16 @@
         $('#phStat', host).hidden = !res.total;
         $('#phToday', host).textContent = '오늘 ' + (res.today_count || 0) + ' / ' + (res.limit || 10) + '장';
         LES = res.lesson || null;
+        PH = res.photos || [];
         var di = $('#phDate', host);
-        if (LES && LES.sched && LES.last && di.dataset.auto === '1') di.value = String(LES.last).slice(0, 10);   /* 처음 값 — 가장 최근 수업일 */
+        /* 처음 값 — 보고 있던 수업 날짜(수업일일 때) · 아니면 가장 최근 수업일 (20270102c) */
+        if (di.dataset.auto === '1') {
+          var ds0 = lessonDays();
+          if (view && (!ds0 || ds0.indexOf(view) !== -1)) di.value = view;
+          else if (LES && LES.sched && LES.last) di.value = String(LES.last).slice(0, 10);
+        }
         if (lessonDays()) checkDate();            /* 수업일을 모르면(서버가 막아 보여 준 알림) 그대로 둠 */
+        paint();
         var groups = groupByDate(res.photos || []);
         $('#phAlbum', host).innerHTML = groups.length ? groups.map(function (g) { return dayCard(g, true); }).join('') : '';
         if (focus) { focusDay(host, focus); focus = ''; }
@@ -441,7 +480,7 @@
       function next() {
         if (i >= files.length) {
           host.classList.remove('is-busy');
-          msg(done ? done + '장을 올렸습니다. ' + dayLabel(date) + ' 수업 필기로 저장됐어요.' : '', false);
+          msg('', false);                                                   /* 완료는 큰 상자(#phDone)로 — 목록을 다시 받아 그 수업에 올린 장수로 */
           return refresh();
         }
         msg((i + 1) + ' / ' + files.length + ' 올리는 중…');
@@ -461,13 +500,13 @@
       next();
     }
 
-    $('#phDate', host).addEventListener('change', function (e) { e.target.dataset.auto = '0'; msg('', false); checkDate(); });
+    $('#phDate', host).addEventListener('change', function (e) { e.target.dataset.auto = '0'; msg('', false); checkDate(); paint(); });
     $('#phCam', host).addEventListener('change', function (e) { onFiles(e.target); });
     $('#phPick', host).addEventListener('change', function (e) { onFiles(e.target); });
     host.addEventListener('click', function (e) {
       if (e.target.closest('[data-ph-retry]')) { $('#phStat', host).textContent = '불러오는 중…'; refresh(); return; }
       var use = e.target.closest('[data-ph-use]');
-      if (use) { var di = $('#phDate', host); di.value = use.dataset.phUse; di.dataset.auto = '0'; noLesson('', ''); msg(mdDow(use.dataset.phUse) + ' 수업 필기로 올려요.', false); return; }
+      if (use) { var di = $('#phDate', host); di.value = use.dataset.phUse; di.dataset.auto = '0'; noLesson('', ''); msg('', false); paint(); return; }
       var d = e.target.closest('[data-del]');
       if (d) {
         if (!global.confirm('이 사진을 지울까요? 지우면 되살릴 수 없습니다.')) return;
@@ -478,7 +517,12 @@
         });
       }
     });
-    host.phFocus = function (date) { focus = date; if ($('#phAlbum', host).children.length) { focusDay(host, date); focus = ''; } };
+    host.phFocus = function (date) {
+      focus = date;
+      var di = $('#phDate', host), ds0 = lessonDays();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date || '') && date <= today() && (!ds0 || ds0.indexOf(date) !== -1)) { view = date; if (di) { di.value = date; di.dataset.auto = '1'; } checkDate(); }   /* 다른 수업에서 들어오면 그 수업으로 */
+      if ($('#phAlbum', host).children.length) { focusDay(host, date); focus = ''; }
+    };
     refresh();
   }
 

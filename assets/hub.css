@@ -1645,3 +1645,11 @@ button.mc-c:focus-visible { outline: 2px solid #6B4EFF; outline-offset: 1px; }
 .ph-day--rv { border: 1px dashed #C9BFEF; }
 .ph-rv-note { margin: -2px 0 8px; font-size: 13px; font-weight: 700; color: var(--muted, #6B6880); overflow-wrap: anywhere; }
 .ph-rv-h { margin: 14px 0 4px; font-size: 15px; font-weight: 900; color: var(--ink-deep); }
+
+/* 20270102c — 수업 필기 올리기: 어느 수업으로 들어가는지 · 제출 완료 상자 */
+.ph-dest { margin: 8px 0 4px; font-size: 16px; font-weight: 800; line-height: 1.45; color: var(--ink-deep); overflow-wrap: anywhere; }
+.ph-dest b { color: #4B3A9A; }
+.ph-dest small { display: block; margin-top: 2px; font-size: 13px; font-weight: 700; color: var(--muted, #6B6880); }
+.ph-done { display: grid; gap: 4px; margin: 6px 0 10px; padding: 14px 14px; border-radius: 14px; background: #E8F6EF; border: 2px solid #7CC7A4; color: #1E5E45; }
+.ph-done__t { font-size: 18px; font-weight: 900; line-height: 1.35; overflow-wrap: anywhere; }
+.ph-done__s { font-size: 14px; font-weight: 700; line-height: 1.5; }
