@@ -3224,7 +3224,7 @@
         var wd = new Date(t + 'T00:00:00Z').getUTCDay();
         if (AppWeek.isWeekend ? AppWeek.isWeekend(t) : wd === 0 || wd === 6) return 0;
         try { if (global.AppWeek && AppWeek.normalize) dd = AppWeek.normalize(dd); } catch (e) { return 0; }
-        return (dd.calendar || []).filter(function (c) { return c && c.date === t && c.status === 'none' && !(AppWeek.restDay && AppWeek.restDay(dd, c)); }).length;   /* 쉬는 날 빼고 (규칙이 켜졌을 때만 · 20261229d) */
+        return (dd.calendar || []).filter(function (c) { return c && c.date === t && c.status === 'none' && !(AppWeek.restDay && AppWeek.restDay(dd, c)) && !(AppWeek.noHw && AppWeek.noHw(c)); }).length;   /* 쉬는 날 빼고 (규칙이 켜졌을 때만 · 20261229d) */
       }
       /* ---------- 새 소식 — 한 곳 (NewMarks · 20261228j) ----------
          판단은 여기서만: 반 공지(안 읽은 최근 공지) · 주간 레포트(안 연 최근 레포트) · 과제(오늘 낼 과제 · 학생 링크만) · 수업 영상(새 영상) · 배부 자료(새 회차) · 모의고사(새 레포트)
@@ -4090,6 +4090,7 @@
     (d.calendar || []).forEach(function (c) {
       if (!c || !isDay(c.date) || c.date < from || c.date > to || c.date > t) return;
       if (AppWeek.restDay && AppWeek.restDay(d, c)) return;                 /* 쉬는 날(앱 달력 강 번호 0) — 날짜별 과제 · 기간 요약에서 뺌 (20261229b) */
+      if (AppWeek.noHw && AppWeek.noHw(c)) return;                          /* 20270102a — 과제 없는 칸(강 번호 0 · none)은 미제출 아님(AppWeek.noHw 한 곳) */
       var we = AppWeek.isWeekend(c.date);
       days[c.date] = { date: c.date, status: we ? (c.status === 'onTime' || c.status === 'late' ? 'wkDone' : 'wk') : c.date === t && c.status === 'none' ? 'today' : c.status, weekend: we,
                        lecture: c.order ? lec[c.order] || null : null, items: [] };

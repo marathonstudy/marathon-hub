@@ -135,7 +135,7 @@
     if (global.AppWeek && AppWeek.normalize) d = AppWeek.normalize(d);
     var w = new Date(t + 'T00:00:00Z').getUTCDay();
     if (global.AppWeek && AppWeek.isWeekend ? AppWeek.isWeekend(t) : w === 0 || w === 6) return false;
-    return (d.calendar || []).some(function (c) { return c && c.date === t && c.status === 'none' && !(global.AppWeek && AppWeek.restDay && AppWeek.restDay(d, c)); });   /* 쉬는 날 빼고 (규칙이 켜졌을 때만 · 20261229d) */
+    return (d.calendar || []).some(function (c) { return c && c.date === t && c.status === 'none' && !(global.AppWeek && AppWeek.restDay && AppWeek.restDay(d, c)) && !(global.AppWeek && AppWeek.noHw && AppWeek.noHw(c)); });   /* 과제 없는 칸 빼고(20270102a) */   /* 쉬는 날 빼고 (규칙이 켜졌을 때만 · 20261229d) */
   }
   /* 지금까지 낸 날 — 한 곳(NoteStats.doneAll · 주중 · 지난 반 기록까지 · 20261206c) · 분석 탭 · 배지 탭 같은 값 */
   function doneV() {

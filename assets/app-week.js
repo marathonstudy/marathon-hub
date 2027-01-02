@@ -243,8 +243,11 @@
     if (td) return { date: td, how: 'title' };
     return { date: valid(sub) ? sub : '', how: 'sub' };
   }
-  /* 늦게 낸 과제 — 앱의 지각 표시 · 또는 과제 날짜 다음 날보다 뒤에 냄 */
+  /* 늦게 낸 과제 — 20270102a 앱 판정(history.late = 앱 isLate · true/false)이 있으면 그대로 · 없을 때(옛 기록)만 과제 날짜 다음 날보다 뒤에 냄
+     예전엔 앱이 「정시」(late false)라 해도 과제 날짜를 강 번호 · 제목으로 다시 짐작해 날짜 비교로 「늦게」를 붙였다
+     → 번호 바꾸기(앱 계정 다시 잇기)로 강 번호가 다시 매겨진 학생은 짐작한 과제 날짜가 더 앞 날이 되어 정시 제출이 「지각」으로 보임 */
   function lateOf(h, date) {
+    if (h && typeof h.late === 'boolean') return h.late;
     if (h && h.late) return true;
     var sub = kstDay(h && h.submittedAt);
     return !!(valid(sub) && valid(date) && sub > addDays(date, 1));
@@ -268,7 +271,7 @@
       var allLate = g.every(function (h) { return lateOf(h, c.date); });
       var st = allLate ? 'late' : 'onTime';
       if (c.status === st) return c;
-      if (c.status === 'onTime' && st === 'onTime') return c;
+      if (c.status === 'onTime' || c.status === 'late') return c;          /* 20270102a — 앱이 정한 정시 · 늦게는 그대로(앱 달력 = 앱 판정) · 안 낸 칸만 과제 기록으로 채움 */
       var x = {}; Object.keys(c).forEach(function (k) { x[k] = c[k]; });
       x.status = c.status === 'none' || c.status === 'wait' || c.status === 'onTime' ? st : c.status;
       return x;
@@ -308,6 +311,9 @@
     return copyBind(data, out);
   }
   /* 집계 중인 날인지 (sync-pend.js 가 없으면 늘 아님) */
+  /* 20270102a — 과제 없는 칸 한 곳: 앱 달력에서 강 번호 없는(order 0) 「none」 = 그날 숙제가 없는 날(앱 generateCalendarData: 숙제 없는 날 lectureOrder null · 빠진 숙제는 강 번호가 붙은 missed)
+     → 어떤 반이든 미제출(✕)로 세지 않는다 · 칸은 빈칸(off) · 제출 일수 · 누적 · 반 한눈에 · 과제 현황 명단 모두 이 판정 · 조교가 고친 칸 · 과제 기록으로 생긴 칸은 그대로 */
+  function noHw(c) { return !!c && c.status === 'none' && !(+c.order > 0) && !c.fixed && !c.fromHistory; }
   function pendOf(data, iso, today) { return !!(global.SyncPend && data && data.syncAt && SyncPend.isPend(iso, data.syncAt, today)); }
   function esc(v) {
     return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -349,7 +355,7 @@
         continue;
       }
       var future = !!today && d > today, isToday = !!today && d === today;
-      var hw = future ? 'future' : !c ? 'off' : (c.status === 'onTime' ? 'onTime' : c.status === 'late' ? 'late' : c.status === 'exempt' ? 'exempt' : c.status === 'wait' ? 'wait' : 'none');
+      var hw = future ? 'future' : !c || noHw(c) ? 'off' : (c.status === 'onTime' ? 'onTime' : c.status === 'late' ? 'late' : c.status === 'exempt' ? 'exempt' : c.status === 'wait' ? 'wait' : 'none');
       /* 집계 중 (20261222h · sync-pend.js) — 앱 기록을 받은 날 뒤 · 오늘 앞 평일의 안 낸 칸 · ✕ 대신 「집계 중」 · 세지 않음 */
       if (hw === 'none' && !c.fixed && pendOf(data, d, today)) hw = 'wait';
       var L = c && c.order ? lec[c.order] : null;
@@ -415,7 +421,7 @@
     (data.calendar || []).forEach(function (c) {
       if (!c || !valid(c.date) || c.date > to || (today && c.date > today) || isWeekend(c.date) || c.status === 'exempt' || (start && c.date < start)) return;
       if (c.status === 'wait' || (c.status === 'none' && !c.fixed && pendOf(data, c.date, today))) return;      /* 집계 중 — 세지 않음 (20261222h) */
-      if (restDay(data, c)) return;                                                                          /* 쉬는 날 — 세지 않음 (20261229b) */
+      if (restDay(data, c) || noHw(c)) return;                                                              /* 쉬는 날 — 세지 않음 (20261229b) · 과제 없는 칸(20270102a) */
       var sub = c.status === 'onTime' || c.status === 'late', isToday = !!today && c.date === today;
       var L = c.order ? lec[c.order] : null, seen = !!L && L.videosTotal > 0 && L.videosDone >= L.videosTotal;
       /* 오늘 — 마감 전이라 아직이면 세지 않는다 (20261031v) */
@@ -559,6 +565,6 @@
                      lastWeek: byData(lastWeek, 1), startOf: startOf, cumulative: byData(cumulative, 0), forLesson: byData(forLesson, 0),
                      isWeekend: isWeekend, subDaysOf: subDaysOf, withFix: withFix, restDay: byData(restDay, 0), shiftOf: byData(shiftOf, 1), nextSpan: byData(nextSpan, 2), dueSpan: dueSpan, restClass: restClass, restOn: restOn, ruleOf: ruleOf, hwDayOf: hwDayOf, countFrom: countFrom, withClass: withClass, calWeekend: calWeekend, wkName: wkName,
                      bind: bind, under: under, copyBind: copyBind, fits: fits,
-                     normalize: byData(normalize, 0), hwDateOf: hwDateOf, orderDays: orderDays, lateOf: lateOf, cleanTitle: cleanTitle, partOf: partOf, genreOf: genreOf, kstDay: kstDay, titleDate: titleDate };
+                     normalize: byData(normalize, 0), hwDateOf: hwDateOf, orderDays: orderDays, lateOf: lateOf, noHw: noHw, cleanTitle: cleanTitle, partOf: partOf, genreOf: genreOf, kstDay: kstDay, titleDate: titleDate };
 
 })(window);

@@ -322,7 +322,9 @@
     var days = all.map(function (d) {
       var c = ix.cal[d] || null, order = c ? +c.order || 0 : 0, h = order ? ix.hist[String(order)] : null, l = order ? ix.lec[String(order)] : null;
       /* 20261206b · 서버 147 — 주중(월~금)만 센다 · 토 · 일은 앱에 내면 ✓ 만(제출 수 · 구간 · 제출률 · 연속에 넣지 않음 · 기호 설명 · 환급 기준과 같음) */
-      var counted0 = !isWeekend(d) && (!rOpen || d >= rOpen) && (!rClose || d <= rClose) && (!rg || (d >= rg.from && d <= rg.to));
+      /* 20270102a — 과제 없는 칸(앱 달력 강 번호 0 · none · AppWeek.noHw 한 곳)은 미제출로 세지 않음 — 빈칸 · 제출 수 · 구간에서 뺌 */
+      var nh = !!(c && global.AppWeek && AppWeek.noHw && AppWeek.noHw(c));
+      var counted0 = !nh && !isWeekend(d) && (!rOpen || d >= rOpen) && (!rClose || d <= rClose) && (!rg || (d >= rg.from && d <= rg.to));
       var counted = counted0 && (!join || d >= join);
       var x = { date: d, dow: dowOf(d), counted: counted, order: order, day: (h && +h.day > 0 ? +h.day : order ? (ix.rank[String(order)] || order % 1000) : 0), title: h ? String(h.title || '') : '',
                 pre: counted0 && !counted,                                         /* 합류 전 (지문 목록 「합류 전」 · 20261120d) */
@@ -330,7 +332,7 @@
                 genre: h && h.parts && h.parts[0] && h.parts[0].c ? String(h.parts[0].c) : '', correct: h && h.total ? +h.correct || 0 : null, total: h && h.total ? +h.total : null,
                 at: h && h.submittedAt ? kst(h.submittedAt) : null, quiz: h && typeof h.quiz === 'boolean' ? h.quiz : null,
                 vids: l && +l.videosTotal > 0 ? { done: +l.videosDone || 0, total: +l.videosTotal } : null, kind: 'off' };
-      if (!counted) { x.kind = c || isWeekend(d) ? 'weekend' : 'off'; if (isWeekend(d) && c && (c.status === 'onTime' || c.status === 'late') && d <= today) x.wkDone = true; return x; }
+      if (!counted) { x.kind = (c && !nh) || isWeekend(d) ? 'weekend' : 'off'; if (isWeekend(d) && c && (c.status === 'onTime' || c.status === 'late') && d <= today) x.wkDone = true; return x; }
       var st = c ? c.status : 'none';
       x.st = st;
       if (st === 'onTime') x.kind = 'ok';

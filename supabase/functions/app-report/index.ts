@@ -144,7 +144,12 @@ function whoOf(src: Any): string {
 /* 20261117b — 앱 반 정보(구간 계산용) — 있는 칸만: 반 id · 이름 · 시작 · 종료일 · 구간 반 여부 · 환급 기준(%) · 강 번호 띄움(off)
    앱 「구간」은 shared/sections.ts calculateSections(총 일수 27일 이상 · has_sections 반만) · 판정은 getSectionOnTimeStats(구간 안 열린 숙제 중 정시 제출 비율 ≥ 기준)
    지금 앱 응답(공유 리포트 · 학생 기준 주소)의 classInfo 에는 id · title · openType 만 있어 나머지는 비어 있다 → 앱이 보내 주면 그대로 저장(.local/replit_구간요청.md) */
-const dayStr = (v: unknown) => { const s = String(v ?? "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ""; };
+/* 20270102a — 반 날짜는 한국 시간 날짜로(app-sync dayStr 와 같음 · 시각이 붙어 오면 UTC+9 · 날짜만 오면 그대로) */
+const dayStr = (v: unknown) => {
+  const s = String(v ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(s)) { const t = Date.parse(s); if (Number.isFinite(t)) return new Date(t + 9 * 3600000).toISOString().slice(0, 10); }
+  const d = s.slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : "";
+};
 export function classMeta(ci: Any, off: number, rec?: Any): Any {
   if (!ci || typeof ci !== "object") return null;
   if (rec && rec.sectionStats !== undefined && ci.sectionStats === undefined) ci = { ...ci, sectionStats: rec.sectionStats };
