@@ -11,6 +11,9 @@
        수업이 없는 날을 고르면 「이 날은 수업이 없어요」 + 가장 가까운 수업일로 바꾸기 단추(올리기도 막음 · 서버도 한 번 더 막음).
        수업 요일이 없는 반(온라인 반 등)은 예전처럼 처음 값 오늘 · 지난 날짜 아무 날.
    · 보기: 날짜별 앨범. 학생 본인은 언제든 지울 수 있다(파일까지). 학부모 링크는 보기만.
+   · 보강 · 복습 필기 (20270102b · migration-268) — 그날 수업 시작 시각 전에 올린 사진은 그날 수업 필기가 아니다
+     (규칙은 서버 _np_pre 한 곳 · photo_list 가 pre_class · review_of 를 준다) → 바로 앞 수업일(review_of)에 「보강 · 복습 필기」로 따로 보임
+     · 그날 필기 장수 · 「오늘 올려 주세요」 · 필기 알림에는 안 셈 · 사진은 지우거나 옮기지 않는다
    · 레포트: 그 수업일에 올라온 필기를 「오늘 수업 필기」 칸으로 (lessonCard — 첫 장 크게 · 나머지 2열 · 4장 넘으면 펼치기)
    · 크게 보기: 화면 가득 · 손가락으로 넘기기 · 두 손가락으로 확대 · 두 번 눌러 확대 (gallery).
      목록에는 작은 그림, 크게 볼 때 원본을 불러온다.
@@ -245,13 +248,17 @@
     if (set) gallery(set, +t.getAttribute('data-i') || 0);
   });
 
+  /* 268 — 보강 · 복습 필기는 붙인 수업 날짜(review_of · 없으면 올린 수업 날짜)로 · 수업 필기와 따로 묶음 */
+  function isReview(p) { return !!(p && p.pre_class); }
+  function dayOf(p) { return isReview(p) ? String(p.review_of || p.lesson_date) : p.lesson_date; }
   function groupByDate(photos) {
     var groups = [], idx = {};
     photos.forEach(function (p) {
-      if (!(p.lesson_date in idx)) { idx[p.lesson_date] = groups.length; groups.push({ date: p.lesson_date, items: [] }); }
-      groups[idx[p.lesson_date]].items.push(p);
+      var rv = isReview(p), d = dayOf(p), k = (rv ? 'r' : 'l') + d;
+      if (!(k in idx)) { idx[k] = groups.length; groups.push({ date: d, review: rv, items: [] }); }
+      groups[idx[k]].items.push(p);
     });
-    return groups;
+    return groups.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.review ? 1 : 0) - (b.review ? 1 : 0); });
   }
 
   function imgTag(p, alt, cls) {
@@ -268,6 +275,8 @@
   }
 
   function dayCard(g, canDelete) {
+    if (g.review) return '<div class="card ph-day ph-day--rv" data-ph-rv="' + esc(g.date) + '"><h2 class="card-title">' + esc(mdDow(g.date)) + ' 보강 · 복습 필기' +
+           '<span class="card-note">' + g.items.length + '장</span></h2><p class="ph-rv-note">수업 시작 전에 올린 필기예요 · 앞 수업에 붙였어요</p>' + gridHtml(g.items, canDelete) + '</div>';
     return '<div class="card ph-day" id="ph-day-' + esc(g.date) + '" data-ph-day="' + esc(g.date) + '"><h2 class="card-title">' + esc(mdDow(g.date)) + ' 수업 필기' +
            '<span class="card-note">' + g.items.length + '장</span></h2>' + gridHtml(g.items, canDelete) + '</div>';
   }
@@ -287,8 +296,12 @@
        첫 장은 화면 너비에 가깝게 크게, 나머지는 큼직한 2열. 4장이 넘으면 「+n장 더 보기」.
        맨 아래 「내 필기에서 전체 보기 ›」 → 「내 필기」 탭의 그 날짜 (hub.js 가 data-photo-go 를 받는다)
      ============================================================ */
-  function lessonCardHtml(photos, date) {
-    var items = photos.slice();
+  function lessonCardHtml(photos, date, reviews) {
+    var items = photos.slice(), rvs = (reviews || []).slice();
+    if (!items.length && rvs.length) {             /* 그 수업 필기는 없고 보강 · 복습 필기만 */
+      return '<div class="card ph-lesson"><h2 class="card-title">📝 보강 · 복습 필기<span class="card-note num">' + esc(mdDow(date)) + ' · ' + rvs.length + '장</span></h2>' +
+        '<p class="ph-rv-note">수업 시작 전에 올린 필기예요</p>' + gridHtml(rvs, false) + '</div>';
+    }
     if (!items.length) return '';
     var g = register(items);
     var rest = items.slice(1);
@@ -302,14 +315,17 @@
                ' data-gal="' + g + '" data-i="' + i + '" aria-label="' + esc(mdDow(date)) + ' 필기 ' + (i + 1) + ' 크게 보기">' + imgTag(p, mdDow(date) + ' 수업 필기 ' + (i + 1)) + '</button>';
       }).join('') + '</div>' : '') +
       (hidden ? '<button type="button" class="ph-more" data-ph-more>+' + hidden + '장 더 보기</button>' : '') +
+      (rvs.length ? '<h3 class="ph-rv-h">보강 · 복습 필기 <span class="num">' + rvs.length + '장</span></h3><p class="ph-rv-note">수업 시작 전에 올린 필기예요</p>' + gridHtml(rvs, false) : '') +
       '<button type="button" class="ph-all" data-photo-go="' + esc(date) + '">내 필기에서 전체 보기 ›</button>' +
     '</div>';
   }
   function lessonCard(host, code, date) {
     if (!host || !/^\d{4}-\d{2}-\d{2}$/.test(date || '')) { if (host) host.innerHTML = ''; return Promise.resolve(0); }
     return list(code, date, date).then(function (res) {
-      var ps = res && res.ok ? (res.photos || []).filter(function (p) { return p.lesson_date === date; }) : [];
-      host.innerHTML = lessonCardHtml(ps, date);
+      var all = res && res.ok ? (res.photos || []) : [];
+      var ps = all.filter(function (p) { return !isReview(p) && p.lesson_date === date; });
+      var rv = all.filter(function (p) { return isReview(p) && dayOf(p) === date; });
+      host.innerHTML = lessonCardHtml(ps, date, rv);
       return ps.length;
     }).catch(function () { host.innerHTML = ''; return 0; });
   }
@@ -328,7 +344,7 @@
     return list(code, from, to).then(function (res) {
       if (!res || !res.ok || !(res.photos || []).length) { host.innerHTML = ''; return; }
       host.innerHTML = groupByDate(res.photos).map(function (g) {
-        return '<div class="card ph-card"><h2 class="card-title">📝 ' + esc(mdDow(g.date)) + ' 수업 필기' +
+        return '<div class="card ph-card"><h2 class="card-title">📝 ' + esc(mdDow(g.date)) + (g.review ? ' 보강 · 복습 필기' : ' 수업 필기') +
                '<span class="card-note">' + g.items.length + '장</span></h2>' + gridHtml(g.items, false) + '</div>';
       }).join('');
     }).catch(function () { host.innerHTML = ''; });

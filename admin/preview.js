@@ -155,24 +155,25 @@
     /* 필기 사진 — 보기만. 올리기 · 지우기는 막는다 */
     photo: function (body) {
       if (!body || body.action !== 'list') return Promise.resolve({ ok: false, message: BLOCK });
-      return sb().from('note_photos').select('id,lesson_date,uploaded_on,width,height,path,created_at')
+      return sb().from('note_photos').select('*')                              /* 268 — pre_class · review_of(보강 · 복습 필기)까지 · SQL 전이면 없는 칸 */
         .eq('student_id', cur.sid).is('hidden_at', null).order('lesson_date', { ascending: false }).then(function (r) {
           var all = r.data || [];
           var t = today();
           var inRange = all.filter(function (p) {
-            return (!body.from || p.lesson_date >= body.from) && (!body.to || p.lesson_date <= body.to);
+            var inR = function (d) { return !!d && (!body.from || d >= body.from) && (!body.to || d <= body.to); };
+            return inR(p.lesson_date) || (p.pre_class && inR(p.review_of));       /* photo_list(268)와 같게 — 그 수업에 붙은 보강 · 복습 필기도 */
           });
           /* 작은 그림(…_s.jpg)도 같이 — 없으면 원본 (note-photo 함수와 같은 모양) */
           var withThumb = inRange.concat(inRange.map(function (p) { return { path: String(p.path).replace(/\.jpg$/, '_s.jpg') }; }));
           return signAll('note-photos', withThumb, 'path').then(function (m) {
             var days = {};
-            all.forEach(function (p) { days[p.lesson_date] = 1; });
+            all.forEach(function (p) { if (!p.pre_class) days[p.lesson_date] = 1; });
             return {
               ok: true, total: all.length, days: Object.keys(days).length, limit: 10,
               today_count: all.filter(function (p) { return p.uploaded_on === t; }).length,
               photos: inRange.map(function (p) {
                 var url = m[p.path] || '';
-                return { id: p.id, lesson_date: p.lesson_date, width: p.width, height: p.height, url: url, thumb: m[String(p.path).replace(/\.jpg$/, '_s.jpg')] || url };
+                return { id: p.id, lesson_date: p.lesson_date, pre_class: !!p.pre_class, review_of: p.review_of || null, width: p.width, height: p.height, url: url, thumb: m[String(p.path).replace(/\.jpg$/, '_s.jpg')] || url };
               })
                 .filter(function (p) { return p.url; })
             };

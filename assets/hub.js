@@ -3266,7 +3266,7 @@
           PHN.busy = true; PHN.date = D; PHN.has = null;
           Promise.resolve().then(function () { return Photos.list(h.code, D, D); }).then(function (r) {
             PHN.busy = false;
-            PHN.has = r && r.ok ? (r.photos || []).some(function (p) { return p && String(p.lesson_date).slice(0, 10) === D; }) : null;
+            PHN.has = r && r.ok ? (r.photos || []).some(function (p) { return p && !p.pre_class && String(p.lesson_date).slice(0, 10) === D; }) : null;   /* 268 — 수업 시작 전 사진(보강 · 복습)은 그날 필기 아님 */
             NewMarks.paint();
           }, function () { PHN.busy = false; PHN.has = null; });
         }

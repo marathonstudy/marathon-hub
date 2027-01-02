@@ -93,8 +93,8 @@
     var c = sb();
     if (!c || !wk) return Promise.resolve(f);
     var lo = open && open > addDays(wk, -7) ? open : addDays(wk, -7), hi = addDays(wk, 6);
-    var ph = Promise.resolve(c.from('note_photos').select('lesson_date').eq('student_id', s.id).gte('lesson_date', wk).lte('lesson_date', hi).is('hidden_at', null))
-      .then(function (r) { return r && !r.error ? (r.data || []).length : null; }, function () { return null; });
+    var ph = Promise.resolve(c.from('note_photos').select('*').eq('student_id', s.id).gte('lesson_date', wk).lte('lesson_date', hi).is('hidden_at', null))
+      .then(function (r) { return r && !r.error ? (r.data || []).filter(function (p) { return !p.pre_class; }).length : null; }, function () { return null; });   /* 268 — 수업 시작 전 사진(보강 · 복습)은 수업 필기로 안 셈 */
     var nt = Promise.resolve(c.from('student_notes').select('note_date,categories,body').eq('student_id', s.id).gte('note_date', lo).lte('note_date', hi).is('deleted_at', null).order('note_date', { ascending: false }).limit(3))
       .then(function (r) { return r && !r.error ? (r.data || []) : []; }, function () { return []; });
     return Promise.all([ph, nt]).then(function (x) {

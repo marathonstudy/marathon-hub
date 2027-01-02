@@ -1640,3 +1640,8 @@ button.mc-c:focus-visible { outline: 2px solid #6B4EFF; outline-offset: 1px; }
 .dp-more { padding: 8px 0 24px; }
 .dp-hub { display: grid; gap: 12px; }
 .dp-hub__t { margin: 8px 0 0; font-size: 18px; font-weight: 800; }
+
+/* 268 (20270102b) — 보강 · 복습 필기(수업 시작 전에 올린 사진 · 그날 수업 필기로 안 셈) */
+.ph-day--rv { border: 1px dashed #C9BFEF; }
+.ph-rv-note { margin: -2px 0 8px; font-size: 13px; font-weight: 700; color: var(--muted, #6B6880); overflow-wrap: anywhere; }
+.ph-rv-h { margin: 14px 0 4px; font-size: 15px; font-weight: 900; color: var(--ink-deep); }
