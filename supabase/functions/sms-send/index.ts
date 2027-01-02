@@ -80,6 +80,7 @@ const REASON: Record<string, string> = {
   nophone: "번호 없음",
   nolink: "링크 없음",
   nocode: "입장코드 없음",
+  noentry: "반 입장 링크 없음",          /* 269 — {입장링크} 인데 그 반 입장 링크가 비어 있음 */
   sibling: "같은 번호(형제) — 한 번만",
   toolong: "너무 김",
 };

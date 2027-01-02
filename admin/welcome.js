@@ -18,7 +18,7 @@
      · 받는 사람 목록(이름 · 지난 수업 이후 밀린 날짜 모두 「10/27(월) 10/28(화) 10/30(목)」 · 체크를 빼면 제외 · 20261101h) · 「학생에게」 기본 켜짐 · 「학부모에게도」 기본 꺼짐
      · 「자주 쓰는 문구」의 「과제 독려(학생)」 · 「과제 독려(학부모)」 · {밀린날짜}는 학생마다 채워서 같은 글끼리 묶어 보낸다 (함수는 그대로)
    공통
-     · 칸: {학생이름} {반이름} {첫수업일}(수강 시작일) {앱입장코드}(반 설정 「앱 핀번호(입장코드)」) {러닝노트주소}(받는 사람의 개인 링크 · 20261218e · 예전 학생 입구 /s/ 는 닫음)
+     · 칸: {학생이름} {반이름} {첫수업일}(수강 시작일) {앱입장코드}(반 설정 「앱 핀번호(입장코드)」) {입장링크}(반 설정 「입장 링크」 · 269) {러닝노트주소}(받는 사람의 개인 링크 · 20261218e · 예전 학생 입구 /s/ 는 닫음)
        — 예전 칸(#{이름} #{반} #{입장코드} #{앱 설치 링크})도 그대로 바뀐다. 실제 글은 서버(sms_prepare)가 똑같이 만든다
      · 퇴원한 학생 · 번호 없는 사람은 빼고 「번호 없음 n명」 · 오늘 같은 종류를 이미 보낸 사람은 「오늘 이미 보냄」으로 빼 둔다
      · 미리보기 1건 → [n명에게 보내기] → 「n명에게 보냅니다」 확인 → 「보냄 n건 · 실패 n건(이름)」
@@ -133,6 +133,9 @@
     return c ? CONFIG.siteUrl + '/me/#' + c : '{러닝노트주소}';
   }
   function needCode(body) { return body.indexOf('{앱입장코드}') !== -1 || body.indexOf('#{입장코드}') !== -1; }
+  /* {입장링크} (20270103b · migration-269) — 받는 학생의 반 입장 링크 · 규칙은 sms.js 한 곳(Sms.entryUrl · 서버 sms_prepare 와 같음) */
+  function entryUrl(s) { return window.Sms && Sms.entryUrl ? Sms.entryUrl((s.className || '').trim()) : ''; }
+  function needEntry(body) { return String(body || '').indexOf('{입장링크}') !== -1; }
   function needApp(body) { return body.indexOf('#{앱 설치 링크}') !== -1; }
   /* 바뀌지 않은 칸 (20261101m) — 보내기 직전 글에 {밀린날짜} · #{링크} 같은 칸이 남으면 그 사람에게는 보내지 않는다 (sms-send · note-remind 와 같은 규칙) */
   function leftOf(text) { var out = []; (String(text || '').match(/#?\{[^{}\r\n]{1,20}\}/g) || []).forEach(function (m) { if (out.indexOf(m) === -1) out.push(m); }); return out; }
@@ -145,6 +148,7 @@
       .split('#{입장코드}').join(code).split('#{앱 설치 링크}').join(ctx.links || '')
       .split('{학생이름}').join(s.name || '').split('{반이름}').join((s.className || '').trim())
       .split('{첫수업일}').join(firstOf(s)).split('{앱입장코드}').join(code)
+      .split('{입장링크}').join(entryUrl(s) || '{입장링크}')
       .split('{러닝노트주소}').join(noteUrl(s, t || 'student'))
       .split('{밀린날짜}').join(missOf(s));
   }
@@ -283,7 +287,7 @@
     return weekWord(s && st.pick ? tplOf('nudge', s.id) : st.bodySt);
   }
   function plan(list) {
-    var out = { items: [], noPhone: [], noCode: [], dup: [], left: [], people: 0 };
+    var out = { items: [], noPhone: [], noCode: [], noEntry: [], dup: [], left: [], people: 0 };
     var ts = targetsOf(st.to), okBy = {};
     list.forEach(function (s) {
       if (st.off && st.off[s.id]) return;
@@ -301,6 +305,7 @@
         mine[d] = 1;
         var body = bodyFor(t, s);
         if (needCode(body) && !codeOf(s)) { out.noCode.push({ s: s, t: t }); return; }
+        if (needEntry(body) && !entryUrl(s)) { out.noEntry.push({ s: s, t: t }); return; }   /* 269 — 반 입장 링크 없음 */
         var k = s.id + '|' + t;
         if (ctx.sent[k] && !st.again) { out.dup.push({ s: s, t: t, at: ctx.sent[k] }); return; }
         var text = fill(body, s, t), b = bytes(text);
@@ -486,7 +491,7 @@
       if (ts.indexOf('parent1') !== -1) html += area('wcBodyPa', '학부모용 문구', st.bodyPa);
       html += '<p class="field__hint">이 창에서 고친 글은 이번에만 씁니다 · 기본 문구는 「문자 발송 → 자주 쓰는 문구」의 「신입생 웰컴(학생)」 · 「신입생 웰컴(학부모)」</p>';
     }
-    return html + '<p class="field__hint wc-vars">쓸 수 있는 칸: {학생이름} {반이름} {첫수업일} {앱입장코드} {러닝노트주소} — 학생마다 바뀝니다</p>';
+    return html + '<p class="field__hint wc-vars">쓸 수 있는 칸: {학생이름} {반이름} {첫수업일} {앱입장코드} {입장링크} {러닝노트주소} — 학생마다 바뀝니다</p>';
   }
   function blockOf() {
     if (ctx.smsMissing) return 'migration-023 · 040 SQL 을 실행하고 sms-send 를 배포해야 문자를 보낼 수 있습니다.';
@@ -681,6 +686,7 @@
       html += '<label class="check-line wc-again"><input type="checkbox" id="wcAgain"' + (st.again ? ' checked' : '') + '> <span>오늘 이미 보낸 ' + dn + '건도 다시 보내기 <span class="field__opt">' +
         esc((st.again ? p.items.filter(function (x) { return x.again; }) : p.dup).slice(0, 6).map(function (x) { return x.s.name + '(' + TO_LABEL[x.t] + ')'; }).join(', ')) + '</span></span></label>';
     }
+    if (p.noEntry.length && window.Sms && Sms.noEntryWarn) html += Sms.noEntryWarn(p.noEntry);
     if (p.noCode.length) html += '<p class="cp-warn">앱 핀번호(입장코드)가 없는 학생 ' + uniq(p.noCode) + '명은 보내지 않습니다 — 반 관리 또는 「오늘」 반 카드에서 그 반 「앱 핀번호(입장코드)」를 넣어 주세요.</p>';
     if (p.left.length) {
       var lk = [], ln = [];

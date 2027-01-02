@@ -288,6 +288,10 @@
   }
   function hasLink(body) { return body.indexOf('#{링크}') !== -1; }
   function hasCode(body) { return body.indexOf('#{입장코드}') !== -1 || body.indexOf('{앱입장코드}') !== -1; }
+  /* {입장링크} (20270103b · migration-269) — 받는 학생의 반 「입장 링크」(classes.entry_url) · 규칙 한 곳(서버 _class_entry_url · sms_prepare 와 같음)
+     비어 있는 반이면 그 사람은 보내지 않음(보내기 전에 「이 반은 입장 링크가 비어 있어요」) · welcome.js 도 이 함수(Sms.entryUrl)를 씀 */
+  function hasEntryUrl(body) { return String(body || '').indexOf('{입장링크}') !== -1; }
+  function entryUrlOf(cls) { var u = String((st.entries || {})[String(cls || '').trim()] || '').trim(); return /^https:\/\/[A-Za-z0-9.-]+(\/\S*)?$/.test(u) ? u : ''; }
   function hasApp(body) { return body.indexOf('#{앱 설치 링크}') !== -1; }
   function linkFor(s, t) {
     var l = Store.linkOf(s.id);
@@ -346,6 +350,7 @@
       .split('#{링크}').join(linkFor(s, t))
       .split('{학생이름}').join(s.name || '').split('{부르는이름}').join(callOf(s)).split('{반이름}').join((s.className || '').trim())
       .split('{첫수업일}').join(firstOf(s)).split('{앱입장코드}').join(code)
+      .split('{입장링크}').join(entryUrlOf(s.className) || '{입장링크}')
       .split('{러닝노트주소}').join(linkFor(s, t) || '{러닝노트주소}')   /* 20261218e — 받는 사람의 개인 링크 (공용 입구 /s/ 닫음 · 서버 171 과 같다) */
       .split('{밀린날짜}').join(missFor(s));
     if (opt.ad) txt = '(광고)' + cfg().adName + '\n' + txt + '\n무료수신거부 ' + cfg().optout;
@@ -393,10 +398,16 @@
   }
   function textFor(body, s, t, lessons) { return render(body, s, t, lessons, { ad: $('#smsAd').checked }); }
 
+  /* 「이 반은 입장 링크가 비어 있어요」 — 반 이름 · 학생 수 (sms · welcome 같은 글) */
+  function noEntryWarn(list) {
+    var cls = [], ids = [];
+    list.forEach(function (x) { var c = (x.s.className || '').trim() || '반 없음'; if (cls.indexOf(c) === -1) cls.push(c); if (ids.indexOf(x.s.id) === -1) ids.push(x.s.id); });
+    return '<p class="cp-warn" data-no-entry>⚠ 이 반은 입장 링크가 비어 있어요: <b>' + esc(cls.join(' · ')) + '</b> — 그 반 학생 ' + ids.length + '명은 보내지 않습니다. 반 관리 「입장 링크」에 주소를 넣어 주세요.</p>';
+  }
   /* 받는 줄 만들기 — 함수(sms_prepare)와 같은 규칙. list = [{ s, t }] (학생 순서 · 보낼 곳 순서) */
   function build(list, body, siblings) {
     var lessons = lessonsMap(list);
-    var out = { items: [], sib: [], noPhone: [], noLink: [], noCode: [], tooLong: [], left: [], lessons: lessons, people: 0 };
+    var out = { items: [], sib: [], noPhone: [], noLink: [], noCode: [], noEntry: [], tooLong: [], left: [], lessons: lessons, people: 0 };
     var seen = {}, mineBy = {}, okBy = {};
     list.forEach(function (x) {
       var s = x.s, t = x.t;
@@ -409,6 +420,7 @@
       var sib = !!seen[d] && seen[d] !== s.id;
       if (sib) { out.sib.push(x); if (!siblings) return; }
       if (hasCode(bb) && !entryOf(s)) { out.noCode.push(x); return; }
+      if (hasEntryUrl(bb) && !entryUrlOf(s.className)) { out.noEntry.push(x); return; }   /* 269 — 반 입장 링크 없음 */
       var txt = textFor(bb, s, t, lessons);
       var lf = leftOf(txt);
       if (lf.length) { out.left.push({ s: s, t: t, left: lf }); return; }     /* 바뀌지 않은 칸 — 보내지 않음 (20261101m) */
@@ -657,6 +669,7 @@
       '<p class="sms-sum"><b class="num">' + plan.people + '</b>명 · ' + (par ? '학부모 <b class="num">' + par + '</b>통 · ' : '') + (stu ? '학생 <b class="num">' + stu + '</b>통 · ' : '') + '총 <b class="num">' + plan.items.length + '</b>통 · 약 <b class="num">' + plan.won.toLocaleString() + '</b>원' +
       ' <span class="muted-note">단문 ' + c.smsWon + '원 · 장문 ' + c.lmsWon + '원' + (viaKakao() ? ' · 카톡이면 학부모는 알림톡 요금' : '') + '</span></p>';
     if (plan.noCode.length) html += '<p class="cp-warn">앱 핀번호(입장코드)가 없는 학생 ' + plan.noCode.map(function (x) { return x.s.id; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).length + '명은 보내지 않습니다 — 「앱 핀번호(입장코드)」 칸에 적거나 반 설정에 「앱 핀번호(입장코드)」를 넣어 주세요.</p>';
+    if (plan.noEntry && plan.noEntry.length) html += noEntryWarn(plan.noEntry);
     if (plan.noLink.length) html += '<p class="cp-warn">링크가 없는 학생 ' + plan.noLink.map(function (x) { return x.s.name; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, 6).join(', ') + '은(는) 보내지 않습니다.</p>';
     if (plan.sib.length) {
       html += '<label class="check-line sms-sib"><input type="checkbox" id="smsSib"' + (sibOn ? ' checked' : '') + (st.done ? ' disabled' : '') + '> <span>같은 번호를 쓰는 형제 ' + plan.sib.length + '명에게도 따로 보내기 <span class="field__opt">' +
@@ -1104,12 +1117,12 @@
   }
   /* 반 「앱 입장코드」 (classes.app_code · migration-040) — 아직 없으면 빈 칸 */
   function loadCodes() {
-    return sb().from('classes').select('name,app_code').then(function (r) {
-      st.codes = {};
-      st.noCodeCol = !!r.error;
+    return sb().from('classes').select('*').then(function (r) {
+      st.codes = {}; st.entries = {};
+      st.noCodeCol = !!r.error || !(r.data || []).every(function (c) { return 'app_code' in c; });
       if (r.error) return;
-      (r.data || []).forEach(function (c) { if (c.app_code) st.codes[c.name] = c.app_code; });
-    }, function () { st.codes = {}; });
+      (r.data || []).forEach(function (c) { if (c.app_code) st.codes[c.name] = c.app_code; if (c.entry_url) st.entries[c.name] = c.entry_url; });   /* 반 입장 링크 (269) */
+    }, function () { st.codes = {}; st.entries = {}; });
   }
 
   /* 「10/22(목) 수업」 — 연 주의 수업일 (반이 여럿이고 날이 다르면 「10/20~10/22 수업」) · 주 시작일은 쓰지 않는다 */
@@ -2310,9 +2323,10 @@
         if (st.missing) return null;
         return Promise.all([loadCodes(), loadTemplates()]);
       }).then(function () {
-        return { links: appLinks(), codes: st.codes, templates: st.templates, missing: st.missing };
+        return { links: appLinks(), codes: st.codes, entries: st.entries || {}, templates: st.templates, missing: st.missing };
       });
     },
+    entryUrl: entryUrlOf, hasEntryUrl: hasEntryUrl, noEntryWarn: function (list) { return noEntryWarn(list); },
     build: build, bytes: bytes, callWord: callWord, callOf: function (s) { return callOf(s); }, kdate: kdate, state: function () { return st; },
     isOpen: function () { return !!$('#panel-sms') && !$('#panel-sms').hidden && st.pane === 'send'; },
     /* 「내 번호로도 한 통 받기」 — kakao.js · send.js 도 같이 (20261031r) */

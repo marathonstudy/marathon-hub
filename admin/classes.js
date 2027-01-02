@@ -6,6 +6,7 @@
    · 삭제 — 학생(퇴원생 포함) 0명 · 기록 0건인 반만 버튼이 보인다
    · 수업 설정 (20261031w · migration-049) — 수업 시작 · 끝 시각 · 종강일 · 담당 운영진(여러 명) · 필기 알림 켜기/끄기 · 끝나기 몇 분 전(기본 5)
      종강일 다음 날부터 필기 알림 · 챙길 학생에서 빠지고, 마지막 수업 레포트를 보내거나 건너뛰면 「오늘」 · 레포트 발송 대상에서 빠져 반 고르기에서 「종강」으로 접힌다 · 언제든 바꿀 수 있다
+   · 입장 링크 (20270103b · migration-269) — 반 입장 페이지 주소(https 만) · 문자 {입장링크} · 웰컴 문자에 그 학생 반 주소로 · 저장은 class_entry_url_set(반 관리와 같은 확인 _need_teacher · 반 변경 기록 「입장 링크 바꿈」)
    · 앱 핀번호(입장코드 · 마라톤 앱 「핀번호」) — 그 반 학생을 등록할 때 「마라톤 앱 안내 문자」의 입장코드 칸에 저절로 (classes.app_code · migration-040 · 20261031m)
    전부 서버 함수(class_*)가 teacher 인지 다시 확인한다. 바뀐 내용은 class_log 에 남는다.
    ============================================================ */
@@ -58,6 +59,7 @@
         data.classes.forEach(function (c) {
           var x = by[c.name] || {};
           c.app_code = q.error || !('app_code' in x) ? (q.error ? null : '') : (x.app_code || '');
+          c.entry_url = q.error || !('entry_url' in x) ? null : (x.entry_url || '');   /* 269 전이면 칸 없이 「—」 */
           c.meta = 'end_time' in x ? { start: String(x.start_time || '').slice(0, 5), end: String(x.end_time || '').slice(0, 5), endOn: x.end_on || '', staff: x.staff_emails || [], remind: !!x.note_remind, min: x.remind_min || 5 } : null;
         });
       }, function () {}).then(function () {
@@ -185,6 +187,8 @@
         : namesCell(c)) + '</td>' +
       '<td>' + (c.app_code == null ? '<span class="muted-note">—</span>'
         : '<input class="input ca-code" type="text" maxlength="30" autocomplete="off" spellcheck="false" data-ca-code value="' + esc(c.app_code) + '" placeholder="예: 993677" aria-label="' + esc(c.name) + ' 앱 핀번호(입장코드)">') + '</td>' +
+      '<td>' + (c.entry_url == null ? '<span class="muted-note">—</span>'
+        : '<input class="input ca-url" type="url" inputmode="url" maxlength="300" autocomplete="off" spellcheck="false" data-ca-url value="' + esc(c.entry_url) + '" placeholder="https://…" aria-label="' + esc(c.name) + ' 입장 링크">') + '</td>' +
       '<td>' + aiCell(c) + '</td>' +
       '<td class="ca-meta">' + metaCell(c) + '</td>' +
       '<td class="roster__actions tb-acts">' + acts + '</td></tr>';
@@ -193,11 +197,11 @@
   function table(list, empty) {
     if (!list.length) return '<p class="panel__hint">' + empty + '</p>';
     return '<div class="roster-scroll"><table class="roster tb-table ca-table"><thead><tr>' +
-      '<th>반</th><th>재원</th><th>퇴원</th><th>기록</th><th title="반 수업일마다 저절로 생기는 복습테스트 — 쉼표로 나눠 순서대로 (예: 복습 TEST, 화작문 TEST). 그 주만 끄기 · 더 넣기는 레포트 발송 → 1 작성 반 공통에서">복습 시험 (순서대로)</th><th title="마라톤 앱 관리자 → 클래스 → 클래스 정보 → 핀번호 (예: 993677). 문자 {앱입장코드} · 웰컴 문자에 저절로 들어갑니다 (바꿀 수 있음)">앱 핀번호(입장코드)</th><th title="AI 결과 창 「이 요청을 이 반 기본으로 기억하기」로 남긴 요청 — 다음 AI 초안부터 처음부터 따릅니다 · ×로 지웁니다">AI 기본 요청</th><th title="수업 시작 · 끝 시각 · 종강일 · 담당 운영진 · 필기 알림">수업 · 종강</th><th></th></tr></thead><tbody>' +
+      '<th>반</th><th>재원</th><th>퇴원</th><th>기록</th><th title="반 수업일마다 저절로 생기는 복습테스트 — 쉼표로 나눠 순서대로 (예: 복습 TEST, 화작문 TEST). 그 주만 끄기 · 더 넣기는 레포트 발송 → 1 작성 반 공통에서">복습 시험 (순서대로)</th><th title="마라톤 앱 관리자 → 클래스 → 클래스 정보 → 핀번호 (예: 993677). 문자 {앱입장코드} · 웰컴 문자에 저절로 들어갑니다 (바꿀 수 있음)">앱 핀번호(입장코드)</th><th title="반 입장 페이지 주소 (https 만) — 문자 {입장링크} · 웰컴 문자에 그 학생 반 주소로 들어갑니다 · 비어 있는 반 학생에게는 {입장링크} 글을 보내지 않음 · 반 관리 화면과 같은 사람만 바꿈">입장 링크</th><th title="AI 결과 창 「이 요청을 이 반 기본으로 기억하기」로 남긴 요청 — 다음 AI 초안부터 처음부터 따릅니다 · ×로 지웁니다">AI 기본 요청</th><th title="수업 시작 · 끝 시각 · 종강일 · 담당 운영진 · 필기 알림">수업 · 종강</th><th></th></tr></thead><tbody>' +
       list.map(row).join('') + '</tbody></table></div>';
   }
 
-  var ACT = { rename: '이름 바꿈', archive: '보관', restore: '되살림', delete: '삭제' };
+  var ACT = { rename: '이름 바꿈', archive: '보관', restore: '되살림', delete: '삭제', entry: '입장 링크 바꿈' };
 
   function logLine(l) {
     var what = l.action === 'rename' ? '‘' + l.old_name + '’ → ‘' + l.new_name + '’' : '‘' + l.old_name + '’';
@@ -205,6 +209,8 @@
     var extra = '';
     if (l.action === 'rename') {
       extra = Object.keys(d).map(function (k) { return (TABLE_NAMES[k] || k) + ' ' + d[k]; }).join(' · ');
+    } else if (l.action === 'entry') {
+      extra = d.url ? d.url : '지움';
     } else if (l.action === 'archive' && +d.active) {
       extra = '재원생 ' + d.active + '명';
     }
@@ -381,6 +387,23 @@
       if (r.error) { UI.toast(/Could not find the function|schema cache/i.test(r.error.message) ? 'migration-040 SQL 을 먼저 실행해 주세요' : r.error.message, 'bad'); e.target.value = c.app_code || ''; return; }
       c.app_code = code;
       UI.toast('‘' + c.name + '’ 앱 핀번호(입장코드) — ' + (code || '지움'), 'good');
+    });
+  });
+
+  /* 입장 링크 (migration-269) — 칸에서 나오면 저장 · https 만 · 비우면 지움 · 서버가 반 관리와 같은 확인(_need_teacher) */
+  $('#caBody').addEventListener('change', function (e) {
+    if (e.target.dataset.caUrl == null) return;
+    var c = find(e.target.closest('tr').dataset.name);
+    if (!c) return;
+    var url = e.target.value.trim();
+    if (url && !(url.length <= 300 && /^https:\/\/[A-Za-z0-9.-]+(\/[^\s<>"'{}]*)?$/.test(url))) {
+      UI.toast('입장 링크는 https:// 로 시작하는 주소만 넣을 수 있어요 (띄어쓰기 없이)', 'bad'); e.target.value = c.entry_url || ''; return;
+    }
+    if (url === (c.entry_url || '')) return;
+    sb().rpc('class_entry_url_set', { p_name: c.name, p_url: url }).then(function (r) {
+      if (r.error) { UI.toast(/Could not find the function|schema cache/i.test(r.error.message) ? 'migration-269 SQL 을 먼저 실행해 주세요' : r.error.message, 'bad'); e.target.value = c.entry_url || ''; return; }
+      c.entry_url = url;
+      UI.toast('‘' + c.name + '’ 입장 링크 — ' + (url || '지움'), 'good');
     });
   });
 

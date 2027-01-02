@@ -6163,3 +6163,6 @@ img.av--zoom:hover, img.av--zoom:focus-visible { box-shadow: 0 0 0 3px rgba(90,6
 .ai-board__name { font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
 .ai-board__msg { margin: 0; padding: 6px 10px; border-radius: 8px; background: #FFF4E5; color: #8A4B00; font-size: 13px; font-weight: 700; }
 .ai-board__tx { margin: 0; font-size: 13px; color: #3E4152; }
+
+/* 20270103b — 반 관리 「입장 링크」 칸 */
+.ca-url { min-width: 240px; }
